@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import type * as Electron from "electron";
 import { beforeEach, vi } from "vite-plus/test";
 
@@ -63,6 +64,15 @@ vi.mock("electron", () => ({
 }));
 
 import * as ElectronWindow from "./ElectronWindow.ts";
+import {
+  HUB_WINDOW_IDENTITY,
+  PROJECT_WINDOW_PRELOAD_ARGUMENT,
+  isProjectWindowPreload,
+  projectWindowIdentity,
+  projectWindowPreloadArgument,
+  readProjectWindowPreloadRef,
+} from "../window/WindowIdentity.ts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 
 const layerTestFor = (platform: NodeJS.Platform) =>
   ElectronWindow.layer.pipe(Layer.provide(Layer.succeed(HostProcess.Platform, platform)));
