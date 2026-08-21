@@ -17,6 +17,8 @@ import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopSshEnvironment from "../ssh/DesktopSshEnvironment.ts";
 import * as DesktopState from "../app/DesktopState.ts";
 import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
+import * as DesktopWindowSession from "../window/DesktopWindowSession.ts";
+import type { WindowIdentity } from "../window/WindowIdentity.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
 
 export const flushCallbacks = Effect.yieldNow;
@@ -35,6 +37,7 @@ export interface UpdatesHarnessOptions {
   readonly startBackend?: Effect.Effect<void>;
   readonly backendDesiredRunning?: boolean;
   readonly backendInstances?: ReadonlyArray<DesktopBackendPool.DesktopBackendInstance>;
+  readonly openWindowIdentities?: readonly WindowIdentity[];
   readonly env?: Record<string, string | undefined>;
   readonly platform?: NodeJS.Platform;
   readonly packageType?: string | undefined;
@@ -58,6 +61,8 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
   const listeners = new Map<string, Set<(...args: readonly unknown[]) => void>>();
   const sentStates: DesktopUpdateState[] = [];
   const installSteps: string[] = [];
+  const capturedSessions: { identities: WindowIdentity[]; reason: string }[] = [];
+  const openIdentities: readonly WindowIdentity[] = options.openWindowIdentities ?? [];
 
   const addListener = (eventName: string, listener: (...args: readonly unknown[]) => void) => {
     const eventListeners = listeners.get(eventName) ?? new Set();
@@ -130,6 +135,11 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
   const layerWindow = Layer.succeed(ElectronWindow.ElectronWindow, {
     create: () => Effect.die("unexpected BrowserWindow creation"),
     main: Effect.succeedNone,
+    get: () => Effect.succeedNone, // fork-hook: project-windows/updates-harness-window-get
+    getOrCreate: () => Effect.die("unexpected identity window creation"),
+    close: () => Effect.void,
+    identityFor: () => Effect.succeedNone, // fork-hook: project-windows/updates-harness-window-identity
+    listIdentities: Effect.succeed(openIdentities),
     currentMainOrFirst: Effect.succeedNone,
     focusedMainOrFirst: Effect.succeedNone,
     setMain: () => Effect.void,
@@ -301,11 +311,20 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
       }),
   });
 
+  const windowSessionLayer = Layer.succeed(DesktopWindowSession.DesktopWindowSession, {
+    capture: (identities, reason) =>
+      Effect.sync(() => {
+        capturedSessions.push({ identities: [...identities], reason });
+        installSteps.push("capture");
+      }).pipe(Effect.ensuring(Effect.sync(() => installSteps.pop()))), // fork-hook: multi-window/route-nav-capture-bridge
+    consume: Effect.succeed([]),
+  } satisfies DesktopWindowSession.DesktopWindowSession["Service"]); // fork-hook: multi-window/updates-harness-window-session
   const layer = DesktopUpdates.layer.pipe(
     Layer.provide(layerFileSystem),
     Layer.provide(DesktopUpdatePolicy.layerTest(options.policy)),
     Layer.provideMerge(layerUpdater),
     Layer.provideMerge(layerPowerMonitor),
+    Layer.provideMerge(windowSessionLayer), // fork-hook: multi-window/updates-harness-window-session-layer
     Layer.provideMerge(layerWindow),
     Layer.provideMerge(layerBackend),
     Layer.provideMerge(layerSshEnvironment),
@@ -335,6 +354,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
     /** Paths removed behind the app's back, as by a cache cleaner. */
     deletedFiles,
     previousInstallRecord: () => previousInstallRecord,
+    capturedSessions, // fork-hook: multi-window/updates-harness-captured-sessions
     downloadCount: () => downloadCount,
     feedUrls: (): ElectronUpdater.ElectronUpdaterFeedUrl[] => feedUrls,
     fullChangelog: () => fullChangelog,
