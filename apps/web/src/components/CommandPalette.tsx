@@ -69,6 +69,7 @@ import {
   CheckIcon,
   ChevronRightIcon,
   CornerLeftUpIcon,
+  ExternalLinkIcon, // fork-hook: multi-window/palette-external-link-icon
   FileSearchIcon,
   FolderGit2Icon,
   FolderIcon,
@@ -107,6 +108,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
 import { useDesktopLocalBootstraps } from "../connection/useDesktopLocalBootstraps";
+import { supportsDesktopProjectWindows } from "../desktopProjectWindows";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useOpenPanelPullRequestUrl } from "../hooks/useOpenPanelPullRequestUrl";
 import { copyThreadReference } from "../lib/copyThreadReference";
@@ -196,7 +198,11 @@ import {
   isWindowsPlatform,
   newProjectId,
 } from "../lib/utils";
-import { buildThreadRouteParams } from "../threadRoutes";
+import {
+  buildThreadRouteParams,
+  resolveThreadRouteFamily,
+} from "../threadRoutes";
+import { listRouteTarget, resolveProjectRefFromPathname } from "../projectRoutes"; // fork-hook: project-windows/palette-pr-route-import
 import {
   applyWslEnvironmentConfiguration,
   parseWslUncPath,
@@ -453,6 +459,10 @@ function OpenCommandPaletteDialog(props: {
   const router = useRouter();
   const navigate = useNavigate();
   const pathname = useLocation({ select: (location) => location.pathname });
+  const routeFamily = useParams({
+    strict: false,
+    select: (params) => resolveThreadRouteFamily(params),
+  });
   const { openChildSearch, setOpen } = props;
   const { environments } = useEnvironments();
   const [workspaceFolder] = useState(() =>
@@ -535,6 +545,10 @@ function OpenCommandPaletteDialog(props: {
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
+  const desktopBridge =
+    typeof window !== "undefined" && supportsDesktopProjectWindows(window.desktopBridge)
+      ? window.desktopBridge
+      : null; // fork-hook: multi-window/palette-desktop-bridge
   const desktopLocalBootstraps = useDesktopLocalBootstraps();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const settingsSearchItems = useCommandPaletteSettingsItems(deferredQuery.trim().length > 0);
@@ -979,10 +993,9 @@ function OpenCommandPaletteDialog(props: {
           clientSettings.sidebarThreadSortOrder,
         );
     if (latestThread) {
-      await navigate({
-        to: "/$environmentId/$threadId",
-        params: buildThreadRouteParams(scopeThreadRef(latestThread.environmentId, latestThread.id)),
-      });
+      await navigate(
+        routeFamily.thread(scopeThreadRef(latestThread.environmentId, latestThread.id)),
+      );
       return;
     }
 
@@ -1825,7 +1838,10 @@ function OpenCommandPaletteDialog(props: {
       title: gt`Open pull requests`,
       icon: <PullRequestGlyph.pullRequest className={ITEM_ICON_CLASS} />,
       run: async () => {
-        await navigate({ to: "/pull-requests", search: readPullRequestListPreferences() });
+        await navigate({
+          ...listRouteTarget("pull-requests", resolveProjectRefFromPathname(pathname)), // fork-hook: project-windows/palette-pr-route
+          search: readPullRequestListPreferences(), // fork-hook: project-windows/palette-pr-route-search
+        });
       },
     });
   }
@@ -1954,6 +1970,20 @@ function OpenCommandPaletteDialog(props: {
     });
   }
   const contextualProjectGroup = currentProjectGroup ?? projectGroups[0] ?? null;
+  if (desktopBridge && contextualProjectRef) {
+    actionItems.push({
+      kind: "action",
+      value: "action:open-project-window",
+      searchTerms: ["open", "project", "window", "desktop", "separate"],
+      title: "Open project in new window",
+      description: contextualProjectGroup?.displayName,
+      icon: <ExternalLinkIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "project.openWindow",
+      run: async () => {
+        await desktopBridge.openProjectWindow(contextualProjectRef);
+      },
+    });
+  } // fork-hook: multi-window/palette-open-project-window
   if (contextualProjectGroup) {
     actionItems.push({
       kind: "action",
@@ -2187,12 +2217,9 @@ function OpenCommandPaletteDialog(props: {
         clientSettings.sidebarThreadSortOrder,
       );
       if (latestThread && latestThread.settledOverride !== "settled") {
-        await navigate({
-          to: "/$environmentId/$threadId",
-          params: buildThreadRouteParams(
-            scopeThreadRef(latestThread.environmentId, latestThread.id),
-          ),
-        });
+        await navigate(
+          routeFamily.thread(scopeThreadRef(latestThread.environmentId, latestThread.id)),
+        );
       } else {
         const navigationResult = await settlePromise(() =>
           handleNewThread(scopeProjectRef(existing.environmentId, existing.id)),
