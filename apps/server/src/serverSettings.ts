@@ -2,6 +2,7 @@ import {
   DEFAULT_SERVER_SETTINGS,
   type McpServerName,
   type McpServerProjectOverride,
+  migrateLegacyZmuxSettings,
   ModelSelection,
   ProjectId,
   ProjectScript,
@@ -661,6 +662,32 @@ function migrateLegacySourceControlSettings(
 const HISTORY_RESTORED_DRIVERS: ReadonlySet<ProviderDriverKind> = new Set(
   ["cursor", "opencode"].map((driver) => ProviderDriverKind.make(driver)),
 );
+const PersistedServerSettings = Schema.Struct({
+  ...ServerSettings.fields,
+  responseStreamingMode: PersistedResponseStreamingMode.pipe(
+    Schema.withDecodingDefault(Effect.succeed("paragraph" as const)),
+  ),
+  projectSettingsOverrides: Schema.Record(
+    ProjectId,
+    Schema.Struct({
+      ...ProjectSettingsOverrides.fields,
+      responseStreamingMode: Schema.optionalKey(PersistedResponseStreamingMode),
+    }),
+  ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+}); // fork-hook: zmux-estate/persisted-server-settings
+// Two-step decode: lenient JSON to unknown, legacy-key migration, then the
+// settings schema. The migration must see the raw object — a composed
+// string-to-struct schema would drop retired keys before it could fold them.
+const LenientUnknownJson = fromLenientJson(Schema.Unknown);
+const decodeLenientUnknownJsonExit = Schema.decodeUnknownExit(LenientUnknownJson);
+const decodeServerSettingsExit = Schema.decodeUnknownExit(PersistedServerSettings); // fork-hook: zmux-estate/decode-server-settings
+const decodeServerSettingsJsonExit = (raw: string) => {
+  const parsed = decodeLenientUnknownJsonExit(raw);
+  if (parsed._tag === "Failure") {
+    return parsed;
+  }
+  return decodeServerSettingsExit(migrateLegacyZmuxSettings(parsed.value));
+};
 
 function migrateLegacyProviderSettings(
   settings: ServerSettings,
