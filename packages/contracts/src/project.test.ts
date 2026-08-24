@@ -17,6 +17,7 @@ import {
   ProjectCreatePayload,
   ProjectUpdatePayload,
   ProjectMutation,
+  ProjectListEntriesInput,
   ProjectTrackedFolders,
   ProjectSearchContentsError,
   ProjectSearchEntriesError,
