@@ -1430,6 +1430,11 @@ export const SETTINGS_SEARCH_ITEMS = [
     desktopOnly: true,
   },
   {
+    id: "github-issue-handoff-prompt",
+    title: "GitHub issue handoff prompt",
+    to: "/settings/source-control",
+  },
+  {
     id: "network-access",
     title: msg("Network access"),
     to: "/settings/access",
