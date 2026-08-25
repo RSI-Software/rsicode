@@ -60,6 +60,7 @@ import {
   type ScopedProjectRef,
 } from "@t3tools/contracts";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import { buildGitHubIssuesActionItemFork } from "./CommandPalette.fork"; // fork-hook: github-issues/command-palette-import
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
@@ -197,10 +198,8 @@ import {
   isWindowsPlatform,
   newProjectId,
 } from "../lib/utils";
-import {
-  buildThreadRouteParams,
-  resolveThreadRouteFamily,
-} from "../threadRoutes";
+import { useThreadRouteFamily } from "../lib/threadRouteNavigation";
+import { buildThreadRouteParams, resolveThreadRouteTarget } from "../threadRoutes";
 import { listRouteTarget, resolveProjectRefFromPathname } from "../projectRoutes"; // fork-hook: project-windows/palette-pr-route-import
 import {
   applyWslEnvironmentConfiguration,
@@ -457,10 +456,7 @@ function OpenCommandPaletteDialog(props: {
   const router = useRouter();
   const navigate = useNavigate();
   const pathname = useLocation({ select: (location) => location.pathname });
-  const routeFamily = useParams({
-    strict: false,
-    select: (params) => resolveThreadRouteFamily(params),
-  });
+  const routeFamily = useThreadRouteFamily();
   const { openChildSearch, setOpen } = props;
   // Keyed by palette session: the intent and restored search only seed this
   // mount, and closing must not change what the closing palette shows.
@@ -1902,6 +1898,12 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+  const githubIssuesActionItem = buildGitHubIssuesActionItemFork({
+    pathname,
+    environments,
+    navigate,
+  }); // fork-hook: github-issues/command-palette-entry
+  if (githubIssuesActionItem) actionItems.push(githubIssuesActionItem); // fork-hook: github-issues/command-palette-entry-push
 
   actionItems.push({
     kind: "action",
