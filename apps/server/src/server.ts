@@ -123,6 +123,7 @@ import * as ServerBrowserStream from "./preview/ServerBrowserStream.ts";
 import * as PreviewBrowser from "./preview/PreviewBrowser.ts";
 import * as ProcessRunner from "./processRunner.ts";
 import * as ZmuxSessionBinder from "./zmux/ZmuxSessionBinder.ts";
+import * as WorktrunkHookRunner from "./worktrunk/WorktrunkHookRunner.ts";
 import * as GitManager from "./git/GitManager.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as Keybindings from "./keybindings.ts";
@@ -310,6 +311,9 @@ const ZmuxSessionBinderLayerLive = ZmuxSessionBinder.layer.pipe(
   Layer.provide(ProcessRunner.layer),
   Layer.provideMerge(layerServerSettings),
 );
+const WorktrunkHookRunnerLayerLive = WorktrunkHookRunner.layer.pipe(
+  Layer.provide(ProcessRunner.layer),
+);
 
 const layerNativeTelemetry = NativeTelemetryClient.layer.pipe(
   Layer.provide(ResourceMonitorBinary.layer),
@@ -490,6 +494,7 @@ const layerGitManager = GitManager.layer.pipe(
   Layer.provideMerge(RuntimeLayer.layerProjectSetupScriptRunner),
   Layer.provideMerge(WorktreeSetupTracker.layer),
   Layer.provideMerge(ZmuxSessionBinderLayerLive),
+  Layer.provideMerge(WorktrunkHookRunnerLayerLive),
   Layer.provideMerge(GitVcsDriver.layer),
   Layer.provideMerge(layerSourceControlProviderRegistry),
   Layer.provideMerge(TextGeneration.layer.pipe(Layer.provide(layerSourceControlProviderRegistry))),
@@ -503,6 +508,7 @@ const layerGit = Layer.empty.pipe(
 const layerGitWorkflow = GitWorkflowService.layer.pipe(
   Layer.provideMerge(layerVcsDriverRegistry),
   Layer.provideMerge(ZmuxSessionBinderLayerLive),
+  Layer.provideMerge(WorktrunkHookRunnerLayerLive),
   Layer.provideMerge(layerGit),
 );
 
@@ -1009,6 +1015,7 @@ const layerMakeRoutes = Layer.mergeAll(
   ),
   Layer.provide(CloudSpeech.layer.pipe(Layer.provide(SecretResolver.layer))),
   Layer.provide(layerServerSettings),
+  Layer.provide(WorktrunkHookRunnerLayerLive),
   Layer.provide(PreviewAutomationBroker.layer),
   Layer.provide(ServerSelfUpdate.layer.pipe(Layer.provide(layerDesktopAppUpdate))),
   Layer.provide(ProviderMaintenanceRunner.layer),
