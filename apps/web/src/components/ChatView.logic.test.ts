@@ -66,6 +66,7 @@ import { derivePhase } from "../session-logic";
 import { makeThreadFixture, makeThreadProjectionFixture } from "../test-fixtures";
 import {
   getAntigravitySendBlockReason,
+  nextTerminalFocusRequestId,
   resolveComposerProviderSelection,
   holdWorktreeSetupSnapshot,
   resolveWorktreeSetupProgress,
@@ -74,6 +75,7 @@ import {
   resetHeldThreadTimeline,
   resolveThreadSwitchTimeline,
   timelineHasEphemeralPreviewUrls,
+  shouldAutoFocusComposerOnThreadChange,
   createLocalDispatchSnapshot,
   deriveCommittedServerUserMessageIds,
   deriveComposerSendState,
