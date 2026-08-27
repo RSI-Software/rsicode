@@ -148,7 +148,7 @@ import {
 } from "../../provider/EventNdjsonLogger.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { resolveCodexLaunchArgs } from "../../provider/codexLaunchArgs.ts";
-import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import { mergeForkProviderInstanceEnvironment as mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment.fork"; // fork-hook: upstream-fixes/provider-instance-env-import
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import {
@@ -158,6 +158,10 @@ import {
   MCP_APP_RESOURCE_SCHEME,
 } from "@t3tools/shared/mcpApp";
 import { snapshotMcpApp } from "../../mcpApps/McpAppSnapshot.ts";
+import {
+  codexThreadIdentityConfig,
+  withoutProviderSessionIdentity,
+} from "@t3tools/provider-core/server/providerSessionEnvironment.fork"; // fork-hook: upstream-fixes/codex-shared-identity-import
 import {
   ProviderAdapterDriverCreateError,
   type ProviderAdapterDriverCreateInput,
@@ -1748,12 +1752,13 @@ function codexStdioMcpServerNames(mcpServers: unknown): ReadonlyArray<string> {
 }
 
 function codexThreadRuntimeParams(input: {
-  readonly threadId: ThreadId | null;
+  readonly threadId?: ThreadId | null; // fork-hook: upstream-fixes/codex-runtime-thread-identity
   readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
   readonly stdioMcpServers?: ReadonlyArray<string>;
   readonly modelSelection?: { readonly model: string };
   readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
   readonly reasoningEffort?: string | undefined;
+  readonly sessionIdentity?: { readonly projectId?: string | undefined }; // fork-hook: upstream-fixes/codex-thread-project-id
 }): {
   readonly cwd?: string;
   readonly model?: string;
@@ -1769,6 +1774,10 @@ function codexThreadRuntimeParams(input: {
           http_headers: { Authorization: mcpSession.authorizationHeader },
         };
   const tools = mcpSession?.tools ?? McpProviderSession.EMPTY_MCP_PROVIDER_SESSION_TOOLS;
+  const forkThreadIdentity = codexThreadIdentityConfig({
+    ...input.sessionIdentity,
+    threadId: input.sessionIdentity === undefined ? undefined : (input.threadId ?? undefined),
+  }); // fork-hook: upstream-fixes/codex-thread-identity
   return {
     ...(input.runtimePolicy?.cwd == null ? {} : { cwd: input.runtimePolicy.cwd }),
     ...(input.modelSelection === undefined ? {} : { model: input.modelSelection.model }),
@@ -1790,6 +1799,7 @@ function codexThreadRuntimeParams(input: {
               ]),
             ),
           }),
+      ...forkThreadIdentity, // fork-hook: upstream-fixes/codex-thread-identity-config
       ...(t3Server === undefined
         ? {}
         : {
@@ -2078,8 +2088,9 @@ export const layerAppServerClientFactory: Layer.Layer<
     return CodexAppServerClientFactory.of({
       open: Effect.fn("CodexAdapterV2.open")(function* (input) {
         const scope = yield* Scope.Scope;
+        const forkSharedEnvironment = withoutProviderSessionIdentity(input.environment); // fork-hook: upstream-fixes/codex-shared-identity
         const environment = {
-          ...codexAppServerEnvironment(input.environment),
+          ...codexAppServerEnvironment(forkSharedEnvironment), // fork-hook: upstream-fixes/codex-shared-identity-env
           ...(input.settings.homePath ? { CODEX_HOME: input.settings.homePath } : {}),
         };
         const binaryPath = input.settings.binaryPath || "codex";
@@ -8771,6 +8782,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                       modelSelection: threadInput.modelSelection,
                       runtimePolicy: threadInput.runtimePolicy,
                       reasoningEffort: codexReasoningEffort(models, threadInput.modelSelection),
+                      sessionIdentity: { projectId: threadInput.projectId }, // fork-hook: upstream-fixes/codex-start-project-id
                     }),
                     threadSource: IdAllocator.isDelegatedTaskThread(threadInput.threadId)
                       ? "subagent"
@@ -8816,9 +8828,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               const resume = resumeNativeThread(nativeThreadId, stdioMcpServers, {
                 excludeTurns: true,
                 ...codexThreadRuntimeParams({
-                  threadId: appThreadId,
                   mcpSession: yield* readMcpSession(appThreadId),
                   stdioMcpServers,
+                  threadId: threadInput.threadId ?? threadInput.providerThread.appThreadId, // fork-hook: upstream-fixes/codex-resume-thread-id
+                  sessionIdentity: { projectId: threadInput.projectId }, // fork-hook: upstream-fixes/codex-resume-project-id
                   ...(threadInput.modelSelection === undefined
                     ? {}
                     : { modelSelection: threadInput.modelSelection }),
@@ -9856,9 +9869,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 yield* resumeNativeThread(threadId, stdioMcpServers, {
                   excludeTurns: true,
                   ...codexThreadRuntimeParams({
-                    threadId: threadInput.providerThread.appThreadId,
                     mcpSession: yield* readMcpSession(threadInput.providerThread.appThreadId),
                     stdioMcpServers,
+                    threadId: threadInput.providerThread.appThreadId, // fork-hook: upstream-fixes/codex-rollback-thread-identity
+                    sessionIdentity: { projectId: threadInput.projectId }, // fork-hook: upstream-fixes/codex-rollback-project-id
                   }),
                 });
               }
@@ -9909,7 +9923,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 excludeTurns: true,
                 ...(boundary.lastTurnId === undefined ? {} : { lastTurnId: boundary.lastTurnId }),
                 ...codexThreadRuntimeParams({
-                  threadId: threadInput.targetThreadId,
+                  threadId: threadInput.targetThreadId, // fork-hook: upstream-fixes/codex-fork-thread-id
+                  sessionIdentity: { projectId: threadInput.projectId }, // fork-hook: upstream-fixes/codex-fork-project-id
                   mcpSession: yield* mcpSessions.read(threadInput.targetThreadId),
                   stdioMcpServers,
                   ...(threadInput.modelSelection === undefined
@@ -10013,3 +10028,5 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
     ),
   });
 });
+
+export { codexThreadRuntimeParams }; // fork-hook: upstream-fixes/codex-runtime-params-export
