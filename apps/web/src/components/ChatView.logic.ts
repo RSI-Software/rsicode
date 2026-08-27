@@ -101,6 +101,7 @@ import {
   terminalContextReference,
 } from "../lib/composerContextRecords";
 import type { ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
+import { isWorktreeEnvMode } from "@t3tools/shared/threadEnvMode.fork"; // fork-hook: worktrunk-hooks/send-env-mode-import
 import type { DraftThreadEnvMode } from "../composerDraftStore";
 import { type ComposerSubmissionIntent } from "../composer-logic";
 import type { ReviewCommentContext } from "../reviewCommentContext";
@@ -754,7 +755,7 @@ export function resolveBackgroundDraftWorkspaceOptions(input: {
     envMode: input.envMode,
     branch: input.branch,
     worktreePath: null,
-    startFromOrigin: input.envMode === "worktree" && input.startFromOrigin,
+    startFromOrigin: isWorktreeEnvMode(input.envMode) && input.startFromOrigin,
   };
 }
 
@@ -1055,6 +1056,7 @@ export async function waitForRevertedMessage(
 export interface LocalDispatchSnapshot {
   startedAt: string;
   preparingWorktree: boolean;
+  preparingWorktrunk?: boolean; // fork-hook: worktrunk-hooks/local-dispatch-preparing-worktrunk
   submissionIntent: ComposerSubmissionIntent;
   /** The send's provider; the thread still names the previous one until the server switches. */
   providerInstanceId: ProviderInstanceId | null;
@@ -1073,6 +1075,7 @@ export function createLocalDispatchSnapshot(
     environmentId?: EnvironmentId;
     preparingWorktree?: boolean;
     latestUserMessageId?: ChatMessage["id"] | null;
+    preparingWorktrunk?: boolean; // fork-hook: worktrunk-hooks/local-dispatch-preparing-worktrunk-option
     submissionIntent?: ComposerSubmissionIntent;
     providerInstanceId?: ProviderInstanceId;
   },
@@ -1085,6 +1088,7 @@ export function createLocalDispatchSnapshot(
       environmentId === undefined ? Date.now() : toServerClock(environmentId, Date.now()),
     ).toISOString(),
     preparingWorktree: Boolean(options?.preparingWorktree),
+    preparingWorktrunk: Boolean(options?.preparingWorktrunk), // fork-hook: worktrunk-hooks/local-dispatch-preparing-worktrunk-snapshot
     submissionIntent: options?.submissionIntent ?? "foreground",
     providerInstanceId: options?.providerInstanceId ?? null,
     latestUserMessageId: options?.latestUserMessageId ?? null,
@@ -1503,7 +1507,7 @@ export function planComposerTurn(input: {
   const isFirstMessage =
     !input.sendQueuesBehindSetup && (!input.isServerThread || input.activeMessageCount === 0);
   const shouldCreateWorktree =
-    isFirstMessage && input.sendEnvMode === "worktree" && !input.worktreePath;
+    isFirstMessage && isWorktreeEnvMode(input.sendEnvMode) && !input.worktreePath; // fork-hook: worktrunk-hooks/send-prepares-worktree
   // A stale Claude session compacts before this message so the turn does not re-read the
   // old history. The message queues behind the /compact run, since steering into it is
   // rejected.
