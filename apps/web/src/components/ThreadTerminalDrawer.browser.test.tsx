@@ -19,6 +19,7 @@ import { AppAtomRegistryProvider, appAtomRegistry } from "../rpc/atomRegistry";
 import { useRightPanelStore } from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { extractTerminalLinks } from "../terminal-links";
+import { terminalAttachmentId } from "../terminalAttachmentIdentity"; // fork-hook: zmux-estate/terminal-resize-test-attachment
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../test/render";
@@ -709,5 +710,6 @@ it("resends a failed resize once in each writable session", async () => {
     environmentId: threadRef.environmentId,
     input: { threadId: threadRef.threadId, terminalId: "term-1", cols: 57, rows: 41 },
   };
+  Object.assign(resize.input, { attachmentId: terminalAttachmentId("term-1") }); // fork-hook: zmux-estate/terminal-resize-test-attachment
   expect(resizes).toEqual([resize, resize, resize]);
 });
