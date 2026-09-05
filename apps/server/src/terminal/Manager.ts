@@ -19,6 +19,7 @@ import {
   TerminalCwdStatError,
   TerminalError,
   TerminalHistoryError,
+  TerminalManagedRetargetError,
   TerminalNotRunningError,
   TerminalProcessChangedError,
   TerminalProviderInstanceNotFoundError,
@@ -91,6 +92,7 @@ import * as PortScanner from "../preview/PortScanner.ts";
 import * as NativeTelemetryClient from "../resourceTelemetry/NativeTelemetryClient.ts";
 import { terminalOutputStream } from "./OutputProtocol.ts";
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
+import * as ZmuxSessionBinder from "../zmux/ZmuxSessionBinder.ts";
 import {
   INITIAL_MANAGED_ATTACHMENT_LIFECYCLE,
   transitionManagedAttachment,
@@ -106,6 +108,7 @@ export {
   TerminalCwdStatError,
   TerminalError,
   TerminalHistoryError,
+  TerminalManagedRetargetError,
   TerminalNotRunningError,
   TerminalProviderInstanceNotFoundError,
   TerminalProviderEnvironmentError,
@@ -162,6 +165,22 @@ const decodeClaudeSettings = Schema.decodeUnknownOption(ClaudeSettings);
 const decodeCodexSettings = Schema.decodeUnknownOption(CodexSettings);
 const ZMUX_RESOLVE_TIMEOUT = "2 seconds";
 const ZMUX_RESOLVE_MAX_OUTPUT_BYTES = 64 * 1024;
+const DEFAULT_ZMUX_ATTACH_READY_TIMEOUT_MS = 5_000;
+// tmux paints the requested grid before emitting readiness. Style/control output and concurrent
+// client redraws can expand each visible cell substantially, so retain fixed headroom and a cap.
+const ZMUX_ATTACH_READY_BASE_BUFFER_BYTES = 64 * 1024;
+const ZMUX_ATTACH_READY_BYTES_PER_CELL = 128;
+const ZMUX_ATTACH_READY_MAX_BUFFER_BYTES = 4 * 1024 * 1024;
+const ZMUX_ATTACH_POST_RECEIPT_MAX_BUFFER_BYTES = 512 * 1024;
+const ZMUX_ATTACH_READY_PREFIX = "\u001b]777;zmux-attach-ready;";
+const ZMUX_ATTACH_READY_SUFFIX = "\u001b\\";
+
+function zmuxAttachReadyBufferLimit(cols: number, rows: number): number {
+  return Math.min(
+    ZMUX_ATTACH_READY_MAX_BUFFER_BYTES,
+    ZMUX_ATTACH_READY_BASE_BUFFER_BYTES + cols * rows * ZMUX_ATTACH_READY_BYTES_PER_CELL,
+  );
+}
 
 const ZmuxSessionResolution = Schema.Struct({
   workspace: Schema.String.check(Schema.isNonEmpty()),
@@ -169,12 +188,32 @@ const ZmuxSessionResolution = Schema.Struct({
   target: Schema.String.check(Schema.isNonEmpty()),
   tmuxName: Schema.String.check(Schema.isNonEmpty()),
   nativeId: Schema.String.check(Schema.isNonEmpty()),
+  serverId: Schema.NullOr(Schema.String.check(Schema.isNonEmpty())),
+  createdAt: Schema.NullOr(Schema.Int.check(Schema.isGreaterThan(0))),
   state: Schema.Literals(["live", "restorable", "missing"]),
   match: Schema.Literals(["worktree", "workspace-main"]),
 });
 const decodeZmuxSessionResolution = Schema.decodeUnknownEffect(
   Schema.fromJsonString(ZmuxSessionResolution),
 );
+const ZmuxAttachReadyReceipt = Schema.Struct({
+  v: Schema.Literal(1),
+  nonce: Schema.String,
+  logicalTarget: Schema.String,
+  requestedSessionId: Schema.String.check(Schema.isNonEmpty()),
+  requestedTmuxName: Schema.String.check(Schema.isNonEmpty()),
+  requestedServerId: Schema.String.check(Schema.isNonEmpty()),
+  requestedCreatedAt: Schema.Int.check(Schema.isGreaterThan(0)),
+  sessionId: Schema.String.check(Schema.isNonEmpty()),
+  tmuxName: Schema.String.check(Schema.isNonEmpty()),
+  serverId: Schema.String.check(Schema.isNonEmpty()),
+  createdAt: Schema.Int.check(Schema.isGreaterThan(0)),
+  clientPid: Schema.Int.check(Schema.isGreaterThan(0)),
+});
+const decodeZmuxAttachReadyReceipt = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(ZmuxAttachReadyReceipt),
+);
+const isTerminalManagedRetargetError = Schema.is(TerminalManagedRetargetError);
 
 class TerminalSubprocessCheckError extends Schema.TaggedError<TerminalSubprocessCheckError>()(
   "TerminalSubprocessCheckError",
@@ -339,7 +378,36 @@ export interface ShellCandidate {
 interface ZmuxLaunchResolution {
   readonly candidate: ShellCandidate | null;
   readonly target: string | null;
+  readonly nativeId: string | null;
+  readonly tmuxName: string | null;
+  readonly serverId: string | null;
+  readonly createdAt: number | null;
   readonly notice: string | null;
+  readonly failureReason:
+    | "command-unavailable"
+    | "resolve-timeout"
+    | "invalid-protocol"
+    | "missing-session"
+    | "binding-conflict"
+    | null;
+}
+
+interface PreparedManagedRetarget {
+  readonly process: PtyAdapter.PtyProcess;
+  readonly shell: string; // fork-hook: zmux-estate/retarget-shell
+  readonly shellLabel: string;
+  readonly candidate: ShellCandidate;
+  readonly target: string;
+  readonly spawnEnv: NodeJS.ProcessEnv;
+  readonly activate: (
+    onData: (data: string) => void,
+    onExit: (event: PtyAdapter.PtyExitEvent) => void,
+  ) => void;
+  readonly unsubscribeData: () => void;
+  readonly unsubscribeExit: () => void;
+  readonly dispose: () => void;
+  readonly checkAndReserve: Effect.Effect<void, TerminalManagedRetargetError>;
+  readonly commit: () => void;
 }
 
 type ZmuxSessionMatch = "worktree" | "workspace-main";
@@ -370,6 +438,7 @@ interface TerminalStartInput {
 interface TerminalSessionState {
   threadId: string;
   terminalId: string;
+  attachmentId: string | null;
   cwd: string;
   worktreePath: string | null;
   status: TerminalSessionStatus | "suspended";
@@ -445,6 +514,7 @@ type DrainProcessEventAction =
 interface RetainedManagedSessionIdentity {
   readonly threadId: string;
   readonly terminalId: string;
+  readonly attachmentId: string | null;
   readonly cwd: string;
   readonly worktreePath: string | null;
   readonly cols: number;
@@ -525,6 +595,7 @@ function snapshot(
   return {
     threadId: session.threadId,
     terminalId: session.terminalId,
+    ...(session.attachmentId ? { attachmentId: session.attachmentId } : {}),
     cwd: session.cwd,
     worktreePath: session.worktreePath,
     status: session.status === "suspended" ? "running" : session.status,
@@ -548,6 +619,7 @@ function summary(session: TerminalSessionState): TerminalSummary {
   return {
     threadId: session.threadId,
     terminalId: session.terminalId,
+    ...(session.attachmentId ? { attachmentId: session.attachmentId } : {}),
     cwd: session.cwd,
     worktreePath: session.worktreePath,
     status: session.status === "suspended" ? "running" : session.status,
@@ -1816,9 +1888,11 @@ function joinHistoryFileName(threadPart: string, terminalPart: string | null): s
   return terminalPart === null ? `${threadPart}.log` : `${threadPart}_${terminalPart}.log`;
 }
 
-function toSessionKey(threadId: string, terminalId: string): string {
-  return `${threadId}\u0000${terminalId}`;
+function toSessionKey(threadId: string, terminalId: string, attachmentId?: string | null): string {
+  return JSON.stringify([threadId, terminalId, attachmentId ?? null]);
 }
+const SessionKey = Schema.Tuple([Schema.String, Schema.String, Schema.NullOr(Schema.String)]); // fork-hook: zmux-estate/persist-history-key
+const decodeSessionKey = Schema.decodeOption(Schema.fromJsonString(SessionKey)); // fork-hook: zmux-estate/persist-history-key
 
 function shouldExcludeTerminalEnvKey(key: string): boolean {
   const normalizedKey = key.toUpperCase();
@@ -1915,6 +1989,9 @@ interface TerminalManagerOptions {
   processKillGraceMs?: number;
   managedAttachmentSuspendGraceMs?: number;
   managedAttachmentFirstAttachDeadlineMs?: number;
+  managedRetargetReadyDeadline?: Effect.Effect<void>;
+  managedRetargetCommitBarrier?: Effect.Effect<void>;
+  managedRetargetAdoptionBarrier?: Effect.Effect<void>;
   maxRetainedInactiveSessions?: number;
   registerTerminalProcesses?: (input: {
     readonly threadId: string;
@@ -1933,6 +2010,7 @@ interface TerminalManagerOptions {
     TerminalProviderInstanceNotFoundError | TerminalProviderEnvironmentError
   >;
   terminalSessionMode?: Effect.Effect<TerminalSessionMode>;
+  ensureZmuxSession?: ZmuxSessionBinder.ZmuxSessionBinder["Service"]["ensure"];
 }
 
 export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
@@ -1998,6 +2076,7 @@ export const make = Effect.fn("TerminalManager.make")(function* (
       env,
     }),
   );
+  const zmuxSessionBinder = yield* ZmuxSessionBinder.ZmuxSessionBinder;
   return yield* makeWithOptions({
     logsDir: terminalLogsDir,
     ptyAdapter,
@@ -2015,6 +2094,7 @@ export const make = Effect.fn("TerminalManager.make")(function* (
       Effect.map((settings) => settings.terminalSessionMode),
       Effect.orElseSucceed(() => "shell" as const),
     ),
+    ensureZmuxSession: zmuxSessionBinder.ensure,
   });
 });
 
@@ -2199,6 +2279,10 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     options.managedAttachmentFirstAttachDeadlineMs ??
       DEFAULT_MANAGED_ATTACHMENT_FIRST_ATTACH_DEADLINE_MS,
   );
+  const managedRetargetReadyDeadline =
+    options.managedRetargetReadyDeadline ?? Effect.sleep(DEFAULT_ZMUX_ATTACH_READY_TIMEOUT_MS);
+  const managedRetargetCommitBarrier = options.managedRetargetCommitBarrier ?? Effect.void;
+  const managedRetargetAdoptionBarrier = options.managedRetargetAdoptionBarrier ?? Effect.void;
   const maxRetainedInactiveSessions = Math.max(
     0,
     options.maxRetainedInactiveSessions ?? DEFAULT_MAX_RETAINED_INACTIVE_SESSIONS,
@@ -2228,23 +2312,62 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       return {
         candidate: null,
         target: null,
-        notice: `zmux: command unavailable for ${targetDir} — plain shell`,
+        nativeId: null,
+        tmuxName: null,
+        serverId: null,
+        createdAt: null,
+        notice: `zmux: command unavailable for ${targetDir} (plain shell)`, // fork-hook: zmux-estate/plain-shell-notice
+        failureReason: "command-unavailable",
       } satisfies ZmuxLaunchResolution;
     }
-    if (result.success.code !== 0 || result.success.timedOut) {
+    if (result.success.timedOut) {
       return {
         candidate: null,
         target: null,
-        notice: `zmux: no managed session for ${targetDir} — plain shell`,
+        nativeId: null,
+        tmuxName: null,
+        serverId: null,
+        createdAt: null,
+        notice: `zmux: session resolution timed out for ${targetDir} (plain shell)`, // fork-hook: zmux-estate/plain-shell-notice
+        failureReason: "resolve-timeout",
+      } satisfies ZmuxLaunchResolution;
+    }
+    if (result.success.code !== 0) {
+      return {
+        candidate: null,
+        target: null,
+        nativeId: null,
+        tmuxName: null,
+        serverId: null,
+        createdAt: null,
+        notice: `zmux: no managed session for ${targetDir} (plain shell)`, // fork-hook: zmux-estate/plain-shell-notice
+        failureReason: "missing-session",
       } satisfies ZmuxLaunchResolution;
     }
 
     const decoded = yield* Effect.result(decodeZmuxSessionResolution(result.success.stdout));
-    if (decoded._tag === "Failure" || decoded.success.state === "missing") {
+    if (decoded._tag === "Failure") {
       return {
         candidate: null,
         target: null,
-        notice: `zmux: no managed session for ${targetDir} — plain shell`,
+        nativeId: null,
+        tmuxName: null,
+        serverId: null,
+        createdAt: null,
+        notice: `zmux: invalid session response for ${targetDir} (plain shell)`, // fork-hook: zmux-estate/plain-shell-notice
+        failureReason: "invalid-protocol",
+      } satisfies ZmuxLaunchResolution;
+    }
+    if (decoded.success.state === "missing") {
+      return {
+        candidate: null,
+        target: null,
+        nativeId: null,
+        tmuxName: null,
+        serverId: null,
+        createdAt: null,
+        notice: `zmux: no managed session for ${targetDir} (plain shell)`, // fork-hook: zmux-estate/plain-shell-notice
+        failureReason: "missing-session",
       } satisfies ZmuxLaunchResolution;
     }
     const mismatchNotice = mismatchedZmuxSessionNotice(
@@ -2256,7 +2379,12 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       return {
         candidate: null,
         target: null,
+        nativeId: null,
+        tmuxName: null,
+        serverId: null,
+        createdAt: null,
         notice: mismatchNotice,
+        failureReason: "binding-conflict",
       } satisfies ZmuxLaunchResolution;
     }
 
@@ -2267,7 +2395,54 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         cwd: targetDir,
       },
       target: decoded.success.target,
+      nativeId: decoded.success.nativeId,
+      tmuxName: decoded.success.tmuxName,
+      serverId: decoded.success.serverId,
+      createdAt: decoded.success.createdAt,
       notice: null,
+      failureReason: null,
+    } satisfies ZmuxLaunchResolution;
+  });
+
+  const ensureZmuxSession = Effect.fn("terminal.ensureZmuxSession")(function* (
+    targetDir: string,
+    expectedMatch: ZmuxSessionMatch,
+  ) {
+    if (!options.ensureZmuxSession) {
+      return yield* resolveZmuxSession(targetDir, expectedMatch, baseEnv);
+    }
+    const result = yield* options.ensureZmuxSession(targetDir);
+    if (result.status !== "ensured") {
+      const detail =
+        result.status === "failed"
+          ? `${result.notice.summary}: ${result.notice.detail}`
+          : result.status === "unavailable"
+            ? "zmux command is unavailable"
+            : "managed zmux sessions are disabled";
+      return {
+        candidate: null,
+        target: null,
+        nativeId: null,
+        tmuxName: null,
+        serverId: null,
+        createdAt: null,
+        notice: `zmux: ${detail}`,
+        failureReason: result.status === "unavailable" ? "command-unavailable" : "missing-session",
+      } satisfies ZmuxLaunchResolution;
+    }
+    return {
+      candidate: {
+        shell: "zmux",
+        args: ["open", result.workspace, result.session],
+        cwd: targetDir,
+      },
+      target: result.target,
+      nativeId: null,
+      tmuxName: null,
+      serverId: null,
+      createdAt: null,
+      notice: null,
+      failureReason: null,
     } satisfies ZmuxLaunchResolution;
   });
 
@@ -2387,7 +2562,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       ),
     );
 
-  const historyPath = (threadId: string, terminalId: string) => {
+  const historyPath = (threadId: string, terminalId: string, attachmentId?: string | null) => {
+    if (attachmentId) return attachmentHistoryPathFork(threadId, terminalId, attachmentId); // fork-hook: zmux-estate/attachment-history-path
     const encoded = encodedHistoryPath(threadId, terminalId);
     if (path.basename(encoded).length <= MAX_HISTORY_FILENAME_BYTES) return encoded;
     return path.join(
@@ -2398,6 +2574,23 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       ),
     );
   };
+  const attachmentHistoryPathFork = (
+    threadId: string,
+    terminalId: string,
+    attachmentId: string,
+  ) => {
+    // "." is outside base64url, so an attachment's history never collides with a shared one.
+    const encodedName = joinHistoryFileName(
+      encodedHistoryThreadPart(threadId),
+      `${Base64Url.encode(terminalId)}.${Base64Url.encode(attachmentId)}`,
+    );
+    if (encodedName.length <= MAX_FILE_NAME_BYTES) return path.join(logsDir, encodedName);
+    const hashedTerminalPart = `${hashId(terminalId)}.${hashId(attachmentId)}`;
+    return path.join(
+      logsDir,
+      joinHistoryFileName(hashedHistoryThreadPart(threadId), hashedTerminalPart),
+    );
+  }; // fork-hook: zmux-estate/attachment-history-path-fork
 
   const legacyHistoryName = (threadId: string) => `${legacySafeThreadId(threadId)}.log`;
   // Legacy names in the current "terminal_" namespace would alias another thread's history,
@@ -2710,10 +2903,15 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         yield* Effect.sleep(DEFAULT_PERSIST_DEBOUNCE_MS);
       }
 
-      const [threadId, terminalId] = sessionKey.split("\u0000");
-      if (!threadId || !terminalId) {
+      const parsed = Schema.decodeUnknownOption(
+        Schema.fromJsonString(
+          Schema.Tuple([Schema.String, Schema.String, Schema.NullOr(Schema.String)]),
+        ),
+      )(sessionKey);
+      if (Option.isNone(parsed)) {
         return;
       }
+      const [threadId, terminalId, attachmentId] = parsed.value;
 
       const update = request.history.persistenceUpdate(
         request.immediate ? undefined : persistedHistory.get(request.history),
@@ -2723,9 +2921,9 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       // never from an uncertain file offset.
       persistedHistory.delete(request.history);
       yield* fileSystem
-        .writeFileString(historyPath(threadId, terminalId), update.data, {
+        .writeFileString(historyPath(threadId, terminalId, attachmentId), update.data, {
           flag: update.append ? "a" : "w",
-        })
+        }) // fork-hook: zmux-estate/persist-history-write
         .pipe(
           Effect.tap(() => Effect.sync(() => persistedHistory.set(request.history, update.cursor))),
           Effect.catch((error) =>
@@ -2742,9 +2940,10 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
   const queuePersist = Effect.fn("terminal.queuePersist")(function* (
     threadId: string,
     terminalId: string,
+    attachmentId: string | null,
     history: BoundedTerminalHistory,
   ) {
-    yield* persistWorker.enqueue(toSessionKey(threadId, terminalId), {
+    yield* persistWorker.enqueue(toSessionKey(threadId, terminalId, attachmentId), {
       history,
       immediate: false,
     });
@@ -2753,20 +2952,22 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
   const flushPersist = Effect.fn("terminal.flushPersist")(function* (
     threadId: string,
     terminalId: string,
+    attachmentId: string | null,
   ) {
-    yield* persistWorker.drainKey(toSessionKey(threadId, terminalId));
+    yield* persistWorker.drainKey(toSessionKey(threadId, terminalId, attachmentId));
   });
 
   const persistHistory = Effect.fn("terminal.persistHistory")(function* (
     threadId: string,
     terminalId: string,
+    attachmentId: string | null,
     history: BoundedTerminalHistory,
   ) {
-    yield* persistWorker.enqueue(toSessionKey(threadId, terminalId), {
+    yield* persistWorker.enqueue(toSessionKey(threadId, terminalId, attachmentId), {
       history,
       immediate: true,
     });
-    yield* flushPersist(threadId, terminalId);
+    yield* flushPersist(threadId, terminalId, attachmentId);
   });
 
   const readHistoryTail = Effect.fn("terminal.readHistoryTail")(function* (filePath: string) {
@@ -2816,8 +3017,21 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
   const readHistory = Effect.fn("terminal.readHistory")(function* (
     threadId: string,
     terminalId: string,
+    attachmentId: string | null,
   ) {
-    const nextPath = historyPath(threadId, terminalId);
+    const nextPath = historyPath(threadId, terminalId, attachmentId);
+    if (attachmentId !== null) {
+      const readError = (cause: unknown) =>
+        new TerminalHistoryError({ operation: "read", threadId, terminalId, cause });
+      if (!(yield* historyExists(nextPath).pipe(Effect.mapError(readError)))) {
+        return new BoundedTerminalHistory(historyLineLimit, "", historyByteLimit);
+      }
+      const { history: raw } = yield* readHistoryTail(nextPath).pipe(
+        Effect.scoped,
+        Effect.mapError(readError),
+      );
+      return new BoundedTerminalHistory(historyLineLimit, raw, historyByteLimit);
+    } // fork-hook: zmux-estate/attachment-history-own-file
     for (const sourcePath of historyPaths(threadId, terminalId)) {
       const migrating = sourcePath !== nextPath;
       const operation = migrating ? "migrate" : "read";
@@ -2888,7 +3102,17 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
   const deleteHistory = Effect.fn("terminal.deleteHistory")(function* (
     threadId: string,
     terminalId: string,
+    attachmentId: string | null,
   ) {
+    if (attachmentId !== null) {
+      return yield* fileSystem
+        .remove(historyPath(threadId, terminalId, attachmentId), { force: true })
+        .pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("failed to delete terminal history", { threadId, terminalId, error }),
+          ),
+        );
+    } // fork-hook: zmux-estate/legacy-history-default-attachment
     yield* Effect.forEach(
       historyPaths(threadId, terminalId),
       (filePath) =>
@@ -2960,17 +3184,19 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
   const getSession = Effect.fn("terminal.getSession")(function* (
     threadId: string,
     terminalId: string,
+    attachmentId?: string | null,
   ): Effect.fn.Return<Option.Option<TerminalSessionState>> {
     return yield* Effect.map(readManagerState, (state) =>
-      Option.fromNullishOr(state.sessions.get(toSessionKey(threadId, terminalId))),
+      Option.fromNullishOr(state.sessions.get(toSessionKey(threadId, terminalId, attachmentId))),
     );
   });
 
   const requireSession = Effect.fn("terminal.requireSession")(function* (
     threadId: string,
     terminalId: string,
+    attachmentId?: string | null,
   ): Effect.fn.Return<TerminalSessionState, TerminalSessionLookupError> {
-    return yield* Effect.flatMap(getSession(threadId, terminalId), (session) =>
+    return yield* Effect.flatMap(getSession(threadId, terminalId, attachmentId), (session) =>
       Effect.fromOption(session, () => new TerminalSessionLookupError({ threadId, terminalId })),
     );
   });
@@ -3061,6 +3287,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
             type: "output",
             threadId: session.threadId,
             terminalId: session.terminalId,
+            ...(session.attachmentId ? { attachmentId: session.attachmentId } : {}),
             sequence: eventStamp.sequence,
             history: sanitized.visibleText.length > 0 ? session.history : null,
             data: nextEvent.data,
@@ -3092,6 +3319,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
           process,
           threadId: session.threadId,
           terminalId: session.terminalId,
+          ...(session.attachmentId ? { attachmentId: session.attachmentId } : {}),
           sequence: eventStamp.sequence,
           exitCode: session.exitCode,
           exitSignal: session.exitSignal,
@@ -3104,13 +3332,19 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
 
       if (action.type === "output") {
         if (action.history !== null) {
-          yield* queuePersist(action.threadId, action.terminalId, action.history);
+          yield* queuePersist(
+            action.threadId,
+            action.terminalId,
+            session.attachmentId,
+            action.history,
+          );
         }
 
         yield* publishEvent({
           type: "output",
           threadId: action.threadId,
           terminalId: action.terminalId,
+          ...(session.attachmentId ? { attachmentId: session.attachmentId } : {}),
           sequence: action.sequence,
           data: action.data,
         });
@@ -3127,6 +3361,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       yield* unregisterTerminal({
         threadId: action.threadId,
         terminalId: action.terminalId,
+        ...(session.attachmentId ? { attachmentId: session.attachmentId } : {}),
       });
       yield* publishEvent({
         type: "exited",
@@ -3175,7 +3410,27 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     notice: string,
   ) {
     session.history.append(`${notice}\r\n`);
-    yield* persistHistory(session.threadId, session.terminalId, session.history);
+    yield* persistHistory(
+      session.threadId,
+      session.terminalId,
+      session.attachmentId,
+      session.history,
+    );
+  });
+
+  const publishSessionNotice = Effect.fn("terminal.publishSessionNotice")(function* (
+    session: TerminalSessionState,
+    notice: string,
+  ) {
+    const data = `\r\n[terminal] ${notice}\r\n`;
+    const processPid = session.pid;
+    if (processPid === null || !session.process) {
+      yield* appendSessionNotice(session, `[terminal] ${notice}`);
+      return;
+    }
+    if (enqueueProcessEvent(session, processPid, { type: "output", data })) {
+      yield* drainProcessEvents(session, processPid);
+    }
   });
 
   const trySpawn = Effect.fn("terminal.trySpawn")(function* (
@@ -3184,8 +3439,10 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     session: TerminalSessionState,
     index = 0,
     lastError: PtyAdapter.PtySpawnError | Cause.TimeoutError | null = null,
+    cols = session.cols,
+    rows = session.rows,
   ): Effect.fn.Return<
-    { process: PtyAdapter.PtyProcess; shellLabel: string; candidate: ShellCandidate },
+    { process: PtyAdapter.PtyProcess; shell: string; shellLabel: string },
     PtyAdapter.PtySpawnError | Cause.TimeoutError
   > {
     const candidate = shellCandidates[index];
@@ -3240,7 +3497,9 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
                 adapter: "terminal-manager",
                 shell: candidate.shell,
               })),
-      );
+        cols,
+        rows,
+      ); // fork-hook: zmux-estate/spawn-fallback-grid
     }
 
     const launch = yield* agentScope
@@ -3258,8 +3517,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         shell: launch.command,
         ...(launch.args.length > 0 ? { args: [...launch.args] } : {}),
         cwd: candidate.cwd ?? session.cwd,
-        cols: session.cols,
-        rows: session.rows,
+        cols,
+        rows,
         env: spawnEnv,
       }),
     );
@@ -3269,7 +3528,6 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         process: attempt.success,
         shell: candidate.shell,
         shellLabel: formatShellCandidate(candidate),
-        candidate,
       };
     }
 
@@ -3284,17 +3542,311 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       session,
       index + 1,
       Cause.isTimeoutError(lastError) ? lastError : spawnError,
+      cols,
+      rows,
+    ); // fork-hook: zmux-estate/spawn-fallback-grid
+  });
+
+  const prepareManagedRetarget = Effect.fn("terminal.prepareManagedRetarget")(function* (
+    session: TerminalSessionState,
+    input: TerminalStartInput,
+  ): Effect.fn.Return<PreparedManagedRetarget | null, TerminalError> {
+    if ((yield* terminalSessionMode) !== "zmux") return null;
+
+    const worktreePath = input.worktreePath ?? null;
+    if (worktreePath !== null) {
+      yield* assertValidCwd(worktreePath);
+      const [realCwd, realWorktreePath] = yield* Effect.all([
+        fileSystem.realPath(input.cwd),
+        fileSystem.realPath(worktreePath),
+      ]).pipe(Effect.mapError((cause) => new TerminalCwdStatError({ cwd: worktreePath, cause })));
+      const relativeCwd = path.relative(realWorktreePath, realCwd);
+      if (
+        relativeCwd === ".." ||
+        relativeCwd.startsWith(`..${path.sep}`) ||
+        path.isAbsolute(relativeCwd)
+      ) {
+        return yield* new TerminalManagedRetargetError({
+          cwd: input.cwd,
+          worktreePath,
+          reason: "cwd-outside-worktree",
+        });
+      }
+    }
+
+    const targetDir = worktreePath ?? input.cwd;
+    const expectedMatch = worktreePath === null ? "workspace-main" : "worktree";
+    const spawnEnv = stripInheritedTmuxEnv(
+      createTerminalSpawnEnv(baseEnv, normalizedRuntimeEnv(input.env), platform), // fork-hook: zmux-estate/retarget-spawn-env-platform
     );
+    const resolved = yield* resolveZmuxSession(targetDir, expectedMatch, spawnEnv);
+    if (!resolved.candidate || !resolved.target) {
+      return yield* new TerminalManagedRetargetError({
+        cwd: input.cwd,
+        worktreePath,
+        reason: resolved.failureReason ?? "invalid-protocol",
+      });
+    }
+
+    const nonce = NodeCrypto.randomBytes(24).toString("base64url");
+    const readyCandidate: ShellCandidate = {
+      ...resolved.candidate,
+      args: [...(resolved.candidate.args ?? []), "--ready-token", nonce],
+    };
+    const spawned = yield* trySpawn(
+      [readyCandidate],
+      spawnEnv,
+      session,
+      0,
+      null,
+      input.cols,
+      input.rows,
+    ).pipe(
+      Effect.mapError(
+        (cause) =>
+          new TerminalManagedRetargetError({
+            cwd: input.cwd,
+            worktreePath,
+            reason: "attach-failed",
+            target: resolved.target ?? undefined,
+            cause,
+          }),
+      ),
+    );
+    const readiness = yield* Deferred.make<void, TerminalManagedRetargetError>();
+    const bufferedEvents: Array<PendingProcessEvent> = [];
+    const framePrefix = `${ZMUX_ATTACH_READY_PREFIX}${nonce};`;
+    const readyBufferLimit = zmuxAttachReadyBufferLimit(input.cols, input.rows);
+    let pendingData = "";
+    let preReceiptOutputBytes = 0;
+    let postReceiptOutputBytes = 0;
+    let receiptFound = false;
+    let readinessFailed = false;
+    let readinessOverflow: TerminalManagedRetargetError | null = null;
+    let exited: PtyAdapter.PtyExitEvent | null = null;
+    let reserved = false;
+    let committed = false;
+    const failReadinessOverflow = (cause: string) => {
+      if (readinessFailed) return;
+      const error = new TerminalManagedRetargetError({
+        cwd: input.cwd,
+        worktreePath,
+        reason: "readiness-overflow",
+        target: resolved.target ?? undefined,
+        cause: new Error(cause),
+      });
+      readinessFailed = true;
+      readinessOverflow = error;
+      pendingData = "";
+      bufferedEvents.length = 0;
+      runFork(Deferred.fail(readiness, error).pipe(Effect.asVoid));
+    };
+    const bufferPreReceiptOutput = (data: string) => {
+      if (data.length === 0) return;
+      preReceiptOutputBytes += Buffer.byteLength(data);
+      if (preReceiptOutputBytes > readyBufferLimit) {
+        failReadinessOverflow("managed attachment exceeded the pre-receipt output limit");
+        return;
+      }
+      bufferedEvents.push({ type: "output", data });
+    };
+    const bufferPostReceiptOutput = (data: string) => {
+      if (data.length === 0) return;
+      if (!reserved) {
+        postReceiptOutputBytes += Buffer.byteLength(data);
+        if (postReceiptOutputBytes > ZMUX_ATTACH_POST_RECEIPT_MAX_BUFFER_BYTES) {
+          failReadinessOverflow("managed attachment exceeded the post-receipt output limit");
+          return;
+        }
+      }
+      // PtyProcess has no redraw primitive. Once the source has been reserved for replacement,
+      // retain this brief adoption-window output losslessly rather than truncate an escape stream.
+      bufferedEvents.push({ type: "output", data });
+    };
+    let dataSink = (data: string) => {
+      if (readinessFailed) return;
+      if (receiptFound) {
+        bufferPostReceiptOutput(data);
+        return;
+      }
+      pendingData += data;
+      if (preReceiptOutputBytes + Buffer.byteLength(pendingData) > readyBufferLimit) {
+        failReadinessOverflow("managed attachment exceeded the pre-receipt output limit");
+        return;
+      }
+      const frameStart = pendingData.indexOf(framePrefix);
+      if (frameStart < 0) {
+        const retainedLength = Math.min(pendingData.length, framePrefix.length - 1);
+        bufferPreReceiptOutput(pendingData.slice(0, pendingData.length - retainedLength));
+        if (readinessFailed) return;
+        pendingData = pendingData.slice(pendingData.length - retainedLength);
+        return;
+      }
+      const payloadStart = frameStart + framePrefix.length;
+      const frameEnd = pendingData.indexOf(ZMUX_ATTACH_READY_SUFFIX, payloadStart);
+      if (frameEnd < 0) return;
+
+      bufferPreReceiptOutput(pendingData.slice(0, frameStart));
+      if (readinessFailed) return;
+      const payload = pendingData.slice(payloadStart, frameEnd);
+      const postReceiptData = pendingData.slice(frameEnd + ZMUX_ATTACH_READY_SUFFIX.length);
+      pendingData = "";
+      receiptFound = true;
+      bufferPostReceiptOutput(postReceiptData);
+      if (readinessFailed) return;
+      runFork(
+        decodeZmuxAttachReadyReceipt(payload).pipe(
+          Effect.filterOrFail(
+            (receipt) =>
+              receipt.nonce === nonce &&
+              receipt.logicalTarget === resolved.target &&
+              receipt.requestedSessionId === resolved.nativeId &&
+              receipt.requestedTmuxName === resolved.tmuxName &&
+              (resolved.serverId === null || receipt.requestedServerId === resolved.serverId) &&
+              (resolved.createdAt === null || receipt.requestedCreatedAt === resolved.createdAt),
+            () =>
+              new TerminalManagedRetargetError({
+                cwd: input.cwd,
+                worktreePath,
+                reason: "invalid-protocol",
+                target: resolved.target ?? undefined,
+              }),
+          ),
+          Effect.mapError((cause) =>
+            isTerminalManagedRetargetError(cause)
+              ? cause
+              : new TerminalManagedRetargetError({
+                  cwd: input.cwd,
+                  worktreePath,
+                  reason: "invalid-protocol",
+                  target: resolved.target ?? undefined,
+                  cause,
+                }),
+          ),
+          Effect.andThen(Effect.yieldNow),
+          Effect.flatMap(() => Deferred.succeed(readiness, undefined)),
+          Effect.catch((error) => Deferred.fail(readiness, error)),
+          Effect.asVoid,
+        ),
+      );
+    };
+    let exitSink = (event: PtyAdapter.PtyExitEvent) => {
+      exited = event;
+      if (receiptFound) bufferPostReceiptOutput(pendingData);
+      else bufferPreReceiptOutput(pendingData);
+      pendingData = "";
+      bufferedEvents.push({ type: "exit", event });
+      runFork(
+        Deferred.fail(
+          readiness,
+          new TerminalManagedRetargetError({
+            cwd: input.cwd,
+            worktreePath,
+            reason: "attach-failed",
+            target: resolved.target ?? undefined,
+            cause: new Error(
+              `managed attachment exited before readiness (code ${event.exitCode}, signal ${event.signal ?? "none"})`,
+            ),
+          }),
+        ).pipe(Effect.asVoid),
+      );
+    };
+    const unsubscribeData = spawned.process.onData((data) => dataSink(data));
+    const unsubscribeExit = spawned.process.onExit((event) => exitSink(event));
+    yield* Deferred.await(readiness).pipe(
+      Effect.raceFirst(
+        managedRetargetReadyDeadline.pipe(
+          Effect.andThen(
+            Effect.fail(
+              new TerminalManagedRetargetError({
+                cwd: input.cwd,
+                worktreePath,
+                reason: "attach-timeout",
+                target: resolved.target ?? undefined,
+              }),
+            ),
+          ),
+        ),
+      ),
+      Effect.onExit((exit) =>
+        Exit.isFailure(exit)
+          ? Effect.sync(() => {
+              unsubscribeData();
+              unsubscribeExit();
+              spawned.process.kill("SIGTERM");
+            })
+          : Effect.void,
+      ),
+    );
+    return {
+      ...spawned,
+      candidate: resolved.candidate,
+      target: resolved.target,
+      spawnEnv,
+      unsubscribeData,
+      unsubscribeExit,
+      checkAndReserve: Effect.suspend(() => {
+        if (reserved) return Effect.void;
+        if (readinessOverflow) return Effect.fail(readinessOverflow);
+        if (exited) {
+          return Effect.fail(
+            new TerminalManagedRetargetError({
+              cwd: input.cwd,
+              worktreePath,
+              reason: "attach-failed",
+              target: resolved.target ?? undefined,
+              cause: new Error(
+                `managed attachment exited before commit (code ${exited.exitCode}, signal ${exited.signal ?? "none"})`,
+              ),
+            }),
+          );
+        }
+        reserved = true;
+        return Effect.void;
+      }),
+      activate: (onData, onExit) => {
+        dataSink = onData;
+        exitSink = onExit;
+        for (const event of bufferedEvents.splice(0)) {
+          if (event.type === "output") onData(event.data);
+          else onExit(event.event);
+        }
+      },
+      commit: () => {
+        committed = true;
+      },
+      dispose: () => {
+        if (committed) return;
+        unsubscribeData();
+        unsubscribeExit();
+        spawned.process.kill("SIGTERM");
+      },
+    };
   });
 
   const startSession = Effect.fn("terminal.startSession")(function* (
     session: TerminalSessionState,
     input: TerminalStartInput,
     eventType: "started" | "restarted" | "resumed",
+    preparedRetarget: PreparedManagedRetarget | null = null,
   ): Effect.fn.Return<void, TerminalError> {
     const resumeIdentity = eventType === "resumed" ? session.managedSessionIdentity : null;
     yield* cancelManagedSuspendFiber(session);
     yield* stopProcess(session);
+    if (preparedRetarget) {
+      yield* managedRetargetAdoptionBarrier;
+      session.history.clear();
+      session.pendingHistoryControlSequence = "";
+      session.pendingProcessEvents = [];
+      session.pendingProcessEventIndex = 0;
+      session.processEventDrainRunning = false;
+      yield* persistHistory(
+        session.threadId,
+        session.terminalId,
+        session.attachmentId,
+        session.history,
+      );
+    }
     yield* Effect.annotateCurrentSpan({
       "terminal.thread_id": session.threadId,
       "terminal.id": session.terminalId,
@@ -3311,6 +3863,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       session.worktreePath = input.worktreePath ?? null;
       session.cols = input.cols;
       session.rows = input.rows;
+      if (preparedRetarget) session.runtimeEnv = normalizedRuntimeEnv(input.env);
       session.exitCode = null;
       session.exitSignal = null;
       if (eventType !== "resumed") {
@@ -3331,6 +3884,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
 
     let ptyProcess: PtyAdapter.PtyProcess | null = null;
     let startedShell: string | null = null;
+    let attemptedManagedTarget: string | null = null;
 
     const startResult = yield* Effect.result(
       increment(terminalSessionsTotal, { lifecycle: eventType }).pipe(
@@ -3393,12 +3947,30 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
             let managedTarget: string | null = null;
             let zmuxCandidate: ShellCandidate | null = null;
 
-            if (resumeIdentity) {
+            if (preparedRetarget) {
+              spawnEnv = preparedRetarget.spawnEnv;
+              managedTarget = preparedRetarget.target;
+              zmuxCandidate = preparedRetarget.candidate;
+              shellCandidates = [preparedRetarget.candidate];
+            } else if (resumeIdentity) {
               const targetDir = session.worktreePath ?? session.cwd;
               const expectedMatch = session.worktreePath === null ? "workspace-main" : "worktree";
               spawnEnv = stripInheritedTmuxEnv(terminalEnv);
-              const resolved = yield* resolveZmuxSession(targetDir, expectedMatch, spawnEnv);
+              const ensured = options.ensureZmuxSession
+                ? yield* ensureZmuxSession(targetDir, expectedMatch)
+                : yield* resolveZmuxSession(targetDir, expectedMatch, spawnEnv);
+              const resolved =
+                options.ensureZmuxSession &&
+                ensured.target &&
+                ensured.target !== resumeIdentity.target
+                  ? {
+                      candidate: null,
+                      target: null,
+                      notice: `zmux: retained session ${resumeIdentity.target} now resolves as ${ensured.target}; reconcile the checkout binding before retrying`,
+                    }
+                  : ensured;
               managedTarget = resolved.target;
+              attemptedManagedTarget = resolved.target;
               zmuxCandidate = resolved.candidate;
               if (resolved.candidate) {
                 // A resolved retained identity stays retryable if attaching to
@@ -3413,35 +3985,53 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
               const targetDir = session.worktreePath ?? session.cwd;
               const expectedMatch = session.worktreePath === null ? "workspace-main" : "worktree";
               spawnEnv = stripInheritedTmuxEnv(terminalEnv);
-              const resolved = yield* resolveZmuxSession(targetDir, expectedMatch, spawnEnv);
+              const resolved = yield* ensureZmuxSession(targetDir, expectedMatch);
               managedTarget = resolved.target;
+              attemptedManagedTarget = resolved.target;
               zmuxCandidate = resolved.candidate;
               if (resolved.candidate) {
-                shellCandidates = [resolved.candidate, ...plainShellCandidates];
+                shellCandidates = options.ensureZmuxSession
+                  ? [resolved.candidate]
+                  : [resolved.candidate, ...plainShellCandidates];
+              } else if (options.ensureZmuxSession) {
+                shellCandidates = [];
               }
               if (resolved.notice) {
                 yield* appendSessionNotice(session, resolved.notice);
               }
             }
 
-            const spawnResult = yield* trySpawn(shellCandidates, spawnEnv, session);
+            const spawnResult =
+              preparedRetarget ?? (yield* trySpawn(shellCandidates, spawnEnv, session));
             ptyProcess = spawnResult.process;
             startedShell = spawnResult.shellLabel;
-            if (managedTarget && spawnResult.candidate === zmuxCandidate) {
+            if (managedTarget && zmuxCandidate && spawnResult.shell === zmuxCandidate.shell) {
               session.managedSessionTarget = managedTarget;
               session.managedSessionIdentity = {
                 target: managedTarget,
-                candidate: spawnResult.candidate,
+                candidate: zmuxCandidate,
               };
             } else if (managedTarget) {
               yield* appendSessionNotice(
                 session,
-                `zmux: attach failed for ${managedTarget} — plain shell`,
+                `zmux: attach failed for ${managedTarget} (plain shell)`, // fork-hook: zmux-estate/plain-shell-notice
               );
-            }
+            } // fork-hook: zmux-estate/managed-spawn-identity
 
             const processPid = ptyProcess.pid;
             let eventsActivated = false;
+            const onData = (data: string) => {
+              if (!enqueueProcessEvent(session, processPid, { type: "output", data })) {
+                return;
+              }
+              if (eventsActivated) runFork(drainProcessEvents(session, processPid));
+            };
+            const onExit = (event: PtyAdapter.PtyExitEvent) => {
+              if (!enqueueProcessEvent(session, processPid, { type: "exit", event })) {
+                return;
+              }
+              if (eventsActivated) runFork(drainProcessEvents(session, processPid));
+            };
 
             let eventStamp: ReturnType<typeof advanceEventSequence> = {
               updatedAt: session.updatedAt,
@@ -3453,21 +4043,17 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
               session.pid = processPid;
               session.status = "running";
               // onExit may replay an exit immediately; accept it before subscribing.
-              session.unsubscribeData = spawnResult.process.onData((data) => {
-                if (!enqueueProcessEvent(session, processPid, { type: "output", data })) {
-                  return;
-                }
-                if (eventsActivated) runFork(drainProcessEvents(session, processPid));
-              });
-              session.unsubscribeExit = spawnResult.process.onExit((event) => {
-                if (!enqueueProcessEvent(session, processPid, { type: "exit", event })) {
-                  return;
-                }
-                if (eventsActivated) runFork(drainProcessEvents(session, processPid));
-              });
+              session.unsubscribeData = preparedRetarget
+                ? preparedRetarget.unsubscribeData
+                : spawnResult.process.onData(onData); // fork-hook: zmux-estate/prepared-retarget-subscribe
+              session.unsubscribeExit = preparedRetarget
+                ? preparedRetarget.unsubscribeExit
+                : spawnResult.process.onExit(onExit); // fork-hook: zmux-estate/prepared-retarget-subscribe
               eventStamp = advanceEventSequence(session);
               return [undefined, state] as const;
             });
+            preparedRetarget?.activate(onData, onExit);
+            preparedRetarget?.commit();
 
             yield* updateManagedAttachment(
               session,
@@ -3482,6 +4068,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
               type: eventType === "resumed" ? "started" : eventType,
               threadId: session.threadId,
               terminalId: session.terminalId,
+              ...(session.attachmentId ? { attachmentId: session.attachmentId } : {}),
               sequence: eventStamp.sequence,
               snapshot: snapshot(session),
             });
@@ -3499,6 +4086,12 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
 
     {
       const error = startResult.failure;
+      if (attemptedManagedTarget && !ptyProcess) {
+        yield* appendSessionNotice(
+          session,
+          `zmux: attach failed for ${attemptedManagedTarget}: ${error.message}`,
+        );
+      }
       const message = error.message;
       if (ptyProcess) {
         yield* startKillEscalation(ptyProcess, session.threadId, session.terminalId);
@@ -3527,6 +4120,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       yield* unregisterTerminal({
         threadId: session.threadId,
         terminalId: session.terminalId,
+        ...(session.attachmentId ? { attachmentId: session.attachmentId } : {}),
       });
 
       yield* evictInactiveSessionsIfNeeded();
@@ -3565,7 +4159,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     session: TerminalSessionState,
   ): Effect.fn.Return<void, TerminalError> {
     const suspended = yield* modifyManagerState((state) => {
-      const key = toSessionKey(session.threadId, session.terminalId);
+      const key = toSessionKey(session.threadId, session.terminalId, session.attachmentId);
       const liveSession = state.sessions.get(key);
       const process = session.process;
       if (
@@ -3600,6 +4194,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
             type: "activity" as const,
             threadId: session.threadId,
             terminalId: session.terminalId,
+            ...(session.attachmentId ? { attachmentId: session.attachmentId } : {}),
             sequence: eventStamp.sequence,
             hasRunningSubprocess: session.hasRunningSubprocess,
             label: terminalWireLabel(session),
@@ -3626,7 +4221,12 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     // SIGTERM detaches the `zmux open` tmux client. The managed tmux target is
     // intentionally preserved and is never sent a kill-session operation.
     yield* startKillEscalation(process, session.threadId, session.terminalId);
-    yield* persistHistory(session.threadId, session.terminalId, session.history);
+    yield* persistHistory(
+      session.threadId,
+      session.terminalId,
+      session.attachmentId,
+      session.history,
+    );
     yield* publishEvent(event);
     yield* evictInactiveSessionsIfNeeded();
   });
@@ -3745,11 +4345,15 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     },
   );
 
-  const releaseManagedAttachmentDemand = (threadId: string, terminalId: string) =>
+  const releaseManagedAttachmentDemand = (
+    threadId: string,
+    terminalId: string,
+    attachmentId?: string | null,
+  ) =>
     withThreadLock(
       threadId,
       Effect.gen(function* () {
-        const session = yield* getSession(threadId, terminalId);
+        const session = yield* getSession(threadId, terminalId, attachmentId);
         if (Option.isSome(session)) {
           yield* updateManagedAttachment(session.value, { type: "demand-removed" });
         }
@@ -3759,19 +4363,20 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
   const closeSession = Effect.fn("terminal.closeSession")(function* (
     threadId: string,
     terminalId: string,
+    attachmentId: string | null,
     deleteHistoryOnClose: boolean,
   ) {
-    const key = toSessionKey(threadId, terminalId);
-    const session = yield* getSession(threadId, terminalId);
+    const key = toSessionKey(threadId, terminalId, attachmentId);
+    const session = yield* getSession(threadId, terminalId, attachmentId);
 
     if (Option.isSome(session)) {
       yield* cancelManagedSuspendFiber(session.value);
       yield* stopProcess(session.value);
       yield* unregisterTerminal({ threadId, terminalId });
-      yield* persistHistory(threadId, terminalId, session.value.history);
+      yield* persistHistory(threadId, terminalId, attachmentId, session.value.history);
     }
 
-    yield* flushPersist(threadId, terminalId);
+    yield* flushPersist(threadId, terminalId, attachmentId);
 
     const removedSequence = yield* modifyManagerState((state) => {
       closedSessionKeys.add(key);
@@ -3796,13 +4401,109 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         type: "closed",
         threadId,
         terminalId,
+        ...(attachmentId ? { attachmentId } : {}),
         sequence: removedSequence.value,
       });
     }
 
     if (deleteHistoryOnClose) {
-      yield* deleteHistory(threadId, terminalId);
+      yield* deleteHistory(threadId, terminalId, attachmentId);
     }
+  });
+
+  const tryAcquireSubprocessInspector = Effect.fn("terminal.tryAcquireSubprocessInspector")(
+    function* () {
+      return yield* acquireSubprocessInspector(
+        platform === "win32" ? CLOSE_IDLE_QUERY_TIMEOUT.win32 : CLOSE_IDLE_QUERY_TIMEOUT.posix,
+      ).pipe(
+        Effect.flatMap(({ inspector }) =>
+          Effect.map(Effect.fromResult(inspector), (inspector) => ({ inspector })),
+        ),
+        Effect.asSome,
+        Effect.catch((reason) =>
+          Effect.logWarning("failed to snapshot processes for terminal subprocess activity", {
+            reason,
+          }).pipe(
+            Effect.as(
+              Option.none<{
+                readonly inspector: TerminalSubprocessInspector;
+              }>(),
+            ),
+          ),
+        ),
+      );
+    },
+  ); // fork-hook: zmux-estate/checkout-inspector
+
+  const inspectSubprocessActivity = Effect.fn("terminal.inspectSubprocessActivity")(function* (
+    session: TerminalSessionState,
+    terminalPid: number,
+    subprocessInspector: TerminalSubprocessInspector,
+  ) {
+    const inspectResult = yield* subprocessInspector(terminalPid).pipe(
+      Effect.asSome,
+      Effect.catch((reason) =>
+        Effect.logWarning("failed to check terminal subprocess activity", {
+          threadId: session.threadId,
+          terminalId: session.terminalId,
+          terminalPid,
+          reason,
+        }).pipe(Effect.as(Option.none<TerminalSubprocessInspectResult>())),
+      ),
+    );
+
+    if (Option.isNone(inspectResult)) {
+      return inspectResult;
+    }
+
+    const next = inspectResult.value;
+    yield* registerTerminalProcesses({
+      threadId: session.threadId,
+      terminalId: session.terminalId,
+      processIds: next.processIds,
+    });
+    const nextChildLabel = next.hasRunningSubprocess ? next.childCommand : null;
+    const event = yield* modifyManagerState((state) => {
+      const liveSession: Option.Option<TerminalSessionState> = Option.fromNullishOr(
+        state.sessions.get(
+          toSessionKey(session.threadId, session.terminalId, session.attachmentId),
+        ),
+      );
+      if (
+        Option.isNone(liveSession) ||
+        liveSession.value.status !== "running" ||
+        liveSession.value.pid !== terminalPid ||
+        (liveSession.value.hasRunningSubprocess === next.hasRunningSubprocess &&
+          liveSession.value.childCommandLabel === nextChildLabel)
+      ) {
+        return [Option.none(), state] as const;
+      }
+
+      liveSession.value.hasRunningSubprocess = next.hasRunningSubprocess;
+      liveSession.value.childCommandLabel = nextChildLabel;
+      const eventStamp = advanceEventSequence(liveSession.value);
+
+      return [
+        Option.some({
+          type: "activity" as const,
+          threadId: liveSession.value.threadId,
+          terminalId: liveSession.value.terminalId,
+          ...(liveSession.value.attachmentId
+            ? { attachmentId: liveSession.value.attachmentId }
+            : {}),
+          sequence: eventStamp.sequence,
+          hasRunningSubprocess: next.hasRunningSubprocess,
+          label: terminalWireLabel(liveSession.value),
+        }),
+        state,
+      ] as const;
+    });
+
+    if (Option.isSome(event)) {
+      yield* publishEvent(event.value);
+    }
+
+    return inspectResult;
   });
 
   // Two unchanged snapshots cover children forked just after the first snapshot.
@@ -3899,8 +4600,10 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       const nextChildLabel = next.hasRunningSubprocess ? next.childCommand : null;
       const event = yield* modifyManagerState((state) => {
         const liveSession: Option.Option<TerminalSessionState> = Option.fromNullishOr(
-          state.sessions.get(toSessionKey(session.threadId, session.terminalId)),
-        );
+          state.sessions.get(
+            toSessionKey(session.threadId, session.terminalId, session.attachmentId),
+          ),
+        ); // fork-hook: zmux-estate/activity-attachment-session
         if (
           Option.isNone(liveSession) ||
           liveSession.value !== session ||
@@ -3924,6 +4627,9 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
             type: "activity" as const,
             threadId: liveSession.value.threadId,
             terminalId: liveSession.value.terminalId,
+            ...(liveSession.value.attachmentId
+              ? { attachmentId: liveSession.value.attachmentId }
+              : {}), // fork-hook: zmux-estate/activity-attachment-event
             sequence: eventStamp.sequence,
             hasRunningSubprocess: next.hasRunningSubprocess,
             label: terminalWireLabel(liveSession.value),
@@ -4047,15 +4753,15 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
   );
 
   const restoreRetainedManagedSession = Effect.fn("terminal.restoreRetainedManagedSession")(
-    function* (threadId: string, terminalId: string) {
-      const key = toSessionKey(threadId, terminalId);
+    function* (threadId: string, terminalId: string, attachmentId?: string | null) {
+      const key = toSessionKey(threadId, terminalId, attachmentId);
       const retained = yield* readManagerState.pipe(
         Effect.map((state) => Option.fromNullishOr(state.retainedManagedSessions.get(key))),
       );
       if (Option.isNone(retained)) return Option.none<TerminalSessionState>();
 
-      yield* flushPersist(threadId, terminalId);
-      const history = yield* readHistory(threadId, terminalId);
+      yield* flushPersist(threadId, terminalId, attachmentId ?? null);
+      const history = yield* readHistory(threadId, terminalId, attachmentId ?? null);
       return yield* modifyManagerState((state) => {
         const current = state.retainedManagedSessions.get(key);
         if (current !== retained.value || state.sessions.has(key)) {
@@ -4065,6 +4771,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         const session: TerminalSessionState = {
           threadId: current.threadId,
           terminalId: current.terminalId,
+          attachmentId: current.attachmentId,
           cwd: current.cwd,
           worktreePath: current.worktreePath,
           status: "suspended",
@@ -4114,6 +4821,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
 
     const sessionKey = toSessionKey(requestedInput.threadId, terminalId);
     const input = withSharedGrid(sessionKey, requestedInput);
+    const attachmentId = input.attachmentId ?? null;
     // A reopen can await history writes while its session still appears inactive.
     const existing = yield* Effect.acquireRelease(
       modifyManagerState((state) => {
@@ -4129,8 +4837,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         }),
     );
     if (!existing) {
-      yield* flushPersist(input.threadId, terminalId);
-      const inherited = yield* readHistory(input.threadId, terminalId);
+      yield* flushPersist(input.threadId, terminalId, attachmentId);
+      const inherited = yield* readHistory(input.threadId, terminalId, attachmentId); // fork-hook: zmux-estate/attachment-history-read
       const history = new BoundedTerminalHistory(
         historyLineLimit,
         neutralizeInheritedHistory(
@@ -4145,6 +4853,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       const session: TerminalSessionState = {
         threadId: input.threadId,
         terminalId,
+        attachmentId,
         cwd: input.cwd,
         worktreePath: input.worktreePath ?? null,
         status: "starting",
@@ -4190,6 +4899,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
           startSession(
             session,
             {
+              ...(attachmentId ? { attachmentId } : {}),
               cwd: input.cwd,
               ...(input.worktreePath !== undefined ? { worktreePath: input.worktreePath } : {}),
               cols,
@@ -4216,18 +4926,91 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       liveSession.cwd !== input.cwd ||
       runtimeEnvChanged ||
       liveSession.worktreePath !== nextWorktreePath;
-
+    const nextStartInput: TerminalStartInput = {
+      threadId: input.threadId,
+      terminalId,
+      ...(attachmentId ? { attachmentId } : {}),
+      cwd: input.cwd,
+      worktreePath: nextWorktreePath,
+      cols: targetCols,
+      rows: targetRows,
+      ...(input.env ? { env: input.env } : {}),
+    };
     if (launchContextChanged) {
-      yield* stopProcess(liveSession);
-      liveSession.cwd = input.cwd;
-      liveSession.worktreePath = nextWorktreePath;
-      liveSession.runtimeEnv = nextRuntimeEnv;
-      liveSession.history.clear();
-      liveSession.pendingHistoryControlSequence = "";
-      liveSession.pendingProcessEvents = [];
-      liveSession.pendingProcessEventIndex = 0;
-      liveSession.processEventDrainRunning = false;
-      yield* persistHistory(liveSession.threadId, liveSession.terminalId, liveSession.history);
+      const currentPid = liveSession.pid;
+      const unmanagedProcessIsRunning =
+        liveSession.managedSessionIdentity === null &&
+        liveSession.status === "running" &&
+        liveSession.process !== null &&
+        currentPid !== null;
+      const freshSubprocessActivity = unmanagedProcessIsRunning
+        ? yield* tryAcquireSubprocessInspector().pipe(
+            Effect.flatMap((inspector) =>
+              Option.isSome(inspector)
+                ? inspectSubprocessActivity(liveSession, currentPid, inspector.value.inspector)
+                : Effect.succeed(Option.none<TerminalSubprocessInspectResult>()),
+            ),
+          )
+        : Option.some({
+            hasRunningSubprocess: false,
+            childCommand: null,
+            processIds: [] as ReadonlyArray<number>,
+          });
+      if (
+        unmanagedProcessIsRunning &&
+        (Option.isNone(freshSubprocessActivity) ||
+          freshSubprocessActivity.value.hasRunningSubprocess)
+      ) {
+        if (liveSession.cols !== targetCols || liveSession.rows !== targetRows) {
+          if (liveSession.process) {
+            yield* resizePtyProcess(liveSession, liveSession.process, targetCols, targetRows);
+          }
+          liveSession.cols = targetCols;
+          liveSession.rows = targetRows;
+          liveSession.updatedAt = yield* nowIso;
+        }
+        const notice = Option.isNone(freshSubprocessActivity)
+          ? "Checkout follow paused because T3 Code could not confirm that this terminal is idle. Pin this terminal to keep its current checkout. To retry, toggle Pin then Follow."
+          : "Checkout follow paused because a command is still running. Pin this terminal to keep its current checkout. After stopping the command, toggle Pin then Follow to retry.";
+        yield* publishSessionNotice(liveSession, notice);
+        return liveSession; // fork-hook: zmux-estate/open-session-state
+      }
+      yield* Effect.acquireUseRelease(
+        prepareManagedRetarget(liveSession, nextStartInput),
+        (preparedRetarget) =>
+          Effect.gen(function* () {
+            if (!preparedRetarget) {
+              liveSession.cwd = input.cwd;
+              liveSession.worktreePath = nextWorktreePath;
+              liveSession.runtimeEnv = nextRuntimeEnv;
+              liveSession.history.clear();
+              liveSession.pendingHistoryControlSequence = "";
+              liveSession.pendingProcessEvents = [];
+              liveSession.pendingProcessEventIndex = 0;
+              liveSession.processEventDrainRunning = false;
+              yield* persistHistory(
+                liveSession.threadId,
+                liveSession.terminalId,
+                liveSession.attachmentId,
+                liveSession.history,
+              );
+            }
+            if (preparedRetarget) {
+              yield* managedRetargetCommitBarrier;
+              yield* Effect.uninterruptible(
+                Effect.gen(function* () {
+                  yield* preparedRetarget.checkAndReserve;
+                  yield* startSession(liveSession, nextStartInput, "started", preparedRetarget);
+                }),
+              );
+            } else {
+              yield* startSession(liveSession, nextStartInput, "started", preparedRetarget);
+            }
+          }),
+        (preparedRetarget) =>
+          preparedRetarget ? Effect.sync(preparedRetarget.dispose) : Effect.void,
+      );
+      return liveSession; // fork-hook: zmux-estate/open-session-state
     } else if (liveSession.status === "exited" || liveSession.status === "error") {
       liveSession.runtimeEnv = nextRuntimeEnv;
       liveSession.worktreePath = nextWorktreePath;
@@ -4236,7 +5019,12 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       liveSession.pendingProcessEvents = [];
       liveSession.pendingProcessEventIndex = 0;
       liveSession.processEventDrainRunning = false;
-      yield* persistHistory(liveSession.threadId, liveSession.terminalId, liveSession.history);
+      yield* persistHistory(
+        liveSession.threadId,
+        liveSession.terminalId,
+        liveSession.attachmentId,
+        liveSession.history,
+      );
     }
 
     if (!liveSession.process) {
@@ -4276,7 +5064,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     );
 
   const getShell = Effect.fn("terminal.getShell")(function* (input: TerminalObserveInput) {
-    const session = yield* requireSession(input.threadId, input.terminalId);
+    const session = yield* requireSession(input.threadId, input.terminalId, input.attachmentId); // fork-hook: zmux-estate/get-shell-attachment
     if (session.status !== "running" || session.shell === null) {
       return yield* new TerminalNotRunningError(input);
     }
@@ -4305,7 +5093,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         cwd: input.cwd,
       });
       yield* Effect.uninterruptible(openLocked(resolvedInput));
-      existing = yield* getSession(input.threadId, terminalId);
+      existing = yield* getSession(input.threadId, terminalId, input.attachmentId);
       if (Option.isNone(existing)) {
         return yield* new TerminalSessionLookupError({
           threadId: input.threadId,
@@ -4398,7 +5186,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       unsubscribe = null;
       if (!attachmentAcquired || released) return;
       released = true;
-      runFork(releaseManagedAttachmentDemand(input.threadId, input.terminalId));
+      runFork(releaseManagedAttachmentDemand(input.threadId, input.terminalId, input.attachmentId));
     };
 
     return Effect.gen(function* () {
@@ -4408,7 +5196,11 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
 
       yield* subscribe(
         (event) => {
-          if (event.threadId !== input.threadId || event.terminalId !== input.terminalId) {
+          if (
+            event.threadId !== input.threadId ||
+            event.terminalId !== input.terminalId ||
+            (event.attachmentId ?? null) !== (input.attachmentId ?? null)
+          ) {
             return Effect.void;
           }
 
@@ -4471,7 +5263,11 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
           unsubscribe = null;
           if (attachmentAcquired && !released) {
             released = true;
-            yield* releaseManagedAttachmentDemand(input.threadId, input.terminalId);
+            yield* releaseManagedAttachmentDemand(
+              input.threadId,
+              input.terminalId,
+              input.attachmentId,
+            );
           }
         }).pipe(Effect.ignoreCause({ log: true })),
       ), // fork-hook: zmux-estate/stream-release-attachment
@@ -4674,7 +5470,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       const terminalId = input.terminalId;
       const phase = input.bracketedPaste ?? input.plainWrite;
       const bracketed = input.bracketedPaste !== undefined;
-      const found = yield* getSession(input.threadId, terminalId);
+      const found = yield* getSession(input.threadId, terminalId, input.attachmentId); // fork-hook: zmux-estate/terminal-write-lookup
       if (Option.isNone(found)) {
         if (input.expectedPid !== undefined) return yield* new TerminalProcessChangedError();
         return yield* new TerminalSessionLookupError({ threadId: input.threadId, terminalId });
@@ -4852,7 +5648,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       input.threadId,
       Effect.gen(function* () {
         const terminalId = input.terminalId;
-        const session = yield* requireSession(input.threadId, terminalId);
+        const session = yield* requireSession(input.threadId, terminalId, input.attachmentId);
         let queuedExit: PendingProcessEvent | undefined;
         // Discard pre-clear output while keeping the parser in sync with the PTY.
         for (const event of session.pendingProcessEvents.slice(session.pendingProcessEventIndex)) {
@@ -4884,14 +5680,18 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         );
         // A drain waits for the key to go idle, which never happens while the shell keeps
         // printing; every reader of the file flushes it first.
-        yield* persistWorker.enqueue(toSessionKey(input.threadId, terminalId), {
-          history: session.history,
-          immediate: true,
-        });
+        yield* persistWorker.enqueue(
+          toSessionKey(input.threadId, terminalId, session.attachmentId),
+          {
+            history: session.history,
+            immediate: true,
+          },
+        ); // fork-hook: zmux-estate/clear-attachment-history
         yield* publishEvent({
           type: "cleared",
           threadId: input.threadId,
           terminalId,
+          ...(session.attachmentId ? { attachmentId: session.attachmentId } : {}),
           sequence: eventStamp.sequence,
           ...(pendingControlSequence === "" ? {} : { pendingControlSequence }),
         });
@@ -4903,29 +5703,55 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       input.threadId,
       Effect.gen(function* () {
         if (input.terminalId) {
-          yield* closeSession(input.threadId, input.terminalId, input.deleteHistory === true);
+          yield* closeSession(
+            input.threadId,
+            input.terminalId,
+            input.attachmentId ?? null,
+            input.deleteHistory === true,
+          );
           return;
         }
 
-        const threadSessions = yield* sessionsForThread(input.threadId);
-        const retainedTerminalIds = yield* readManagerState.pipe(
+        const threadSessions = (yield* sessionsForThread(input.threadId)).filter(
+          (session) =>
+            input.attachmentId === undefined || session.attachmentId === input.attachmentId,
+        );
+        const retainedSessions = yield* readManagerState.pipe(
           Effect.map((state) =>
-            [...state.retainedManagedSessions.values()]
-              .filter((session) => session.threadId === input.threadId)
-              .map((session) => session.terminalId),
+            [...state.retainedManagedSessions.values()].filter(
+              (session) =>
+                session.threadId === input.threadId &&
+                (input.attachmentId === undefined || session.attachmentId === input.attachmentId),
+            ),
           ),
         );
-        const terminalIds = new Set([
-          ...threadSessions.map((session) => session.terminalId),
-          ...retainedTerminalIds,
+        const attachments = new Map<
+          string,
+          Pick<RetainedManagedSessionIdentity, "terminalId" | "attachmentId">
+        >([
+          ...threadSessions.map(
+            (session) =>
+              [
+                toSessionKey(session.threadId, session.terminalId, session.attachmentId),
+                session,
+              ] as const,
+          ),
+          ...retainedSessions.map(
+            (session) =>
+              [
+                toSessionKey(session.threadId, session.terminalId, session.attachmentId),
+                session,
+              ] as const,
+          ),
         ]);
         yield* Effect.forEach(
-          terminalIds,
-          (terminalId) => closeSession(input.threadId, terminalId, false),
+          attachments.values(),
+          (session) =>
+            closeSession(input.threadId, session.terminalId, session.attachmentId, false),
           { discard: true },
         );
 
-        if (input.deleteHistory) {
+        if (input.deleteHistory && input.attachmentId === undefined) {
           yield* deleteAllHistoryForThread(input.threadId);
         }
       }),
