@@ -18,6 +18,7 @@ import {
 } from "@t3tools/client-runtime/state/terminal";
 import {
   Plus,
+  Pin,
   Square,
   SquareSplitHorizontal,
   SquareSplitVertical,
@@ -99,6 +100,8 @@ import { previewEnvironment } from "../state/preview";
 import { readEnvironmentScope } from "../state/session";
 import { terminalEnvironment } from "../state/terminal";
 import { useEnvironmentScope } from "../state/session";
+import { terminalAttachmentId } from "../terminalAttachmentIdentity";
+import { terminalCheckoutLaunchIdentity } from "../terminalCheckoutLaunch.fork";
 import { openTerminalLinkInPreview } from "./preview/openTerminalLinkInPreview";
 import { useOpenInSystemBrowser } from "../browser/useOpenInSystemBrowser";
 import { terminalInputWriter } from "./terminal/terminalInputWriter";
@@ -306,6 +309,16 @@ export function synchronizeTerminalSession(
   }
   return nextCursor;
 }
+
+export function lifecycleCursorFork(
+  cursor: TerminalOutputCursor,
+  previous: Pick<TerminalSessionState, "lifecycleVersion">,
+  current: Pick<TerminalSessionState, "lifecycleVersion">,
+): TerminalOutputCursor {
+  return previous.lifecycleVersion === current.lifecycleVersion
+    ? cursor
+    : INITIAL_TERMINAL_OUTPUT_CURSOR;
+} // fork-hook: zmux-estate/terminal-lifecycle-output
 
 function parseTerminalColor(value: string, fallback: GhosttyColor): GhosttyColor {
   if (typeof document === "undefined") return fallback;
@@ -706,6 +719,7 @@ function TerminalSessionViewport({
       (result.value?.kind === "file" || result.value?.kind === "directory")
     );
   });
+  const attachmentId = useMemo(() => terminalAttachmentId(terminalId), [terminalId]);
   const openInPreferredEditor = useOpenInPreferredEditor(
     environmentId,
     serverConfig?.availableEditors ?? [],
@@ -723,6 +737,20 @@ function TerminalSessionViewport({
   const runTerminalResize = useAtomCommand(terminalEnvironment.resize, {
     reportFailure: false,
   });
+  const runTerminalOpen = useAtomCommand(terminalEnvironment.open, {
+    reportFailure: false,
+  });
+  const launchIdentity = useMemo(
+    () =>
+      terminalCheckoutLaunchIdentity({
+        attachmentId,
+        cwd,
+        ...(worktreePath !== undefined ? { worktreePath } : {}),
+        ...(runtimeEnv ? { runtimeEnv } : {}),
+      }),
+    [attachmentId, cwd, worktreePath, runtimeEnv],
+  );
+  const launchIdentityRef = useRef(launchIdentity);
   const hasHandledExitRef = useRef(false);
   const handledFocusRequestIdRef = useRef(0);
   const pendingFocusRequestRef = useRef(false);
@@ -733,6 +761,19 @@ function TerminalSessionViewport({
   const selectionActionRequestIdRef = useRef(0);
   const readKeybindings = useEffectEvent(() => keybindings);
   const readThreadShortcutContext = useEffectEvent(() => threadShortcutContext(threadRef));
+  const retargetTerminal = useEffectEvent(() =>
+    runTerminalOpen({
+      environmentId,
+      input: {
+        threadId,
+        terminalId,
+        attachmentId,
+        cwd,
+        ...(worktreePath !== undefined ? { worktreePath } : {}),
+        ...(runtimeEnv ? { env: runtimeEnv } : {}),
+      },
+    }),
+  );
   const handleSessionExited = useEffectEvent(() => {
     if (hasTerminalWriteAccess()) onSessionExited();
   });
@@ -740,7 +781,13 @@ function TerminalSessionViewport({
     onAddTerminalContext?.(selection);
   });
   const canAddSelectionToChat = useEffectEvent(() => onAddTerminalContext !== undefined);
-  const readTerminalLabel = useEffectEvent(() => terminalLabel);
+  const resolveTerminalPath = useEffectEvent((target: string) =>
+    resolveTerminalLinkTarget(target, cwd, readHostname()),
+  ); // fork-hook: zmux-estate/terminal-path-context
+  const readTerminalContextIdentity = useEffectEvent(() => ({
+    terminalId,
+    terminalLabel,
+  }));
   const terminalFontFamily = useClientSettings((settings) =>
     resolveTerminalFontPreference({
       advanced: advancedTypography,
@@ -760,6 +807,7 @@ function TerminalSessionViewport({
   const terminalSessionAtom = attachedTerminalSessionAtom(environmentId, {
     threadId,
     terminalId,
+    attachmentId,
     cwd,
     ...(worktreePath !== undefined ? { worktreePath } : {}),
     ...(runtimeEnv ? { env: runtimeEnv } : {}),
@@ -773,6 +821,11 @@ function TerminalSessionViewport({
     (listener: (session: TerminalSessionState) => void) =>
       appAtomRegistry.subscribe(terminalSessionAtom, listener),
   );
+  useEffect(() => {
+    if (launchIdentityRef.current === launchIdentity || !attached) return;
+    launchIdentityRef.current = launchIdentity;
+    void retargetTerminal();
+  }, [attached, launchIdentity]);
   // The surface reports a resent grid like any other, so the next report is the retry.
   const resizeRetryGenerationRef = useRef<number | null>(null);
   const resizeTerminal = useEffectEvent(async (cols: number, rows: number) => {
@@ -782,7 +835,7 @@ function TerminalSessionViewport({
     if (generation === null) return;
     const result = await runTerminalResize({
       environmentId,
-      input: { threadId, terminalId, cols, rows },
+      input: { threadId, terminalId, attachmentId, cols, rows },
     });
     // Resend the current grid, not this one: a newer resize may already be queued behind it.
     if (!retry && result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
@@ -856,6 +909,8 @@ function TerminalSessionViewport({
     void terminalRef.current?.setFont(terminalFontOptions(terminalFontFamily, terminalFontSize));
   }, [terminalFontFamily, terminalFontSize]);
 
+  // Checkout retargets replace the PTY launch context, not the viewer. Keep the
+  // WASM surface alive and read changing callback data through Effect Events.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- creates the Ghostty terminal in the mount node and subscribes it to the terminal session
   useEffect(() => {
     const mount = containerRef.current;
@@ -938,6 +993,8 @@ function TerminalSessionViewport({
           previousSession = session;
           terminal.setSharedGrid(session.grid);
           synchronizeTerminalStatus(terminal, session.status, session.version);
+          if (previous.lifecycleVersion !== session.lifecycleVersion) terminal.resetSession(""); // fork-hook: zmux-estate/terminal-selection-reset
+          outputCursorRef.current = lifecycleCursorFork(outputCursorRef.current, previous, session); // fork-hook: zmux-estate/terminal-lifecycle-output
           outputCursorRef.current = synchronizeTerminalSession(
             terminal,
             previous,
@@ -968,6 +1025,7 @@ function TerminalSessionViewport({
           return null;
         }
         const selectionText = activeTerminal.getSelection();
+        const terminalContextIdentity = readTerminalContextIdentity();
         const selectionPosition = activeTerminal.getSelectionPosition();
         const normalizedText = selectionText.replace(/\r\n/g, "\n").replace(/^\n+|\n+$/g, "");
         if (!selectionPosition || normalizedText.length === 0) {
@@ -980,8 +1038,8 @@ function TerminalSessionViewport({
         return {
           clipboardText: selectionText,
           selection: {
-            terminalId,
-            terminalLabel: readTerminalLabel(),
+            terminalId: terminalContextIdentity.terminalId,
+            terminalLabel: terminalContextIdentity.terminalLabel,
             lineStart,
             lineEnd,
             text: normalizedText,
@@ -1304,7 +1362,7 @@ function TerminalSessionViewport({
           );
           return;
         }
-        const target = resolveTerminalLinkTarget(text, cwd, readHostname());
+        const target = resolveTerminalPath(text); // fork-hook: zmux-estate/terminal-path-context
         void (async () => {
           const result = await openTerminalPath(target);
           if (result._tag === "Success" || isAtomCommandInterrupted(result)) {
@@ -1384,7 +1442,7 @@ function TerminalSessionViewport({
         mount.focus({ preventScroll: true });
       }
     };
-  }, [cwd, environmentId, terminalId, terminalSessionAtom, threadId]);
+  }, [environmentId]); // fork-hook: zmux-estate/checkout-move-mount
 
   const attachContainer = (mount: HTMLDivElement) => {
     containerRef.current = mount;
@@ -1451,14 +1509,17 @@ interface ThreadTerminalDrawerProps {
   keybindings: ResolvedKeybindingsConfig;
   terminalLabelsById?: ReadonlyMap<string, string>;
   terminalLaunchLocationsById?: ReadonlyMap<string, TerminalLaunchLocation>;
+  checkoutModeByTerminalId?: Readonly<Record<string, "follow" | "pin">>;
+  checkoutModeChangeDisabled?: boolean;
+  onCheckoutModeChange?: (terminalId: string, mode: "follow" | "pin") => void;
 }
 
 interface TerminalActionButtonProps {
   label: string;
   className: string;
   onClick: () => void;
+  disabled?: boolean | undefined;
   children: ReactNode;
-  disabled?: boolean;
 }
 
 function TerminalActionButton({
@@ -1691,6 +1752,44 @@ function TerminalSidebarGroup({
   );
 }
 
+interface TerminalCheckoutModeButtonProps {
+  layout: "floating" | "sidebar";
+  terminalId: string;
+  mode: "follow" | "pin";
+  disabled?: boolean | undefined;
+  onModeChange?: ((terminalId: string, mode: "follow" | "pin") => void) | undefined;
+}
+
+export function TerminalCheckoutModeButton({
+  layout,
+  terminalId,
+  mode,
+  disabled,
+  onModeChange,
+}: TerminalCheckoutModeButtonProps) {
+  return (
+    <TerminalActionButton
+      className={cn(
+        layout === "sidebar"
+          ? "inline-flex h-full items-center border-l border-border/70 px-1 transition-colors hover:bg-accent/70"
+          : "p-1 transition-colors hover:bg-accent",
+        mode === "pin" ? "text-warning" : "text-foreground/90", // fork-hook: zmux-estate/terminal-pin-tone
+      )}
+      onClick={() => onModeChange?.(terminalId, mode === "pin" ? "follow" : "pin")}
+      disabled={disabled}
+      label={
+        disabled
+          ? "Checkout mode is locked while the thread is moving"
+          : mode === "pin"
+            ? "Follow thread checkout"
+            : "Pin terminal checkout"
+      }
+    >
+      <Pin className="size-3.25" />
+    </TerminalActionButton>
+  );
+}
+
 export default function ThreadTerminalDrawer({
   mode = "drawer",
   threadRef,
@@ -1719,6 +1818,9 @@ export default function ThreadTerminalDrawer({
   keybindings,
   terminalLabelsById,
   terminalLaunchLocationsById,
+  checkoutModeByTerminalId,
+  checkoutModeChangeDisabled,
+  onCheckoutModeChange,
 }: ThreadTerminalDrawerProps) {
   const gt = useGT();
   const messages = useMessages();
@@ -2099,6 +2201,14 @@ export default function ThreadTerminalDrawer({
               <SquareSplitVertical className="size-3.25" />
             </TerminalActionButton>
             <div className="h-4 w-px bg-border/80" />
+            <TerminalCheckoutModeButton
+              layout="floating"
+              terminalId={resolvedActiveTerminalId}
+              mode={checkoutModeByTerminalId?.[resolvedActiveTerminalId] ?? "follow"}
+              disabled={checkoutModeChangeDisabled}
+              onModeChange={onCheckoutModeChange}
+            />
+            <div className="h-4 w-px bg-border/80" />
             <TerminalActionButton
               disabled={!canOperateTerminal}
               className="p-1 text-foreground/90 transition-colors hover:bg-accent"
@@ -2176,6 +2286,13 @@ export default function ThreadTerminalDrawer({
                   >
                     <SquareSplitVertical className="size-3.25" />
                   </TerminalActionButton>
+                  <TerminalCheckoutModeButton
+                    layout="sidebar"
+                    terminalId={resolvedActiveTerminalId}
+                    mode={checkoutModeByTerminalId?.[resolvedActiveTerminalId] ?? "follow"}
+                    disabled={checkoutModeChangeDisabled}
+                    onModeChange={onCheckoutModeChange}
+                  />
                   <TerminalActionButton
                     disabled={!canOperateTerminal}
                     className="inline-flex h-full items-center border-l border-border/70 px-1 text-foreground/90 transition-colors hover:bg-accent/70"
