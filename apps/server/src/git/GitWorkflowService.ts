@@ -305,6 +305,21 @@ export const make = Effect.gen(function* () {
     return true;
   });
 
+  const reconcileManagedSession = Effect.fn("GitWorkflowService.reconcileManagedSession")(
+    function* (cwd: string) {
+      const result = yield* zmuxSessionBinder.reconcileExisting(cwd);
+      if (result.status === "failed") {
+        yield* Effect.logWarning(
+          "Git branch changed but its managed zmux session did not reconcile",
+          {
+            cwd,
+            detail: result.notice.detail,
+          },
+        );
+      }
+    },
+  );
+
   const routeGitManager =
     <Input extends { readonly cwd: string }, Output>(
       operation: string,
@@ -588,6 +603,9 @@ export const make = Effect.gen(function* () {
             ? withCheckoutLease(handle.repository.rootPath, git.createRef(input))
             : git.createRef(input),
         ),
+        Effect.tap(() =>
+          input.switchRef === true ? reconcileManagedSession(input.cwd) : Effect.void,
+        ),
       );
     }),
     switchRef: Effect.fn("GitWorkflowService.switchRef")(function (input) {
@@ -595,6 +613,7 @@ export const make = Effect.gen(function* () {
         Effect.flatMap((handle) =>
           withCheckoutLease(handle.repository.rootPath, Effect.scoped(git.switchRef(input))),
         ),
+        Effect.tap(() => reconcileManagedSession(input.cwd)),
       );
     }),
     renameBranch: Effect.fn("GitWorkflowService.renameBranch")(function (input) {
@@ -602,18 +621,7 @@ export const make = Effect.gen(function* () {
         Effect.andThen(
           Effect.gen(function* () {
             const renamed = yield* git.renameBranch(input);
-            const resolved = yield* zmuxSessionBinder.resolve(input.cwd);
-            if (resolved.status === "resolved" && resolved.match === "worktree") {
-              const result = yield* zmuxSessionBinder.bind(input.cwd);
-              if (result.status === "failed") {
-                yield* Effect.logWarning("branch rename could not relabel its zmux session", {
-                  worktreePath: input.cwd,
-                  oldBranch: input.oldBranch,
-                  newBranch: input.newBranch,
-                  detail: result.notice.detail,
-                });
-              }
-            }
+            yield* reconcileManagedSession(input.cwd);
             return renamed;
           }),
         ),
