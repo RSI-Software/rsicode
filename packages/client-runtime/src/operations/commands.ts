@@ -129,7 +129,7 @@ export interface ReorderPinnedThreadInput extends ThreadCommandInput {
 }
 
 export interface ReorderActiveThreadInput extends ThreadCommandInput {
-  readonly orderKey: string;
+  readonly orderKey: string | null; // fork-hook: thread-ordering/reset-order-null-key
 }
 
 export interface SnoozeThreadInput extends ThreadCommandInput {
