@@ -29,6 +29,12 @@ import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
 import { containsSecretReference, SettingsSecretValue } from "./settingsSecretValue.ts";
 import { EnvironmentMachineKind, ThreadEnvMode, WorktreeSubmodules } from "./environment.ts";
 import { ForkThreadEnvMode } from "./environment.fork.ts";
+import {
+  DEFAULT_GITHUB_CHANGE_REQUEST_OPEN_MODE,
+  DEFAULT_GITHUB_LINK_OPEN_MODE,
+  GitHubChangeRequestOpenMode,
+  GitHubLinkOpenMode,
+} from "./settings.fork.ts"; // fork-hook: github-issues/settings-open-mode-import
 import { KeybindingShortcut } from "./keybindings.ts";
 import {
   CustomModelSetting,
@@ -307,13 +313,8 @@ const LegacyConfirmQuit = Schema.Boolean.pipe(
 
 const QuitConfirmationModeSetting = Schema.Union([QuitConfirmationMode, LegacyConfirmQuit]);
 
-export const GitHubLinkOpenMode = Schema.Literals(["integrated", "external"]);
-export type GitHubLinkOpenMode = typeof GitHubLinkOpenMode.Type;
-export const DEFAULT_GITHUB_LINK_OPEN_MODE: GitHubLinkOpenMode = "external";
-
-export const GitHubChangeRequestOpenMode = Schema.Literals(["native", "integrated", "external"]);
-export type GitHubChangeRequestOpenMode = typeof GitHubChangeRequestOpenMode.Type;
-export const DEFAULT_GITHUB_CHANGE_REQUEST_OPEN_MODE: GitHubChangeRequestOpenMode = "native";
+export { GitHubLinkOpenMode, DEFAULT_GITHUB_LINK_OPEN_MODE }; // fork-hook: github-issues/settings-link-open-mode-export
+export { GitHubChangeRequestOpenMode, DEFAULT_GITHUB_CHANGE_REQUEST_OPEN_MODE }; // fork-hook: github-issues/settings-change-request-open-mode-export
 
 export const FontFamilyPreference = Schema.String.check(Schema.isMaxLength(200));
 export type FontFamilyPreference = typeof FontFamilyPreference.Type;
@@ -502,10 +503,10 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   githubLinkOpenMode: GitHubLinkOpenMode.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_GITHUB_LINK_OPEN_MODE)),
-  ),
+  ), // fork-hook: github-issues/settings-link-open-mode-field
   githubChangeRequestOpenMode: GitHubChangeRequestOpenMode.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_GITHUB_CHANGE_REQUEST_OPEN_MODE)),
-  ),
+  ), // fork-hook: github-issues/settings-change-request-open-mode-field
 
   confirmQuit: QuitConfirmationModeSetting.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_QUIT_CONFIRMATION_MODE)),
@@ -2291,8 +2292,8 @@ export const ClientSettingsPatch = Schema.Struct({
   browserAutoShowFloatingPreview: Schema.optionalKey(Schema.Boolean),
   browserProfiles: Schema.optionalKey(Schema.Array(BrowserProfile)),
   browserDefaultProfileId: Schema.optionalKey(BrowserProfileId),
-  githubLinkOpenMode: Schema.optionalKey(GitHubLinkOpenMode),
-  githubChangeRequestOpenMode: Schema.optionalKey(GitHubChangeRequestOpenMode),
+  githubLinkOpenMode: Schema.optionalKey(GitHubLinkOpenMode), // fork-hook: github-issues/settings-link-open-mode-patch
+  githubChangeRequestOpenMode: Schema.optionalKey(GitHubChangeRequestOpenMode), // fork-hook: github-issues/settings-change-request-open-mode-patch
   confirmQuit: Schema.optionalKey(QuitConfirmationMode),
   confirmThreadArchive: Schema.optionalKey(Schema.Boolean),
   confirmTerminalClose: Schema.optionalKey(Schema.Boolean),
