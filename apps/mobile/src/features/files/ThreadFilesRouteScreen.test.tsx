@@ -43,6 +43,7 @@ vi.mock("../../state/presentation", () => ({
 vi.mock("../../state/projects", () => ({
   projectEnvironment: { fileMetadata: () => "metadata", readFile: () => "read" },
 }));
+vi.mock("../../state/preferences", () => ({ mobilePreferencesAtom: {} })); // fork-hook: workspace-files/mobile-preferences-fixture
 vi.mock("../../state/use-thread-selection", () => ({
   useThreadSelection: () => ({
     selectedThread: { environmentId: "env" },
