@@ -762,6 +762,7 @@ const make = Effect.gen(function* () {
       if (result === null) return null;
       if (result.exitCode === 0 || result.exitCode === allowedExitCode) return result;
       if (isNonRepositoryGitStderr(result.stderr)) return null;
+      if (result.stderr.includes("does not point to a valid repository")) return null; // fork-hook: upstream-fixes/storage-cleanup-broken-gitfile
       return yield* failure(
         result.stderr.trim().split(/\r?\n/)[0]?.slice(0, 1000) || "command failed",
       );
