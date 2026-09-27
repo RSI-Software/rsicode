@@ -1,4 +1,5 @@
 import { assert, it } from "@effect/vitest";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   CheckpointScopeId,
   CommandId,
@@ -23,6 +24,7 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2RunAttempt,
 } from "@t3tools/contracts";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -32,13 +34,19 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
+import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as EventSink from "./EventSink.ts";
 import * as EventStore from "./EventStore.ts";
-import * as IdAllocator from "./IdAllocator.ts";
-import type { ProviderAdapterV2Event, ProviderAdapterV2SessionRuntime } from "./ProviderAdapter.ts";
+import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import type {
+  ProviderAdapterV2Event,
+  ProviderAdapterV2SessionRuntime,
+} from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as RunExecutionService from "./RunExecutionService.ts";
@@ -46,12 +54,19 @@ import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 
 const database = SqlitePersistence.layerMemory;
-const stores = Layer.mergeAll(EventStore.layer, ProjectionStore.layer).pipe(
-  Layer.provideMerge(database),
-);
+const stores = Layer.mergeAll(
+  EventStore.layer,
+  ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest)),
+).pipe(Layer.provideMerge(database));
 const persistence = Layer.mergeAll(
   stores,
-  EventSink.layer.pipe(Layer.provide(stores)),
+  // These gates interleave subscribers at individual writes, not the shared batch worker.
+  EventSink.layer.pipe(
+    Layer.provide(stores),
+    Layer.provide(
+      ConfigProvider.layer(ConfigProvider.fromUnknown({ T3CODE_PROVIDER_COMMIT_BATCHING: false })),
+    ),
+  ),
   IdAllocator.layer,
 );
 const driver = ProviderDriverKind.make("codex");
@@ -345,6 +360,12 @@ function fixture(gate: "snapshot" | "cascade" | "nested" | "model") {
           ingestionProjections,
           IdAllocator.layer,
           ThreadCommandExecutor.layer,
+          Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
+            getInstance: () => Effect.undefined,
+          }),
+          Layer.mock(GitVcsDriver.GitVcsDriver)({
+            resolveBranchName: () => Effect.succeed(null),
+          }),
         ),
       ),
     );
@@ -356,6 +377,7 @@ function fixture(gate: "snapshot" | "cascade" | "nested" | "model") {
           ThreadCommandExecutor.layer,
           IdAllocator.layer,
           McpAppModelContext.layerEmpty,
+          PreviewAgentActivity.layer,
           ServerSettings.layerTest(),
           Layer.mock(TurnItemPositionStore.TurnItemPositionStoreV2)({
             allocate: () => Effect.succeed(1),
@@ -472,7 +494,7 @@ function fixture(gate: "snapshot" | "cascade" | "nested" | "model") {
     const send = (event: ProviderAdapterV2Event) =>
       publish(event).pipe(
         Effect.flatMap((acks) =>
-          Effect.all([...acks.values()].map(Deferred.await), { concurrency: "unbounded" }),
+          Effect.forEach([...acks.values()], Deferred.await, { concurrency: "unbounded" }),
         ),
       );
     return { start, publish, send, projections, history, sink, entered, release, closures, closed };
