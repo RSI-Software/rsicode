@@ -1,4 +1,5 @@
 import { it as effectIt } from "@effect/vitest";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   EnvironmentId,
@@ -14,11 +15,13 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { beforeEach, describe, expect, vi } from "vite-plus/test";
+import * as ElectronApp from "../../electron/ElectronApp.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as ElectronDialog from "../../electron/ElectronDialog.ts";
 import * as DesktopClientSettings from "../../settings/DesktopClientSettings.ts";
 import * as PreviewManager from "../../preview/Manager.ts";
 import * as BrowserSession from "../../preview/BrowserSession.ts";
+import * as LoopbackTunnel from "../../preview/LoopbackTunnel.ts";
 import { previewManagerFixtureLayer } from "../../preview/Manager.fork-test-harness.ts";
 import { type WindowId, windowIdPreloadArgument } from "../../window/WindowId.fork.ts";
 
@@ -26,6 +29,7 @@ const hubWindowId = "00000000-0000-4000-8000-000000000001" as WindowId;
 const projectWindowId = "00000000-0000-4000-8000-000000000002" as WindowId;
 import * as DesktopIpc from "../DesktopIpc.ts";
 import * as PreviewIpc from "./preview.ts";
+import { SYNC_HTML_FULLSCREEN_CHANNEL } from "../channels.ts";
 
 const { fromWebContents, fromId, fromPartition, exposeBridge, invoke } = vi.hoisted(() => ({
   fromWebContents: vi.fn<(_sender: Electron.WebContents) => Electron.BrowserWindow | null>(
@@ -38,6 +42,7 @@ const { fromWebContents, fromId, fromPartition, exposeBridge, invoke } = vi.hois
 }));
 vi.mock("@clerk/electron/preload", () => ({ exposeClerkBridge: vi.fn() }));
 vi.mock("electron", () => ({
+  app: { userAgentFallback: "" },
   BrowserWindow: { fromWebContents, getAllWindows: vi.fn(() => []) },
   contextBridge: { exposeInMainWorld: exposeBridge },
   ipcRenderer: { invoke, on: vi.fn(), removeListener: vi.fn(), sendSync: vi.fn() },
@@ -71,10 +76,11 @@ describe("fork preview IPC ownership", () => {
         stored.set(partition, state);
         return {
           on: state.on,
-          getUserAgent: () => "Mozilla/5.0 Electron/41.5.0 t3code/0.0.39",
-          setUserAgent: vi.fn(),
           setPermissionRequestHandler: vi.fn(),
           setPermissionCheckHandler: vi.fn(),
+          availableSpellCheckerLanguages: ["en-US"],
+          getSpellCheckerLanguages: () => ["en-US"],
+          setSpellCheckerLanguages: vi.fn(),
           webRequest: { onBeforeSendHeaders: vi.fn() },
           clearStorageData: async () => {
             state.cookies.clear();
@@ -124,6 +130,7 @@ describe("fork preview IPC ownership", () => {
         () => Effect.succeed(true),
       );
       invoke.mockImplementation((channel, payload) => {
+        if (channel === SYNC_HTML_FULLSCREEN_CHANNEL) return Promise.resolve();
         const handler = handlers.get(channel);
         if (handler === undefined)
           return Promise.reject(new Error(`unregistered fixture channel: ${channel}`));
@@ -131,6 +138,10 @@ describe("fork preview IPC ownership", () => {
       });
       const loadBridge = async (argv: string[]) => {
         const original = process.argv;
+        vi.stubGlobal("document", {
+          fullscreenElement: null,
+          addEventListener: vi.fn(),
+        });
         process.argv = argv;
         try {
           vi.resetModules();
@@ -140,14 +151,20 @@ describe("fork preview IPC ownership", () => {
           if (exposed === undefined) throw new Error("preload did not expose its bridge");
           return exposed[1];
         } finally {
+          vi.unstubAllGlobals();
           process.argv = original;
         }
       };
       const managerLayer = previewManagerFixtureLayer(
         BrowserSession.layer.pipe(
           Layer.provide(
-            Layer.merge(
+            Layer.mergeAll(
               NodeServices.layer,
+              NodeCrypto.layer,
+              Layer.mock(ElectronApp.ElectronApp)({
+                on: () => Effect.void,
+                preferredSystemLanguages: Effect.succeed(["en-US"]),
+              }),
               Layer.succeed(ElectronDialog.ElectronDialog, {
                 pickFolder: () => Effect.die("unused"),
                 pickFiles: () => Effect.die("unused"),
@@ -251,7 +268,12 @@ describe("fork preview IPC ownership", () => {
         });
       }).pipe(
         Effect.provideService(ElectronWindow.ElectronWindow, windows),
-        Effect.provide(managerLayer),
+        Effect.provide(
+          Layer.mergeAll(
+            managerLayer,
+            Layer.mock(LoopbackTunnel.LoopbackTunnel, { route: () => Effect.void }),
+          ),
+        ),
         Effect.scoped,
       );
     },
@@ -288,6 +310,7 @@ describe("fork preview IPC ownership", () => {
         subscribeOwnedPointerEvents: () => Effect.void,
         subscribeOwnedOpenLinks: () => Effect.void,
       } as never),
+      Effect.provide(Layer.mock(LoopbackTunnel.LoopbackTunnel, { route: () => Effect.void })),
     );
   });
 
