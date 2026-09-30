@@ -3159,7 +3159,7 @@ export const layerWsRpc = (
           withPullRequestViewer(input, pullRequests.labelCandidates(input)),
         [WS_METHODS.pullRequestsSetLabels]: (input) =>
           withPullRequestViewer(input, pullRequests.setLabels(input)),
-        ...gitHubIssueRpcHandlersFork(githubIssues, observeRpcEffect), // fork-hook: github-issues/ws-rpc-handlers
+        ...gitHubIssueRpcHandlersFork(githubIssues, observeRpcEffect, sql), // fork-hook: github-issues/ws-rpc-handlers
         ...CheckoutMoveFork.checkoutMoveRpcHandlersFork(checkoutMoves, observeRpcEffect), // fork-hook: zmux-estate/ws-checkout-move-handlers
         [WS_METHODS.sourceControlLookupRepository]: (input) =>
           sourceControlRepositories.lookupRepository(input),
