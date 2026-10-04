@@ -322,6 +322,7 @@ function layerTest(input: {
     claim: (key, title) => Effect.sync(() => void input.placementClaims?.push({ key, title })), // fork-hook: multi-window/window-id-claim
     snapshotAddresses: Effect.succeed(new Set<string>()), // fork-hook: multi-window/claim-baseline
     forget: () => Effect.void,
+    publishScope: () => Effect.void, // fork-hook: multi-window/window-projects-fake
     workspaceOf: () => Effect.succeed(Option.none()),
     stageWorkspaceRule: (title, workspace) =>
       Effect.sync(() => {
