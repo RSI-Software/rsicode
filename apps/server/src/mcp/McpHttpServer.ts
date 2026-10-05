@@ -1922,3 +1922,5 @@ export const layer = layerMcpTransport(
     Layer.provide(ToolFailures.layer),
   ),
 );
+
+export { normalizeMcpHttpResponse }; // fork-hook: device-auth/mcp-response-normalize-export
