@@ -11,6 +11,7 @@ import { acquireServiceSelectionLock } from "./cloud/serviceSelectionLock.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./cloud/userManagerOom.ts";
 import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
 import { isNoCopyOnWrite, markNoCopyOnWrite } from "./noCopyOnWrite.ts";
+import { backupDatabaseForMigrationsFork } from "./serviceLauncherBackup.fork.ts"; // fork-hook: upstream-fixes/migration-backup
 
 import type {
   PendingServiceUpdate,
@@ -1259,7 +1260,12 @@ export class Launcher {
   async #startTrial(pending: PendingServiceUpdate): Promise<void> {
     if (await this.#deferForDiskSpace(() => this.#startTrial(pending))) return;
     try {
-      await backupDatabaseOnce(this.#baseDir, pending, this.#stopSignal.signal);
+      await backupDatabaseForMigrationsFork(
+        this.#baseDir,
+        pending,
+        runtimePaths(this.#baseDir, pending.targetVersion).entryPath,
+        (baseDir, update) => backupDatabaseOnce(baseDir, update, this.#stopSignal.signal),
+      ); // fork-hook: upstream-fixes/migration-backup
     } catch {
       // A stop aborts the copy and leaves the update pending for the next start.
       if (this.#stopRequested) return;
