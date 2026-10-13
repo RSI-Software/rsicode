@@ -236,6 +236,10 @@ import { pullRequestWatchWakePrefix } from "./pullRequestWatch.ts";
 import { dispatchThreadIssueCommandFork } from "./ThreadIssues.fork.ts"; // fork-hook: github-issues/orchestrator-issues-import
 import { recordCheckoutRecoveryFork } from "./checkoutMove.fork.ts"; // fork-hook: zmux-estate/decider-recovery-record-import
 import {
+  cancelStoppedRuntimeRequestsFork,
+  finishedRunIdsFork,
+} from "./providerSessionDetach.fork.ts"; // fork-hook: upstream-fixes/stopped-request-import
+import {
   checkoutMoveMetadataFork,
   detachesCheckoutRecoveryInlineFork,
   refuseCheckoutMoveDuringRunFork,
@@ -14495,6 +14499,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               "subagent",
               "assistant_message",
               "reasoning",
+              "user_input_request", // fork-hook: upstream-fixes/interrupt-input-items
+              "approval_request", // fork-hook: upstream-fixes/interrupt-approval-items
             ],
             turnItemStatuses: ["pending", "running", "waiting"],
           },
@@ -14756,6 +14762,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           "subagent",
           "assistant_message",
           "reasoning",
+          "user_input_request", // fork-hook: upstream-fixes/interrupt-request-items
+          "approval_request", // fork-hook: upstream-fixes/interrupt-request-items
         ],
         turnItemStatuses: ["pending", "running", "waiting"],
         // Stop reads root nodes and ends open ones; a settled leaf has nothing left to end.
@@ -14831,6 +14839,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           });
 
     const emitEvent = emit(events, command);
+    // fork-hook: upstream-fixes/interrupt-request-cleanup
+    // The client's Stop rides run.interrupt (holdQueue), so ended-run and
+    // runless request retirement cannot live only on thread.stop. Runs the
+    // target's own paths still handle stay live here and are untouched.
+    yield* cancelStoppedRuntimeRequestsFork({
+      threadId: command.threadId,
+      runIds: finishedRunIdsFork(projection.runs),
+      includeRunless: true,
+      projection,
+      now,
+      emit: emitEvent,
+    });
     const interruptRequestItem: OrchestrationV2TurnItem = {
       id: idAllocator.derive.runSignalTurnItem({
         runId: run.id,
@@ -15080,6 +15100,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ),
           );
     if (Option.isNone(sessionOption)) {
+      // fork-hook: upstream-fixes/dead-run-request-cleanup
+      yield* cancelStoppedRuntimeRequestsFork({
+        threadId: command.threadId,
+        runIds: new Set([run.id]),
+        projection,
+        now,
+        emit: emitEvent,
+      });
       yield* emitEvent({
         type: "turn-item.updated",
         threadId: command.threadId,
@@ -15358,10 +15386,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
   ) {
     const projection = yield* projectionStore
-      .getThreadRecords(command.threadId, ["runs", "providerThreads", "turnItems", "subagents"], {
-        turnItemTypes: ["command_execution", "dynamic_tool", "subagent"],
-        turnItemStatuses: ["pending", "running", "waiting"],
-      })
+      .getThreadRecords(
+        command.threadId,
+        ["runs", "providerThreads", "turnItems", "subagents", "nodes", "runtimeRequests"],
+        {
+          // fork-hook: upstream-fixes/stop-request-records
+          turnItemTypes: [
+            "command_execution",
+            "dynamic_tool",
+            "subagent",
+            "user_input_request",
+            "approval_request",
+          ], // fork-hook: upstream-fixes/stop-request-items
+          turnItemStatuses: ["pending", "running", "waiting"],
+        },
+      )
       .pipe(
         Effect.mapError(
           (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
@@ -15378,6 +15417,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       )
         ? Effect.void
         : Ref.update(effects, (existing) => [...existing, delegatedTasksStopEffect(command)]);
+    // fork-hook: upstream-fixes/stopped-thread-request-cleanup
+    yield* cancelStoppedRuntimeRequestsFork({
+      threadId: command.threadId,
+      runIds: finishedRunIdsFork(projection.runs),
+      includeRunless: true,
+      projection,
+      now: yield* DateTime.now,
+      emit: emit(events, command),
+    });
     const latestRun = projection.runs.findLast((run) => run.status !== "queued");
     const target =
       projection.runs.findLast(
