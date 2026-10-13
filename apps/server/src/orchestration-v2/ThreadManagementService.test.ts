@@ -351,6 +351,7 @@ it.effect("waitForThread follows a restart continuation instead of the cut run",
                 ({
                   thread: { id: threadId, projectId, deletedAt: null },
                   runs,
+                  runtimeRequests: [], // fork-hook: device-auth/thread-wait-fixtures
                 }) as unknown as OrchestrationV2ThreadProjection,
             ),
         }),
@@ -437,6 +438,7 @@ it.effect(
                 return {
                   thread: { id: threadId, projectId, deletedAt: null },
                   runs: snapshot,
+                  runtimeRequests: [], // fork-hook: device-auth/thread-wait-fixtures
                 } as unknown as OrchestrationV2ThreadProjection;
               }),
           }),
@@ -539,6 +541,7 @@ it.effect("waitForThread can wait past an ended run for the thread's delegated w
                 ({
                   thread: { id: threadId, projectId, deletedAt: null },
                   runs,
+                  runtimeRequests: [], // fork-hook: device-auth/thread-wait-fixtures
                   messages: [],
                   subagents,
                   providerThreads: [],
@@ -622,6 +625,7 @@ it.effect(
                   ({
                     thread: { id: threadId, projectId, deletedAt: null },
                     runs,
+                    runtimeRequests: [], // fork-hook: device-auth/thread-wait-fixtures
                   }) as unknown as OrchestrationV2ThreadProjection,
               ),
             dispatch: (command) =>
@@ -716,6 +720,7 @@ it.effect("waitForThread settles delegated work on a thread rolled back past its
             Effect.succeed({
               thread: { id: threadId, projectId, deletedAt: null },
               runs: [rolledBack],
+              runtimeRequests: [], // fork-hook: device-auth/thread-wait-fixtures
               messages: [],
               subagents: [],
               providerThreads: [],
@@ -769,6 +774,7 @@ it.effect("waitForThread waits for output only from a run that was asked for one
                 { id: askedRunId, status: "completed", outputSchema: { type: "object" } },
                 { id: plainRunId, status: "completed" },
               ],
+              runtimeRequests: [], // fork-hook: device-auth/thread-wait-fixtures
             } as unknown as OrchestrationV2ThreadProjection),
         }),
       ),
@@ -822,6 +828,7 @@ it.effect("waitForThread returns the cut run once its continuation is declined",
             Effect.succeed({
               thread: { id: threadId, projectId, deletedAt: null },
               runs: [{ id: runId, status: "cancelled" }],
+              runtimeRequests: [], // fork-hook: device-auth/thread-wait-fixtures
             } as unknown as OrchestrationV2ThreadProjection),
         }),
       ),
@@ -1027,6 +1034,7 @@ it.effect.each([
                   thread: { id: threadId, projectId, deletedAt: null },
                   runs: raced ? [...runs, nextRun] : runs,
                   turnItems: [],
+                  runtimeRequests: [], // fork-hook: device-auth/thread-wait-fixtures
                   messages: [
                     { id: MessageId.make("original"), runId, role: "user" as const },
                     {
@@ -1141,6 +1149,7 @@ it.effect.each(["steer", "promoted_queued_to_steer"] as const)(
               Effect.succeed({
                 thread: { id: threadId, projectId, deletedAt: null },
                 runs: [{ id: runId, ordinal: 1, status: "completed", userMessageId: "original" }],
+                runtimeRequests: [], // fork-hook: device-auth/thread-wait-fixtures
                 messages: [
                   { id: "original", runId, role: "user" },
                   { id: "steered", runId, role: "user" },
