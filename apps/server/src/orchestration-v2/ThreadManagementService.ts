@@ -210,6 +210,7 @@ export interface ThreadManagementWaitInput {
    * its agent waits to be woken, and submit it from a later turn.
    */
   readonly untilOutput?: boolean;
+  readonly terminalOnly?: boolean; // fork-hook: device-auth/thread-wait-terminal-only
 }
 
 export interface ThreadManagementWaitResult {
@@ -218,6 +219,7 @@ export interface ThreadManagementWaitResult {
   readonly timedOut: boolean;
   /** With `untilDelegatedWorkSettled`, once settled: the run with the thread's final answer. */
   readonly resultRun?: OrchestrationV2Run;
+  readonly pendingRequestCount?: number; // fork-hook: device-auth/thread-wait-request-count
 }
 
 export interface ThreadManagementInterruptInput {
@@ -612,6 +614,12 @@ function latestRun(
 ): OrchestrationV2Run | undefined {
   return projection.runs.toSorted((left, right) => right.ordinal - left.ordinal)[0];
 }
+
+export function pendingRequestCount(
+  projection: Pick<OrchestrationV2ThreadProjection, "runtimeRequests">,
+): number {
+  return projection.runtimeRequests.filter((request) => request.status === "pending").length;
+} // fork-hook: device-auth/thread-wait-request-count
 
 export function latestActiveRun(
   projection: Pick<OrchestrationV2ThreadProjection, "runs">,
@@ -1225,6 +1233,7 @@ const make = Effect.gen(function* () {
             "run.updated",
             "thread.deleted",
             ...(input.untilOutput === true ? (["run.output-submitted"] as const) : []),
+            "runtime-request.updated", // fork-hook: device-auth/thread-wait-requests
             // What delegated work reads besides runs: tasks and their
             // deliveries, and a provider thread's background tasks.
             ...(untilDelegatedWorkSettled
@@ -1271,7 +1280,11 @@ const make = Effect.gen(function* () {
     "orchestrationV2.threadManagement.settleAfterRun",
   )(function* (input) {
     const requestedAt = yield* DateTime.now;
-    const { run } = yield* waitForThread({ ...input, timeoutMs: SETTLE_AFTER_RUN_WAIT_MS });
+    const { run } = yield* waitForThread({
+      ...input,
+      timeoutMs: SETTLE_AFTER_RUN_WAIT_MS,
+      terminalOnly: true,
+    }); // fork-hook: device-auth/thread-wait-settlement
     if (run?.status !== "completed") return;
     // A message steered into this run and read after the request supersedes it.
     const { turnItems } = yield* getProjectThreadRecords(input, ["turnItems"], {
