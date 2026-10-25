@@ -655,7 +655,8 @@ function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; className: 
 
 type SidebarThreadRowProps = {
   grouped?: boolean | undefined; // fork-hook: thread-ordering/group-member-prop
-  groupFoldFork?: ReactNode; // fork-hook: thread-ordering/group-fold-prop
+  groupParent?: boolean | undefined; // fork-hook: thread-ordering/group-parent-prop
+  groupCompact?: boolean | undefined; // fork-hook: thread-ordering/group-compact-prop
   thread: SidebarThreadSummary;
   // "folder" is a one-line row inside a boring sidebar project folder;
   // "folder-multiline" adds the card's top and bottom line items under it.
@@ -886,6 +887,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   const isUnread = hasUnseenCompletion({ ...thread, lastVisitedAt });
   const status = resolveSidebarRowStatus({ ...thread, lastVisitedAt });
+  const groupCompactFork = props.groupCompact === true && status === "working"; // fork-hook: thread-ordering/group-compact
   const lastVisitedDate = lastVisitedAt === undefined ? null : parseTimestampDate(lastVisitedAt);
   const wokeAtDate = props.wokeAt === null ? null : parseTimestampDate(props.wokeAt);
   const isWoke =
@@ -1972,6 +1974,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       className={cn(
         "list-none py-0.5 [content-visibility:auto]",
         props.grouped && "ml-2 border-l border-sidebar-border/70 pl-1.5", // fork-hook: thread-ordering/group-member-rail
+        props.groupParent && "-mt-px rounded-lg rounded-tl-none bg-sidebar-row-hover/60", // fork-hook: thread-ordering/group-parent-surface
         sortable?.isDragging && "relative z-20",
       )}
       style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }}
@@ -2143,7 +2146,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           {metaLine}
         </div>
       </ThreadHoverCardTrigger>
-      {props.groupFoldFork /* fork-hook: thread-ordering/group-fold */}
     </li>
   );
 });
