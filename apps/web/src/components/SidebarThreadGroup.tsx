@@ -2,7 +2,7 @@ import { useDndContext, useDndMonitor } from "@dnd-kit/core";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
-  ChevronRightIcon,
+  ChevronDownIcon,
   MoreHorizontalIcon,
   RefreshCwIcon,
   SquarePenIcon,
@@ -10,7 +10,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import { useUiStateStore, type SidebarThreadGroup } from "../uiStateStore";
+import type { SidebarThreadGroup } from "../state/threadGroups";
+import { useUiStateStore } from "../uiStateStore";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/button";
 import { CollapsibleSectionHeader } from "./ui/collapsible-section-header";
@@ -35,13 +36,17 @@ import {
 } from "./SidebarThreadGroup.projection";
 import { sidebarProjectedLayoutFork } from "./SidebarThreadGroup.span";
 
-// Mirrors upstream's shelf section header (Snoozed / Settled): label with the
-// count, a hairline, and a chevron, reading at full strength during a drag. It
-// renders inside the group's sortable header marker, so it moves with the rows
-// during a drag; the drop layer draws the outline when a row would join it.
+// A parentless group mirrors upstream's shelf section header (label, count, hairline,
+// chevron). A group with a parent wears its title as a tab on the parent card, whose surface
+// hook pulls up 1px to close the gap under the tab. Either renders inside the group's sortable
+// header marker so it moves with the rows during a drag.
 export function SidebarThreadGroupHeader(props: {
   readonly group: SidebarThreadGroup;
+  /** False where this client cannot edit the group: actions hide, collapse still works. */
+  readonly canEdit: boolean;
   readonly memberCount: number;
+  /** The parent's children, in list order; null for a parentless group. */
+  readonly childThreads: readonly EnvironmentThreadShell[] | null;
   readonly isGenerating: boolean;
   readonly isDissolving?: boolean;
   readonly onCollapsedChange: (collapsed: boolean) => void;
@@ -74,18 +79,26 @@ export function SidebarThreadGroupHeader(props: {
     setIsEditing(false);
   };
   const expanded = !props.group.collapsed;
+  const children = props.childThreads;
+  const statusDots = useChildStatusDots(expanded ? null : children);
+  const toggle = {
+    "aria-busy": props.isGenerating || undefined,
+    onClick: () => props.onCollapsedChange(expanded),
+    onDoubleClick: () => props.canEdit && setIsEditing(true),
+  };
 
   return (
     <div
       data-testid={`sidebar-thread-group-${props.group.id}`}
       className={cn(
-        "group/thread-group relative h-8 transition-opacity duration-150 ease-out",
+        "group/thread-group relative transition-opacity duration-150 ease-out",
+        children ? "flex h-7 items-end gap-1" : "h-8",
         // Keeps its height: the sortable preview measured it at pickup.
         props.isDissolving && "pointer-events-none opacity-30",
       )}
     >
       {isEditing ? (
-        <div className="flex h-full items-center px-1">
+        <div className="flex h-full w-full items-center px-1">
           <SidebarRenameInput
             ariaLabel="Thread group title"
             value={title}
@@ -95,13 +108,46 @@ export function SidebarThreadGroupHeader(props: {
             className="h-6 text-xs"
           />
         </div>
+      ) : children ? (
+        // Disabled rather than unmounted while expanded, so a keyboard toggle keeps focus.
+        <Tooltip disabled={expanded}>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                {...toggle}
+                aria-expanded={expanded}
+                aria-label={`${props.group.title}, ${children.length} child ${children.length === 1 ? "thread" : "threads"}`}
+                className={cn(
+                  "flex h-full min-w-0 max-w-[calc(100%-1.75rem)] cursor-pointer items-center gap-1.5 rounded-t-lg bg-sidebar-row-hover/60 px-2.5 text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+                  dragging ? "text-sidebar-foreground/80" : "text-sidebar-muted-foreground",
+                )}
+              />
+            }
+          >
+            <span className="truncate">{props.group.title}</span>
+            <span className="shrink-0 tabular-nums opacity-70">{children.length}</span>
+            {statusDots.length > 0 ? <SidebarThreadGroupStatusDots dots={statusDots} /> : null}
+            <ChevronDownIcon
+              aria-hidden
+              className={cn("size-3 shrink-0 transition-transform", !expanded && "rotate-180")}
+            />
+          </TooltipTrigger>
+          <TooltipPopup side="right">
+            {statusDots.map((dot) => (
+              <div key={dot.key} className="flex items-center gap-1.5">
+                <span className={cn("size-2 shrink-0 rounded-full", dot.className)} />
+                <span className="truncate">{dot.title}</span>
+                <span className="text-muted-foreground">{dot.label}</span>
+              </div>
+            ))}
+          </TooltipPopup>
+        </Tooltip>
       ) : (
         <CollapsibleSectionHeader
           expanded={expanded}
           tone={dragging ? "emphasized" : "muted"}
-          aria-busy={props.isGenerating || undefined}
-          onClick={() => props.onCollapsedChange(expanded)}
-          onDoubleClick={() => setIsEditing(true)}
+          {...toggle}
           // Room for the hover menu, so it never covers the label.
           accessory={<span aria-hidden className="w-5 shrink-0" />}
         >
@@ -111,8 +157,13 @@ export function SidebarThreadGroupHeader(props: {
           </span>
         </CollapsibleSectionHeader>
       )}
-      {isEditing ? null : (
-        <div className="absolute inset-y-0 right-6 flex items-center opacity-0 transition-opacity group-hover/thread-group:opacity-100 group-focus-within/thread-group:opacity-100 has-[[data-popup-open]]:opacity-100">
+      {isEditing || !props.canEdit ? null : (
+        <div
+          className={cn(
+            "flex items-center opacity-0 transition-opacity group-hover/thread-group:opacity-100 group-focus-within/thread-group:opacity-100 has-[[data-popup-open]]:opacity-100",
+            children ? "h-full" : "absolute inset-y-0 right-6",
+          )}
+        >
           <Menu>
             <MenuTrigger
               render={
@@ -142,66 +193,54 @@ export function SidebarThreadGroupHeader(props: {
   );
 }
 
-const FOLD_DOT: Record<SidebarThreadStatus | "done", { label: string; className: string }> = {
+// Key order is urgency: a collapsed tab shows the first MAX_STATUS_DOTS, so a
+// child that needs attention never hides behind the overflow count.
+const STATUS_DOT: Record<SidebarThreadStatus | "done", { label: string; className: string }> = {
   approval: { label: "Approval", className: "bg-warning" },
   input: { label: "Input", className: "bg-indigo-500" },
-  working: { label: "Working", className: "bg-info" },
-  waiting: { label: "Waiting", className: "bg-muted-foreground/60" },
+  request: { label: "Request", className: "bg-guest" },
   failed: { label: "Failed", className: "bg-error" },
   limited: { label: "Limited", className: "bg-warning" },
   done: { label: "Done", className: "bg-success" },
+  working: { label: "Working", className: "bg-info" },
+  waiting: { label: "Waiting", className: "bg-muted-foreground/60" },
   ready: { label: "Read", className: "border border-muted-foreground/50" },
+  connecting: { label: "Connecting", className: "bg-muted-foreground" },
+  reconnecting: { label: "Reconnecting", className: "bg-muted-foreground" },
+  offline: { label: "Offline", className: "bg-muted-foreground" },
 };
+const URGENCY = Object.keys(STATUS_DOT);
+const MAX_STATUS_DOTS = 6;
 
-// A collapsed group keeps its parent row; the children fold into this strip
-// under it, one dot per child in the row's own status colours, so a finished
-// or blocked child still shows without opening the group.
-export function SidebarThreadGroupFoldFork(props: {
-  readonly threads: readonly EnvironmentThreadShell[];
-  readonly onExpand: () => void;
-}) {
+// A collapsed parent group keeps its parent row; its tab carries status dots
+// for the hidden children in the rows' own colours, so a finished or blocked child
+// still shows without opening the group. The tab's tooltip lists every child.
+function useChildStatusDots(threads: readonly EnvironmentThreadShell[] | null) {
   const localVisits = useUiStateStore((state) => state.threadLastVisitedAtById);
-  const dots = props.threads.map((thread) => {
-    const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
-    const lastVisitedAt = resolveThreadLastVisitedAt(thread.lastVisitedAt, localVisits[key]);
-    const status = resolveSidebarThreadStatus(thread);
-    const kind =
-      status === "ready" && hasUnseenCompletion({ ...thread, lastVisitedAt }) ? "done" : status;
-    return { key, title: thread.title, ...FOLD_DOT[kind] };
-  });
+  if (threads === null) return [];
+  return threads
+    .map((thread) => {
+      const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+      const lastVisitedAt = resolveThreadLastVisitedAt(thread.lastVisitedAt, localVisits[key]);
+      const status = resolveSidebarThreadStatus(thread);
+      const kind =
+        status === "ready" && hasUnseenCompletion({ ...thread, lastVisitedAt }) ? "done" : status;
+      return { key, kind, title: thread.title, ...STATUS_DOT[kind] };
+    })
+    .toSorted((a, b) => URGENCY.indexOf(a.kind) - URGENCY.indexOf(b.kind));
+}
+
+function SidebarThreadGroupStatusDots(props: {
+  readonly dots: ReturnType<typeof useChildStatusDots>;
+}) {
+  const overflow = props.dots.length - MAX_STATUS_DOTS;
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <button
-            type="button"
-            data-testid="sidebar-thread-group-fold"
-            aria-label={`Show ${dots.length} child threads`}
-            onClick={props.onExpand}
-            className="mt-0.5 ml-2 flex h-6 w-[calc(100%-0.5rem)] cursor-pointer items-center gap-1.5 rounded-r-md border-l border-sidebar-border/70 pl-2.5 text-secondary-label text-xs hover:bg-sidebar-row-hover"
-          />
-        }
-      >
-        <ChevronRightIcon aria-hidden className="size-3 shrink-0" />
-        <span className="shrink-0 tabular-nums">
-          {dots.length} {dots.length === 1 ? "thread" : "threads"}
-        </span>
-        <span className="flex min-w-0 items-center gap-1 overflow-hidden">
-          {dots.map((dot) => (
-            <span key={dot.key} className={cn("size-2 shrink-0 rounded-full", dot.className)} />
-          ))}
-        </span>
-      </TooltipTrigger>
-      <TooltipPopup side="right">
-        {dots.map((dot) => (
-          <div key={dot.key} className="flex items-center gap-1.5">
-            <span className={cn("size-2 shrink-0 rounded-full", dot.className)} />
-            <span className="truncate">{dot.title}</span>
-            <span className="text-muted-foreground">{dot.label}</span>
-          </div>
-        ))}
-      </TooltipPopup>
-    </Tooltip>
+    <span data-testid="sidebar-thread-group-dots" className="flex shrink-0 items-center gap-0.5">
+      {props.dots.slice(0, MAX_STATUS_DOTS).map((dot) => (
+        <span key={dot.key} className={cn("size-2 shrink-0 rounded-full", dot.className)} />
+      ))}
+      {overflow > 0 ? <span className="ms-0.5 tabular-nums">+{overflow}</span> : null}
+    </span>
   );
 }
 
