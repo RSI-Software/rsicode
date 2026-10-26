@@ -16,7 +16,9 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { projectEnvironment } from "~/state/projects";
 import { environmentSession, readEnvironmentScope, sessionHasScope } from "~/state/session";
 
+import { isHandledFileSaveFailureFork } from "./fileSaveConflict.fork"; // fork-hook: upstream-fixes/stale-write-failure-import
 import { FileSaveCoordinator } from "./fileSaveCoordinator";
+import { guardFileSaveSessionFork, resumeFileSaveSessionFork } from "./fileSaveSessionGuard.fork"; // fork-hook: upstream-fixes/stale-write-guard-import
 import {
   confirmProjectFileQueryData,
   getUnsavedProjectFileQueryData,
@@ -31,6 +33,7 @@ export interface FileSaveTarget {
 export type FilePendingListener = (relativePath: string, pending: boolean) => void;
 
 export interface FileSaveSessionDeps {
+  readonly guardFork?: typeof guardFileSaveSessionFork; // fork-hook: upstream-fixes/stale-write-guard-contract
   readonly debounceMs: number;
   readonly canPersist: (target: FileSaveTarget) => boolean;
   /** Calls `onWritable` each time the target environment regains write access. */
@@ -90,6 +93,7 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
         for (const listener of listeners.keys()) listener(target.relativePath, pending);
       },
       persist: (contents) => deps.persist(target, contents),
+      ...deps.guardFork?.(target, () => (sessions.get(key) === session ? coordinator : null)), // fork-hook: upstream-fixes/stale-write-guard
       // A successful write means the file saves again, so an earlier failure is outdated.
       onConfirmed: (contents) => {
         const dismissFailure = visibleFailures.get(key);
@@ -99,6 +103,7 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
       },
       // One visible error per file: a draft that keeps failing while the user types does not stack errors.
       onFailed: (result) => {
+        if (isHandledFileSaveFailureFork(result)) return; // fork-hook: upstream-fixes/stale-write-failure-report
         if (visibleFailures.has(key)) return;
         const dismiss = deps.reportFailure(target, result, () => {
           if (visibleFailures.get(key) === dismiss) visibleFailures.delete(key);
@@ -165,6 +170,7 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
     /** Edits for a file nobody holds open are dropped, so retired editors stay inert. */
     change(target: FileSaveTarget, contents: string): void {
       const session = sessions.get(fileSaveKey(target));
+      resumeFileSaveSessionFork(session); // fork-hook: upstream-fixes/stale-write-session-resume
       if (session && session.leases > 0) session.coordinator.change(contents);
     },
   };
@@ -175,6 +181,7 @@ function fileSaveKey({ environmentId, cwd, relativePath }: FileSaveTarget): stri
 }
 
 const fileSaveSessions = createFileSaveSessions({
+  guardFork: guardFileSaveSessionFork, // fork-hook: upstream-fixes/stale-write-session-persist
   debounceMs: 500,
   canPersist: ({ environmentId }) => readEnvironmentScope(environmentId, AuthFilesystemWriteScope),
   subscribeWritable: ({ environmentId }, onWritable) => {
