@@ -115,7 +115,7 @@ describe("file-save stale-write guard", () => {
     setup();
     using _loaded = showLoadedFile("# Readme\n");
     using _timers = fakeTimers();
-    await using _screen = await editLoadedFile("# Readme edited\n");
+    await using screen = await editLoadedFile("# Readme edited\n");
     await vi.advanceTimersByTimeAsync(500);
 
     expect(writeFile).toHaveBeenCalledExactlyOnceWith({
@@ -138,6 +138,12 @@ describe("file-save stale-write guard", () => {
       input: { cwd: "/workspace", relativePath: "file.txt", contents: "# Readme edited\n" },
     });
     expect(onPendingChange).toHaveBeenLastCalledWith("file.txt", false);
+
+    writeFile.mockResolvedValue(AsyncResult.failure(Cause.fail(new Error("Disk full"))));
+    screen.edit("# Another edit\n");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(toast).toHaveBeenCalledTimes(2);
+    expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ type: "error" }));
   });
 
   it("drops the draft without writing it when the user reloads from disk", async () => {
@@ -193,6 +199,7 @@ describe("file-save stale-write guard", () => {
     // Only as far as the replay: the real readback leaves its own timers running.
     await vi.advanceTimersByTimeAsync(500);
     expect(writeFile).toHaveBeenCalledOnce();
+    expect(toast).not.toHaveBeenCalled();
     expect(onPendingChange).toHaveBeenLastCalledWith("file.txt", false);
   });
 
