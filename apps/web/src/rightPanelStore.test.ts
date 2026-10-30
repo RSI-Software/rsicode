@@ -153,6 +153,10 @@ describe("rightPanelStore", () => {
   it.each([
     { order: "diff-first", surface: linkedPullRequest },
     { order: "pull-request-first", surface: linkedPullRequest },
+    {
+      order: "pull-request-first",
+      surface: { id: "github-issue-links", kind: "github-issue-links" } as const,
+    }, // fork-hook: github-issues/right-panel-proactive-links
   ])(
     "prioritizes $surface.kind over browser and diff with $order delivery",
     ({ order, surface }) => {
