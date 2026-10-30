@@ -76,6 +76,7 @@ import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { canMoveThreadWorkspaceAtom } from "../state/threadWorkspace";
 import { MissingWorkspaceWarning } from "./chat/ThreadWorkspaceDialog";
 import { ChatBannerLane } from "./chat/ChatBannerLane";
+import { colleagueFrozenComposerFork } from "./colleague/colleagueFrozen.fork"; // fork-hook: colleague-collab/chat-frozen-import
 import * as Schema from "effect/Schema";
 import {
   AuthOrchestrationOperateScope,
@@ -4252,6 +4253,7 @@ export default function ChatView(props: ChatViewProps) {
                                 onRemoveEditingQueuedAttachment={
                                   queuedRunEdit.removeEditingAttachment
                                 }
+                                {...colleagueFrozenComposerFork(activeThread, composerBannerItems)} // fork-hook: colleague-collab/chat-frozen-composer
                                 onRestoreEditingQueuedAttachment={
                                   queuedRunEdit.restoreEditingAttachment
                                 }
