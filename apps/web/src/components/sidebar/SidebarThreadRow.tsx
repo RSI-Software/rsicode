@@ -139,6 +139,8 @@ import { InlineButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 import { ThreadIssueBadgeFork } from "../githubIssue/ThreadIssueBadge.fork"; // fork-hook: github-issues/thread-issue-badge-import
 import { ThreadHoverCardIssuesFork } from "../githubIssue/ThreadIssueBadge.fork"; // fork-hook: github-issues/thread-hover-card-issues-import
+import { ThreadArtifactBadgeFork } from "../threadArtifacts/ThreadArtifactBadge.fork"; // fork-hook: thread-artifacts/thread-artifact-badge-import
+import { ThreadHoverCardArtifactsFork } from "../threadArtifacts/ThreadArtifactBadge.fork"; // fork-hook: thread-artifacts/thread-hover-card-artifacts-import
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
@@ -346,6 +348,7 @@ function SidebarThreadTooltip({
   const gt = useGT();
   const m = useMessages();
   const issuesFork = <ThreadHoverCardIssuesFork issues={thread.issues} />; // fork-hook: github-issues/thread-hover-card-issues
+  const artifactsFork = <ThreadHoverCardArtifactsFork artifacts={thread.artifacts} />; // fork-hook: thread-artifacts/thread-hover-card-artifacts
   return (
     <>
       <ThreadHoverCard
@@ -457,6 +460,7 @@ function SidebarThreadTooltip({
           </div>
         ) : null}
         {issuesFork /* fork-hook: github-issues/thread-hover-card-issues */}
+        {artifactsFork /* fork-hook: thread-artifacts/thread-hover-card-artifacts */}
       </ThreadHoverCard>
     </>
   );
@@ -1354,6 +1358,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       }}
     />
   ) : null; // fork-hook: github-issues/thread-issue-badge
+  const artifactBadgeFork = thread.artifacts?.length ? (
+    <ThreadArtifactBadgeFork
+      render={<InlineButton />}
+      artifacts={thread.artifacts}
+      onOpenList={() => {
+        useRightPanelStore.getState().open(threadRef, "thread-artifacts");
+        if (!props.isRouteThread) onThreadActivate(threadRef);
+      }}
+    />
+  ) : null; // fork-hook: thread-artifacts/thread-artifact-badge
   const terminalStatusIcon = (
     <ThreadTerminalStatusButton
       threadRef={threadRef}
@@ -1696,6 +1710,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           hasContent: (token) => nodeFor(token) !== null,
         },
   );
+  if (variant === "card" && !groupCompactFork && artifactBadgeFork) {
+    resolvedLines.bottom = resolvedLines.bottom ?? [];
+  } // fork-hook: thread-artifacts/thread-artifact-badge
   const middleFolds = resolvedLines.middle === null;
   const bottomFolds = resolvedLines.bottom === null;
   const tokensFor = (line: "top" | "middle" | "bottom") => resolvedLines[line] ?? [];
@@ -1720,6 +1737,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
       )}
     >
+      {
+        !inFolderVariant &&
+          !groupCompactFork &&
+          artifactBadgeFork /* fork-hook: thread-artifacts/thread-artifact-badge */
+      }
       {renderLine("bottom", tokensFor("bottom"))}
     </div>
   );
