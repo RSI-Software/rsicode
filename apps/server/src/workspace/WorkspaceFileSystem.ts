@@ -182,7 +182,6 @@ export const make = Effect.gen(function* () {
     toHostDrivePath(requestedPath).pipe(
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
     );
-  const externalSymlinksFork = WorkspaceFileSystemFork.makeExternalSymlinksFork(); // fork-hook: upstream-fixes/wfs-external-symlinks-policy
 
   const metadataForPath = Effect.fnUntraced(function* (requestedPath: string) {
     const expandedPath = expandHomePath(
@@ -379,8 +378,6 @@ export const make = Effect.gen(function* () {
           cause,
         }),
     });
-    const resolvesOutsideWorkspace = !isInsideRealRoot(realWorkspaceRoot, resolved.realTargetPath); // fork-hook: upstream-fixes/wfs-external-symlinks-follow
-    const followsExternalSymlinks = yield* externalSymlinksFork.follows(resolvesOutsideWorkspace); // fork-hook: upstream-fixes/wfs-external-symlinks-follow
     // A link out of the workspace reads like an absolute path would; writes still refuse it.
     const outsideRoot = !isInsideRealRoot(realWorkspaceRoot, resolved.realTargetPath);
     if (outsideRoot && isNetworkPath(resolved.realTargetPath)) {
