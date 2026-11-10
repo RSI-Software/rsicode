@@ -148,6 +148,7 @@ import { useSearchableSetting } from "./settingsSearch";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+import { VoiceSettingsFork } from "./VoiceSettings.fork"; // fork-hook: voice-input/settings-sections-import
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const OFF = "off";
@@ -1936,6 +1937,9 @@ export function VoiceSettingsPanel() {
           />
         ) : null}
       </SettingsSection>
+      {/* fork-hook: voice-input/settings-sections */}
+      <VoiceSettingsFork prepared={prepared} run={catalog.run} />
+      {/* fork-hook-end */}
     </SettingsPageContainer>
   );
 }
