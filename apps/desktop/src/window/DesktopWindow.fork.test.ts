@@ -21,6 +21,7 @@ import * as DesktopAssets from "../app/DesktopAssets.ts";
 import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopState from "../app/DesktopState.ts";
+import * as DesktopPrimaryPaste from "../app/DesktopPrimaryPaste.ts";
 import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronMenu from "../electron/ElectronMenu.ts";
@@ -50,7 +51,13 @@ function makeWindow(
   const webContentsListeners = new Map<string, Listener>();
   const windowListeners = new Map<string, Listener>();
   const webContents = {
-    session: { webRequest: { onBeforeSendHeaders: vi.fn() } },
+    session: {
+      webRequest: { onBeforeSendHeaders: vi.fn() },
+      setPermissionRequestHandler: vi.fn(),
+      availableSpellCheckerLanguages: ["en-US"],
+      getSpellCheckerLanguages: () => ["en-US"],
+      setSpellCheckerLanguages: vi.fn(),
+    },
     isDestroyed: () => false,
     getURL: () => "t3code-dev://app/",
     getZoomLevel: () => 0,
@@ -80,6 +87,10 @@ function makeWindow(
     loadURL,
     on: vi.fn((event: string, listener: Listener) => void windowListeners.set(event, listener)),
     once: vi.fn((event: string, listener: Listener) => void windowListeners.set(event, listener)),
+    removeListener: (event: string, listener: Listener) => {
+      if (windowListeners.get(event) === listener) windowListeners.delete(event);
+      return window;
+    },
     showInactive: vi.fn(),
     setAutoHideCursor: vi.fn(),
     setBackgroundColor: vi.fn(),
@@ -138,6 +149,7 @@ function makeLayer(
           ),
         ),
         DesktopState.layer,
+        Layer.succeed(DesktopPrimaryPaste.DesktopPrimaryPaste, { enabled: true }),
         Layer.mock(DesktopAssets.DesktopAssets)({
           iconPaths: Effect.succeed({
             ico: Option.none(),
@@ -175,7 +187,10 @@ function makeLayer(
         Layer.mock(DesktopWindowSession.DesktopWindowSession)({
           consume: Effect.succeed(extra.restoreEntries ?? []),
         }),
-        Layer.mock(ElectronApp.ElectronApp)({ quit: Effect.void }),
+        Layer.mock(ElectronApp.ElectronApp)({
+          quit: Effect.void,
+          preferredSystemLanguages: Effect.succeed(["en-US"]),
+        }),
         Layer.mock(ElectronMenu.ElectronMenu)({ setApplicationMenu: () => Effect.void }),
         Layer.mock(ElectronShell.ElectronShell)({}),
         Layer.mock(ElectronTheme.ElectronTheme)({
