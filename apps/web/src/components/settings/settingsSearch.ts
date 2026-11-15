@@ -275,6 +275,7 @@ const SOURCE_CONTROL_HOST_TERMS = sourceControlClients.definitions
   .flatMap((definition) => [definition.label, ...(definition.searchKeywords ?? [])])
   .join(" ");
 
+import { voiceSearchItemsFork } from "./voiceSearch.fork"; // fork-hook: voice-input/settings-search-import
 import { issueSearchItemsFork } from "./issueSearch.fork"; // fork-hook: github-issues/settings-search-import
 import { terminalSearchItemsFork } from "./terminalSearch.fork"; // fork-hook: zmux-estate/settings-search-import
 const SETTINGS_SEARCH_ITEMS = [
@@ -669,6 +670,7 @@ const SETTINGS_SEARCH_ITEMS = [
       ),
     ],
   },
+  ...voiceSearchItemsFork, // fork-hook: voice-input/settings-search-items
   {
     id: "voice-microphone",
     title: msg("Microphone"),
