@@ -121,7 +121,7 @@ import {
   referencedThreadContexts,
 } from "./composerSend.logic";
 import { useMultipleModelSend } from "./useMultipleModelSend";
-import { linkGitHubIssueHandoffFork } from "../githubIssue/githubIssueHandoff"; // fork-hook: github-issues/handoff-link-import
+import { linkIssueHandoffFork } from "../issues/issueHandoff"; // fork-hook: github-issues/handoff-link-import
 import { worktrunkBootstrapFork, worktrunkDispatchFork } from "./useComposerSend.fork"; // fork-hook: worktrunk-hooks/send-bootstrap-import
 import type { SideChatMessage } from "./useSideChat";
 import { type ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
@@ -1694,7 +1694,7 @@ export function useComposerSend(input: ComposerSendInput) {
         failure = startResult;
       } else {
         turnStartSucceeded = true;
-        linkGitHubIssueHandoffFork(draftId, [scopeThreadRef(environmentId, threadIdForSend)]); // fork-hook: github-issues/handoff-link-send
+        linkIssueHandoffFork(draftId, [scopeThreadRef(environmentId, threadIdForSend)]); // fork-hook: github-issues/handoff-link-send
         if (isSkillReloadCommand(trimmed)) {
           void refreshProviders({
             environmentId,
