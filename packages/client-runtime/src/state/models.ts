@@ -241,7 +241,6 @@ export interface EnvironmentThreadShell {
   readonly pullRequests: ReadonlyArray<import("@t3tools/contracts").ThreadPullRequestLink>;
   readonly linkedPullRequest?: ThreadLinkedPullRequest | null;
   readonly branchPullRequest?: ThreadLinkedPullRequest | null;
-  readonly issues?: OrchestrationV2ThreadShell["issues"]; // fork-hook: github-issues/client-shell-issues-field
   readonly artifacts?: OrchestrationV2ThreadShell["artifacts"]; // fork-hook: thread-artifacts/client-shell-artifacts-field
   readonly checkoutMove?: import("@t3tools/contracts").ThreadCheckoutMove; // fork-hook: zmux-estate/shell-checkout-move-field
   /** Absent from rows built before issue linking; the server sends an empty list. */
@@ -366,7 +365,6 @@ export function presentThreadShell(
       branchPullRequest && !isThreadPullRequestDismissed(pullRequests, branchPullRequest.url)
         ? branchPullRequest
         : null,
-    ...(thread.issues === undefined ? {} : { issues: thread.issues }), // fork-hook: github-issues/client-shell-issues
     ...(thread.artifacts === undefined ? {} : { artifacts: thread.artifacts }), // fork-hook: thread-artifacts/client-shell-artifacts
     ...checkoutMoveShellFieldsFork(thread), // fork-hook: zmux-estate/shell-checkout-move
     issues: thread.issues ?? [],
