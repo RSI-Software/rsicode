@@ -38,7 +38,6 @@ export * from "./sourceControl.ts";
 export * from "./projectClone.ts";
 export * from "./speech.ts";
 export * from "./pullRequest.ts";
-export * from "./issue.ts"; // fork-hook: github-issues/contracts-reexport
 export * from "./pullRequestReviewGuide.ts";
 export * from "./issue.ts";
 export * from "./orchestrationDispatch.ts";
@@ -54,7 +53,6 @@ export * from "./threadPullRequest.ts";
 export * from "./threadSearch.ts";
 export * from "./threadTags.ts";
 export * from "./threadTitle.ts";
-export * from "./threadIssues.fork.ts"; // fork-hook: github-issues/thread-issues-reexport
 export * from "./threadArtifacts.fork.ts"; // fork-hook: thread-artifacts/contracts-reexport
 export * from "./desktopWindow.fork.ts"; // fork-hook: multi-window/contracts-reexport
 export * from "./externalMcpSettlement.fork.ts"; // fork-hook: device-auth/external-settlement-export
