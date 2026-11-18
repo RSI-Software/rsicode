@@ -277,7 +277,6 @@ const SOURCE_CONTROL_HOST_TERMS = sourceControlClients.definitions
 
 import { worktrunkSearchItemsFork } from "./worktrunkSearch.fork"; // fork-hook: worktrunk-hooks/settings-search-import
 import { voiceSearchItemsFork } from "./voiceSearch.fork"; // fork-hook: voice-input/settings-search-import
-import { issueSearchItemsFork } from "./issueSearch.fork"; // fork-hook: github-issues/settings-search-import
 import { terminalSearchItemsFork } from "./terminalSearch.fork"; // fork-hook: zmux-estate/settings-search-import
 const SETTINGS_SEARCH_ITEMS = [
   ...terminalSearchItemsFork, // fork-hook: zmux-estate/settings-search-items
@@ -1493,7 +1492,6 @@ const SETTINGS_SEARCH_ITEMS = [
     title: "GitHub repository link destination",
     to: "/settings/source-control",
   },
-  ...issueSearchItemsFork, // fork-hook: github-issues/settings-search-items
   {
     id: "network-access",
     title: msg("Network access"),
