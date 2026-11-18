@@ -3,6 +3,7 @@ import { defineConfig } from "vite-plus";
 import * as NodeURL from "node:url";
 import { remoteCacheUrl } from "./infra/task-cache/src/remoteCache.ts";
 import { cachedTestTasks } from "./scripts/lib/cached-tests.ts";
+import { FORK_LINT_OVERRIDES } from "./scripts/lib/lint-overrides.fork.ts"; // fork-hook: fork-meta/untranslated-copy-import
 import { FORK_TEST_EXCLUDE } from "./scripts/lib/test-exclude.fork.ts"; // fork-hook: distribution/test-exclude-import
 import { cliTestFiles } from "./scripts/lib/cli-test-files.ts";
 
@@ -630,6 +631,7 @@ export default defineConfig({
         ],
         rules: { "t3code/no-untranslated-copy": "error" },
       },
+      ...FORK_LINT_OVERRIDES, // fork-hook: fork-meta/untranslated-copy-warn
       {
         // React Compiler owns memoization; upstream rules do not ban redundant useMemo/useCallback.
         files: ["apps/web/src/**/*.{ts,tsx}"],
