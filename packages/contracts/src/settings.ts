@@ -1172,12 +1172,6 @@ export interface BranchNamingOptions {
   instructions: string;
 }
 
-export const DEFAULT_ISSUE_HANDOFF_PROMPT_TEMPLATE = [
-  "Work on GitHub issue #{{number}}: {{title}}",
-  "{{url}}",
-  "Read the issue and make the smallest complete fix, then run focused verification.",
-].join("\n"); // fork-hook: github-issues/settings-handoff-template-default
-
 export const DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL = Duration.seconds(30);
 export const DEFAULT_PROVIDER_HEALTH_REFRESH_INTERVAL = Duration.minutes(5);
 
@@ -1701,10 +1695,6 @@ export const ServerSettings = Schema.Struct({
   sourceControlWritingStyle: SourceControlWritingStyleSetting.pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
-  githubIssueHandoffPromptTemplate: TrimmedNonEmptyString.pipe(
-    Schema.withDecodingDefault(Effect.succeed(DEFAULT_ISSUE_HANDOFF_PROMPT_TEMPLATE)),
-  ), // fork-hook: github-issues/settings-handoff-template-field
-  linearApiKey: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed("")), secretSetting), // fork-hook: github-issues/settings-linear-api-key
   sourceControlWriterModelSelection: Schema.NullOr(ModelSelection).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
@@ -2154,8 +2144,6 @@ export const ServerSettingsPatch = Schema.Struct({
       followChangeRequestTemplates: Schema.optionalKey(Schema.Boolean),
     }),
   ),
-  githubIssueHandoffPromptTemplate: Schema.optionalKey(TrimmedNonEmptyString),
-  linearApiKey: Schema.optionalKey(TrimmedString), // fork-hook: github-issues/settings-patch-linear-api-key
   sourceControlWriterModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   reviewGuidesEnabled: Schema.optionalKey(Schema.Boolean),
   reviewGuideModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
