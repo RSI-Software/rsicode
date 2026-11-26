@@ -1773,7 +1773,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
                 inFolder && "ps-9",
-                  props.grouped && "ml-2 border-l border-sidebar-border/70 pl-1.5", // fork-hook: thread-ordering/group-snoozed-rail
+                props.grouped && "ml-2 border-l border-sidebar-border/70 pl-1.5", // fork-hook: thread-ordering/group-snoozed-rail
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -1984,9 +1984,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             aria-label={accessibility.label}
             aria-current={accessibility.current}
             data-testid="sidebar-row-card"
-              {...(sharedByLeadFork && {
-                "aria-describedby": sharedByIdFork(threadKey),
-              })} /* fork-hook: colleague-collab/shared-card */
+            {...(sharedByLeadFork && {
+              "aria-describedby": sharedByIdFork(threadKey),
+            })} /* fork-hook: colleague-collab/shared-card */
             aria-busy={isRegeneratingTitle || undefined}
             className={rowSurfaceClassName}
             onClick={handleClick}
