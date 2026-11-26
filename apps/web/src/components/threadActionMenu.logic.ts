@@ -283,7 +283,7 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
-    ...collaboratorShareMenuItems(state), // fork-hook: colleague-collab/menu-items
+    ...collaboratorShareMenuItems(state, resolve), // fork-hook: colleague-collab/menu-items
     ...(state.projectFilter
       ? [
           {
