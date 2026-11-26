@@ -139,6 +139,11 @@ import { InlineButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 import { ThreadArtifactBadgeFork } from "../threadArtifacts/ThreadArtifactBadge.fork"; // fork-hook: thread-artifacts/thread-artifact-badge-import
 import { ThreadHoverCardArtifactsFork } from "../threadArtifacts/ThreadArtifactBadge.fork"; // fork-hook: thread-artifacts/thread-hover-card-artifacts-import
+import {
+  SHARED_THREAD_CARD_CLASS_FORK,
+  SharedByFork,
+  sharedByIdFork,
+} from "../collaborator/SharedThreadCard.fork"; // fork-hook: colleague-collab/shared-card-import
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
@@ -650,6 +655,7 @@ type SidebarThreadRowProps = {
   grouped?: boolean | undefined; // fork-hook: thread-ordering/group-member-prop
   groupParent?: boolean | undefined; // fork-hook: thread-ordering/group-parent-prop
   groupCompact?: boolean | undefined; // fork-hook: thread-ordering/group-compact-prop
+  sharedByFork?: string | null | undefined; // fork-hook: colleague-collab/shared-card-prop
   thread: SidebarThreadSummary;
   // "folder" is a one-line row inside a boring sidebar project folder;
   // "folder-multiline" adds the card's top and bottom line items under it.
@@ -1158,6 +1164,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     isFileDragOver && !props.isActive && !isSelected && "bg-sidebar-row-hover",
     props.sortable?.isDragging &&
       "bg-sidebar bg-linear-to-b from-sidebar-row-active to-sidebar-row-active text-sidebar-foreground opacity-100 shadow-lg",
+    props.sharedByFork !== undefined && SHARED_THREAD_CARD_CLASS_FORK, // fork-hook: colleague-collab/shared-card
   );
   const sortable = props.sortable;
   const sortableRootProps = sortable
@@ -1425,6 +1432,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     <SidebarThreadHostPressureIcon environmentId={thread.environmentId} threadId={thread.id} />
   );
 
+  const sharedByLeadFork =
+    props.sharedByFork === undefined ? null : (
+      <SharedByFork id={sharedByIdFork(threadKey)} name={props.sharedByFork} />
+    ); // fork-hook: colleague-collab/shared-card
   const environmentIcon = (
     <EnvironmentMachineIcon
       aria-hidden
@@ -1989,6 +2000,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             aria-label={accessibility.label}
             aria-current={accessibility.current}
             data-testid="sidebar-row-card"
+              {...(sharedByLeadFork && {
+                "aria-describedby": sharedByIdFork(threadKey),
+              })} /* fork-hook: colleague-collab/shared-card */
             aria-busy={isRegeneratingTitle || undefined}
             className={rowSurfaceClassName}
             onClick={handleClick}
