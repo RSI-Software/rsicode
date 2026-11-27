@@ -144,6 +144,7 @@ import { ThreadHoverCardArtifactsFork } from "../threadArtifacts/ThreadArtifactB
 import {
   SHARED_THREAD_CARD_CLASS_FORK,
   SharedByFork,
+  type SharedCardFork,
   sharedByIdFork,
 } from "../collaborator/SharedThreadCard.fork"; // fork-hook: colleague-collab/shared-card-import
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
@@ -662,7 +663,7 @@ type SidebarThreadRowProps = {
   grouped?: boolean | undefined; // fork-hook: thread-ordering/group-member-prop
   groupParent?: boolean | undefined; // fork-hook: thread-ordering/group-parent-prop
   groupCompact?: boolean | undefined; // fork-hook: thread-ordering/group-compact-prop
-  sharedByFork?: string | null | undefined; // fork-hook: colleague-collab/shared-card-prop
+  sharedByFork?: SharedCardFork | undefined; // fork-hook: colleague-collab/shared-card-prop
   thread: SidebarThreadSummary;
   // "folder" is a one-line row inside a boring sidebar project folder;
   // "folder-multiline" adds the card's top and bottom line items under it.
@@ -1442,7 +1443,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   const sharedByLeadFork =
     props.sharedByFork === undefined ? null : (
-      <SharedByFork id={sharedByIdFork(threadKey)} name={props.sharedByFork} />
+      <SharedByFork id={sharedByIdFork(threadKey)} share={props.sharedByFork} />
     ); // fork-hook: colleague-collab/shared-card
   const environmentIcon = (
     <EnvironmentMachineIcon
@@ -1719,6 +1720,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   if (variant === "card" && !groupCompactFork && artifactBadgeFork) {
     resolvedLines.bottom = resolvedLines.bottom ?? [];
   } // fork-hook: thread-artifacts/thread-artifact-badge
+  if (variant === "card" && !groupCompactFork && sharedByLeadFork) {
+    resolvedLines.bottom = resolvedLines.bottom ?? [];
+  } // fork-hook: colleague-collab/shared-card
   const middleFolds = resolvedLines.middle === null;
   const bottomFolds = resolvedLines.bottom === null;
   const tokensFor = (line: "top" | "middle" | "bottom") => resolvedLines[line] ?? [];
@@ -1743,6 +1747,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
       )}
     >
+      {
+        !inFolderVariant &&
+          !groupCompactFork &&
+          sharedByLeadFork /* fork-hook: colleague-collab/shared-card */
+      }
       {
         !inFolderVariant &&
           !groupCompactFork &&
