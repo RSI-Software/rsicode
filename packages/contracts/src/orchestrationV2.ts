@@ -2445,7 +2445,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   branch: Schema.NullOr(GitRefName),
   worktreePath: Schema.NullOr(TrimmedNonEmptyString),
   checkoutMove: Schema.optional(ThreadCheckoutMove), // fork-hook: zmux-estate/thread-shell-checkout-move
-  collaboratorFork: Schema.optional(Schema.Literals(["send", "approve", "frozen"])), // fork-hook: colleague-collab/thread-shell-access
+  collaboratorFork: Schema.optional(Schema.Literals(["send", "approve", "frozen", "read"])), // fork-hook: colleague-collab/thread-shell-access
   linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
   pullRequests: Schema.optional(Schema.Array(ThreadPullRequestLink)),
   artifacts: ThreadArtifactsFork.ThreadArtifactLinksFieldFork, // fork-hook: thread-artifacts/thread-shell-artifacts
