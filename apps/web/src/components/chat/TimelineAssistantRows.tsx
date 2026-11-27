@@ -39,7 +39,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     !row.message.streaming && !row.suppressEmptyResponse && text.trim().length === 0
       ? gt`(empty response)`
       : text;
-  if (isQuietTurnFork(row)) return <QuietTurnRowFork />; // fork-hook: colleague-collab/quiet-turn-row
+  if (isQuietTurnFork(row)) return <QuietTurnRowFork row={row} />; // fork-hook: colleague-collab/quiet-turn-row
 
   return (
     <>
