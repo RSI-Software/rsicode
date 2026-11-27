@@ -6648,6 +6648,22 @@
   "a3de37a9e34b6692": "Jemand Neues…",
   "0da38806c68e1f16": "Konnte nicht mit {name} geteilt werden",
   "d85dfc66abf19ee9": "Kolleg*innen, ohne Link:",
+  "1769c79bc7874e0d": "Eine Antwort kann nur Text enthalten",
+  "0e4bda2d2988268b": "Die Nachricht von {name} wartet nicht mehr",
+  "6287dd07811b8a57": "Entferne die Anhänge, um diese Antwort zu senden.",
+  "464a49aad5d86598": "Antwort konnte nicht gesendet werden",
+  "1b8a86f46f4a4d2f": "Antwort an {name}",
+  "e58c5d7f64cf9542": "{name} antworten",
+  "58796398a662498a": "Antworten",
+  "97e33748c177bbb4": "{name} im Thread antworten",
+  "1128ba70b2c59c51": [
+    "Geantwortet an ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "13c57da4b01e00a2": "{name} sieht es jetzt in der Seitenleiste. Kein Link nötig.",
   "1afac27d8e35bb95": "Nicht mehr mit {name} geteilt",
   "4bab0b65fb678f6a": "Mit {name} geteilt",
