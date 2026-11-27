@@ -204,6 +204,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.colleagueSubscribeOutboxFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
   [WS_METHODS.colleagueQueueMessageFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
   [WS_METHODS.colleagueUnqueueMessageFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.colleagueForkThreadFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
   [WS_METHODS.sourceControlLookupRepository]: "source-control",
   [WS_METHODS.sourceControlCloneRepository]: "source-control",
   [WS_METHODS.sourceControlPublishRepository]: "source-control",
