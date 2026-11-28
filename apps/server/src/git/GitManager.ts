@@ -101,7 +101,6 @@ import { isNonRepositoryGitStderr } from "../vcs/GitVcsDriverCore.ts";
 import * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
-import * as ZmuxSessionBinder from "../zmux/ZmuxSessionBinder.ts";
 import type { ChangeRequest } from "@t3tools/contracts";
 
 export interface GitActionProgressReporter {
@@ -903,7 +902,6 @@ export const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const zmuxSessionBinder = yield* ZmuxSessionBinder.ZmuxSessionBinder;
 
   const sourceControlProvider = (cwd: string) => sourceControlProviders.resolve({ cwd });
   // Git fetches from a remote's first URL; `config --get` returns the last of several.
@@ -4471,16 +4469,6 @@ export const make = Effect.gen(function* () {
       }
 
       const worktree = yield* createPullRequestWorktree();
-      const bindResult = yield* zmuxSessionBinder.bind(worktree.worktree.path, {
-        projectPath: input.cwd,
-      });
-      if (bindResult.status === "failed") {
-        yield* Effect.logWarning("pull request worktree could not bind a zmux session", {
-          threadId: input.threadId,
-          worktreePath: worktree.worktree.path,
-          detail: bindResult.notice.detail,
-        });
-      }
       yield* configurePullRequestHeadUpstream(
         worktree.worktree.path,
         pullRequestWithRemoteInfo,
@@ -4492,7 +4480,6 @@ export const make = Effect.gen(function* () {
         pullRequest,
         branch: worktree.worktree.refName,
         worktreePath: worktree.worktree.path,
-        ...(bindResult.status === "failed" ? { zmuxSessionNotice: bindResult.notice } : {}),
         // A same-repository pull request's branch carries the head branch's name, which another
         // checkout of this repository can move between creating it and checking it out.
         isOnPullRequestHead:
