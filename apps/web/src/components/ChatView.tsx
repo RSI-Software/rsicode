@@ -4008,6 +4008,7 @@ export default function ChatView(props: ChatViewProps) {
                       <ThreadSyncStatus phase={shownThreadSyncPhase} />
                     )
                   }
+                  {...collaboratorFork.footerStatus} // fork-hook: colleague-collab/chat-no-copy
                   {...collaboratorFork.footer(timelineFooter)} // fork-hook: colleague-collab/chat-waiting-messages
                   listRef={legendListRef}
                   runs={serverProjection?.runs ?? []}
