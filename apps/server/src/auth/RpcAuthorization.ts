@@ -202,7 +202,6 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.filesystemGetMetadata]: AuthFilesystemReadScope,
   [WS_METHODS.agentSessionsScan]: AuthOrchestrationReadScope,
   [WS_METHODS.agentSessionsImport]: AuthOrchestrationOperateScope,
-  [WS_METHODS.threadCheckoutMoveRequest]: AuthOrchestrationOperateScope, // fork-hook: zmux-estate/checkout-move-rpc-auth
   [WS_METHODS.threadGroupsSubscribeFork]: AuthOrchestrationReadScope, // fork-hook: thread-ordering/thread-groups-rpc-auth
   [WS_METHODS.threadGroupsMutateFork]: AuthOrchestrationOperateScope, // fork-hook: thread-ordering/thread-groups-rpc-auth
   [WS_METHODS.collaboratorThreadSharesFork]: AuthOrchestrationReadScope, // fork-hook: colleague-collab/thread-shares-rpc-auth
