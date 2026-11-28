@@ -61,7 +61,6 @@ import {
 } from "@t3tools/contracts";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { buildShowArtifactsActionItemFork } from "./threadArtifacts/threadArtifactsPalette.fork"; // fork-hook: thread-artifacts/command-palette-show-artifacts-import
-import { useForkThreadActionItemFork } from "./threadForkPalette.fork"; // fork-hook: thread-fork/command-palette-fork-thread-import
 import { colleagueForkPaletteItemFork } from "./collaborator/ColleagueFork.fork"; // fork-hook: colleague-collab/palette-fork-import
 import { buildOpenThreadWindowActionItemFork } from "./threadWindowPalette.fork"; // fork-hook: multi-window/palette-open-thread-window-import
 import { buildProjectChooserActionItemFork } from "./CommandPalette.fork"; // fork-hook: workspaces/chooser-palette
@@ -591,7 +590,6 @@ function OpenCommandPaletteDialog(props: {
   );
   const paletteProjectScope = useCommandPaletteProjectScopeFork(); // fork-hook: workspaces/palette-scope
   const newThreadHint = useNewThreadHintFork(activeDraftThread, activeThread, defaultProjectRef); // fork-hook: workspaces/palette-new-thread-hint
-  const forkThreadItem = useForkThreadActionItemFork(activeThread); // fork-hook: thread-fork/command-palette-fork-thread
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const providersByEnvironment = useEnvironmentProviders();
   const { changeThemeItem, changeAppearanceItem, themeEditorItem } = useCommandPaletteThemeItems();
@@ -1921,7 +1919,6 @@ function OpenCommandPaletteDialog(props: {
   }
   const showArtifactsItem = buildShowArtifactsActionItemFork(activeThread); // fork-hook: thread-artifacts/command-palette-show-artifacts
   if (showArtifactsItem) actionItems.push(showArtifactsItem); // fork-hook: thread-artifacts/command-palette-show-artifacts-push
-  if (forkThreadItem) actionItems.push(forkThreadItem); // fork-hook: thread-fork/command-palette-fork-thread-push
   const colleagueForkItem = colleagueForkPaletteItemFork(activeThread); // fork-hook: colleague-collab/palette-fork
   if (colleagueForkItem) actionItems.push(colleagueForkItem); // fork-hook: colleague-collab/palette-fork
   const projectChooserActionItem = buildProjectChooserActionItemFork(projectChooserLabel); // fork-hook: workspaces/chooser-palette
