@@ -34,7 +34,6 @@ import * as GitManager from "./GitManager.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import { withWorkspaceLease } from "../workspace/workspaceLease.ts";
-import * as ZmuxSessionBinder from "../zmux/ZmuxSessionBinder.ts";
 import * as WorktrunkHookRunner from "../worktrunk/WorktrunkHookRunner.ts";
 
 export class GitWorkflowService extends Context.Service<
@@ -214,7 +213,6 @@ export const make = Effect.gen(function* () {
       Effect.orElseSucceed(() => rootPath),
       Effect.flatMap((cwd) => withWorkspaceLease(cwd, effect)),
     );
-  const zmuxSessionBinder = yield* ZmuxSessionBinder.ZmuxSessionBinder;
   const worktrunkHookRunner = yield* WorktrunkHookRunner.WorktrunkHookRunner;
 
   const ensureGit = Effect.fn("GitWorkflowService.ensureGit")(function* (
@@ -294,21 +292,6 @@ export const make = Effect.gen(function* () {
     }
     return true;
   });
-
-  const reconcileManagedSession = Effect.fn("GitWorkflowService.reconcileManagedSession")(
-    function* (cwd: string) {
-      const result = yield* zmuxSessionBinder.reconcileExisting(cwd);
-      if (result.status === "failed") {
-        yield* Effect.logWarning(
-          "Git branch changed but its managed zmux session did not reconcile",
-          {
-            cwd,
-            detail: result.notice.detail,
-          },
-        );
-      }
-    },
-  );
 
   const routeGitManager =
     <Input extends { readonly cwd: string }, Output>(
@@ -593,9 +576,6 @@ export const make = Effect.gen(function* () {
             ? withCheckoutLease(handle.repository.rootPath, git.createRef(input))
             : git.createRef(input),
         ),
-        Effect.tap(() =>
-          input.switchRef === true ? reconcileManagedSession(input.cwd) : Effect.void,
-        ),
       );
     }),
     switchRef: Effect.fn("GitWorkflowService.switchRef")(function (input) {
@@ -603,18 +583,11 @@ export const make = Effect.gen(function* () {
         Effect.flatMap((handle) =>
           withCheckoutLease(handle.repository.rootPath, Effect.scoped(git.switchRef(input))),
         ),
-        Effect.tap(() => reconcileManagedSession(input.cwd)),
       );
     }),
     renameBranch: Effect.fn("GitWorkflowService.renameBranch")(function (input) {
       return ensureGit("GitWorkflowService.renameBranch", input.cwd).pipe(
-        Effect.andThen(
-          Effect.gen(function* () {
-            const renamed = yield* git.renameBranch(input);
-            yield* reconcileManagedSession(input.cwd);
-            return renamed;
-          }),
-        ),
+        Effect.andThen(git.renameBranch(input)),
       );
     }),
   });
