@@ -168,6 +168,16 @@ const frozenThreads = (item: OrchestrationV2ShellStreamItem) =>
         .map(({ id }) => id)
     : [];
 
+/** Takes frames, each still listing `threadId`, until one shows it read through the team alone. */
+const untilViaTeam = (items: Queue.Dequeue<OrchestrationV2ShellStreamItem>, threadId: ThreadId) =>
+  Effect.gen(function* () {
+    while (true) {
+      const item = yield* Queue.take(items);
+      assert.deepStrictEqual(visibleThreads(item), [threadId]);
+      if (item.kind === "snapshot" && item.snapshot.threads[0]?.collaboratorViaTeamFork) return;
+    }
+  });
+
 const visibleProjects = (item: OrchestrationV2ShellStreamItem) =>
   item.kind === "snapshot" ? item.snapshot.projects.map(({ id }) => id) : [];
 
@@ -1067,9 +1077,7 @@ database("CollaboratorSessionFork", (it) => {
           assert.isFalse(service.isShared("colleague:alex", other));
           assert.strictEqual((yield* waiting(asks)).length, 1);
           // Each share change re-snapshots the list, and the thread stays in it.
-          for (const _ of ["joined", "left"]) {
-            assert.deepStrictEqual(visibleThreads(yield* Queue.take(items)), [other]);
-          }
+          yield* untilViaTeam(items, other);
           // Unmarking hides the request from the host, and marking again brings it back.
           const hostView = yield* Queue.unbounded<number>();
           const watching = yield* host["collaborator.subscribeMessagesFork"]().pipe(
@@ -1108,7 +1116,7 @@ database("CollaboratorSessionFork", (it) => {
           assert.include(sentText(hostDispatches.at(-1)!), `shared: ${HOST} and Alex read it`);
           // Editing a queued reply there keeps what it answers, with no hand share either.
           yield* asks["collaborator.setJoinedFork"]({ threadId: other, joined: false });
-          for (const _ of ["joined", "left"]) yield* Queue.take(items);
+          yield* untilViaTeam(items, other);
           const owner = service.wrapHandlers("owner", handlers);
           const replyEdit = yield* owner["orchestration.dispatchCommand"](
             {
