@@ -54,6 +54,9 @@ function makeWindow(
     session: {
       webRequest: { onBeforeSendHeaders: vi.fn() },
       setPermissionRequestHandler: vi.fn(),
+      availableSpellCheckerLanguages: ["en-US"],
+      getSpellCheckerLanguages: () => ["en-US"],
+      setSpellCheckerLanguages: vi.fn(),
     },
     isDestroyed: () => false,
     getURL: () => "t3code-dev://app/",
@@ -184,7 +187,10 @@ function makeLayer(
         Layer.mock(DesktopWindowSession.DesktopWindowSession)({
           consume: Effect.succeed(extra.restoreEntries ?? []),
         }),
-        Layer.mock(ElectronApp.ElectronApp)({ quit: Effect.void }),
+        Layer.mock(ElectronApp.ElectronApp)({
+          quit: Effect.void,
+          preferredSystemLanguages: Effect.succeed(["en-US"]),
+        }),
         Layer.mock(ElectronMenu.ElectronMenu)({ setApplicationMenu: () => Effect.void }),
         Layer.mock(ElectronShell.ElectronShell)({}),
         Layer.mock(ElectronTheme.ElectronTheme)({
