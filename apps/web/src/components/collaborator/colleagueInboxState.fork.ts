@@ -1,46 +1,78 @@
-// Fork-only (colleague-collab): which inbox the sidebar shows, mine or a saved colleague's. Their
-// inbox is what my collaborator grant on their server reads; while I browse it, that session
-// drops operate, so every surface gating on it turns read-only until I switch back.
+// Fork-only (colleague-collab): which inbox the sidebar shows. My inbox holds my threads and those
+// shared with me; Team every team project thread, mine included; a colleague's, every thread of
+// theirs I read. While I browse a colleague's, my session there drops operate, so every surface
+// gating on it turns read-only until I switch back.
 import { useAtomValue } from "@effect/atom-react";
+import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
   type AuthEnvironmentScope,
   AuthOrchestrationOperateScope,
   type EnvironmentId,
+  type ProjectId,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 
-/** The environment of the colleague whose inbox the sidebar shows; null shows mine. */
-export const colleagueInboxAtom = Atom.make<EnvironmentId | null>(null).pipe(
+/** Mine, every team thread, or the environment of the colleague whose inbox the sidebar shows. */
+export type InboxViewFork = "mine" | "team" | EnvironmentId;
+
+export const colleagueInboxAtom = Atom.make<InboxViewFork>("mine").pipe(
   Atom.keepAlive,
   Atom.withLabel("colleague-inbox-fork"),
 );
 
+/** `threads` as My inbox lists them, leaving out threads I read only through a team project. */
+export const inboxThreadsFork = <T extends { readonly collaboratorViaTeamFork?: boolean }>(
+  view: InboxViewFork,
+  threads: readonly T[],
+): readonly T[] => {
+  if (view !== "mine" || !threads.some((thread) => thread.collaboratorViaTeamFork)) return threads;
+  return threads.filter((thread) => thread.collaboratorViaTeamFork !== true);
+};
+
+interface InboxProjectFork {
+  readonly environmentId: EnvironmentId;
+  readonly id: ProjectId;
+  readonly teamFork?: boolean | undefined;
+}
+
+/** The sidebar's project scope narrowed to `view`: team projects, or the colleague's projects. */
+export const inboxProjectKeysFork = (
+  view: InboxViewFork,
+  scopedProjectKeys: ReadonlySet<string> | null,
+  projects: readonly InboxProjectFork[],
+): ReadonlySet<string> | null => {
+  if (view === "mine") return scopedProjectKeys;
+  return new Set(
+    projects.flatMap((project) => {
+      const key = scopedProjectKey(scopeProjectRef(project.environmentId, project.id));
+      const inView = view === "team" ? project.teamFork === true : project.environmentId === view;
+      return inView && (scopedProjectKeys?.has(key) ?? true) ? [key] : [];
+    }),
+  );
+};
+
 const vetoes = (
-  browsing: EnvironmentId | null,
+  view: InboxViewFork,
   environmentId: EnvironmentId | null,
   scope: AuthEnvironmentScope,
-) => browsing !== null && browsing === environmentId && scope === AuthOrchestrationOperateScope;
+) => view === environmentId && scope === AuthOrchestrationOperateScope;
 
 /** True when browsing `environmentId`'s inbox withholds `scope` from my session there. */
 export const useColleagueInboxVetoFork = (
   environmentId: EnvironmentId | null,
   scope: AuthEnvironmentScope,
-) => useAtomValue(colleagueInboxAtom, (browsing) => vetoes(browsing, environmentId, scope));
+) => useAtomValue(colleagueInboxAtom, (view) => vetoes(view, environmentId, scope));
 
 export const readColleagueInboxVetoFork = (
   environmentId: EnvironmentId,
   scope: AuthEnvironmentScope,
 ) => vetoes(appAtomRegistry.get(colleagueInboxAtom), environmentId, scope);
 
-/** True while the sidebar shows a colleague's inbox, so my inbox's thread shortcuts stand down. */
-export const readColleagueInboxBrowsingFork = () =>
-  appAtomRegistry.get(colleagueInboxAtom) !== null;
-
 /** A forgotten colleague's inbox closes, so a later save of the same server starts in mine. */
 export const closeColleagueInboxFork = (environmentId: EnvironmentId) => {
   if (appAtomRegistry.get(colleagueInboxAtom) === environmentId) {
-    appAtomRegistry.set(colleagueInboxAtom, null);
+    appAtomRegistry.set(colleagueInboxAtom, "mine");
   }
 };
