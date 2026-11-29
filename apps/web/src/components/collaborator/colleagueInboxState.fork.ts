@@ -94,10 +94,23 @@ export const useColleagueInboxVetoFork = (
   scope: AuthEnvironmentScope,
 ) => useAtomValue(colleagueInboxAtom, (view) => vetoes(view, environmentId, scope));
 
+let liftedFork: EnvironmentId | null = null;
+
+/** Lets the very next operate check on `environmentId` past the veto, as one upload step needs. */
+export const liftColleagueInboxVetoOnceFork = (environmentId: EnvironmentId) => {
+  liftedFork = environmentId;
+};
+
 export const readColleagueInboxVetoFork = (
   environmentId: EnvironmentId,
   scope: AuthEnvironmentScope,
-) => vetoes(appAtomRegistry.get(colleagueInboxAtom), environmentId, scope);
+) => {
+  if (liftedFork === environmentId && scope === AuthOrchestrationOperateScope) {
+    liftedFork = null;
+    return false;
+  }
+  return vetoes(appAtomRegistry.get(colleagueInboxAtom), environmentId, scope);
+};
 
 /** A forgotten colleague's inbox closes, so a later save of the same server starts in mine. */
 export const closeColleagueInboxFork = (environmentId: EnvironmentId) => {
