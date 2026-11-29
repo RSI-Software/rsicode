@@ -5,6 +5,7 @@
 import {
   AuthOrchestrationReadScope,
   COLLABORATOR_SCOPES,
+  COLLABORATOR_HOST_LINK_PARAM,
   COLLABORATOR_THREAD_LINK_PARAM,
   COLLEAGUE_INVITE_LINK_PARAM,
   CollaboratorAccessFork,
@@ -39,6 +40,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -148,13 +150,26 @@ export class CollaboratorSharesFork extends Context.Service<
     readonly unshareAll: (subject: string) => Effect.Effect<void, CollaboratorUnshareErrorFork>;
     /** The collaborator's name, from their first share; undefined when nothing was shared. */
     readonly nameOf: (subject: string) => string | undefined;
-    /** This server's owner, as they named themselves to git; undefined when unset. */
+    /** A saved colleague now goes by `name`: their shares here carry it from now on. */
+    readonly rename: (
+      subject: string,
+      name: string,
+    ) => Effect.Effect<void, ColleagueStorageErrorFork>;
+    /** The name this server's owner goes by; undefined when nothing names them. */
     readonly hostName: Effect.Effect<string | undefined>;
+    /** What `hostName` is while Settings sets none. */
+    readonly hostNameDefault: Effect.Effect<string | undefined>;
+    /** `hostName` after each change from subscribing on. */
+    readonly hostNameChanges: Effect.Effect<Stream.Stream<string | undefined>, never, Scope.Scope>;
     /** The origin other machines reach this server on, as for a share link. */
     readonly publicBaseUrl: (
       linkBaseUrl: string | undefined,
     ) => Effect.Effect<{ readonly base: string; readonly localOnly: boolean }>;
-    readonly threadShares: (threadId: string) => Effect.Effect<CollaboratorThreadSharesResultFork>;
+    /** Who the thread is shared with, now and on every change; a collaborator sees no host list. */
+    readonly threadShares: (
+      threadId: string,
+      viewer: string,
+    ) => Stream.Stream<CollaboratorThreadSharesResultFork>;
     readonly unshare: (
       input: CollaboratorUnshareThreadInputFork,
     ) => Effect.Effect<void, CollaboratorUnshareErrorFork>;
@@ -258,12 +273,6 @@ const make = Effect.gen(function* () {
   const isShared = (subject: string, threadId: string) =>
     current.get(subject)?.threadIds.has(threadId) === true;
 
-  const session = yield* makeCollaboratorSession({
-    current: () => current,
-    changes: SubscriptionRef.changes(ref),
-    isShared,
-  });
-
   const readThread = Effect.fn("CollaboratorSharesFork.readThread")(function* (threadId: ThreadId) {
     const thread = yield* threads
       .getThreadShell(threadId)
@@ -302,6 +311,24 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const session = yield* makeCollaboratorSession({
+    current: () => current,
+    changes: SubscriptionRef.changes(ref),
+    isShared,
+    // Always `approve`: a share the host stopped keeps no Can send for the colleague to revive.
+    join: (subject, threadId, name) => record(threadId, subject, name, "approve"),
+    // Asking joins the thread and leaving withdraws the ask, so a grant raises a live share.
+    grant: ({ subject, name, threadId }) => record(threadId, subject, name, "send"),
+    leave: Effect.fn("CollaboratorSharesFork.leave")(function* (subject, threadId) {
+      const fail = (operation: CollaboratorShareErrorFork["operation"]) => (cause: unknown) =>
+        new CollaboratorShareErrorFork({ operation, threadId, cause });
+      yield* sql`
+        DELETE FROM fork_colleague_shares WHERE subject = ${subject} AND thread_id = ${threadId}
+      `.pipe(Effect.mapError(fail("remove-share")));
+      yield* reload.pipe(Effect.mapError(fail("read-shares")));
+    }),
+  });
+
   /**
    * A pairing link for the subject. Pairing ignores the query, so the thread and the colleague
    * invite ride inside the pairing URL to the collaborator's app.
@@ -327,6 +354,8 @@ const make = Effect.gen(function* () {
     const { base, localOnly } = yield* pairingBaseUrl(input.linkBaseUrl);
     const pairing = new URL(buildPairingUrl(base, issued.credential));
     if (threadId) pairing.searchParams.set(COLLABORATOR_THREAD_LINK_PARAM, threadId);
+    const host = yield* session.handlers.hostName;
+    if (host !== undefined) pairing.searchParams.set(COLLABORATOR_HOST_LINK_PARAM, host);
     if (input.colleague) {
       const token = Base64Url.encode(yield* random.randomBytes(24).pipe(Effect.mapError(fail)));
       const tokenHash = yield* inviteDigest(token).pipe(Effect.mapError(fail));
@@ -421,17 +450,35 @@ const make = Effect.gen(function* () {
     yield* record(thread.id, input.subject, input.name, input.access ?? null);
   });
 
-  const threadShares: CollaboratorSharesFork["Service"]["threadShares"] = (threadId) =>
-    Effect.sync(() => {
-      const collaborators = [...current].map(([subject, { name }]) => ({ subject, name }));
-      return {
-        sharedWith: collaborators.flatMap((collaborator) => {
-          const access = current.get(collaborator.subject)?.threadIds.get(threadId);
-          return access === undefined ? [] : [{ ...collaborator, access }];
-        }),
-        collaborators,
-      };
-    });
+  // A collaborator sees who reads this thread, never the host's whole list of people, and the
+  // list ends at the first change after they stop reading it.
+  const threadShares: CollaboratorSharesFork["Service"]["threadShares"] = (threadId, viewer) =>
+    Stream.zipLatest(
+      SubscriptionRef.changes(ref),
+      // The host renaming in Settings changes the panel with no share changing.
+      Stream.concat(
+        Stream.fromEffect(session.handlers.hostName),
+        Stream.unwrap(session.handlers.hostNameChanges),
+      ),
+    ).pipe(
+      Stream.takeWhileEffect(() =>
+        isCollaboratorSubject(viewer)
+          ? session.handlers.canRead(viewer, threadId)
+          : Effect.succeed(true),
+      ),
+      Stream.map(([shares, host]) => {
+        const collaborators = [...shares].map(([subject, { name }]) => ({ subject, name }));
+        return {
+          sharedWith: collaborators.flatMap((collaborator) => {
+            const access = shares.get(collaborator.subject)?.threadIds.get(threadId);
+            return access === undefined ? [] : [{ ...collaborator, access }];
+          }),
+          collaborators: isCollaboratorSubject(viewer) ? [] : collaborators,
+          ...(host === undefined ? {} : { host }),
+        };
+      }),
+      Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),
+    );
 
   // Freezes the collaborator's copy; a thread already gone leaves nothing to freeze.
   const unshare = Effect.fn("CollaboratorSharesFork.unshare")(function* (
@@ -479,6 +526,8 @@ const make = Effect.gen(function* () {
   ) {
     const { subject, threadId, access } = input;
     const fail = (cause: unknown) => new CollaboratorAccessErrorFork({ threadId, cause });
+    // Team access alone has no row to change; the colleague joins first.
+    if (!isShared(subject, threadId)) return yield* new CollaboratorAccessErrorFork({ threadId });
     yield* sql`
       UPDATE fork_colleague_shares SET access = ${access}
       WHERE subject = ${subject} AND thread_id = ${threadId} AND frozen_shell_json IS NULL
@@ -510,11 +559,27 @@ const make = Effect.gen(function* () {
           ),
       ),
     ),
+    rename: Effect.fn("CollaboratorSharesFork.rename")(function* (subject, name) {
+      const fail = (operation: ColleagueStorageErrorFork["operation"]) => (cause: unknown) =>
+        new ColleagueStorageErrorFork({ operation, subject, cause });
+      yield* sql`UPDATE fork_colleague_shares SET colleague_name = ${name} WHERE subject = ${subject}`.pipe(
+        Effect.mapError(fail("rename")),
+      );
+      yield* reload.pipe(Effect.mapError(fail("read-shares")));
+    }),
     ...session.handlers,
   });
 });
 
 export const layer = Layer.effect(CollaboratorSharesFork, make);
+
+/** The server config's `displayNameDefaultFork`: the name Settings → Sharing & access shows unset. */
+export const displayNameDefaultConfigFork = Effect.serviceOption(CollaboratorSharesFork).pipe(
+  Effect.flatMap((shares) =>
+    Option.isSome(shares) ? shares.value.hostNameDefault : Effect.undefined,
+  ),
+  Effect.map((name) => (name === undefined ? {} : { displayNameDefaultFork: name })),
+);
 
 /** Refuses a collaborator's HTTP read of a thread it cannot read, failing closed. */
 export const requireCollaboratorHttpThreadFork = Effect.fn("requireCollaboratorHttpThreadFork")(

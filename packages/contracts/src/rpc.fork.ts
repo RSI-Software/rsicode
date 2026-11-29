@@ -123,6 +123,7 @@ import {
   CollaboratorMessageFork,
   CollaboratorResolveMessageInputFork,
   CollaboratorSetAccessInputFork,
+  CollaboratorSetJoinedInputFork,
   CollaboratorSetTypingInputFork,
   CollaboratorSubmitMessageInputFork,
   CollaboratorShareErrorFork,
@@ -157,9 +158,10 @@ import {
 export const collaboratorRpcFork = {
   methodNames: {
     collaboratorShareThreadFork: "collaborator.shareThreadFork",
-    collaboratorThreadSharesFork: "collaborator.threadSharesFork",
+    collaboratorThreadSharesFork: "collaborator.subscribeThreadSharesFork",
     collaboratorUnshareThreadFork: "collaborator.unshareThreadFork",
     collaboratorSetAccessFork: "collaborator.setAccessFork",
+    collaboratorSetJoinedFork: "collaborator.setJoinedFork",
     collaboratorSubscribeMessagesFork: "collaborator.subscribeMessagesFork",
     collaboratorSubmitMessageFork: "collaborator.submitMessageFork",
     collaboratorResolveMessageFork: "collaborator.resolveMessageFork",
@@ -188,9 +190,11 @@ export const collaboratorRpcFork = {
         EnvironmentAuthorizationError,
       ]),
     }),
-    Rpc.make("collaborator.threadSharesFork", {
+    // Who the thread is shared with, now and on every change, so the host sees a colleague join.
+    Rpc.make("collaborator.subscribeThreadSharesFork", {
       payload: CollaboratorThreadSharesInputFork,
       success: CollaboratorThreadSharesResultFork,
+      stream: true,
     }),
     Rpc.make("collaborator.unshareThreadFork", {
       payload: CollaboratorUnshareThreadInputFork,
@@ -199,6 +203,10 @@ export const collaboratorRpcFork = {
     Rpc.make("collaborator.setAccessFork", {
       payload: CollaboratorSetAccessInputFork,
       error: Schema.Union([CollaboratorAccessErrorFork, EnvironmentAuthorizationError]),
+    }),
+    Rpc.make("collaborator.setJoinedFork", {
+      payload: CollaboratorSetJoinedInputFork,
+      error: Schema.Union([CollaboratorShareErrorFork, EnvironmentAuthorizationError]),
     }),
     // Every waiting message this session may see: all of them for the host, its own for a
     // collaborator.

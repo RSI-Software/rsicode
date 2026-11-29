@@ -19,6 +19,7 @@ import { useEffect, useState } from "react";
 
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
 import { isBrowserPreviewFile } from "~/browser/openFileInPreview";
+import { useThreadArtifactExactAssetFork } from "../collaborator/collaboratorArtifacts.fork";
 import { useProactiveLinkedPanelFork } from "../../hooks/useProactiveLinkedPanel.fork";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { randomUUID } from "../../lib/utils";
@@ -141,11 +142,13 @@ export function useThreadArtifactFileRevisionFork(props: {
     absolutePath !== null &&
     (isBrowserPreviewFile(absolutePath) ||
       (!isWorkspaceVideoPreviewPath(absolutePath) && isWorkspaceImagePreviewPath(absolutePath)));
+  const exactFork = useThreadArtifactExactAssetFork(props.environmentId);
   const refreshAssetUrl = useAssetUrlRefresh(
     props.environmentId,
     pinned
       ? workspaceAssetResource({
-          kind: "workspace-file",
+          // The same grant `WorkspaceBrowserPreview` asks for, so the re-mint refreshes its URL.
+          kind: exactFork && isBrowserPreviewFile(absolutePath) ? "media-file" : "workspace-file",
           threadRef: props.threadRef,
           draft: typeof props.composerDraftTarget === "string",
           workspaceRoot: cwd,

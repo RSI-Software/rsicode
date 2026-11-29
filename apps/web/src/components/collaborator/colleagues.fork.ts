@@ -3,7 +3,6 @@
 // `__root.tsx`; a server without the capability is never asked.
 import {
   createEnvironmentRpcCommand,
-  createEnvironmentRpcSubscriptionAtomFamily,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
@@ -18,6 +17,7 @@ import { connectPairing } from "~/connection/onboarding";
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { getLocalStorageItem, setLocalStorageItem } from "~/hooks/useLocalStorage";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { colleaguesAtom, colleaguesServedFork } from "~/state/colleagues.fork";
 import { useServerConfigs } from "~/state/entities";
 import {
   readEnvironment,
@@ -35,26 +35,6 @@ import { createColleagueAttacherFork } from "./colleagueAttach.fork";
 import { ColleagueCopiesSyncFork } from "./colleagueCopy.fork";
 import { closeColleagueInboxFork } from "./colleagueInboxState.fork";
 import { createColleagueReconcilerFork, type KnownColleagueFork } from "./colleagueReconcile.fork";
-
-const colleaguesFamily = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
-  label: "colleagues:subscribe",
-  tag: WS_METHODS.colleagueSubscribeFork,
-});
-
-/** @public The colleagues saved on `environmentId`'s server, live. */
-export const colleaguesAtom = (environmentId: EnvironmentId) =>
-  colleaguesFamily({ environmentId, input: {} });
-
-/** @public Whether `environmentId`'s server keeps saved colleagues. */
-export const colleaguesServedFork = (
-  configs: ReadonlyMap<
-    EnvironmentId,
-    { readonly environment?: { readonly capabilities: { readonly colleaguesFork?: boolean } } }
-  >,
-  environmentId: EnvironmentId | null,
-) =>
-  environmentId !== null &&
-  configs.get(environmentId)?.environment?.capabilities.colleaguesFork === true;
 
 const pairClientCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "colleagues:pair-client",
@@ -104,7 +84,11 @@ export function useSaveColleagueFork() {
   const invite = useAtomCommand(inviteCommand, quiet);
   const save = useAtomCommand(saveCommand, quiet);
   const connect = useAtomCommand(connectCommand, quiet);
-  const saveColleague = async (sharer: EnvironmentId, colleagueInvite: string): Promise<void> => {
+  const saveColleague = async (
+    sharer: EnvironmentId,
+    colleagueInvite: string,
+    sharerName?: string,
+  ): Promise<void> => {
     const own = readPrimaryEnvironmentId();
     if (own === null || own === sharer) return;
     if (!colleaguesServedFork(appAtomRegistry.get(environmentServerConfigsAtom), own)) return;
@@ -115,7 +99,7 @@ export function useSaveColleagueFork() {
       timeoutMs: SHARER_TIMEOUT_MS,
     });
     const configs = appAtomRegistry.get(environmentServerConfigsAtom);
-    const name = readEnvironment(sharer)?.label ?? sharer;
+    const name = sharerName ?? readEnvironment(sharer)?.label ?? sharer;
     const fail = (description: string, canRetry = true) => {
       const toastId = toastManager.add(
         stackedThreadToast({
@@ -128,7 +112,7 @@ export function useSaveColleagueFork() {
               children: gt("Retry"),
               onClick: () => {
                 toastManager.close(toastId);
-                void saveColleague(sharer, colleagueInvite);
+                void saveColleague(sharer, colleagueInvite, sharerName);
               },
             },
           }),
@@ -163,7 +147,7 @@ export function useSaveColleagueFork() {
       invited._tag === "Success" && saved._tag === "Success"
         ? await connect({
             environmentId: own,
-            // The sharer's own name for themselves; an older server or no git name leaves the machine's.
+            // The name the sharer goes by; an older server, or no name set, leaves the link's.
             input: {
               subject: invited.value.subject,
               name: saved.value.name ?? name,
@@ -187,7 +171,7 @@ export function useSaveColleagueFork() {
             children: gt("Retry"),
             onClick: () => {
               toastManager.close(toastId);
-              void saveColleague(sharer, colleagueInvite);
+              void saveColleague(sharer, colleagueInvite, sharerName);
             },
           },
         }),
