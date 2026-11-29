@@ -172,16 +172,25 @@ const threads = Layer.mock(ThreadManagement.ThreadManagementService)({
       Effect.as({} as never),
     ),
 });
-// Sent commands are accepted; a test may file a rejected one here.
+// Sent commands are accepted; a test may file a rejected one here, or fail every read.
 export const rejectedReceipts = new Set<string>();
+export const failReceipts = { on: false };
 const receipts = Layer.mock(CommandReceiptStore.CommandReceiptStoreV2)({
   getByCommandId: (commandId) =>
-    Effect.sync(() => {
-      const accepted = hostDispatches.some((command) => command.commandId === commandId);
-      return accepted || rejectedReceipts.has(commandId)
-        ? Option.some({ threadId: shared, status: accepted ? "accepted" : "rejected" } as never)
-        : Option.none();
-    }),
+    Effect.suspend(() =>
+      failReceipts.on
+        ? Effect.fail(new CommandReceiptStore.CommandReceiptStoreReadError({ commandId }))
+        : Effect.void,
+    ).pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          const accepted = hostDispatches.some((command) => command.commandId === commandId);
+          return accepted || rejectedReceipts.has(commandId)
+            ? Option.some({ threadId: shared, status: accepted ? "accepted" : "rejected" } as never)
+            : Option.none();
+        }),
+      ),
+    ),
 });
 const auth = Layer.mock(EnvironmentAuth.EnvironmentAuth)({
   createPairingLink: (input) =>
