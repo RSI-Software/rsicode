@@ -284,11 +284,15 @@ const make = Effect.gen(function* () {
   const ref = yield* SubscriptionRef.make<ReadonlyArray<ColleagueRow>>(
     yield* readRows.pipe(Effect.orDie),
   );
-  const reload = readRows.pipe(
-    Effect.flatMap((rows) => SubscriptionRef.set(ref, rows)),
-    Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })),
-    Effect.andThen(shares.colleaguesChanged),
-  );
+  const reload = Effect.fn("ColleaguesFork.reload")(function* (
+    stage: Pick<ColleagueStorageErrorFork, "operation" | "subject"> = {},
+  ) {
+    const rows = yield* readRows.pipe(
+      Effect.mapError((cause) => new ColleagueStorageErrorFork({ ...stage, cause })),
+    );
+    yield* SubscriptionRef.set(ref, rows);
+    yield* shares.colleaguesChanged;
+  });
   const rowOf = (subject: string) =>
     SubscriptionRef.get(ref).pipe(
       Effect.map((rows) => rows.find((row) => row.subject === subject)),
@@ -396,7 +400,7 @@ const make = Effect.gen(function* () {
         row.grant_session_id === grantSessionId ? Effect.void : revoke(row.grant_session_id),
       ),
     );
-    yield* reload;
+    yield* reload();
     const saved = (yield* list).find((colleague) => colleague.subject === subject);
     return saved ?? (yield* new ColleagueMissingErrorFork({ subject }));
   });
@@ -593,7 +597,7 @@ const make = Effect.gen(function* () {
     );
     yield* secrets.remove(row.secret_name).pipe(Effect.ignore);
     yield* outbox.drop(row.environment_id);
-    yield* reload;
+    yield* reload();
   });
 
   const remove: ColleaguesFork["Service"]["remove"] = Effect.fn("ColleaguesFork.remove")(
@@ -627,12 +631,6 @@ const make = Effect.gen(function* () {
     );
     yield* Effect.forEach(lapsed, forgetHere);
   });
-  yield* sessionChanges.pipe(
-    Stream.filter((change) => change.type === "clientRemoved"),
-    Stream.runForEach(() => exclusive(forgetLapsed()).pipe(Effect.ignore)),
-    Effect.forkScoped({ startImmediately: true }),
-  );
-
   // Under `exclusive`, so a removal never lands between the eligibility check and the new code.
   const issueClientPairing: ColleaguesFork["Service"]["issueClientPairing"] = Effect.fn(
     "ColleaguesFork.issueClientPairing",
@@ -672,7 +670,7 @@ const make = Effect.gen(function* () {
       ),
     );
     yield* shares.rename(subject, name);
-    yield* reload;
+    yield* reload({ operation: "rename-colleague", subject });
   });
 
   const ownName = shares.hostName.pipe(
@@ -686,13 +684,20 @@ const make = Effect.gen(function* () {
   });
 
   // Each start and each change of this owner's name tells every saved colleague, whose answer
-  // brings their current name back. One offline now hears it when either side starts again.
-  const tellName = Effect.fn("ColleaguesFork.tellName")(function* (name: ColleagueNameFork) {
+  // brings their current name back. One offline then hears it when either side starts again, or
+  // when their app next connects here.
+  const tellName = Effect.fn("ColleaguesFork.tellName")(function* (
+    name: ColleagueNameFork,
+    subject?: string,
+  ) {
+    const rows = yield* SubscriptionRef.get(ref);
     yield* Effect.forEach(
-      yield* SubscriptionRef.get(ref),
+      subject === undefined ? rows : rows.filter((row) => row.subject === subject),
       (row) =>
         callRemote(row, COLLEAGUE_NAME_ROUTE_FORK, name).pipe(
           Effect.flatMap(decodeFrom(row, ColleagueNameFork)),
+          // The reply too, so a stalled body never holds the tell lock.
+          Effect.timeout(REMOTE_TIMEOUT),
           Effect.flatMap((answer) =>
             answer.name === undefined
               ? Effect.void
@@ -703,11 +708,28 @@ const make = Effect.gen(function* () {
       { concurrency: "unbounded", discard: true },
     );
   });
+  // One tell at a time, each reading the name as it starts, so an older name never lands last.
+  const telling = (yield* Semaphore.make(1)).withPermits(1);
+  const tellOwnName = (subject?: string) =>
+    telling(Effect.flatMap(ownName, (name) => tellName(name, subject)));
   const nameChanges = yield* shares.hostNameChanges;
-  yield* Stream.concat(
-    Stream.fromEffect(ownName),
-    nameChanges.pipe(Stream.mapEffect(() => ownName)),
-  ).pipe(Stream.runForEach(tellName), Effect.forkScoped({ startImmediately: true }));
+  yield* Stream.concat(Stream.make(undefined), nameChanges).pipe(
+    Stream.runForEach(() => tellOwnName()),
+    Effect.forkScoped({ startImmediately: true }),
+  );
+  // A removed session can lapse a colleague. This side keeps no live link to a colleague, so their
+  // app connecting is the sign they are back.
+  yield* sessionChanges.pipe(
+    Stream.runForEach((change) =>
+      change.type === "clientRemoved"
+        ? exclusive(forgetLapsed()).pipe(Effect.ignore)
+        : change.clientSession.connected
+          ? // Forked, so a slow colleague never holds up the lapse check.
+            Effect.forkChild(tellOwnName(change.clientSession.subject))
+          : Effect.void,
+    ),
+    Effect.forkScoped({ startImmediately: true }),
+  );
 
   const saved = SubscriptionRef.get(ref).pipe(
     Effect.filterOrFail(
