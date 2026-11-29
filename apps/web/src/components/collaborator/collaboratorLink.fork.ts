@@ -30,6 +30,7 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
 import { collaboratorLinkInputFork } from "./collaboratorLinkInput.logic.fork";
+import { requestColleagueNameFork } from "./ColleagueNameDialog.fork";
 import { useSaveColleagueFork } from "./colleagues.fork";
 
 /** The shared thread a collaborator link names, if any. */
@@ -95,7 +96,12 @@ export function useCollaboratorLinkPairingFork() {
         : gt("Open the thread shared with you from {origin}? Your messages run on their machine.", {
             origin,
           });
-    const confirmed = (await requestConfirmDialog(question)) ?? false;
+    // An invite that names nobody would save its host under their machine's label.
+    const askName = invite !== undefined && hostName === undefined;
+    const sharerName = askName ? await requestColleagueNameFork(question) : hostName;
+    const confirmed = askName
+      ? sharerName !== undefined
+      : ((await requestConfirmDialog(question)) ?? false);
     if (!confirmed) return true;
     const result = await connect({ pairingUrl });
     if (result._tag === "Failure") {
@@ -103,7 +109,7 @@ export function useCollaboratorLinkPairingFork() {
       return true;
     }
     paired.add(pairingUrl);
-    if (invite) void saveColleague(result.value, invite, hostName);
+    if (invite && sharerName) void saveColleague(result.value, invite, sharerName);
     if (!threadId) return true;
     toastManager.add({
       type: "success",
