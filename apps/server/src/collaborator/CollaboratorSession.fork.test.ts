@@ -28,6 +28,7 @@ import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Statement from "effect/sql/Statement";
 import * as TestClock from "effect/testing/TestClock";
 
 import { createPendingAttachmentId, resolveAttachmentPath } from "../attachmentStore.ts";
@@ -46,6 +47,7 @@ import {
   pairingLabels,
   projectEvents,
   projectOf,
+  failReceipts,
   rejectedReceipts,
   shared,
   sharedProject,
@@ -764,6 +766,19 @@ database("CollaboratorSessionFork", (it) => {
         });
         const resolve = (messageId: string, decision: "send" | "dismiss") =>
           host["collaborator.resolveMessageFork"]({ threadId: shared, messageId, decision });
+        const sql = yield* SqlClient.SqlClient;
+        const refuseDelete = sql`
+          CREATE TRIGGER refuse_delete BEFORE DELETE ON fork_collaborator_messages
+          BEGIN SELECT RAISE(ABORT, 'refused'); END
+        `;
+        // The send lands, then its row's delete fails, so the request still waits.
+        const landedSend = Effect.fnUntraced(function* (text: string) {
+          const request = yield* ask(text);
+          yield* refuseDelete;
+          assert.isTrue(Exit.isFailure(yield* Effect.exit(resolve(request.id, "send"))));
+          yield* sql`DROP TRIGGER refuse_delete`;
+          return request;
+        });
 
         // The host sees the file while it waits; Send hands it to the agent.
         const sent = yield* ask("look");
@@ -784,16 +799,33 @@ database("CollaboratorSessionFork", (it) => {
         assert.isTrue(Exit.isFailure(yield* Effect.exit(stolen)));
         // Dismiss, withdraw and reply each delete the request's files.
         const dismissed = yield* ask("nope");
+        // A dismissal whose receipt read fails writes nothing, so a retry still finds the files.
+        failReceipts.on = true;
+        const unread = yield* Effect.exit(resolve(dismissed.id, "dismiss"));
+        failReceipts.on = false;
+        assert.isTrue(Exit.isFailure(unread));
+        assert.deepStrictEqual(yield* onDisk(dismissed.attachments), [true]);
         yield* resolve(dismissed.id, "dismiss");
         assert.isUndefined((yield* waiting).find(({ id }) => id === dismissed.id)?.attachments);
         assert.deepStrictEqual(yield* onDisk(dismissed.attachments), [false]);
+        // A withdrawal whose reload fails still removes its files.
         const withdrawn = yield* ask("oops");
-        yield* sam["collaborator.resolveMessageFork"]({
+        const failReload = Effect.provideService(Statement.CurrentTransformer, (statement, sql) =>
+          Effect.succeed(
+            statement.compile()[0].includes("ORDER BY submitted_at")
+              ? sql`SELECT * FROM no_such_table`
+              : statement,
+          ),
+        );
+        const unloaded = sam["collaborator.resolveMessageFork"]({
           threadId: shared,
           messageId: withdrawn.id,
           decision: "dismiss",
-        });
+        }).pipe(failReload, Effect.exit);
+        assert.isTrue(Exit.isFailure(yield* unloaded));
         assert.deepStrictEqual(yield* onDisk(withdrawn.attachments), [false]);
+        // Nor can the host send it on, its files gone.
+        assert.isTrue(Exit.isFailure(yield* Effect.exit(resolve(withdrawn.id, "send"))));
         const answered = yield* ask("which?");
         const mine = yield* upload("answer.png");
         yield* host["collaborator.resolveMessageFork"]({
@@ -811,11 +843,7 @@ database("CollaboratorSessionFork", (it) => {
         assert.deepStrictEqual(yield* onDisk(answered.attachments), [false]);
         // A reply sent before its row's delete failed claims no files when retried.
         const retried = yield* ask("still?");
-        const sql = yield* SqlClient.SqlClient;
-        yield* sql`
-          CREATE TRIGGER refuse_delete BEFORE DELETE ON fork_collaborator_messages
-          BEGIN SELECT RAISE(ABORT, 'refused'); END
-        `;
+        yield* refuseDelete;
         const replyWith = (attachment: ChatAttachment) =>
           host["collaborator.resolveMessageFork"]({
             threadId: shared,
@@ -828,13 +856,27 @@ database("CollaboratorSessionFork", (it) => {
         yield* sql`DROP TRIGGER refuse_delete`;
         const sentCount = hostDispatches.length;
         const late = yield* upload("late.png");
-        const files = fs.readDirectory(attachmentsDir, { recursive: true });
-        const before = (yield* files).length;
         yield* replyWith(late);
         assert.strictEqual(hostDispatches.length, sentCount);
-        // Only the request's own file leaves; the late upload stays unclaimed.
-        assert.strictEqual((yield* files).length, before - 1);
+        // The request's file left with the reply; the late upload stays unclaimed.
+        assert.deepStrictEqual(yield* onDisk([late, ...retried.attachments!]), [true, false]);
 
+        // A landed send's files are its turn's: no later outcome deletes them.
+        const dismissedAfterSend = yield* landedSend("keep");
+        yield* resolve(dismissedAfterSend.id, "dismiss");
+        const repliedAfterSend = yield* landedSend("keep too");
+        yield* host["collaborator.resolveMessageFork"]({
+          threadId: shared,
+          messageId: repliedAfterSend.id,
+          decision: "reply",
+          text: "Done.",
+        });
+        const unsharedAfterSend = yield* landedSend("keep three");
+        const unsharedWaiting = yield* ask("gone at unshare");
+        assert.deepStrictEqual(
+          yield* onDisk([...dismissedAfterSend.attachments!, ...repliedAfterSend.attachments!]),
+          [true, true],
+        );
         // With send access, a direct send may carry only fresh uploads too.
         yield* service.setAccess({ subject: "colleague:sam", threadId: shared, access: "send" });
         const wrapped = { ...handlers };
@@ -846,6 +888,12 @@ database("CollaboratorSessionFork", (it) => {
           ).pipe(Effect.exit, Effect.map(Exit.isSuccess));
         assert.isTrue(yield* direct([yield* upload("direct.png")]));
         assert.isFalse(yield* direct(sent.attachments!));
+        // Stop sharing deletes a waiting request's files, and keeps a landed send's.
+        yield* service.unshare({ threadId: shared, subject: "colleague:sam" });
+        assert.deepStrictEqual(
+          yield* onDisk([...unsharedAfterSend.attachments!, ...unsharedWaiting.attachments!]),
+          [true, false],
+        );
       }),
     ),
   );
