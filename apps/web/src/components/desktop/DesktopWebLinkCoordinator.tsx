@@ -137,7 +137,7 @@ export function DesktopWebLinkCoordinator() {
       reportPairingFailure(error);
       return;
     }
-    if (await pairCollaboratorLinkFork(pairingUrl, origin, pairedUrlsRef.current)) return; // fork-hook: colleague-collab/link-pair
+    if (await pairCollaboratorLinkFork(pairingUrl, pairedUrlsRef.current)) return; // fork-hook: colleague-collab/link-pair
     const confirmed =
       (await requestConfirmDialog(gt("Add the backend at {origin}?", { origin }))) ?? false;
     if (!confirmed) return;
