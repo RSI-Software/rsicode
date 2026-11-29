@@ -63,6 +63,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.threadGroupsSubscribeFork // fork-hook: thread-ordering/thread-groups-rpc-client-type
   | typeof WS_METHODS.collaboratorSubscribeMessagesFork // fork-hook: colleague-collab/messages-rpc-client-type
   | typeof WS_METHODS.collaboratorSubscribeTypingFork // fork-hook: colleague-collab/typing-rpc-client-type
+  | typeof WS_METHODS.collaboratorThreadSharesFork // fork-hook: colleague-collab/shares-rpc-client-type
   | typeof WS_METHODS.colleagueSubscribeFork // fork-hook: colleague-collab/colleagues-rpc-client-type
   | typeof WS_METHODS.colleagueSubscribeOutboxFork // fork-hook: colleague-collab/colleagues-rpc-client-type
   | typeof WS_METHODS.providerAuthSubscribe

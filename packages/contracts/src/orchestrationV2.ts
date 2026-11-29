@@ -2523,6 +2523,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   worktreePath: Schema.NullOr(TrimmedNonEmptyString),
   collaboratorFork: Schema.optional(Schema.Literals(["send", "approve", "frozen", "read"])), // fork-hook: colleague-collab/thread-shell-access
   collaboratorSubjectFork: Schema.optional(Schema.String), // fork-hook: colleague-collab/thread-shell-subject
+  collaboratorViaTeamFork: Schema.optional(Schema.Boolean), // fork-hook: colleague-collab/thread-shell-via-team
   linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
   pullRequests: Schema.optional(Schema.Array(ThreadPullRequestLink)),
   artifacts: ThreadArtifactsFork.ThreadArtifactLinksFieldFork, // fork-hook: thread-artifacts/thread-shell-artifacts
