@@ -1965,7 +1965,10 @@ function FilePreviewPanelContent({
                     threadRef={threadRef}
                     contents={file.data.contents}
                     // A refresh re-mints embedded images too; their cached URLs keep the old bytes.
-                    workspaceMutationId={withRefreshRevision(workspaceMutationId, fileRefreshRevision)}
+                    workspaceMutationId={withRefreshRevision(
+                      workspaceMutationId,
+                      fileRefreshRevision,
+                    )}
                     readOnly={
                       file.data.truncated ||
                       file.data.readOnly === true ||
