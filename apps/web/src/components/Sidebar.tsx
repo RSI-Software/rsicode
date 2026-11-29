@@ -113,10 +113,10 @@ import { collaboratorRowControlsFork } from "./collaborator/collaboratorAccess.f
 import { useSharedCardPropsFork } from "./collaborator/SharedThreadCard.fork"; // fork-hook: colleague-collab/shared-card-import
 import {
   ColleagueInboxSwitchFork,
-  ColleagueSidebarFork,
   useColleagueInboxFork,
+  useInboxProjectKeysFork,
+  useInboxSidebarThreadsFork,
 } from "./collaborator/ColleagueInbox.fork"; // fork-hook: colleague-collab/inbox-import
-import { readColleagueInboxBrowsingFork } from "./collaborator/colleagueInboxState.fork"; // fork-hook: colleague-collab/inbox-shortcuts-import
 import { openProjectWindowFork } from "./Sidebar.fork"; // fork-hook: multi-window/sidebar-open-window-import
 import { SidebarOpenProjectWindowButtonFork } from "./Sidebar.fork"; // fork-hook: multi-window/sidebar-open-window-button-import
 import { useWindowSidebarScopeSeed } from "../windowSidebarScope.fork"; // fork-hook: multi-window/window-sidebar-scope-seed-import
@@ -145,7 +145,6 @@ import { isMacPlatform } from "~/lib/utils";
 import * as threadGroupsFork from "../state/threadGroups"; // fork-hook: thread-ordering/group-title-command-import
 import { SidebarThreadGroupDropLayerFork, SidebarThreadGroupHeader } from "./SidebarThreadGroup"; // fork-hook: thread-ordering/group-header-import
 import { useSidebarThreadGroupDragFork } from "./SidebarThreadGroup.drag"; // fork-hook: thread-ordering/group-drag-import
-import { useSidebarThreadsWithRequestsFork } from "./collaborator/useCollaboratorRequests.fork"; // fork-hook: colleague-collab/sidebar-requests-import
 import { liftCollaboratorRequestsFork } from "./collaborator/collaboratorRequests.logic.fork"; // fork-hook: colleague-collab/sidebar-requests-active-import
 import { parseSidebarThreadGroupMarker } from "./SidebarThreadGroup.markers"; // fork-hook: thread-ordering/group-span-marker-import
 import { sidebarThreadGroupLayoutFork } from "./SidebarThreadGroup.span"; // fork-hook: thread-ordering/group-span-import
@@ -1341,7 +1340,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
-  const scopedProjectKeys = windowFilter.projectKeys; // fork-hook: workspaces/filter-project-keys
+  const windowProjectKeys = windowFilter.projectKeys; // fork-hook: workspaces/filter-project-keys
+  const scopedProjectKeys = useInboxProjectKeysFork(colleagueInboxFork, windowProjectKeys); // fork-hook: colleague-collab/inbox-project-keys
   useWindowProjectFilterChange(clearSelection); // fork-hook: workspaces/chooser-clear-selection
   const threadSearch = useThreadSearch(
     connectedEnvironmentIds,
@@ -1515,7 +1515,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     connectedEnvironmentIds,
     optimisticDrop,
     threads: listedThreads,
-    ...useSidebarThreadsWithRequestsFork(listedThreads), // fork-hook: colleague-collab/sidebar-requests
+    ...useInboxSidebarThreadsFork(colleagueInboxFork.view, listedThreads), // fork-hook: colleague-collab/sidebar-requests
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
@@ -3392,7 +3392,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to window keydown for thread navigation shortcuts using the current thread list
   useEffect(() => {
     const onWindowKeyDown = (event: KeyboardEvent) => {
-      if (readColleagueInboxBrowsingFork()) return; // fork-hook: colleague-collab/inbox-shortcuts
       if (event.defaultPrevented || event.repeat || isCommandPaletteOpen() || isModelPickerOpen()) {
         return;
       }
@@ -3510,10 +3509,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ? shortcutLabelForCommand(keybindings, "chat.newLocal")
       : undefined);
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
-  if (colleagueInboxFork.browsing)
-    return (
-      <ColleagueSidebarFork inbox={colleagueInboxFork} colleague={colleagueInboxFork.browsing} />
-    ); // fork-hook: colleague-collab/inbox-replaces-mine
   return (
     <SidebarFolderDrop>
       <SidebarChromeHeader isElectron={isElectron} />
