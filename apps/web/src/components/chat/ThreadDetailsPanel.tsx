@@ -26,7 +26,10 @@ import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadRepositorySections } from "./ThreadRepositorySections";
 import { ThreadServersPanel } from "./ThreadServersPanel";
-import { ThreadCollaboratorsPanelFork } from "../collaborator/ThreadCollaboratorsPanel.fork"; // fork-hook: colleague-collab/details-panel-import
+import {
+  ColleagueThreadArtifactsFork,
+  ThreadCollaboratorsPanelFork,
+} from "../collaborator/ThreadCollaboratorsPanel.fork"; // fork-hook: colleague-collab/details-panel-import
 import {
   hostOnlyDetailsFork,
   useCollaboratorSessionFork,
@@ -295,6 +298,21 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               showActions={visible.gitActions}
             />
           ) : null,
+          artifacts: (
+            <ColleagueThreadArtifactsFork
+              show={collaboratorSessionFork}
+              environmentId={props.environmentId}
+              threadId={props.threadId}
+            />
+          ), // fork-hook: colleague-collab/details-artifacts-block
+          collaborators: (
+            <ThreadCollaboratorsPanelFork
+              show={density === "full" && !props.draftId && visible.collaborators}
+              collaborator={collaboratorSessionFork}
+              environmentId={props.environmentId}
+              threadId={props.threadId}
+            />
+          ), // fork-hook: colleague-collab/details-panel
           servers:
             density === "full" && !props.draftId && visible.servers ? (
               <ThreadServersPanel environmentId={props.environmentId} threadId={props.threadId} />
@@ -334,14 +352,6 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           <>
             <div className="group/details-items">
               <ThreadDetailsBlocks order={order} blocks={blocks} density={density} />
-
-              {/* fork-hook: colleague-collab/details-panel */}
-              <ThreadCollaboratorsPanelFork
-                show={density === "full" && !props.draftId && visible.collaborators}
-                environmentId={props.environmentId}
-                threadId={props.threadId}
-              />
-              {/* fork-hook-end */}
 
               {/* Shown only when no section above has content, so an emptied card can be refilled. */}
               <div className="p-2 group-has-[[data-thread-details-block]:not(:empty)]/details-items:hidden">

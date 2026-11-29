@@ -10,13 +10,16 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  COLLABORATOR_HOST_LINK_PARAM,
   COLLABORATOR_THREAD_LINK_PARAM,
   COLLEAGUE_INVITE_LINK_PARAM,
+  CollaboratorNameFork,
   ThreadId,
 } from "@t3tools/contracts";
 import { useRouter } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { requestConfirmDialog } from "../../confirmDialog";
 import { connectPairing } from "../../connection/onboarding";
@@ -36,6 +39,13 @@ export const linkThreadIdFork = (pairingUrl: string) =>
 /** The colleague invite a collaborator link carries, if any. */
 export const linkColleagueInviteFork = (pairingUrl: string) =>
   URL.parse(pairingUrl)?.searchParams.get(COLLEAGUE_INVITE_LINK_PARAM)?.trim() || undefined;
+
+const isName = Schema.is(CollaboratorNameFork);
+/** The name the link's host goes by, if the link says. */
+const linkHostNameFork = (pairingUrl: string) => {
+  const name = URL.parse(pairingUrl)?.searchParams.get(COLLABORATOR_HOST_LINK_PARAM)?.trim();
+  return name !== undefined && isName(name) ? name : undefined;
+};
 
 /** The shared thread on this server, or home when the server cannot name its environment. */
 export const sharedThreadPathFork = (threadId: string) =>
@@ -69,7 +79,10 @@ export function useCollaboratorLinkPairingFork() {
     const threadId = linkThreadIdFork(pairingUrl);
     const invite = linkColleagueInviteFork(pairingUrl);
     if (!threadId && !invite) return false;
-    const origin = linkOrigin ?? new URL(pairingUrl).origin;
+    const hostName = linkHostNameFork(pairingUrl);
+    const where = linkOrigin ?? new URL(pairingUrl).origin;
+    // The link names its host unverified, so the real origin always shows beside it.
+    const origin = hostName === undefined ? where : `${hostName} (${where})`;
     const question = !threadId
       ? gt("Save {origin} as a colleague? You then share threads with each other without a link.", {
           origin,
@@ -90,7 +103,7 @@ export function useCollaboratorLinkPairingFork() {
       return true;
     }
     paired.add(pairingUrl);
-    if (invite) void saveColleague(result.value, invite);
+    if (invite) void saveColleague(result.value, invite, hostName);
     if (!threadId) return true;
     toastManager.add({
       type: "success",

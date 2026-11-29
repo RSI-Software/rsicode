@@ -192,6 +192,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.collaboratorSubscribeMessagesFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
   [WS_METHODS.collaboratorSubmitMessageFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
   [WS_METHODS.collaboratorResolveMessageFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.collaboratorSetJoinedFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
   [WS_METHODS.collaboratorSetTypingFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
   [WS_METHODS.collaboratorSubscribeTypingFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
   [WS_METHODS.colleagueInviteFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate

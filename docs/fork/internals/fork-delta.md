@@ -781,6 +781,7 @@ Ducking stays fork scope until upstream lowers speaker volume while recording.
 - The agent **stays quiet** while people talk
 - Per share, **the host can approve** each message
 - A saved colleague **reads every team project thread**; requests there need approval
+- Colleagues **join team threads**; the host sees them
 
 ### Shape
 
@@ -801,6 +802,7 @@ A waiting message **rides upstream's guest-request state** on the host's card, d
 `send` dispatches **conversation commands only**; managing the thread **and its queue** stays the host's, except that a collaborator **edits or removes their own** queued messages.
 "Own" is the **subject stored on the line's attribution**, never its name; a line from before the subject existed stays the host's.
 A collaborator's copy **hides host-only controls** (editor, scripts, Git, rewind) and labels the host's messages **by name or "the host"**.
+Its thread details still list the thread's **artifacts** and, read-only, **the host and who it is shared with**; `collaborator.subscribeThreadSharesFork` sends a collaborator **no `collaborators` list**.
 **Only the server sets** `context.collaboratorFork`; the agent text names the collaborator.
 Unsharing **re-snapshots the shell**, drops waiting messages, and pauses an open thread stream.
 Drafts live **in memory only**: a heartbeat lasts 5 seconds, unsharing drops it, and **each open composer** holds its own entry, so a person's devices never replace or stop each other's; a draft **untouched for 30 seconds** stops showing.
@@ -823,7 +825,11 @@ Each row records the grant this server issued, so **saving again revokes** the o
 An environment saved under one subject **refuses a save** under another, so no collaborator evicts another colleague.
 A colleague **lapses**, removed here as above, once the grant this server issued or the collaborator session that saved them is revoked; `SessionStore` removals trigger the check, and pair-client runs it again.
 A **saved colleague reads every thread** of a team project, with no share rows: `canRead` is a live hand share, or a `fork_colleagues` subject and a marked project.
-A hand share **wins over team access**; a team thread is `approve`: a direct write or draft is refused, and a request waits for the host under the name in `fork_colleagues`.
+A hand share **wins over team access**; a team thread is `approve`: a direct write is refused, and a request waits for the host under the name in `fork_colleagues`.
+Team access shows **who types, never the draft**: drafts pass only between the host and hand-shared people, stripped per viewer, so a team viewer gets no frame per keystroke.
+**Joining is a hand share**: `collaborator.setJoinedFork`, or a first request, records an `approve` row the host sees and raises; leaving **deletes the row**, never freezes it, and works only on a team thread.
+`collaborator.subscribeThreadSharesFork` **streams the share list**, so the host's Collaborators panel shows a join live.
+A joined colleague **keeps the thread** after **Team** turns off, as any hand share does.
 The archive RPC lists the **same threads as the shell**, archived; their rows carry no unarchive or delete.
 Project events, thread moves, and saving or forgetting a colleague **recheck team access at once**.
 Every team shell item, detail frame, and command output frame **rechecks the committed rows** before it leaves; command output ends at the first frame without access, hand shares included.
@@ -838,8 +844,10 @@ Images and files **pass through the client**: it fetches each from the host's **
 A send to a saved colleague's thread while **their environment is not connected** waits in `fork_colleague_outbox` on **the sender's own server**.
 The sender's app delivers it **on reconnect**, oldest first per thread, through **the share's normal path**; the host **dedupes resends** by the queued id, and delivery **needs the sender's app open**.
 An agent reads a colleague's threads with **`t3_colleague_threads`** and **`t3_colleague_thread_read`**: this server posts to theirs with the stored grant, and their server answers through **`canRead`** alone, so it **reads what their app shows** and writes nothing.
-The sidebar's **inbox switch** shows mine or **a saved colleague's**: every thread my grant reads on their server.
-While I browse theirs, `colleagueInboxAtom` **withholds operate** on their environment through `session.ts`, so their threads open **read-only** and my inbox's thread shortcuts stand down.
+The sidebar's **inbox switch** filters the **normal list**: **My inbox**, **Team**, or **a saved colleague's**.
+My inbox hides **team-only** threads, which the host marks `collaboratorViaTeamFork`; a hand share is mine, so is a joined thread.
+Team lists every thread of a `teamFork` project, **mine included**; a colleague's lists every thread my grant reads on their server.
+While I browse theirs, `colleagueInboxAtom` **withholds operate** on their environment through `session.ts`, so their threads open **read-only**.
 A thread they shared **still sends**: `send` directly, `approve` as a request; `readSendPermittedFork` lifts the veto at the two send checks, and their server checks its own.
 
 ### Retirement condition
@@ -908,7 +916,7 @@ Stored `collaboratorFork`, `forceReplyFork`, `quietFork`, `colleagueOriginFork`,
 | `apps/web/src/components/Sidebar.tsx`, `apps/web/src/components/sidebar/SidebarThreadRow.tsx`, `apps/web/src/components/threadActionMenu.logic.ts`, `apps/web/src/hooks/useThreadActionMenu.ts`                                                                                                                                                                                                                         | Thread menu entry; host-only row controls hidden; team-project chooser mark; Requested card                                                 |
 | `apps/web/src/hooks/useThreadActionMenu.test.ts`                                                                                                                                                                                                                                                                                                                                                                        | Mocks the share module the menu imports                                                                                                     |
 | `apps/web/src/components/settings/ArchivedThreadsPanel.tsx`                                                                                                                                                                                                                                                                                                                                                             | Archived rows read-only for a collaborator                                                                                                  |
-| `apps/web/src/components/chat/ThreadDetailsPanel.tsx`, `apps/web/src/components/chat/threadDetailsItems.ts`                                                                                                                                                                                                                                                                                                             | Collaborators section and its show toggle; host-only rows hidden from a collaborator                                                        |
+| `apps/web/src/components/chat/ThreadDetailsPanel.tsx`, `apps/web/src/components/chat/threadDetailsItems*.ts`                                                                                                                                                                                                                                                                                                            | Collaborators section and its show toggle; host-only rows hidden from a collaborator, who keeps artifacts                                   |
 | `apps/web/src/components/chat/ThreadAutomationsPanel.tsx`                                                                                                                                                                                                                                                                                                                                                               | Automations query only for a host session                                                                                                   |
 | `apps/web/src/components/chat/TimelineUserMessageRow.tsx`                                                                                                                                                                                                                                                                                                                                                               | "Sent by the host" under a message; the host's name above theirs; no rewind or automations query for a collaborator                         |
 | `apps/web/src/components/chat/TimelineRowParts.tsx`                                                                                                                                                                                                                                                                                                                                                                     | The host's message heading names the host on a collaborator's copy                                                                          |
