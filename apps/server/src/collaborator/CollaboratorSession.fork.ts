@@ -1,14 +1,17 @@
 // Fork-only (colleague-collab): adapts one session's RPC handlers to the threads shared with it.
-// A collaborator session reaches a closed RPC set and a closed command set, attributed to them;
-// the host's messages name the host to the agent. Share state stays in `CollaboratorShares.fork.ts`.
-// A saved colleague's requests on a team project thread (`TeamThreads.fork.ts`) wait for the host.
+// A collaborator session reaches a closed RPC set and command set, attributed to them. Share state
+// stays in `CollaboratorShares.fork.ts`. On a team thread (`TeamThreads.fork.ts`) a saved colleague
+// joins, or sends, as a hand share the host sees and can raise; their requests wait for the host.
 import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
+  CollaboratorMessageDeliveryErrorFork,
   type CollaboratorMessageErrorFork,
   type CollaboratorMessageFork,
   type CollaboratorResolveMessageInputFork,
+  type CollaboratorSetJoinedInputFork,
   type CollaboratorSetTypingInputFork,
+  CollaboratorShareErrorFork,
   type CollaboratorSubmitMessageInputFork,
   type CollaboratorTypingStateFork,
   type CollaboratorTypistFork,
@@ -35,17 +38,19 @@ import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
 
-import * as ServerConfig from "../config.ts";
+import { attachmentIsPendingUpload } from "../orchestration-v2/AttachmentClaims.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
-import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import type { CollaboratorShare, CollaboratorSharesFork } from "./CollaboratorShares.fork.ts";
 import {
   collaboratorAttribution,
+  type GrantAccessFork,
   hostAttribution,
   makeCollaboratorMessages,
 } from "./CollaboratorMessages.fork.ts";
+import { makeCollaboratorArtifacts } from "./CollaboratorArtifacts.fork.ts";
 import { makeCollaboratorTyping } from "./CollaboratorTyping.fork.ts";
 import { isCollaboratorSubject } from "./collaboratorSubject.fork.ts";
+import { makeOwnNameFork } from "./ownName.fork.ts";
 import { makeTeamThreads } from "./TeamThreads.fork.ts";
 
 // Every host session types as one typist, so a host never sees their own other device.
@@ -102,17 +107,24 @@ interface ShellVisible {
 
 /**
  * The thread with its access in this view, or none: a hand share keeps its access, a team
- * thread's messages wait for the host. The collaborator's client reads its access from the thread.
+ * thread's messages wait for the host. The collaborator's client reads its access from the thread,
+ * and sorts a team-only thread out of their own inbox.
  */
 const readableIn =
   ({ share, team, subject }: ShellView) =>
   <T extends OrchestrationV2ThreadShell>(thread: T) => {
-    const access =
-      share?.threadIds.get(thread.id) ??
-      (team.has(thread.projectId) ? ("approve" as const) : undefined);
+    const shared = share?.threadIds.get(thread.id);
+    const access = shared ?? (team.has(thread.projectId) ? ("approve" as const) : undefined);
     return access === undefined
       ? []
-      : [{ ...thread, collaboratorFork: access, collaboratorSubjectFork: subject }];
+      : [
+          {
+            ...thread,
+            collaboratorFork: access,
+            collaboratorSubjectFork: subject,
+            ...(shared === undefined && { collaboratorViaTeamFork: true }),
+          },
+        ];
   };
 
 /** Narrows one shell item; an authoritative snapshot resets `visible` to the readable threads'. */
@@ -207,6 +219,7 @@ const {
   collaboratorSubscribeMessagesFork: MESSAGES,
   collaboratorSubmitMessageFork: SUBMIT,
   collaboratorResolveMessageFork: RESOLVE,
+  collaboratorSetJoinedFork: SET_JOINED,
   collaboratorSetTypingFork: SET_TYPING,
   collaboratorSubscribeTypingFork: TYPING,
 } = WS_METHODS;
@@ -225,6 +238,9 @@ export interface CollaboratorMessageHandlersFork {
   readonly [RESOLVE]: (
     input: CollaboratorResolveMessageInputFork,
   ) => Effect.Effect<void, MessageError>;
+  readonly [SET_JOINED]: (
+    input: CollaboratorSetJoinedInputFork,
+  ) => Effect.Effect<void, CollaboratorShareErrorFork | EnvironmentAuthorizationError>;
 }
 
 /** The typing RPCs, answered per session: `null` is the host. */
@@ -393,13 +409,19 @@ const COLLABORATOR_OPEN_RPCS: ReadonlySet<string> = new Set([
   // Accepting a colleague invite saves the host; `ColleaguesFork.save` refuses any other caller.
   WS_METHODS.colleagueSaveFork,
 ]);
-// Sharing a draft needs a live hand share; requests and reads also serve a team thread.
-const SHARE_ONLY_RPCS: ReadonlySet<string> = new Set([SET_TYPING]);
+// A pending upload names no thread; whoever may send or request somewhere may upload, or drop
+// their own upload, which its unguessable id alone reaches.
+const UPLOAD_RPCS: ReadonlySet<string> = new Set([
+  WS_METHODS.attachmentsCreateUploadUrl,
+  WS_METHODS.attachmentsDelete,
+]);
 const COLLABORATOR_THREAD_RPCS: ReadonlySet<string> = new Set([
-  ...SHARE_ONLY_RPCS,
+  SET_TYPING,
   SUBMIT,
   RESOLVE,
+  SET_JOINED,
   TYPING,
+  WS_METHODS.collaboratorThreadSharesFork,
   ORCHESTRATION_V2_WS_METHODS.getTurnDiff,
   ORCHESTRATION_V2_WS_METHODS.getFullThreadDiff,
   ORCHESTRATION_V2_WS_METHODS.getTurnItem,
@@ -427,12 +449,27 @@ const assetThreadId = (payload: unknown): string | null | undefined => {
     : undefined;
 };
 
+/** `rpcRefusal`'s pass for a linked artifact, which skips the file-read scope the grant lacks. */
+const LINKED_ARTIFACT = "linked-artifact" as const;
+
 export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(function* (state: {
   /** The shares as they are now. */
   readonly current: () => Shares;
   /** The shares now and on every change. */
   readonly changes: Stream.Stream<Shares>;
   readonly isShared: (subject: string, threadId: string) => boolean;
+  /** Joins a team thread at `approve`, even over a share the host stopped. */
+  readonly join: (
+    subject: string,
+    threadId: ThreadId,
+    name: string,
+  ) => Effect.Effect<void, CollaboratorShareErrorFork>;
+  /** Deletes the share, so team access alone remains; `setJoined` withdraws a waiting ask. */
+  readonly leave: (
+    subject: string,
+    threadId: ThreadId,
+  ) => Effect.Effect<void, CollaboratorShareErrorFork>;
+  readonly grant: GrantAccessFork;
 }) {
   const { current, changes, isShared } = state;
   /** Who can see a thread now, which the host's messages there name for the agent. */
@@ -442,25 +479,12 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
       .map((share) => share.name);
   const typing = yield* makeCollaboratorTyping;
   const teamThreads = yield* makeTeamThreads;
-  const config = yield* ServerConfig.ServerConfig;
   const threads = yield* ThreadManagement.ThreadManagementService;
-  const git = yield* GitVcsDriver.GitVcsDriver;
-  // The host has no name here; the agent reads the one they gave git, else "the owner".
-  const hostName = yield* Effect.cached(
-    git
-      .execute({
-        operation: "CollaboratorSharesFork.hostName",
-        cwd: config.cwd,
-        args: ["config", "--get", "user.name"],
-        allowNonZeroExit: true,
-      })
-      .pipe(
-        Effect.map((result) => result.stdout.trim() || undefined),
-        Effect.orElseSucceed(() => undefined),
-      ),
-  );
-  const messages = yield* makeCollaboratorMessages((threadId) =>
-    hostName.pipe(Effect.map((host) => ({ host, others: sharedNames(threadId) }))),
+  const ownName = yield* makeOwnNameFork;
+  const hostName = ownName.current;
+  const messages = yield* makeCollaboratorMessages(
+    (threadId) => hostName.pipe(Effect.map((host) => ({ host, others: sharedNames(threadId) }))),
+    state.grant,
   );
 
   const shell = <SE, SR>(
@@ -538,18 +562,25 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
 
   // Each touch rechecks access; `team` is read access through a team project, which every
   // frame rechecks too, so none leaves once the thread or project leaves the team.
+  const accessOf = (subject: string, threadId: string, shares: Shares) => {
+    const share = shares.get(subject);
+    if (share?.threadIds.has(threadId)) return Effect.succeed("live" as const);
+    const stopped = share?.frozen.has(threadId) ? ("frozen" as const) : ("none" as const);
+    return teamThreads
+      .readable(subject, threadId)
+      .pipe(Effect.map((read) => (read ? ("team" as const) : stopped)));
+  };
   const accessChanges = (subject: string, threadId: string) =>
     Stream.zipLatest(changes, teamMarks(subject)).pipe(
-      Stream.mapEffect(([shares]) => {
-        const share = shares.get(subject);
-        if (share?.threadIds.has(threadId)) return Effect.succeed("live" as const);
-        const stopped = share?.frozen.has(threadId) ? ("frozen" as const) : ("none" as const);
-        return teamThreads
-          .readable(subject, threadId)
-          .pipe(Effect.map((read) => (read ? ("team" as const) : stopped)));
-      }),
+      Stream.mapEffect(([shares]) => accessOf(subject, threadId, shares)),
       Stream.changes,
     );
+
+  const readsArtifact = yield* makeCollaboratorArtifacts({
+    sharedThreadIds: (subject) => current().get(subject)?.threadIds.keys() ?? [],
+    teamProjects: teamThreads.marksOf,
+    canRead,
+  });
 
   const rpcRefusal = Effect.fn("CollaboratorSharesFork.rpcRefusal")(function* (
     subject: string,
@@ -557,6 +588,14 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
     payload: unknown,
   ) {
     if (COLLABORATOR_OPEN_RPCS.has(method)) return undefined;
+    if (UPLOAD_RPCS.has(method)) {
+      const live = (current().get(subject)?.threadIds.size ?? 0) > 0;
+      return live || (yield* teamThreads.marksOf(subject)).size > 0
+        ? undefined
+        : notShared(AuthOrchestrationOperateScope);
+    }
+    const artifact = yield* readsArtifact(subject, method, payload);
+    if (artifact !== undefined) return artifact ? LINKED_ARTIFACT : notCollaboratorRpc;
     const threadId = COLLABORATOR_THREAD_RPCS.has(method)
       ? payloadThreadId(payload)
       : method === WS_METHODS.assetsCreateUrl
@@ -564,10 +603,7 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
         : undefined;
     if (threadId === null) return undefined;
     if (threadId === undefined) return notCollaboratorRpc;
-    const read = SHARE_ONLY_RPCS.has(method)
-      ? isShared(subject, threadId)
-      : yield* canRead(subject, threadId);
-    return read ? undefined : notShared(AuthOrchestrationReadScope);
+    return (yield* canRead(subject, threadId)) ? undefined : notShared(AuthOrchestrationReadScope);
   });
 
   const guardRpc: Service["guardRpc"] = (subject) =>
@@ -576,7 +612,11 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
         ? (effect, options) =>
             rpcRefusal(subject, options.rpc._tag, options.payload).pipe(
               Effect.flatMap((refusal) =>
-                refusal === undefined ? authorize(effect, options) : Effect.fail(refusal),
+                refusal === undefined
+                  ? authorize(effect, options)
+                  : refusal === LINKED_ARTIFACT
+                    ? effect
+                    : Effect.fail(refusal),
               ),
             )
         : authorize,
@@ -596,6 +636,7 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
             ),
           [SUBMIT]: () => Effect.fail(notCollaborator),
           [RESOLVE]: (input) => messages.resolve(input, null),
+          [SET_JOINED]: () => Effect.fail(notCollaborator),
         }
       : collaboratorMessageHandlers(subject);
 
@@ -607,14 +648,45 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
   ) {
     const share = current().get(subject);
     const access = share?.threadIds.get(input.threadId);
-    const name =
-      access === undefined
-        ? yield* teamThreads.colleagueName(subject, input.threadId)
-        : access === "approve"
-          ? share?.name
-          : undefined;
+    if (access === undefined) {
+      const name = yield* teamThreads.colleagueName(subject, input.threadId);
+      if (name === undefined) return yield* notShared(AuthOrchestrationOperateScope);
+      // Sending in a team thread joins it, so the host sees who asked.
+      yield* state
+        .join(subject, input.threadId, name)
+        .pipe(
+          Effect.mapError(
+            (cause) =>
+              new CollaboratorMessageDeliveryErrorFork({ threadId: input.threadId, cause }),
+          ),
+        );
+      return yield* messages.submit({ subject, name, ...input });
+    }
+    if (access !== "approve" || share === undefined) {
+      return yield* notShared(AuthOrchestrationOperateScope);
+    }
+    yield* messages.submit({ subject, name: share.name, ...input });
+  });
+
+  // Only a team thread: a hand share outside the team is the host's to stop.
+  const setJoined = Effect.fn("CollaboratorSharesFork.setJoined")(function* (
+    subject: string,
+    { threadId, joined }: CollaboratorSetJoinedInputFork,
+  ) {
+    const name = yield* teamThreads.colleagueName(subject, threadId);
     if (name === undefined) return yield* notShared(AuthOrchestrationOperateScope);
-    yield* messages.submit({ subject, name, ...input });
+    if (joined === isShared(subject, threadId)) return;
+    if (joined) return yield* state.join(subject, threadId, name);
+    // Inside `exclusive`, so the host's grant of the ask lands before the leave or not at all.
+    yield* messages.exclusive(
+      messages.drop(subject, threadId, true).pipe(
+        Effect.mapError(
+          (cause) => new CollaboratorShareErrorFork({ operation: "drop-ask", threadId, cause }),
+        ),
+        Effect.andThen(state.leave(subject, threadId)),
+      ),
+    );
+    yield* typing.drop(threadId, subject);
   });
 
   const collaboratorMessageHandlers = (subject: string): CollaboratorMessageHandlersFork => ({
@@ -631,19 +703,25 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
       input.decision === "dismiss"
         ? messages.resolve(input, subject)
         : Effect.fail(notShared(AuthOrchestrationOperateScope)),
+    [SET_JOINED]: (input) => setJoined(subject, input),
   });
 
+  // A hand share, or the host's with one, passes drafts; team access passes only who types.
+  // One stream of touches, so no frame pairs new shares with old access.
   const typingContext = (
     threadId: string,
-    shared: (shares: Shares) => boolean,
+    touches: Stream.Stream<readonly [Shares, unknown]>,
+    seenOf: (shares: Shares) => Effect.Effect<"draft" | "presence" | undefined>,
     you: (shares: Shares) => string | undefined,
   ) =>
-    changes.pipe(
-      Stream.map((shares) => ({
-        shared: shared(shares),
-        people: peopleOf(shares, threadId),
-        you: you(shares),
-      })),
+    touches.pipe(
+      Stream.mapEffect(([shares]) =>
+        Effect.map(seenOf(shares), (seen) => ({
+          seen,
+          people: peopleOf(shares, threadId),
+          you: you(shares),
+        })),
+      ),
       Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),
     );
 
@@ -660,27 +738,47 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
             HOST_TYPIST.subject,
             typingContext(
               threadId,
-              (shares) => [...shares.values()].some((share) => share.threadIds.has(threadId)),
+              accessTouched,
+              (shares) =>
+                [...shares.values()].some((share) => share.threadIds.has(threadId))
+                  ? Effect.succeed("draft" as const)
+                  : teamThreads
+                      .teamRead(threadId)
+                      .pipe(Effect.map((read) => (read ? ("presence" as const) : undefined))),
               () => undefined,
             ),
           ),
       };
     }
     return {
-      [SET_TYPING]: ({ threadId, typing: on, ...writing }) => {
-        if (!on) return typing.stop(threadId, { subject, ...writing });
+      // Untraced: a composer heartbeat, every 2s per typist; a span each would flood traces.
+      [SET_TYPING]: Effect.fnUntraced(function* ({ threadId, typing: on, draft, ...slot }) {
+        if (!on) return yield* typing.stop(threadId, { subject, ...slot });
         const share = current().get(subject);
-        return share?.threadIds.has(threadId)
-          ? typing.start(threadId, { subject, name: share.name, ...writing })
-          : Effect.fail(notShared(AuthOrchestrationOperateScope));
-      },
+        if (share?.threadIds.has(threadId)) {
+          return yield* typing.start(threadId, {
+            subject,
+            name: share.name,
+            ...slot,
+            ...(draft === undefined ? {} : { draft }),
+          });
+        }
+        // Team access shows only that they type; their draft waits until they join.
+        const name = yield* teamThreads.colleagueName(subject, threadId);
+        if (name === undefined) return yield* notShared(AuthOrchestrationOperateScope);
+        yield* typing.start(threadId, { subject, name, ...slot });
+      }),
       [TYPING]: ({ threadId }) =>
         typing.state(
           threadId,
           subject,
           typingContext(
             threadId,
-            (shares) => shares.get(subject)?.threadIds.has(threadId) === true,
+            Stream.zipLatest(changes, teamMarks(subject)),
+            (shares) =>
+              Effect.map(accessOf(subject, threadId, shares), (access) =>
+                access === "live" ? "draft" : access === "team" ? "presence" : undefined,
+              ),
             (shares) => shares.get(subject)?.name,
           ),
         ),
@@ -803,6 +901,10 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
           return Effect.fail(notShared(AuthOrchestrationOperateScope));
         }
         if (command.type !== "message.dispatch") return dispatch(command, options);
+        // A stored attachment id would hand the agent, and so them, another thread's file.
+        if (!(command.attachments ?? []).every(attachmentIsPendingUpload)) {
+          return Effect.fail(hostOnly);
+        }
         return dispatch(attributed({ name: share.name, subject }, command), options);
       },
       [SHELL]: (input, options) => shell(subject, input, (fresh) => subscribeShell(fresh, options)),
@@ -883,6 +985,8 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
       canRead,
       colleaguesChanged: teamThreads.touch,
       hostName,
+      hostNameDefault: ownName.fallback,
+      hostNameChanges: ownName.changes,
     },
     endShare,
   };

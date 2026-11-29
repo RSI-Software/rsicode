@@ -145,6 +145,11 @@ import { changeFileSaveSession, useFileSaveSession } from "./fileSaveSessions";
 import { revisionedQuery } from "~/state/revisionedQuery";
 import { useSourceFileSaveShortcutFork } from "./fileEditorSaveShortcut.fork"; // fork-hook: markdown-editing/file-save-import
 import {
+  ThreadArtifactReadFork,
+  useThreadArtifactExactAssetFork,
+  useThreadArtifactOnlyFork,
+} from "../collaborator/collaboratorArtifacts.fork"; // fork-hook: colleague-collab/artifact-read-import
+import {
   RichMarkdownPreviewBoundary,
   resolveRichMarkdownPreviewMode,
 } from "./RichMarkdownPreviewBoundary"; // fork-hook: markdown-editing/rich-preview-import
@@ -300,8 +305,10 @@ export function WorkspaceBrowserPreview(props: {
   readonly refreshRevision?: number;
 }) {
   const pdf = isPdfPreviewFile(props.absolutePath);
+  const exactFork = useThreadArtifactExactAssetFork(props.environmentId); // fork-hook: colleague-collab/artifact-exact-asset
   const resource = workspaceAssetResource({
     kind: pdf ? "media-file" : "workspace-file",
+    ...(exactFork ? { kind: "media-file" as const } : {}), // fork-hook: colleague-collab/artifact-exact-asset-kind
     threadRef: props.threadRef,
     draft: props.draft,
     workspaceRoot: props.workspaceRoot,
@@ -1283,7 +1290,16 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
       : null;
   return (
     <PreviewPositionKey value={positionKey}>
-      <FilePreviewPanelContent {...props} />
+      {/* fork-hook: colleague-collab/artifact-read */}
+      <ThreadArtifactReadFork
+        environmentId={props.environmentId}
+        threadRef={props.threadRef}
+        cwd={props.cwd}
+        relativePath={props.attachment === undefined ? relativePath : null}
+      >
+        <FilePreviewPanelContent {...props} />
+      </ThreadArtifactReadFork>
+      {/* fork-hook-end */}
     </PreviewPositionKey>
   );
 }
@@ -1344,8 +1360,11 @@ function FilePreviewPanelContent({
       officePreviewKind({ name: relativePath }) !== null ||
       isWorkspaceFontPreviewPath(relativePath));
   const isHtml = relativePath !== null && !isPdf && isBrowserPreviewFile(relativePath);
+  const artifactOnlyFork = useThreadArtifactOnlyFork(); // fork-hook: colleague-collab/artifact-only
   const isHostFile =
-    attachment !== undefined || (relativePath !== null && isHostPath(relativePath));
+    attachment !== undefined ||
+    (relativePath !== null && isHostPath(relativePath)) ||
+    artifactOnlyFork; // fork-hook: colleague-collab/artifact-host-file
   const fileAccess = useFilesystemReadAccess(environmentId, m);
   const { canReadFiles } = fileAccess;
   const canWriteFiles = useEnvironmentScope(environmentId, AuthFilesystemWriteScope);
@@ -1383,6 +1402,7 @@ function FilePreviewPanelContent({
     relativePath: previewPath,
     explorerOpen,
     attachmentOpen: attachment !== undefined,
+    ...(artifactOnlyFork ? { attachmentOpen: true } : {}), // fork-hook: colleague-collab/artifact-no-explorer
   });
   const [renderMarkdownPreferred, setRenderMarkdownPreferred] = useLocalStorage(
     RENDER_MARKDOWN_STORAGE_KEY,

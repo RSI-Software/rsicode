@@ -14,6 +14,13 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as SqlError from "effect/sql/SqlError";
+
+import {
+  attachmentsColumnFork,
+  attachmentsFromColumnFork,
+  makeStoredAttachmentsFork,
+} from "./storedAttachments.fork.ts";
 
 interface OutboxRow {
   readonly id: string;
@@ -21,6 +28,7 @@ interface OutboxRow {
   readonly thread_id: string;
   readonly text: string;
   readonly queued_at: string;
+  readonly attachments_json: string | null;
 }
 
 const fromRow = (row: OutboxRow): ColleagueQueuedMessageFork => ({
@@ -29,48 +37,75 @@ const fromRow = (row: OutboxRow): ColleagueQueuedMessageFork => ({
   threadId: ThreadId.make(row.thread_id),
   text: row.text,
   queuedAt: IsoDateTime.make(row.queued_at),
+  ...attachmentsFromColumnFork(row.attachments_json),
 });
 
 export const makeColleagueOutbox = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const random = yield* SecureRandom.SecureRandom;
+  const stored = yield* makeStoredAttachmentsFork;
 
   // Insertion order is send order.
   const read = sql<OutboxRow>`
-    SELECT id, environment_id, thread_id, text, queued_at FROM fork_colleague_outbox ORDER BY rowid
+    SELECT id, environment_id, thread_id, text, queued_at, attachments_json
+    FROM fork_colleague_outbox ORDER BY rowid
   `.pipe(Effect.map((rows) => rows.map(fromRow)));
   const ref = yield* SubscriptionRef.make(yield* read.pipe(Effect.orDie));
   const reload = read.pipe(Effect.flatMap((next) => SubscriptionRef.set(ref, next)));
 
-  const queue = Effect.fn("ColleagueOutboxFork.queue")(
-    function* (input: ColleagueQueueMessageInputFork) {
-      const id = yield* random.uuidV4();
-      const queuedAt = DateTime.formatIso(yield* DateTime.now);
-      yield* sql`
-        INSERT INTO fork_colleague_outbox (id, environment_id, thread_id, text, queued_at)
-        VALUES (${id}, ${input.environmentId}, ${input.threadId}, ${input.text}, ${queuedAt})
-      `;
-      yield* reload;
-    },
-    Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })),
-  );
+  const queue = Effect.fn("ColleagueOutboxFork.queue")(function* (
+    input: ColleagueQueueMessageInputFork,
+  ) {
+    const { threadId } = input;
+    const fail = (operation: ColleagueStorageErrorFork["operation"]) => (cause: unknown) =>
+      new ColleagueStorageErrorFork({ operation, threadId, cause });
+    const id = yield* random.uuidV4().pipe(Effect.mapError(fail("queue-message")));
+    const queuedAt = DateTime.formatIso(yield* DateTime.now);
+    const kept = yield* stored
+      .store(threadId, input.attachments)
+      .pipe(Effect.mapError(fail("claim-attachments")));
+    const attachmentsJson = attachmentsColumnFork(kept.attachments);
+    yield* sql`
+      INSERT INTO fork_colleague_outbox (id, environment_id, thread_id, text, queued_at, attachments_json)
+      VALUES (${id}, ${input.environmentId}, ${threadId}, ${input.text}, ${queuedAt}, ${attachmentsJson})
+    `.pipe(
+      Effect.onError(() => stored.removePaths(kept.claimedPaths)),
+      Effect.mapError(fail("queue-message")),
+    );
+    yield* reload.pipe(Effect.mapError(fail("read-outbox")));
+  });
 
-  const unqueue = Effect.fn("ColleagueOutboxFork.unqueue")(
-    function* (id: string) {
-      yield* sql`DELETE FROM fork_colleague_outbox WHERE id = ${id}`;
-      yield* reload;
-    },
-    Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })),
-  );
+  /**
+   * Deletes rows with `DELETE … RETURNING` and their files, then reloads: a failed reload
+   * leaves no orphaned file behind. Untraced: `unqueue` and `drop` call it inside their spans.
+   */
+  const remove = Effect.fnUntraced(function* (
+    target: { readonly queueId: string } | { readonly environmentId: string },
+    deleted: Effect.Effect<ReadonlyArray<OutboxRow>, SqlError.SqlError>,
+  ) {
+    const fail = (operation: ColleagueStorageErrorFork["operation"]) => (cause: unknown) =>
+      new ColleagueStorageErrorFork({ operation, ...target, cause });
+    const rows = yield* deleted.pipe(Effect.mapError(fail("remove-message")));
+    yield* stored.remove(rows.flatMap((row) => fromRow(row).attachments ?? []));
+    yield* reload.pipe(Effect.mapError(fail("read-outbox")));
+  });
+
+  const unqueue = Effect.fn("ColleagueOutboxFork.unqueue")(function* (id: string) {
+    yield* remove(
+      { queueId: id },
+      sql<OutboxRow>`DELETE FROM fork_colleague_outbox WHERE id = ${id} RETURNING *`,
+    );
+  });
 
   /** Drops everything queued for a colleague who is no longer saved. */
-  const drop = Effect.fn("ColleagueOutboxFork.drop")(
-    function* (environmentId: string) {
-      yield* sql`DELETE FROM fork_colleague_outbox WHERE environment_id = ${environmentId}`;
-      yield* reload;
-    },
-    Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })),
-  );
+  const drop = Effect.fn("ColleagueOutboxFork.drop")(function* (environmentId: string) {
+    yield* remove(
+      { environmentId },
+      sql<OutboxRow>`
+        DELETE FROM fork_colleague_outbox WHERE environment_id = ${environmentId} RETURNING *
+      `,
+    );
+  });
 
   return { queue, unqueue, drop, changes: SubscriptionRef.changes(ref) };
 });

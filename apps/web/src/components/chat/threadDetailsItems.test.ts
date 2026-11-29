@@ -53,6 +53,8 @@ describe("thread details items", () => {
       "branch",
       "git",
       "repositories",
+      "artifacts", // fork-hook: colleague-collab/details-artifacts-order-test
+      "collaborators", // fork-hook: colleague-collab/details-order-test
       "servers",
       "automations",
     ]);

@@ -1,7 +1,10 @@
 import { assert } from "@effect/vitest";
 import {
+  type ChatAttachment,
+  ChatAttachmentId,
   COLLABORATOR_DRAFT_TEXT_MAX_CHARS,
   type CollaboratorDraftFork,
+  type CollaboratorTypingStateFork,
   EnvironmentAuthenticatedPrincipal,
   type OrchestrationV2Command,
   type OrchestrationV2CommandOutputFrame,
@@ -20,12 +23,15 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
+import { createPendingAttachmentId, resolveAttachmentPath } from "../attachmentStore.ts";
+import * as ServerConfig from "../config.ts";
 import { collaboratorAttribution, hostAttribution } from "./CollaboratorMessages.fork.ts";
 import * as CollaboratorShares from "./CollaboratorShares.fork.ts";
 import {
@@ -54,6 +60,13 @@ const shareSam = (
   threadId: string,
   access?: "send" | "approve",
 ) => service.shareWith({ threadId, subject: "colleague:sam", name: "Sam", access });
+
+/** Who the thread is shared with now: the first answer of its live list. */
+const sharesNow = (
+  service: CollaboratorShares.CollaboratorSharesFork["Service"],
+  threadId: string,
+  viewer = "owner",
+) => Stream.runHead(service.threadShares(threadId, viewer)).pipe(Effect.map(Option.getOrThrow));
 
 const collaboratorPrompt = (name: string, text: string) =>
   collaboratorAttribution({ name, subject: "colleague:sam" }, text).text;
@@ -441,14 +454,18 @@ database("CollaboratorSessionFork", (it) => {
         assert.isTrue(
           Exit.isFailure(yield* Effect.exit(dispatch(message(shared), undefined as never))),
         );
-        const stopped = yield* service.threadShares(shared);
+        const stopped = yield* sharesNow(service, shared);
         assert.deepStrictEqual(stopped.sharedWith, []);
         assert.deepStrictEqual(stopped.collaborators, [{ subject: "colleague:sam", name: "Sam" }]);
         // A re-share keeps the access it had.
         yield* shareSam(service, shared);
-        assert.deepStrictEqual((yield* service.threadShares(shared)).sharedWith, [
+        assert.deepStrictEqual((yield* sharesNow(service, shared)).sharedWith, [
           { subject: "colleague:sam", name: "Sam", access: "send" },
         ]);
+        // Sam sees who reads the thread, but not everyone the host shares with.
+        const samView = yield* sharesNow(service, shared, "colleague:sam");
+        assert.lengthOf(samView.sharedWith, 1);
+        assert.deepStrictEqual(samView.collaborators, []);
         yield* Queue.take(live);
         assert.deepStrictEqual(threadInputs, [undefined, 4]);
         yield* Fiber.interrupt(open);
@@ -499,16 +516,15 @@ database("CollaboratorSessionFork", (it) => {
         );
         yield* sam["collaborator.submitMessageFork"]({ threadId: shared, text: "first" });
         // Cited messages run long; one waits as long as the host could send it.
-        const long = yield* decodeSubmitMessage({
-          threadId: shared,
-          text: "x".repeat(10_000),
-        });
-        yield* sam["collaborator.submitMessageFork"](long);
+        const long = "x".repeat(10_000);
+        yield* sam["collaborator.submitMessageFork"](
+          yield* decodeSubmitMessage({ threadId: shared, text: long }),
+        );
         assert.deepStrictEqual(
           (yield* waiting(host)).map(({ name, text }) => ({ name, text })),
           [
             { name: "Sam", text: "first" },
-            { name: "Sam", text: long.text },
+            { name: "Sam", text: long },
           ],
         );
         assert.deepStrictEqual(yield* waiting(service.messageHandlers("colleague:ana")), []);
@@ -636,8 +652,47 @@ database("CollaboratorSessionFork", (it) => {
           replyTo: { name: "Sam", text: "pair at 3?" },
         });
 
+        // Sam asks for Can send once, however often; a declined ask stays with Sam to clear.
+        const askAccess = sam["collaborator.submitMessageFork"]({
+          threadId: shared,
+          asksAccessFork: "send",
+        });
+        yield* askAccess;
+        yield* askAccess;
+        const [declined] = yield* waiting(host);
+        assert.deepStrictEqual([declined?.asksAccessFork, declined?.text], ["send", ""]);
+        assert.strictEqual((yield* waiting(host)).length, 1);
+        yield* resolve(host, declined!.id, "dismiss");
+        // An ask takes no reply; the host's send grants it, and Sam sees it granted.
+        yield* askAccess;
+        const asked = (yield* waiting(host))[0]!;
+        const replyToAsk = host["collaborator.resolveMessageFork"]({
+          threadId: shared,
+          messageId: asked.id,
+          decision: "reply",
+          text: "no",
+        });
+        assert.strictEqual((yield* Effect.flip(replyToAsk))._tag, "CollaboratorAskReplyErrorFork");
+        const sent = hostDispatches.length;
+        yield* resolve(host, asked.id, "send");
+        assert.strictEqual(hostDispatches.length, sent);
+        assert.strictEqual(
+          (yield* sharesNow(service, shared)).sharedWith.find(
+            ({ subject }) => subject === "colleague:sam",
+          )?.access,
+          "send",
+        );
+        assert.deepStrictEqual(
+          (yield* waiting(sam)).map(({ asksAccessFork, outcome }) => [asksAccessFork, outcome]),
+          [
+            ["send", "dismissed"],
+            ["send", "granted"],
+          ],
+        );
+        assert.deepStrictEqual(yield* waiting(host), []);
+        for (const { id } of yield* waiting(sam)) yield* resolve(sam, id, "dismiss");
+
         // Send access lets Sam's messages through directly, and refuses the approval path.
-        yield* service.setAccess({ subject: "colleague:sam", threadId: shared, access: "send" });
         yield* wrapped["orchestration.dispatchCommand"](message(shared), undefined as never);
         assert.isTrue(
           Exit.isFailure(
@@ -670,6 +725,131 @@ database("CollaboratorSessionFork", (it) => {
     ),
   );
 
+  it.effect("a colleague's files wait with their request and leave with it", () =>
+    withService(
+      Effect.gen(function* () {
+        const service = yield* CollaboratorShares.CollaboratorSharesFork;
+        yield* shareSam(service, shared, "approve");
+        hostDispatches.length = 0;
+        const fs = yield* FileSystem.FileSystem;
+        const { attachmentsDir } = yield* ServerConfig.ServerConfig;
+        const sam = service.messageHandlers("colleague:sam");
+        const host = service.messageHandlers(null);
+        const path = (attachment: ChatAttachment) =>
+          resolveAttachmentPath({ attachmentsDir, attachment })!;
+        const upload = Effect.fnUntraced(function* (name: string) {
+          const attachment = {
+            type: "image",
+            id: ChatAttachmentId.make(createPendingAttachmentId(".png")),
+            name,
+            mimeType: "image/png",
+            sizeBytes: 3,
+          } satisfies ChatAttachment;
+          yield* fs.writeFile(path(attachment), new Uint8Array([1, 2, 3]));
+          return attachment;
+        });
+        const onDisk = (attachments: ReadonlyArray<ChatAttachment> = []) =>
+          Effect.forEach(attachments, (attachment) => fs.exists(path(attachment)));
+        const waiting = host["collaborator.subscribeMessagesFork"]().pipe(
+          Stream.runHead,
+          Effect.map(Option.getOrThrow),
+        );
+        const ask = Effect.fnUntraced(function* (text: string) {
+          yield* sam["collaborator.submitMessageFork"]({
+            threadId: shared,
+            text,
+            attachments: [yield* upload(`${text}.png`)],
+          });
+          return (yield* waiting).find((message) => message.text === text)!;
+        });
+        const resolve = (messageId: string, decision: "send" | "dismiss") =>
+          host["collaborator.resolveMessageFork"]({ threadId: shared, messageId, decision });
+
+        // The host sees the file while it waits; Send hands it to the agent.
+        const sent = yield* ask("look");
+        assert.deepStrictEqual(yield* onDisk(sent.attachments), [true]);
+        yield* resolve(sent.id, "send");
+        const dispatched = hostDispatches.at(-1)!;
+        assert.deepStrictEqual(
+          "attachments" in dispatched && dispatched.attachments,
+          sent.attachments,
+        );
+        assert.deepStrictEqual(yield* onDisk(sent.attachments), [true]);
+        // Only fresh uploads ride a request; a stored file belongs to its thread.
+        const stolen = sam["collaborator.submitMessageFork"]({
+          threadId: shared,
+          text: "again",
+          attachments: sent.attachments!,
+        });
+        assert.isTrue(Exit.isFailure(yield* Effect.exit(stolen)));
+        // Dismiss, withdraw and reply each delete the request's files.
+        const dismissed = yield* ask("nope");
+        yield* resolve(dismissed.id, "dismiss");
+        assert.isUndefined((yield* waiting).find(({ id }) => id === dismissed.id)?.attachments);
+        assert.deepStrictEqual(yield* onDisk(dismissed.attachments), [false]);
+        const withdrawn = yield* ask("oops");
+        yield* sam["collaborator.resolveMessageFork"]({
+          threadId: shared,
+          messageId: withdrawn.id,
+          decision: "dismiss",
+        });
+        assert.deepStrictEqual(yield* onDisk(withdrawn.attachments), [false]);
+        const answered = yield* ask("which?");
+        const mine = yield* upload("answer.png");
+        yield* host["collaborator.resolveMessageFork"]({
+          threadId: shared,
+          messageId: answered.id,
+          decision: "reply",
+          text: "This one.",
+          attachments: [mine],
+        });
+        // The host's reply files are claimed for the thread, so they outlive a reload.
+        const replied = hostDispatches.at(-1)!;
+        const replyFiles = "attachments" in replied ? replied.attachments : undefined;
+        assert.notDeepEqual(replyFiles, [mine]);
+        assert.deepStrictEqual(yield* onDisk(replyFiles), [true]);
+        assert.deepStrictEqual(yield* onDisk(answered.attachments), [false]);
+        // A reply sent before its row's delete failed claims no files when retried.
+        const retried = yield* ask("still?");
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`
+          CREATE TRIGGER refuse_delete BEFORE DELETE ON fork_collaborator_messages
+          BEGIN SELECT RAISE(ABORT, 'refused'); END
+        `;
+        const replyWith = (attachment: ChatAttachment) =>
+          host["collaborator.resolveMessageFork"]({
+            threadId: shared,
+            messageId: retried.id,
+            decision: "reply",
+            text: "Yes.",
+            attachments: [attachment],
+          });
+        assert.isTrue(Exit.isFailure(yield* Effect.exit(replyWith(yield* upload("first.png")))));
+        yield* sql`DROP TRIGGER refuse_delete`;
+        const sentCount = hostDispatches.length;
+        const late = yield* upload("late.png");
+        const files = fs.readDirectory(attachmentsDir, { recursive: true });
+        const before = (yield* files).length;
+        yield* replyWith(late);
+        assert.strictEqual(hostDispatches.length, sentCount);
+        // Only the request's own file leaves; the late upload stays unclaimed.
+        assert.strictEqual((yield* files).length, before - 1);
+
+        // With send access, a direct send may carry only fresh uploads too.
+        yield* service.setAccess({ subject: "colleague:sam", threadId: shared, access: "send" });
+        const wrapped = { ...handlers };
+        Object.assign(wrapped, service.wrapHandlers("colleague:sam", wrapped));
+        const direct = (attachments: ReadonlyArray<ChatAttachment>) =>
+          wrapped["orchestration.dispatchCommand"](
+            { ...(message(shared) as object), attachments } as never,
+            undefined as never,
+          ).pipe(Effect.exit, Effect.map(Exit.isSuccess));
+        assert.isTrue(yield* direct([yield* upload("direct.png")]));
+        assert.isFalse(yield* direct(sent.attachments!));
+      }),
+    ),
+  );
+
   it.effect("refuses a collaborator's RPCs outside its closed set and unshared threads", () =>
     withService(
       Effect.gen(function* () {
@@ -697,10 +877,16 @@ database("CollaboratorSessionFork", (it) => {
         assert.isFalse(yield* allowed(WS_METHODS.colleagueInviteFork));
         assert.isTrue(yield* allowed(turnDiff, { threadId: shared }));
         assert.isFalse(yield* allowed(turnDiff, { threadId: other }));
+        const people = WS_METHODS.collaboratorThreadSharesFork;
+        assert.isTrue(yield* allowed(people, { threadId: shared }));
+        assert.isFalse(yield* allowed(people, { threadId: other }));
         const typing = WS_METHODS.collaboratorSetTypingFork;
         assert.isTrue(yield* allowed(typing, { threadId: shared, typing: true }));
         assert.isFalse(yield* allowed(typing, { threadId: other, typing: true }));
         assert.isFalse(yield* allowed(WS_METHODS.terminalOpen));
+        // Uploads name no thread: anyone with a share may upload, and nobody else.
+        assert.isTrue(yield* allowed(WS_METHODS.attachmentsCreateUploadUrl));
+        assert.isFalse(yield* check("colleague:nobody", WS_METHODS.attachmentsCreateUploadUrl));
         assert.isFalse(yield* allowed(WS_METHODS.projectsMutate));
         const asset = (resource: object) => allowed(WS_METHODS.assetsCreateUrl, { resource });
         assert.isTrue(yield* asset({ _tag: "attachment", attachmentId: "a" }));
@@ -713,6 +899,22 @@ database("CollaboratorSessionFork", (it) => {
         assert.isFalse(
           yield* asset({ _tag: "workspace-file", threadId: shared, path: "/etc/passwd" }),
         );
+        // A file the agent linked to the thread opens; no other host file does.
+        assert.isTrue(
+          yield* asset({ _tag: "media-file", threadId: shared, path: "/host/notes.md" }),
+        );
+        assert.isFalse(
+          yield* asset({ _tag: "media-file", threadId: other, path: "/host/secret.md" }),
+        );
+        assert.isFalse(
+          yield* asset({ _tag: "media-file", threadId: shared, path: "/host/secret.md" }),
+        );
+        const read = (cwd: string, relativePath: string) =>
+          allowed(WS_METHODS.projectsReadFile, { cwd, relativePath });
+        assert.isTrue(yield* read("/host", "notes.md"));
+        assert.isTrue(yield* read("/repo", "/host/notes.md"));
+        assert.isFalse(yield* read("/host", "secret.md"));
+        assert.isFalse(yield* read("/host/link", "../notes.md"));
 
         const httpRead = (subject: string, threadId: ThreadId) =>
           CollaboratorShares.requireCollaboratorHttpThreadFork(threadId).pipe(
@@ -809,6 +1011,17 @@ database("CollaboratorSessionFork", (it) => {
           const [request] = yield* waiting(host);
           assert.deepStrictEqual([request?.name, request?.text], ["Alex", "hi"]);
           assert.strictEqual((yield* waiting(asks)).length, 1);
+          // Sending joined Alex at approval; leaving keeps the request, which team access reads.
+          assert.deepStrictEqual((yield* sharesNow(service, other)).sharedWith, [
+            { subject: "colleague:alex", name: "Alex", access: "approve" },
+          ]);
+          yield* asks["collaborator.setJoinedFork"]({ threadId: other, joined: false });
+          assert.isFalse(service.isShared("colleague:alex", other));
+          assert.strictEqual((yield* waiting(asks)).length, 1);
+          // Each share change re-snapshots the list, and the thread stays in it.
+          for (const _ of ["joined", "left"]) {
+            assert.deepStrictEqual(visibleThreads(yield* Queue.take(items)), [other]);
+          }
           // Unmarking hides the request from the host, and marking again brings it back.
           const hostView = yield* Queue.unbounded<number>();
           const watching = yield* host["collaborator.subscribeMessagesFork"]().pipe(
@@ -835,7 +1048,7 @@ database("CollaboratorSessionFork", (it) => {
             text: "hi",
             sentByHost: true,
           });
-          // A reply on a team thread names Alex to the agent, though no hand share lists them.
+          // A reply on a team thread names Alex to the agent.
           yield* asks["collaborator.submitMessageFork"]({ threadId: other, text: "lunch?" });
           const [ask] = yield* waiting(host);
           yield* host["collaborator.resolveMessageFork"]({
@@ -846,6 +1059,8 @@ database("CollaboratorSessionFork", (it) => {
           });
           assert.include(sentText(hostDispatches.at(-1)!), `shared: ${HOST} and Alex read it`);
           // Editing a queued reply there keeps what it answers, with no hand share either.
+          yield* asks["collaborator.setJoinedFork"]({ threadId: other, joined: false });
+          for (const _ of ["joined", "left"]) yield* Queue.take(items);
           const owner = service.wrapHandlers("owner", handlers);
           const replyEdit = yield* owner["orchestration.dispatchCommand"](
             {
@@ -878,7 +1093,7 @@ database("CollaboratorSessionFork", (it) => {
           assert.isTrue(
             yield* check(WS_METHODS.collaboratorSubmitMessageFork, { threadId: other }),
           );
-          assert.isFalse(
+          assert.isTrue(
             yield* check(WS_METHODS.collaboratorSetTypingFork, { threadId: other, typing: true }),
           );
 
@@ -964,6 +1179,104 @@ database("CollaboratorSessionFork", (it) => {
     }),
   );
 
+  it.effect("a saved colleague joins and leaves a team thread, and the host sees them", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* withService(
+        Effect.gen(function* () {
+          yield* sql`
+            INSERT INTO fork_colleagues (subject, name, environment_id, url, secret_name, saved_at)
+            VALUES ('colleague:rae', 'Rae', 'env-rae', 'http://rae', 'secret', '')
+          `;
+          yield* sql`INSERT INTO fork_team_projects (project_id, marked_at) VALUES (${otherProject}, '')`;
+          const service = yield* CollaboratorShares.CollaboratorSharesFork;
+          const join = (threadId: ThreadId, joined: boolean) =>
+            service.messageHandlers("colleague:rae")["collaborator.setJoinedFork"]({
+              threadId,
+              joined,
+            });
+          const hostLine = service
+            .wrapHandlers("owner", handlers)
+            ["orchestration.dispatchCommand"](message(other), undefined as never)
+            .pipe(Effect.map(sentText));
+          const raeAccess = yield* Queue.unbounded<string | undefined>();
+          const panel = yield* service.threadShares(other, "owner").pipe(
+            Stream.map(({ sharedWith }) => sharedWith.find((s) => s.subject === "colleague:rae")),
+            Stream.runForEach((rae) => Queue.offer(raeAccess, rae?.access)),
+            Effect.forkChild,
+          );
+          assert.isUndefined(yield* Queue.take(raeAccess));
+          assert.notInclude(yield* hostLine, "Rae");
+          // Team access alone has no share to raise.
+          const raise = (access: "send" | "approve") =>
+            service.setAccess({ threadId: other, subject: "colleague:rae", access });
+          assert.isTrue(Exit.isFailure(yield* Effect.exit(raise("send"))));
+
+          // Joining shows Rae to the host at approval; the host raises them, and names them.
+          yield* join(other, true);
+          assert.strictEqual(yield* Queue.take(raeAccess), "approve");
+          assert.include(yield* hostLine, `shared: ${HOST} and Rae read it`);
+          yield* raise("send");
+          assert.strictEqual(yield* Queue.take(raeAccess), "send");
+          yield* join(other, true);
+          assert.isTrue(service.isShared("colleague:rae", other));
+
+          // Only a team thread is joined, and only by a collaborator.
+          assert.isTrue(Exit.isFailure(yield* Effect.exit(join(shared, true))));
+          const hostJoin = service.messageHandlers(null)["collaborator.setJoinedFork"];
+          assert.isTrue(
+            Exit.isFailure(yield* Effect.exit(hostJoin({ threadId: other, joined: true }))),
+          );
+
+          // Leaving removes the share; team access still reads the thread.
+          yield* join(other, false);
+          assert.isUndefined(yield* Queue.take(raeAccess));
+          assert.isTrue(yield* service.canRead("colleague:rae", other));
+
+          // Leaving withdraws a waiting ask for Can send, so the host cannot grant it later.
+          yield* service.messageHandlers("colleague:rae")["collaborator.submitMessageFork"]({
+            threadId: other,
+            asksAccessFork: "send",
+          });
+          assert.strictEqual(yield* Queue.take(raeAccess), "approve");
+          yield* join(other, false);
+          assert.isUndefined(yield* Queue.take(raeAccess));
+          const hostAsks = service.messageHandlers(null)["collaborator.subscribeMessagesFork"];
+          const hostWaiting = yield* hostAsks().pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+          assert.deepStrictEqual(hostWaiting, []);
+
+          // Joining a thread the host stopped sharing starts at approval, not its old Can send.
+          yield* service.shareWith({
+            threadId: other,
+            subject: "colleague:rae",
+            name: "Rae",
+            access: "send",
+          });
+          assert.strictEqual(yield* Queue.take(raeAccess), "send");
+          yield* service.unshare({ threadId: other, subject: "colleague:rae" });
+          assert.isUndefined(yield* Queue.take(raeAccess));
+          yield* join(other, true);
+          assert.strictEqual(yield* Queue.take(raeAccess), "approve");
+
+          // Rae's own list ends at the first change after Rae stops reading the thread.
+          const raeView = yield* Queue.unbounded<number>();
+          const raePanel = yield* service.threadShares(other, "colleague:rae").pipe(
+            Stream.runForEach(({ sharedWith }) => Queue.offer(raeView, sharedWith.length)),
+            Effect.forkChild,
+          );
+          assert.strictEqual(yield* Queue.take(raeView), 1);
+          yield* sql`DELETE FROM fork_team_projects WHERE project_id = ${otherProject}`;
+          yield* service.unshare({ threadId: other, subject: "colleague:rae" });
+          yield* Fiber.join(raePanel);
+          assert.strictEqual(yield* Queue.size(raeView), 0);
+          yield* Fiber.interrupt(panel);
+          yield* sql`DELETE FROM fork_colleague_shares WHERE subject = 'colleague:rae'`;
+          yield* sql`DELETE FROM fork_colleagues WHERE subject = 'colleague:rae'`;
+        }),
+      );
+    }),
+  );
+
   it.effect("a collaborator's archive lists only the archived threads they read", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -984,11 +1297,14 @@ database("CollaboratorSessionFork", (it) => {
               undefined as never,
             );
             return {
-              threads: threads.map(({ id, collaboratorFork, collaboratorSubjectFork }) => [
-                id,
-                collaboratorFork,
-                collaboratorSubjectFork,
-              ]),
+              threads: threads.map(
+                ({ id, collaboratorFork, collaboratorSubjectFork, collaboratorViaTeamFork }) => [
+                  id,
+                  collaboratorFork,
+                  collaboratorSubjectFork,
+                  collaboratorViaTeamFork,
+                ],
+              ),
               projects: projects.map(({ id }) => id),
             };
           });
@@ -1012,17 +1328,18 @@ database("CollaboratorSessionFork", (it) => {
           assert.isTrue(yield* allowed);
 
           // The hand share keeps its access, the team thread takes requests, the third stays hidden.
+          // Only the team thread says so, as both wait for approval.
           assert.deepStrictEqual(yield* archived("colleague:alex"), {
             // Each carries Alex's own subject, so Alex's client knows Alex's lines.
             threads: [
-              [shared, "approve", "colleague:alex"],
-              [other, "approve", "colleague:alex"],
+              [shared, "approve", "colleague:alex", undefined],
+              [other, "approve", "colleague:alex", true],
             ],
             projects: [sharedProject, otherProject],
           });
           // A team-only colleague, shared nothing by hand, still learns which lines are theirs.
           assert.deepStrictEqual(yield* archived("colleague:kit"), {
-            threads: [[other, "approve", "colleague:kit"]],
+            threads: [[other, "approve", "colleague:kit", true]],
             projects: [otherProject],
           });
           // A one-time guest reads only what was shared with them by hand: here, nothing.
@@ -1205,6 +1522,113 @@ database("CollaboratorSessionFork", (it) => {
       ),
   );
 
+  it.effect("a team thread shows who types; only people who joined see the drafts", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      // A thread of the team project that nobody was shared by hand.
+      const team = ThreadId.make("team");
+      projectOf[team] = otherProject;
+      yield* sql`
+        INSERT INTO fork_colleagues (subject, name, environment_id, url, secret_name, saved_at)
+        VALUES ('colleague:alex', 'Alex', 'env-alex', 'http://alex', 'secret', '')
+      `;
+      yield* sql`INSERT INTO fork_team_projects (project_id, marked_at) VALUES (${otherProject}, '')`;
+      yield* withService(
+        Effect.gen(function* () {
+          const service = yield* CollaboratorShares.CollaboratorSharesFork;
+          yield* service.colleaguesChanged;
+          const host = service.typingHandlers(null);
+          const alex = service.typingHandlers("colleague:alex");
+          const draft = (text: string) => ({ text, truncated: false, chips: [] });
+          const typing = (handlers: typeof host, text?: string) =>
+            handlers["collaborator.setTypingFork"]({
+              threadId: team,
+              ...(text === undefined ? { typing: false } : { typing: true, draft: draft(text) }),
+            });
+          const watch = Effect.fn(function* (handlers: typeof host) {
+            const seen = yield* Queue.unbounded<CollaboratorTypingStateFork>();
+            yield* handlers["collaborator.subscribeTypingFork"]({ threadId: team }).pipe(
+              Stream.runForEach((state) => Queue.offer(seen, state)),
+              Effect.forkChild,
+            );
+            return seen;
+          });
+          const next = (seen: Effect.Success<ReturnType<typeof watch>>) =>
+            Queue.take(seen).pipe(
+              Effect.map(({ shared, presenceOnly, typists }) => ({
+                shared,
+                presenceOnly,
+                typists,
+              })),
+            );
+          type Typists = CollaboratorTypingStateFork["typists"];
+          const browsing = (...typists: Typists) => ({
+            shared: false,
+            presenceOnly: true as const,
+            typists,
+          });
+          const joined = (...typists: Typists) => ({
+            shared: true,
+            presenceOnly: undefined,
+            typists,
+          });
+          const alexTyping = { subject: "colleague:alex", name: "Alex" };
+
+          // Browsing, each side sees only that the other types, never what.
+          const hostSeen = yield* watch(host);
+          const alexSeen = yield* watch(alex);
+          assert.deepStrictEqual(yield* next(hostSeen), browsing());
+          assert.deepStrictEqual(yield* next(alexSeen), browsing());
+          yield* typing(alex, "Draft only Alex knows");
+          assert.deepStrictEqual(yield* next(hostSeen), browsing(alexTyping));
+          yield* typing(host, "Plan");
+          assert.deepStrictEqual(yield* next(alexSeen), browsing({ subject: "host" }));
+          // The host's keystrokes reach a browsing colleague as no change.
+          yield* typing(host, "Plan B");
+          // A draft left with only citations, kept while idle, is not typing.
+          yield* typing(host, "");
+          assert.deepStrictEqual(yield* next(alexSeen), browsing());
+          yield* typing(host);
+          // A one-time guest, no saved colleague, sends no typing to a team thread.
+          const pat = service.typingHandlers("colleague:pat");
+          assert.isTrue(Exit.isFailure(yield* Effect.exit(typing(pat, "hi"))));
+
+          // Joining is a hand share: drafts pass both ways.
+          yield* service.shareWith({
+            threadId: team,
+            subject: "colleague:alex",
+            name: "Alex",
+            access: "approve",
+          });
+          assert.deepStrictEqual(yield* next(hostSeen), joined(alexTyping));
+          assert.deepStrictEqual(yield* next(alexSeen), joined());
+          yield* typing(alex, "Now you see it");
+          assert.deepStrictEqual(
+            yield* next(hostSeen),
+            joined({ ...alexTyping, draft: draft("Now you see it") }),
+          );
+          yield* typing(host, "Plan C");
+          assert.deepStrictEqual(
+            yield* next(alexSeen),
+            joined({ subject: "host", draft: draft("Plan C") }),
+          );
+
+          // Leaving drops Alex's draft at once and hides the host's again; any frames between are free.
+          yield* service.unshare({ threadId: team, subject: "colleague:alex" });
+          assert.deepStrictEqual(
+            yield* next(hostSeen).pipe(Effect.repeat({ until: (state) => !state.shared })),
+            browsing(),
+          );
+          assert.deepStrictEqual(yield* next(alexSeen), browsing({ subject: "host" }));
+        }),
+      );
+      yield* sql`DELETE FROM fork_colleague_shares WHERE subject = 'colleague:alex'`;
+      yield* sql`DELETE FROM fork_team_projects WHERE project_id = ${otherProject}`;
+      yield* sql`DELETE FROM fork_colleagues WHERE subject = 'colleague:alex'`;
+      delete projectOf[team];
+    }),
+  );
+
   it.effect("a typed name is a new person; only picking someone reaches their grant", () =>
     withService(
       Effect.gen(function* () {
@@ -1217,12 +1641,12 @@ database("CollaboratorSessionFork", (it) => {
           subject: "colleague:sam",
         });
         assert.isTrue(picked.knownCollaborator);
-        assert.deepStrictEqual((yield* service.threadShares(other)).sharedWith.length, 1);
+        assert.deepStrictEqual((yield* sharesNow(service, other)).sharedWith.length, 1);
         const newSams: Array<string | undefined> = [];
         for (const _ of [1, 2]) {
           const typed = yield* service.share({ threadId: other, collaboratorName: "Sam" });
           assert.isFalse(typed.knownCollaborator);
-          newSams.push((yield* service.threadShares(other)).sharedWith.at(-1)?.subject);
+          newSams.push((yield* sharesNow(service, other)).sharedWith.at(-1)?.subject);
         }
         assert.strictEqual(new Set(["colleague:sam", ...newSams]).size, 3);
         assert.isFalse(service.isShared(newSams[0] ?? "", shared));
