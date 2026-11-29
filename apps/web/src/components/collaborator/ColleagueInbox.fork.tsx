@@ -97,12 +97,15 @@ export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueI
       inbox.colleagues.map((colleague) => [colleague.environmentId, colleague.name]),
     ),
   };
+  const label = (value: string) => (
+    <span className="flex min-w-0 items-center gap-2">
+      <InboxViewIconFork view={value} name={items[value] ?? ""} />
+      <span className="truncate">{items[value]}</span>
+    </span>
+  );
   const option = (value: string) => (
     <SelectItem key={value} value={value}>
-      <span className="flex items-center gap-2">
-        <InboxViewIconFork view={value} name={items[value] ?? ""} />
-        {items[value]}
-      </span>
+      {label(value)}
     </SelectItem>
   );
   return (
@@ -118,10 +121,7 @@ export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueI
           aria-label={gt("Switch inbox")}
           className="w-full justify-start"
         >
-          <InboxViewIconFork view={inbox.view} name={items[inbox.view] ?? ""} />
-          <span className="min-w-0 flex-1 truncate">
-            <SelectValue />
-          </span>
+          <SelectValue>{(value: string) => label(value)}</SelectValue>
         </SelectTrigger>
         <SelectPopup>
           {option("mine")}
