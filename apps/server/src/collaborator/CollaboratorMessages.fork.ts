@@ -1,8 +1,10 @@
 // Fork-only (colleague-collab): a collaborator with `approve` access sends nothing to the agent.
 // Their messages wait here until the host sends, replies to or dismisses each one, or they
-// withdraw it.
-// A dismissed one stays, so its author sees the outcome, until they clear it.
+// withdraw it. An ask for Can send waits the same way; the host's send grants it.
+// A dismissed or granted one stays, so its author sees the outcome, until they clear it.
 import {
+  type ChatAttachment,
+  CollaboratorAskReplyErrorFork,
   CollaboratorMessageBusyErrorFork,
   CollaboratorMessageDeliveryErrorFork,
   type CollaboratorMessageFork,
@@ -10,6 +12,7 @@ import {
   collaboratorMessageCommandId,
   CommandId,
   type CollaboratorResolveMessageInputFork,
+  type CollaboratorShareErrorFork,
   GUEST_PENDING_MESSAGE_LIMIT,
   MessageId,
   type OrchestrationMessageContext,
@@ -27,6 +30,11 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import { QUIET_MARKER } from "./quietTurn.fork.ts";
+import {
+  attachmentsColumnFork,
+  attachmentsFromColumnFork,
+  makeStoredAttachmentsFork,
+} from "./storedAttachments.fork.ts";
 
 // Model-facing: evals/shared-thread-quiet grades this text; rerun it after any change.
 const sharedThreadRule = (people: string) =>
@@ -134,6 +142,8 @@ interface MessageRow {
   readonly submitted_at: string;
   readonly outcome: string | null;
   readonly force_reply: number | null;
+  readonly asks_access: string | null;
+  readonly attachments_json: string | null;
 }
 
 const fromRow = (row: MessageRow): CollaboratorMessageFork => ({
@@ -143,27 +153,48 @@ const fromRow = (row: MessageRow): CollaboratorMessageFork => ({
   name: row.collaborator_name,
   text: row.text,
   submittedAt: row.submitted_at,
-  outcome: row.outcome === "dismissed" ? "dismissed" : undefined,
+  outcome: row.outcome === "dismissed" || row.outcome === "granted" ? row.outcome : undefined,
   ...(row.force_reply === 1 ? { forceReplyFork: true as const } : {}),
+  ...(row.asks_access === "send" ? { asksAccessFork: "send" as const } : {}),
+  ...attachmentsFromColumnFork(row.attachments_json),
 });
 
-/** `people` names the host and a thread's collaborators, for the host's reply to the agent. */
+/** A failed delivery on the thread, naming the step that failed where one does. */
+const failed =
+  (threadId: ThreadId, operation?: CollaboratorMessageDeliveryErrorFork["operation"]) =>
+  (cause: unknown) =>
+    new CollaboratorMessageDeliveryErrorFork({ operation, threadId, cause });
+
+/** Who asked, for which thread: the host's grant gives them Can send there. */
+export type GrantAccessFork = (ask: {
+  readonly subject: string;
+  readonly name: string;
+  readonly threadId: ThreadId;
+}) => Effect.Effect<void, CollaboratorShareErrorFork>;
+
+/**
+ * `people` names the host and a thread's collaborators, for the host's reply to the agent;
+ * `grant` answers an ask for access.
+ */
 export const makeCollaboratorMessages = Effect.fn("makeCollaboratorMessages")(function* (
   people: (threadId: string) => Effect.Effect<{
     readonly host: string | undefined;
     readonly others: ReadonlyArray<string>;
   }>,
+  grant: GrantAccessFork,
 ) {
   const sql = yield* SqlClient.SqlClient;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const receipts = yield* CommandReceiptStore.CommandReceiptStoreV2;
   const random = yield* SecureRandom.SecureRandom;
+  const stored = yield* makeStoredAttachmentsFork;
   // One change at a time: two tabs cannot both send one message, and a submit cannot slip
   // between an unshare's purge and its freeze.
   const lock = (yield* Semaphore.make(1)).withPermits(1);
 
   const read = sql<MessageRow>`
-  SELECT id, thread_id, subject, collaborator_name, text, submitted_at, outcome, force_reply
+  SELECT id, thread_id, subject, collaborator_name, text, submitted_at, outcome, force_reply,
+    asks_access, attachments_json
   FROM fork_collaborator_messages ORDER BY submitted_at
 `.pipe(Effect.map((rows) => rows.map(fromRow)));
   const ref = yield* SubscriptionRef.make(yield* read.pipe(Effect.orDie));
@@ -173,42 +204,48 @@ export const makeCollaboratorMessages = Effect.fn("makeCollaboratorMessages")(fu
     readonly subject: string;
     readonly name: string;
     readonly threadId: ThreadId;
-    readonly text: string;
+    readonly text?: string | undefined;
     readonly id?: string | undefined;
     readonly forceReplyFork?: true | undefined;
+    readonly asksAccessFork?: "send" | undefined;
+    readonly attachments?: ReadonlyArray<ChatAttachment> | undefined;
   }) {
-    const undelivered = (cause: unknown) =>
-      new CollaboratorMessageDeliveryErrorFork({ threadId: input.threadId, cause });
     const messages = yield* SubscriptionRef.get(ref);
+    const mine = ({ subject, threadId, outcome }: CollaboratorMessageFork) =>
+      subject === input.subject && threadId === input.threadId && outcome === undefined;
+    // Asking again while an ask waits changes nothing.
+    if (input.asksAccessFork && messages.some((m) => mine(m) && m.asksAccessFork)) return;
     // A flush from their queue may repeat after a lost reply: it already waits here, or it went
     // out under the id both delivery paths share.
     if (messages.some(({ id, subject }) => id === input.id && subject === input.subject)) return;
     if (input.id !== undefined) {
       const sent = yield* receipts
         .getByCommandId(CommandId.make(collaboratorMessageCommandId(input.id)))
-        .pipe(Effect.mapError(undelivered));
+        .pipe(Effect.mapError(failed(input.threadId)));
       if (Option.exists(sent, (r) => r.status === "accepted" && r.threadId === input.threadId)) {
         return;
       }
       // A rejected id replays its rejection forever; the sender edits it to try again.
-      if (Option.isSome(sent)) return yield* undelivered(sent.value.error);
+      if (Option.isSome(sent)) return yield* failed(input.threadId)(sent.value.error);
     }
-    const waiting = messages.filter(
-      (message) =>
-        message.subject === input.subject &&
-        message.threadId === input.threadId &&
-        message.outcome === undefined,
-    );
-    if (waiting.length >= GUEST_PENDING_MESSAGE_LIMIT) {
+    if (messages.filter(mine).length >= GUEST_PENDING_MESSAGE_LIMIT) {
       return yield* new CollaboratorMessageBusyErrorFork({ threadId: input.threadId });
     }
-    const id = input.id ?? (yield* random.uuidV4().pipe(Effect.mapError(undelivered)));
+    const id = input.id ?? (yield* random.uuidV4().pipe(Effect.mapError(failed(input.threadId))));
     const submittedAt = DateTime.formatIso(yield* DateTime.now);
+    const kept = yield* stored
+      .store(input.threadId, input.attachments)
+      .pipe(Effect.mapError(failed(input.threadId, "claim-attachments")));
+    const attachmentsJson = attachmentsColumnFork(kept.attachments);
     yield* sql`
     INSERT INTO fork_collaborator_messages
-      (id, thread_id, subject, collaborator_name, text, submitted_at, force_reply)
-    VALUES (${id}, ${input.threadId}, ${input.subject}, ${input.name}, ${input.text}, ${submittedAt}, ${input.forceReplyFork ? 1 : null})
-  `.pipe(Effect.andThen(reload), Effect.mapError(undelivered));
+      (id, thread_id, subject, collaborator_name, text, submitted_at, force_reply, asks_access, attachments_json)
+    VALUES (${id}, ${input.threadId}, ${input.subject}, ${input.name}, ${input.text ?? ""}, ${submittedAt}, ${input.forceReplyFork ? 1 : null}, ${input.asksAccessFork ?? null}, ${attachmentsJson})
+  `.pipe(
+      Effect.onError(() => stored.removePaths(kept.claimedPaths)),
+      Effect.mapError(failed(input.threadId, "record-message")),
+    );
+    yield* reload.pipe(Effect.mapError(failed(input.threadId, "read-messages")));
   });
 
   /**
@@ -220,8 +257,6 @@ export const makeCollaboratorMessages = Effect.fn("makeCollaboratorMessages")(fu
     input: CollaboratorResolveMessageInputFork,
     subject: string | null,
   ) {
-    const undelivered = (cause: unknown) =>
-      new CollaboratorMessageDeliveryErrorFork({ threadId: input.threadId, cause });
     const message = (yield* SubscriptionRef.get(ref)).find(
       (candidate) =>
         candidate.id === input.messageId &&
@@ -230,6 +265,18 @@ export const makeCollaboratorMessages = Effect.fn("makeCollaboratorMessages")(fu
     );
     if (message === undefined) {
       return yield* new CollaboratorMessageMissingErrorFork({ messageId: input.messageId });
+    }
+    // An ask carries no words to reply to.
+    if (message.asksAccessFork && input.decision === "reply") {
+      return yield* new CollaboratorAskReplyErrorFork({ messageId: input.messageId });
+    }
+    if (message.asksAccessFork && input.decision === "send" && subject === null) {
+      yield* grant(message).pipe(Effect.mapError(failed(input.threadId, "grant-access")));
+      yield* sql`UPDATE fork_collaborator_messages SET outcome = 'granted' WHERE id = ${message.id}`.pipe(
+        Effect.mapError(failed(input.threadId, "record-outcome")),
+      );
+      yield* reload.pipe(Effect.mapError(failed(input.threadId, "read-messages")));
+      return;
     }
     if (input.decision !== "dismiss" && subject === null) {
       const reply = input.decision === "reply";
@@ -255,35 +302,89 @@ export const makeCollaboratorMessages = Effect.fn("makeCollaboratorMessages")(fu
           ? attribution.context.collaboratorFork
           : { ...attribution.context.collaboratorFork, sentByHost: true },
       };
-      // Ids from the message, so a retry after a failed delete replays instead of sending twice;
+      // Ids from the message, so a retry after a failed delete skips the send it already made;
       // a reply shares it, so a repeat flush of the request it answers stays delivered.
-      yield* threads
-        .dispatch({
-          type: "message.dispatch",
-          commandId: CommandId.make(collaboratorMessageCommandId(message.id)),
-          threadId: message.threadId,
-          messageId: MessageId.make(collaboratorMessageCommandId(message.id)),
-          text: attribution.text,
-          context,
-          attachments: [],
-          dispatchMode: { type: "queue_after_active" },
-          createdBy: "user",
-          creationSource: "server",
-        })
-        .pipe(Effect.mapError(undelivered));
+      const commandId = CommandId.make(collaboratorMessageCommandId(message.id));
+      const sent = yield* receipts
+        .getByCommandId(commandId)
+        .pipe(Effect.mapError(failed(input.threadId, "read-receipt")));
+      // A reply's files are the host's fresh uploads; claimed here, as a request's were at submit.
+      const kept = Option.exists(sent, (receipt) => receipt.status === "accepted")
+        ? null
+        : reply
+          ? yield* stored
+              .store(message.threadId, input.attachments)
+              .pipe(Effect.mapError(failed(input.threadId, "claim-attachments")))
+          : { attachments: message.attachments ?? [], claimedPaths: [] };
+      if (kept !== null) {
+        yield* threads
+          .dispatch({
+            type: "message.dispatch",
+            commandId,
+            threadId: message.threadId,
+            messageId: MessageId.make(collaboratorMessageCommandId(message.id)),
+            text: attribution.text,
+            context,
+            attachments: kept.attachments,
+            dispatchMode: { type: "queue_after_active" },
+            createdBy: "user",
+            creationSource: "server",
+          })
+          .pipe(
+            Effect.onError(() => stored.removePaths(kept.claimedPaths)),
+            Effect.mapError(failed(input.threadId, "dispatch-message")),
+          );
+      }
     }
     yield* (
       input.decision === "dismiss" && subject === null
-        ? sql`UPDATE fork_collaborator_messages SET outcome = 'dismissed' WHERE id = ${message.id}`
+        ? sql`UPDATE fork_collaborator_messages SET outcome = 'dismissed', attachments_json = NULL WHERE id = ${message.id}`
         : sql`DELETE FROM fork_collaborator_messages WHERE id = ${message.id}`
-    ).pipe(Effect.andThen(reload), Effect.mapError(undelivered));
+    ).pipe(
+      Effect.mapError(failed(input.threadId, "record-outcome")),
+      Effect.andThen(reload.pipe(Effect.mapError(failed(input.threadId, "read-messages")))),
+    );
+    // A sent message's files are now its thread's, as are those of a send that landed before
+    // its row's delete failed; a reply carries its own, and any other outcome leaves them unused.
+    if (input.decision === "send" || (message.attachments ?? []).length === 0) return;
+    const landed =
+      input.decision !== "reply" &&
+      (yield* receipts
+        .getByCommandId(CommandId.make(collaboratorMessageCommandId(message.id)))
+        .pipe(
+          Effect.map(Option.exists((receipt) => receipt.status === "accepted")),
+          Effect.mapError(failed(input.threadId, "read-receipt")),
+        ));
+    if (!landed) yield* stored.remove(message.attachments);
   }, lock);
 
-  /** Drops a collaborator's waiting messages on a thread they no longer share. */
-  const drop = (subject: string, threadId: string) =>
-    sql`
-    DELETE FROM fork_collaborator_messages WHERE subject = ${subject} AND thread_id = ${threadId}
-  `.pipe(Effect.andThen(reload));
+  /**
+   * Drops a collaborator's messages on a thread they no longer share, or, on leaving, only their
+   * waiting ask for Can send, so a later grant cannot rejoin them.
+   */
+  const drop = (subject: string, threadId: string, asksOnly = false) =>
+    SubscriptionRef.get(ref).pipe(
+      Effect.flatMap((messages) => {
+        const gone = messages.filter(
+          (message) =>
+            message.subject === subject &&
+            message.threadId === threadId &&
+            (!asksOnly || (message.asksAccessFork && message.outcome === undefined)),
+        );
+        return gone.length === 0
+          ? Effect.void
+          : sql`DELETE FROM fork_collaborator_messages WHERE ${sql.in(
+              "id",
+              gone.map((message) => message.id),
+            )}`.pipe(
+              Effect.mapError(failed(ThreadId.make(threadId), "drop-messages")),
+              Effect.andThen(stored.remove(gone.flatMap((message) => message.attachments ?? []))),
+              Effect.andThen(
+                reload.pipe(Effect.mapError(failed(ThreadId.make(threadId), "read-messages"))),
+              ),
+            );
+      }),
+    );
 
   return {
     /** Runs `effect` alone; `submit` and `drop` run only inside it, with the share check. */

@@ -50,8 +50,11 @@ Only **someone with sharing rights** on that machine sees these controls; an age
 
 Every saved colleague then **reads all its threads**, past and **archived** ones included, with no share.
 Their card reads **Team project**; their messages there **wait for your approval**.
-A thread you also share by hand follows **that share's access**.
-Turning **Team** off ends their access at once.
+They **Join** a thread from its banner, or by **sending** there, and then show in your **Collaborators**, where you can **raise them** to Can send.
+**Leave** takes them off the list; they still read the thread.
+You each see **who is typing** there; the draft itself shows once they join.
+A thread they joined, or you share by hand, follows **that share's access**.
+Turning **Team** off ends their access at once, **except** to threads they **joined** or you shared; **Stop sharing** ends those.
 
 ## Ask your agent what colleagues are doing
 
@@ -59,10 +62,17 @@ Your agents read **what a saved colleague lets you read**: their team project th
 Ask, for example: "What is Alex working on?" or "Has Alex already fixed the login timeout?"
 These reads **never send, run, or change** anything on their machine.
 
-## Browse a colleague's inbox
+## Switch inbox
 
-**Switch inbox** at the top of the sidebar shows **My inbox** or **Alex's inbox**: every thread of theirs you can read.
-Their threads open **read-only** there; a thread they shared with you **still sends** as that share allows.
+**Switch inbox** at the top of the sidebar picks what the list shows:
+
+| View         | Shows                                       |
+| ------------ | ------------------------------------------- |
+| **My inbox** | your threads, and those **shared with you** |
+| **Team**     | every **team project** thread, yours too    |
+| **Alex**     | every thread of theirs **you can read**     |
+
+In **Alex**, their threads open **read-only**; a thread they shared with you **still sends** as that share allows.
 
 ## Approve their messages
 
@@ -74,7 +84,10 @@ Change it beside their name in the share dialog, or under **Collaborators** in t
 
 **Can send** is **full access to that thread**: they also approve or deny the agent's permission prompts, answer its questions, switch the model, and stop a turn.
 
-While approval is on, they **send text only** and can **Withdraw** a waiting message.
+While approval is on, their **images and files** wait with the message, so you see them before you send.
+They can **Withdraw** a waiting message; a dismissed one's files are deleted.
+They can also **Ask for Can send**, from the notice above their composer; the ask waits with their messages.
+**Grant** switches them to Can send on that thread; **Decline** leaves them as they are, and they see which.
 A message sent with **Ask the agent** waits marked **Asks the agent**; once you send it, the agent **answers it**.
 They see which you did: **Sent by the host** under a sent message, **Replied to** their name above your reply, or **Dismissed by the host** on a dismissed one until they clear it.
 
@@ -87,6 +100,7 @@ Its slot reads **Agent stayed quiet**; choose **Ask the agent** to get an answer
 
 A message to a colleague's thread while their machine is offline **waits on yours**, marked **Sends when Alex is back**.
 It goes **once they are back**, in order, while **your app is open**.
+Its **images and files** wait with it; to change one, **Withdraw** the message and send it again.
 If they stop sharing first, it reads **Not sent: no longer shared**, with **Copy** and **Remove**.
 
 ## Stop sharing
@@ -104,6 +118,7 @@ To **cut all access**, revoke their session in **Settings → Connections**; a s
 - **Only threads** you shared
 - A colleague: **team project** threads too
 - **Diffs and search** in those threads
+- **You**, and who you **share** it with, in its details
 - **No terminals**, files, or settings
 - **Only their own** queued messages to edit or remove
 

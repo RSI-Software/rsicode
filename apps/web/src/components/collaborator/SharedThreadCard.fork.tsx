@@ -1,29 +1,18 @@
 // Fork-only (colleague-collab): a thread a colleague shared with me says so on its sidebar card.
 // The sharer is the saved colleague whose environment the thread lives on; a team thread says so instead.
-import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
+import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
 import { UsersIcon } from "lucide-react";
 
-import { useServerConfigs } from "~/state/entities";
-import { usePrimaryEnvironmentId } from "~/state/environments";
-import { useEnvironmentQuerySelector } from "~/state/query";
-import { colleaguesAtom, colleaguesServedFork } from "./colleagues.fork";
+import { colleagueNamesAtomFork } from "~/state/colleagues.fork";
 
 export const SHARED_THREAD_CARD_CLASS_FORK =
   "before:absolute before:inset-y-2 before:start-0 before:w-0.5 before:rounded-full before:bg-primary/70";
 
 /** Who shared each environment's threads: the colleagues saved on this app's own server. */
 export function useSharerNamesFork() {
-  const primary = usePrimaryEnvironmentId();
-  const served = colleaguesServedFork(useServerConfigs(), primary);
-  const colleagues = useEnvironmentQuerySelector(
-    served && primary !== null ? colleaguesAtom(primary) : null,
-    selectEnvironmentQueryData,
-  );
-  return new Map(
-    (colleagues ?? []).map((colleague) => [colleague.environmentId, colleague.name] as const),
-  );
+  return useAtomValue(colleagueNamesAtomFork);
 }
 
 /** Who shared a card's thread: the saved colleague on its environment, or null for a one-time
