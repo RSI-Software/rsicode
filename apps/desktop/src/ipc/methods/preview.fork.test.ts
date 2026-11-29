@@ -42,6 +42,7 @@ const { fromWebContents, fromId, fromPartition, exposeBridge, invoke } = vi.hois
 }));
 vi.mock("@clerk/electron/preload", () => ({ exposeClerkBridge: vi.fn() }));
 vi.mock("electron", () => ({
+  app: { userAgentFallback: "" },
   BrowserWindow: { fromWebContents, getAllWindows: vi.fn(() => []) },
   contextBridge: { exposeInMainWorld: exposeBridge },
   ipcRenderer: { invoke, on: vi.fn(), removeListener: vi.fn(), sendSync: vi.fn() },
@@ -75,10 +76,11 @@ describe("fork preview IPC ownership", () => {
         stored.set(partition, state);
         return {
           on: state.on,
-          getUserAgent: () => "Mozilla/5.0 Electron/41.5.0 t3code/0.0.39",
-          setUserAgent: vi.fn(),
           setPermissionRequestHandler: vi.fn(),
           setPermissionCheckHandler: vi.fn(),
+          availableSpellCheckerLanguages: ["en-US"],
+          getSpellCheckerLanguages: () => ["en-US"],
+          setSpellCheckerLanguages: vi.fn(),
           webRequest: { onBeforeSendHeaders: vi.fn() },
           clearStorageData: async () => {
             state.cookies.clear();
@@ -159,7 +161,10 @@ describe("fork preview IPC ownership", () => {
             Layer.mergeAll(
               NodeServices.layer,
               NodeCrypto.layer,
-              Layer.mock(ElectronApp.ElectronApp)({ on: () => Effect.void }),
+              Layer.mock(ElectronApp.ElectronApp)({
+                on: () => Effect.void,
+                preferredSystemLanguages: Effect.succeed(["en-US"]),
+              }),
               Layer.succeed(ElectronDialog.ElectronDialog, {
                 pickFolder: () => Effect.die("unused"),
                 pickFiles: () => Effect.die("unused"),
