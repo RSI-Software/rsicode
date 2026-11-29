@@ -199,6 +199,16 @@ export const makeCollaboratorMessages = Effect.fn("makeCollaboratorMessages")(fu
 `.pipe(Effect.map((rows) => rows.map(fromRow)));
   const ref = yield* SubscriptionRef.make(yield* read.pipe(Effect.orDie));
   const reload = read.pipe(Effect.flatMap((next) => SubscriptionRef.set(ref, next)));
+  // A send or reply that landed under the message's id, maybe before its row's delete failed.
+  const landed = Effect.fn("CollaboratorMessagesFork.landed")(function* (
+    messageId: string,
+    threadId: ThreadId,
+  ) {
+    const receipt = yield* receipts
+      .getByCommandId(CommandId.make(collaboratorMessageCommandId(messageId)))
+      .pipe(Effect.mapError(failed(threadId, "read-receipt")));
+    return Option.exists(receipt, (found) => found.status === "accepted");
+  });
 
   const submit = Effect.fn("CollaboratorMessagesFork.submit")(function* (input: {
     readonly subject: string;
@@ -278,6 +288,8 @@ export const makeCollaboratorMessages = Effect.fn("makeCollaboratorMessages")(fu
       yield* reload.pipe(Effect.mapError(failed(input.threadId, "read-messages")));
       return;
     }
+    // Read before the outcome write, so a failed read leaves the row to retry.
+    const sent = yield* landed(message.id, input.threadId);
     if (input.decision !== "dismiss" && subject === null) {
       const reply = input.decision === "reply";
       // A reply answers the person, so a forced ask on the request does not carry over.
@@ -305,11 +317,8 @@ export const makeCollaboratorMessages = Effect.fn("makeCollaboratorMessages")(fu
       // Ids from the message, so a retry after a failed delete skips the send it already made;
       // a reply shares it, so a repeat flush of the request it answers stays delivered.
       const commandId = CommandId.make(collaboratorMessageCommandId(message.id));
-      const sent = yield* receipts
-        .getByCommandId(commandId)
-        .pipe(Effect.mapError(failed(input.threadId, "read-receipt")));
       // A reply's files are the host's fresh uploads; claimed here, as a request's were at submit.
-      const kept = Option.exists(sent, (receipt) => receipt.status === "accepted")
+      const kept = sent
         ? null
         : reply
           ? yield* stored
@@ -334,57 +343,54 @@ export const makeCollaboratorMessages = Effect.fn("makeCollaboratorMessages")(fu
             Effect.onError(() => stored.removePaths(kept.claimedPaths)),
             Effect.mapError(failed(input.threadId, "dispatch-message")),
           );
+        // A reply carries its own files, so the request's go now: a retry after a failed delete
+        // cannot tell this landed reply from a landed send, whose files it keeps.
+        if (reply) yield* stored.remove(message.attachments);
       }
     }
     yield* (
       input.decision === "dismiss" && subject === null
         ? sql`UPDATE fork_collaborator_messages SET outcome = 'dismissed', attachments_json = NULL WHERE id = ${message.id}`
         : sql`DELETE FROM fork_collaborator_messages WHERE id = ${message.id}`
-    ).pipe(
-      Effect.mapError(failed(input.threadId, "record-outcome")),
-      Effect.andThen(reload.pipe(Effect.mapError(failed(input.threadId, "read-messages")))),
+    ).pipe(Effect.mapError(failed(input.threadId, "record-outcome")));
+    // The snapshot closes it before its files go, so a failed reload cannot leave it to send.
+    yield* SubscriptionRef.update(ref, (messages) =>
+      input.decision === "dismiss" && subject === null
+        ? messages.map((m) => (m.id === message.id ? { ...m, outcome: "dismissed" as const } : m))
+        : messages.filter((m) => m.id !== message.id),
     );
-    // A sent message's files are now its thread's, as are those of a send that landed before
-    // its row's delete failed; a reply carries its own, and any other outcome leaves them unused.
-    if (input.decision === "send" || (message.attachments ?? []).length === 0) return;
-    const landed =
-      input.decision !== "reply" &&
-      (yield* receipts
-        .getByCommandId(CommandId.make(collaboratorMessageCommandId(message.id)))
-        .pipe(
-          Effect.map(Option.exists((receipt) => receipt.status === "accepted")),
-          Effect.mapError(failed(input.threadId, "read-receipt")),
-        ));
-    if (!landed) yield* stored.remove(message.attachments);
+    // A dismissed or withdrawn message's files go unused, unless a send landed with them.
+    if (input.decision === "dismiss" && !sent) yield* stored.remove(message.attachments);
+    yield* reload.pipe(Effect.mapError(failed(input.threadId, "read-messages")));
   }, lock);
 
   /**
    * Drops a collaborator's messages on a thread they no longer share, or, on leaving, only their
    * waiting ask for Can send, so a later grant cannot rejoin them.
    */
-  const drop = (subject: string, threadId: string, asksOnly = false) =>
-    SubscriptionRef.get(ref).pipe(
-      Effect.flatMap((messages) => {
-        const gone = messages.filter(
-          (message) =>
-            message.subject === subject &&
-            message.threadId === threadId &&
-            (!asksOnly || (message.asksAccessFork && message.outcome === undefined)),
-        );
-        return gone.length === 0
-          ? Effect.void
-          : sql`DELETE FROM fork_collaborator_messages WHERE ${sql.in(
-              "id",
-              gone.map((message) => message.id),
-            )}`.pipe(
-              Effect.mapError(failed(ThreadId.make(threadId), "drop-messages")),
-              Effect.andThen(stored.remove(gone.flatMap((message) => message.attachments ?? []))),
-              Effect.andThen(
-                reload.pipe(Effect.mapError(failed(ThreadId.make(threadId), "read-messages"))),
-              ),
-            );
-      }),
+  // Untraced: its callers, `setJoined` and `endShare`, trace it.
+  const drop = Effect.fnUntraced(function* (subject: string, threadId: string, asksOnly = false) {
+    const thread = ThreadId.make(threadId);
+    const gone = (yield* SubscriptionRef.get(ref)).filter(
+      (message) =>
+        message.subject === subject &&
+        message.threadId === threadId &&
+        (!asksOnly || (message.asksAccessFork && message.outcome === undefined)),
     );
+    if (gone.length === 0) return;
+    const unused = yield* Effect.filter(gone, (message) =>
+      (message.attachments ?? []).length === 0
+        ? Effect.succeed(false)
+        : Effect.map(landed(message.id, thread), (sent) => !sent),
+    );
+    yield* sql`DELETE FROM fork_collaborator_messages WHERE ${sql.in(
+      "id",
+      gone.map((message) => message.id),
+    )}`.pipe(Effect.mapError(failed(thread, "drop-messages")));
+    yield* SubscriptionRef.update(ref, (messages) => messages.filter((m) => !gone.includes(m)));
+    yield* stored.remove(unused.flatMap((message) => message.attachments ?? []));
+    yield* reload.pipe(Effect.mapError(failed(thread, "read-messages")));
+  });
 
   return {
     /** Runs `effect` alone; `submit` and `drop` run only inside it, with the share check. */
