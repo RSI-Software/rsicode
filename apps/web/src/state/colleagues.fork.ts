@@ -30,6 +30,14 @@ export const colleaguesServedFork = (
   environmentId !== null &&
   configs.get(environmentId)?.environment?.capabilities.colleaguesFork === true;
 
+/**
+ * Why this app last failed to attach each colleague, by their environment; a later attach clears
+ * it. A failed attach leaves no catalog entry, so this is the only sign this app cannot reach them.
+ */
+export const colleagueAttachFailuresAtomFork = Atom.make<ReadonlyMap<EnvironmentId, string>>(
+  new Map(),
+).pipe(Atom.keepAlive);
+
 type Names = ReadonlyMap<EnvironmentId, string>;
 const sameNames = (a: Names, b: Names) =>
   a.size === b.size && [...a].every(([environmentId, name]) => b.get(environmentId) === name);
