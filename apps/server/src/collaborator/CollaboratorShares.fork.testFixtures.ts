@@ -1,5 +1,6 @@
 // Fork-only (colleague-collab): the collaborator tests' in-memory database and mocked host services.
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
 import {
   CollaboratorSetTypingInputFork,
@@ -13,6 +14,7 @@ import {
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { HttpClient, HttpClientResponse } from "effect/http";
@@ -22,11 +24,13 @@ import * as Stream from "effect/Stream";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerConfig from "../config.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
 import { ensureForkSchema } from "../persistence/ForkSchema.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
+import * as DocumentText from "../provider/DocumentText.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 
 import * as CollaboratorShares from "./CollaboratorShares.fork.ts";
@@ -45,6 +49,11 @@ export const decodeSetTyping = Schema.decodeExit(CollaboratorSetTypingInputFork)
 export const decodeSubmitMessage = Schema.decodeEffect(CollaboratorSubmitMessageInputFork);
 
 const now = DateTime.makeUnsafe("2026-06-20T00:00:00.000Z");
+// The files the agent linked to each thread.
+const artifactsOf: Record<string, string> = {
+  [shared]: "/host/notes.md",
+  [other]: "/host/secret.md",
+};
 const instanceId = ProviderInstanceId.make("codex");
 export const threadShell = (id: ThreadId): OrchestrationV2ThreadShell => ({
   id,
@@ -77,6 +86,20 @@ export const threadShell = (id: ThreadId): OrchestrationV2ThreadShell => ({
   settledAt: null,
   lastVisitedAt: null,
   deletedAt: null,
+  ...(artifactsOf[id] === undefined
+    ? {}
+    : {
+        artifacts: [
+          {
+            path: artifactsOf[id],
+            title: "Notes",
+            source: "agent" as const,
+            linkedAt: DateTime.formatIso(now),
+            updatedAt: DateTime.formatIso(now),
+            missing: false,
+          },
+        ],
+      }),
 });
 
 export const hostDispatches: Array<OrchestrationV2Command> = [];
@@ -167,13 +190,24 @@ const auth = Layer.mock(EnvironmentAuth.EnvironmentAuth)({
     ),
   listSessions: () => Effect.succeed([...pairedSubjects].map((subject) => ({ subject }) as never)),
 });
-const config = Layer.succeed(ServerConfig.ServerConfig, {
-  host: "127.0.0.1",
-  port: 3773,
-  privateNetworkOnly: false,
-  devUrl: undefined,
-  cwd: "/",
-} as never as ServerConfig.ServerConfig["Service"]);
+// Waiting messages' files land in a fresh directory.
+const config = Layer.effect(
+  ServerConfig.ServerConfig,
+  Effect.map(
+    Effect.flatMap(FileSystem.FileSystem, (fs) =>
+      fs.makeTempDirectoryScoped({ prefix: "t3-collaborator-" }),
+    ),
+    (attachmentsDir) =>
+      ({
+        attachmentsDir,
+        host: "127.0.0.1",
+        port: 3773,
+        privateNetworkOnly: false,
+        devUrl: undefined,
+        cwd: "/",
+      }) as never as ServerConfig.ServerConfig["Service"],
+  ),
+);
 // The host's git user.name, which the agent reads in shared threads.
 export const HOST = "Jordan Lee";
 const git = Layer.mock(GitVcsDriver.GitVcsDriver)({
@@ -195,9 +229,10 @@ export const database = it.layer(
     threads,
     receipts,
     auth,
-    config,
     git,
     events,
+    Layer.mergeAll(config, DocumentText.layer).pipe(Layer.provideMerge(NodeServices.layer)),
+    ServerSettingsService.layerTest(),
   ),
 );
 export type Ingress = ReadonlyArray<{ hostname?: string; path?: string; service: string }>;
