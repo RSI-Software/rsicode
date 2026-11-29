@@ -4,12 +4,14 @@ import {
   AuthOrchestrationReadScope,
   EnvironmentId,
   ProjectId,
+  ThreadId,
 } from "@t3tools/contracts";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { threadTriagePermitted } from "~/state/use-orchestration-command";
-import { readSendPermittedFork } from "./collaboratorAccess.fork";
+import { DraftId } from "~/composerDraftStore";
+import { permitSharedUploadFork, readSendPermittedFork } from "./collaboratorAccess.fork";
 import {
   closeColleagueInboxFork,
   colleagueInboxAtom,
@@ -20,7 +22,14 @@ import {
 } from "./colleagueInboxState.fork";
 import { readEnvironmentScopeDenied } from "~/state/session";
 
-it("browsing a colleague's inbox denies operate on their environment only, except a shared thread's send, even with no session there (offline), until it closes", () => {
+// A thread's id names its access here; "not-shared" has no thread.
+vi.mock("~/state/entities", async (original) => ({
+  ...(await original<typeof import("~/state/entities")>()),
+  readThreadShell: (ref: { threadId: string }) =>
+    ref.threadId === "not-shared" ? null : { collaboratorFork: ref.threadId },
+}));
+
+it("browsing a colleague's inbox denies operate on their environment only, except a shared thread's send and one upload for it, even with no session there (offline), until it closes", () => {
   const alex = EnvironmentId.make("alex");
   const mine = EnvironmentId.make("mine");
   expect(threadTriagePermitted(alex)).toBe(true);
@@ -33,6 +42,25 @@ it("browsing a colleague's inbox denies operate on their environment only, excep
   expect(readSendPermittedFork(alex, { collaboratorFork: "approve" })).toBe(true);
   expect(readSendPermittedFork(alex, { collaboratorFork: "frozen" })).toBe(false);
   expect(readSendPermittedFork(alex, {})).toBe(false);
+  const denied = () => readEnvironmentScopeDenied(alex, AuthOrchestrationOperateScope);
+  const upload = (environmentId: EnvironmentId, threadId: string) =>
+    permitSharedUploadFork({
+      environmentId: alex,
+      draftTarget: { environmentId, threadId: ThreadId.make(threadId) },
+    });
+  for (const shared of ["send", "approve"]) {
+    upload(alex, shared);
+    expect(denied()).toBe(false);
+    expect(denied()).toBe(true);
+  }
+  for (const other of ["read", "frozen", "not-shared"]) {
+    upload(alex, other);
+    expect(denied()).toBe(true);
+  }
+  upload(mine, "send");
+  expect(denied()).toBe(true);
+  permitSharedUploadFork({ environmentId: alex, draftTarget: DraftId.make("draft") });
+  expect(denied()).toBe(true);
 
   closeColleagueInboxFork(mine);
   expect(readEnvironmentScopeDenied(alex, AuthOrchestrationOperateScope)).toBe(true);
