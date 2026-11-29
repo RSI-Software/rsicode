@@ -2,9 +2,12 @@
 // machine is offline. A client delivers each one through the normal path once their environment
 // reconnects, then removes it; the queued id makes a repeat delivery a no-op on their side.
 import {
+  type ColleagueClaimMessageInputFork,
+  ColleagueMessageSendingErrorFork,
   type ColleagueQueuedMessageFork,
   type ColleagueQueueMessageInputFork,
   ColleagueStorageErrorFork,
+  type ColleagueUnqueueMessageInputFork,
   EnvironmentId,
   IsoDateTime,
   ThreadId,
@@ -88,13 +91,47 @@ export const makeColleagueOutbox = Effect.gen(function* () {
     const rows = yield* deleted.pipe(Effect.mapError(fail("remove-message")));
     yield* stored.remove(rows.flatMap((row) => fromRow(row).attachments ?? []));
     yield* reload.pipe(Effect.mapError(fail("read-outbox")));
+    return rows;
   });
 
-  const unqueue = Effect.fn("ColleagueOutboxFork.unqueue")(function* (id: string) {
-    yield* remove(
+  /** A withdraw loses to a send that claimed the message first, in any window, or already sent it. */
+  const unqueue = Effect.fn("ColleagueOutboxFork.unqueue")(function* ({
+    id,
+    delivered,
+  }: ColleagueUnqueueMessageInputFork) {
+    const now = DateTime.formatIso(yield* DateTime.now);
+    const removed = yield* remove(
       { queueId: id },
-      sql<OutboxRow>`DELETE FROM fork_colleague_outbox WHERE id = ${id} RETURNING *`,
+      delivered
+        ? sql<OutboxRow>`DELETE FROM fork_colleague_outbox WHERE id = ${id} RETURNING *`
+        : sql<OutboxRow>`
+            DELETE FROM fork_colleague_outbox
+            WHERE id = ${id} AND (claimed_until IS NULL OR claimed_until <= ${now}) RETURNING *
+          `,
     );
+    if (!delivered && removed.length === 0) {
+      return yield* new ColleagueMessageSendingErrorFork({ queueId: id });
+    }
+  });
+
+  /** True when the caller may send the message now: it still waits and no other sender has it. */
+  const claim = Effect.fn("ColleagueOutboxFork.claim")(function* ({
+    id,
+  }: ColleagueClaimMessageInputFork) {
+    const now = yield* DateTime.now;
+    // Long enough for one send; a sender that dies mid-send frees its message once it runs out.
+    const until = DateTime.formatIso(DateTime.add(now, { minutes: 1 }));
+    const claimed = yield* sql<{ readonly id: string }>`
+      UPDATE fork_colleague_outbox SET claimed_until = ${until}
+      WHERE id = ${id} AND (claimed_until IS NULL OR claimed_until <= ${DateTime.formatIso(now)})
+      RETURNING id
+    `.pipe(
+      Effect.mapError(
+        (cause) =>
+          new ColleagueStorageErrorFork({ operation: "claim-message", queueId: id, cause }),
+      ),
+    );
+    return claimed.length > 0;
   });
 
   /** Drops everything queued for a colleague who is no longer saved. */
@@ -107,5 +144,5 @@ export const makeColleagueOutbox = Effect.gen(function* () {
     );
   });
 
-  return { queue, unqueue, drop, changes: SubscriptionRef.changes(ref) };
+  return { queue, unqueue, claim, drop, changes: SubscriptionRef.changes(ref) };
 });
