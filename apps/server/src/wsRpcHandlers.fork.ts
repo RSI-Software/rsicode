@@ -70,7 +70,8 @@ export const makeWsRpcHandlersFork = Effect.fn("makeWsRpcHandlersFork")(function
     "colleague.shareThreadFork": (input) => colleagues.shareThread(input),
     "colleague.subscribeOutboxFork": () => colleagues.outbox,
     "colleague.queueMessageFork": (input) => colleagues.queueMessage(input),
-    "colleague.unqueueMessageFork": (input) => colleagues.unqueueMessage(input.id),
+    "colleague.unqueueMessageFork": (input) => colleagues.unqueueMessage(input),
+    "colleague.claimMessageFork": (input) => colleagues.claimMessage(input),
     "colleague.forkThreadFork": (input) => colleagueThreads.fork(input),
     "issues.summaryFork": (input) => issues.summaryFork(input),
   });
