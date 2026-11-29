@@ -3,12 +3,21 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
 import { useGT } from "gt-react";
-import { EyeIcon, InboxIcon, UsersIcon } from "lucide-react";
+import { InboxIcon, UsersIcon } from "lucide-react";
 
 import { useProjects, useServerConfigs } from "~/state/entities";
 import { usePrimaryEnvironmentId } from "~/state/environments";
 import { useEnvironmentQuerySelector } from "~/state/query";
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import {
+  Select,
+  SelectGroup,
+  SelectGroupLabel,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "../ui/select";
+import { Separator } from "../ui/separator";
 import {
   colleagueInboxAtom,
   inboxProjectKeysFork,
@@ -53,6 +62,30 @@ export const useInboxProjectKeysFork = (
   scopedProjectKeys: ReadonlySet<string> | null,
 ) => inboxProjectKeysFork(inbox.view, scopedProjectKeys, useProjects());
 
+/** A colleague's initials, the mark for their inbox in the switch and its trigger. */
+function ColleagueMarkFork({ name }: { readonly name: string }) {
+  const initials = name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+  return (
+    <span
+      aria-hidden
+      className="grid size-4 shrink-0 place-items-center rounded-full bg-foreground/12 font-semibold text-4xs text-foreground/80"
+    >
+      {initials}
+    </span>
+  );
+}
+
+function InboxViewIconFork({ view, name }: { readonly view: string; readonly name: string }) {
+  if (view === "mine") return <InboxIcon aria-hidden />;
+  if (view === "team") return <UsersIcon aria-hidden />;
+  return <ColleagueMarkFork name={name} />;
+}
+
 export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueInboxFork }) {
   const gt = useGT();
   const browse = useAtomSet(colleagueInboxAtom);
@@ -64,6 +97,17 @@ export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueI
       inbox.colleagues.map((colleague) => [colleague.environmentId, colleague.name]),
     ),
   };
+  const label = (value: string) => (
+    <span className="flex min-w-0 items-center gap-2">
+      <InboxViewIconFork view={value} name={items[value] ?? ""} />
+      <span className="truncate">{items[value]}</span>
+    </span>
+  );
+  const option = (value: string) => (
+    <SelectItem key={value} value={value}>
+      {label(value)}
+    </SelectItem>
+  );
   return (
     <div className="px-(--sidebar-content-inset) pt-(--sidebar-content-inset)">
       <Select
@@ -77,23 +121,20 @@ export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueI
           aria-label={gt("Switch inbox")}
           className="w-full justify-start"
         >
-          {inbox.view === "mine" ? (
-            <InboxIcon aria-hidden />
-          ) : inbox.view === "team" ? (
-            <UsersIcon aria-hidden />
-          ) : (
-            <EyeIcon aria-hidden />
-          )}
-          <span className="min-w-0 flex-1 truncate">
-            <SelectValue />
-          </span>
+          <SelectValue>{(value: string) => label(value)}</SelectValue>
         </SelectTrigger>
         <SelectPopup>
-          {Object.entries(items).map(([value, label]) => (
-            <SelectItem key={value} value={value}>
-              {label}
-            </SelectItem>
-          ))}
+          {option("mine")}
+          {option("team")}
+          {inbox.colleagues.length > 0 ? (
+            <>
+              <Separator className="my-1" />
+              <SelectGroup>
+                <SelectGroupLabel>{gt("Colleagues")}</SelectGroupLabel>
+                {inbox.colleagues.map((colleague) => option(colleague.environmentId))}
+              </SelectGroup>
+            </>
+          ) : null}
         </SelectPopup>
       </Select>
     </div>
