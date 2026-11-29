@@ -5,10 +5,12 @@
 import {
   COLLABORATOR_SCOPES,
   COLLEAGUE_FORGET_ROUTE_FORK,
+  COLLEAGUE_NAME_ROUTE_FORK,
   COLLEAGUE_PAIR_CLIENT_ROUTE_FORK,
   COLLEAGUE_THREAD_ROUTE_FORK,
   COLLEAGUE_THREADS_ROUTE_FORK,
   type ColleagueThreadOfInputFork,
+  ColleagueNameFork,
   ColleagueThreadResultFork,
   type ColleaguesThreadsInputFork,
   type ColleaguesThreadsResultFork,
@@ -223,6 +225,11 @@ export class ColleaguesFork extends Context.Service<
     }) => Effect.Effect<ColleagueClientPairingResponseFork, ColleagueErrorFork>;
     /** For a colleague's server that removed this side: forgets them here too. */
     readonly forget: (subject: string) => Effect.Effect<void, ColleagueErrorFork>;
+    /** For a colleague's server: keeps the name they now go by, and answers with this side's. */
+    readonly exchangeName: (
+      subject: string,
+      input: ColleagueNameFork,
+    ) => Effect.Effect<ColleagueNameFork, ColleagueErrorFork>;
     /** Messages waiting here for colleagues' threads, in send order. */
     readonly outbox: Stream.Stream<ReadonlyArray<ColleagueQueuedMessageFork>>;
     /** Keeps a message for a saved colleague's thread until a client delivers it. */
@@ -653,6 +660,55 @@ const make = Effect.gen(function* () {
     yield* forgetHere(yield* rowOf(subject));
   }, exclusive);
 
+  /** Callers hold `exclusive`. */
+  const applyName = Effect.fn("ColleaguesFork.applyName")(function* (
+    subject: string,
+    name: string,
+  ) {
+    if ((yield* rowOf(subject)).name === name) return;
+    yield* sql`UPDATE fork_colleagues SET name = ${name} WHERE subject = ${subject}`.pipe(
+      Effect.mapError(
+        (cause) => new ColleagueStorageErrorFork({ operation: "rename-colleague", subject, cause }),
+      ),
+    );
+    yield* shares.rename(subject, name);
+    yield* reload;
+  });
+
+  const ownName = shares.hostName.pipe(
+    Effect.map((name): ColleagueNameFork => (name === undefined ? {} : { name })),
+  );
+  const exchangeName: ColleaguesFork["Service"]["exchangeName"] = Effect.fn(
+    "ColleaguesFork.exchangeName",
+  )(function* (subject, input) {
+    yield* exclusive(input.name === undefined ? rowOf(subject) : applyName(subject, input.name));
+    return yield* ownName;
+  });
+
+  // Each start and each change of this owner's name tells every saved colleague, whose answer
+  // brings their current name back. One offline now hears it when either side starts again.
+  const tellName = Effect.fn("ColleaguesFork.tellName")(function* (name: ColleagueNameFork) {
+    yield* Effect.forEach(
+      yield* SubscriptionRef.get(ref),
+      (row) =>
+        callRemote(row, COLLEAGUE_NAME_ROUTE_FORK, name).pipe(
+          Effect.flatMap(decodeFrom(row, ColleagueNameFork)),
+          Effect.flatMap((answer) =>
+            answer.name === undefined
+              ? Effect.void
+              : exclusive(applyName(row.subject, answer.name)),
+          ),
+          Effect.ignore,
+        ),
+      { concurrency: "unbounded", discard: true },
+    );
+  });
+  const nameChanges = yield* shares.hostNameChanges;
+  yield* Stream.concat(
+    Stream.fromEffect(ownName),
+    nameChanges.pipe(Stream.mapEffect(() => ownName)),
+  ).pipe(Stream.runForEach(tellName), Effect.forkScoped({ startImmediately: true }));
+
   const saved = SubscriptionRef.get(ref).pipe(
     Effect.filterOrFail(
       (rows) => rows.length > 0,
@@ -751,6 +807,7 @@ const make = Effect.gen(function* () {
     remove,
     issueClientPairing,
     forget,
+    exchangeName,
     threadsOf,
     threadOf,
   });

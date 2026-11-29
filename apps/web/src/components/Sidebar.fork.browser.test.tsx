@@ -1,11 +1,12 @@
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../test/render";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
+import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { AppAtomRegistryProvider } from "../rpc/atomRegistry";
 import { useProjects, useQuietThreadShells } from "../state/entities";
 import { makeThreadFixture } from "../test-fixtures";
@@ -24,16 +25,9 @@ vi.mock(import("../state/environments"), async (original) => ({
   ...(await original()),
   usePrimaryEnvironmentId: () => EnvironmentId.make("mine"),
 }));
-vi.mock(import("../state/server"), async (original) => {
-  const { compileResolvedKeybindingsConfig } = await import("@t3tools/shared/keybindings");
-  const keybindings = compileResolvedKeybindingsConfig([
-    { key: "mod+shift+]", command: "thread.next" },
-    { key: "mod+shift+[", command: "thread.previous" },
-  ]);
-  return { ...(await original()), primaryServerKeybindingsAtom: Atom.make(keybindings) };
-});
-vi.mock(import("./collaborator/colleagues.fork"), async (original) => ({
+vi.mock(import("../state/colleagues.fork"), async (original) => ({
   ...(await original()),
+  colleagueNamesAtomFork: Atom.make(new Map([[EnvironmentId.make("alex"), "Alex"]])),
   colleaguesServedFork: () => true,
   colleaguesAtom: () =>
     Atom.make(
@@ -66,7 +60,11 @@ function project(environmentId: string, teamFork?: true): Project {
 }
 
 async function renderSidebar() {
-  const projects = [...["mine", "alex", "guest"].map((id) => project(id)), project("alex", true)];
+  const projects = [
+    ...["mine", "alex", "guest"].map((id) => project(id)),
+    project("alex", true),
+    project("mine", true),
+  ];
   const thread = (environmentId: string, title: string, collaboratorFork?: "send" | "approve") =>
     makeThreadFixture({
       environmentId: EnvironmentId.make(environmentId),
@@ -75,14 +73,20 @@ async function renderSidebar() {
       title,
       ...(collaboratorFork && { collaboratorFork }),
     });
-  // A team thread and a hand share both take requests; only the project tells them apart.
+  // A team thread and a hand share both take requests; the host marks the team-only one.
   const teamThread = {
     ...thread("alex", "Alex's team thread", "approve"),
     projectId: ProjectId.make("project-alex-team"),
     id: ThreadId.make("thread-alex-team"),
+    collaboratorViaTeamFork: true,
   };
   const threads = [
     thread("mine", "My thread"),
+    {
+      ...thread("mine", "My team thread"),
+      projectId: ProjectId.make("project-mine-team"),
+      id: ThreadId.make("thread-mine-team"),
+    },
     thread("alex", "Alex's thread", "approve"),
     teamThread,
     {
@@ -124,7 +128,6 @@ it("names who shared a thread on its card, and leaves my own cards alone", async
 
   await expect.element(card("Alex's thread")).toHaveAccessibleDescription("Shared by Alex");
   await expect.element(card("Guest link thread")).toHaveAccessibleDescription("Shared with you");
-  await expect.element(card("Alex's team thread")).toHaveAccessibleDescription("Team project");
   await expect
     .element(card("Alex's send share in a team project"))
     .toHaveAccessibleDescription("Shared by Alex");
@@ -132,32 +135,31 @@ it("names who shared a thread on its card, and leaves my own cards alone", async
   await expect.element(card("My thread")).not.toHaveTextContent("Shared");
 });
 
-it("switches the sidebar to a colleague's inbox, showing only their threads, and back", async () => {
+it("the inbox switch narrows the list and hides my drafts outside My inbox", async () => {
+  const drafts = useComposerDraftStore.getState();
+  using stack = new DisposableStack();
+  stack.defer(() => useComposerDraftStore.setState(drafts, true));
+  const draftId = DraftId.make("private-draft");
+  drafts.setProjectDraftThreadId(
+    scopeProjectRef(EnvironmentId.make("mine"), ProjectId.make("project-mine")),
+    draftId,
+    { threadId: ThreadId.make("private-draft-thread"), createdAt: "2026-01-02T00:00:00.000Z" },
+  );
+  drafts.setPrompt(draftId, "Private draft");
   await using screen = await renderSidebar();
+  const draftRow = screen.getByTestId("sidebar-draft-row");
   const { card } = screen;
   const inboxSwitch = screen.getByRole("combobox", { name: "Switch inbox" });
+  const view = async (name: string) => {
+    await inboxSwitch.click();
+    await screen.getByRole("option", { name, exact: true }).click();
+  };
 
-  await inboxSwitch.click();
-  await screen.getByRole("option", { name: "Alex" }).click();
-  const alexInbox = screen.getByRole("list", { name: "Alex's inbox" });
-  await expect.element(alexInbox.getByRole("button", { name: /Alex's thread/ })).toBeVisible();
-  await expect.element(alexInbox).not.toHaveTextContent("My thread");
-  await expect.element(alexInbox).not.toHaveTextContent("Guest link thread");
-  await expect.element(card("My thread")).not.toBeInTheDocument();
-  await expect
-    .element(screen.getByRole("combobox", { name: "Search threads" }))
-    .not.toBeInTheDocument();
-
-  using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
-  await userEvent.keyboard("{Control>}{Shift>}]{/Shift}{/Control}");
-  await userEvent.keyboard("{Control>}{Shift>}[[{/Shift}{/Control}");
-  expect(screen.router?.state.location.pathname).toBe("/mine/thread-mine");
-
-  await inboxSwitch.click();
-  await screen.getByRole("option", { name: "My inbox" }).click();
-  await expect.element(alexInbox).not.toBeInTheDocument();
   await expect.element(card("My thread")).toBeVisible();
-  await expect.element(card("Alex's thread")).toHaveAccessibleDescription("Shared by Alex");
-  await userEvent.keyboard("{Control>}{Shift>}[[{/Shift}{/Control}");
-  expect(screen.router?.state.location.pathname).not.toBe("/mine/thread-mine");
+  await expect.element(draftRow).toBeInTheDocument();
+  await expect.element(card("Alex's team thread")).not.toBeInTheDocument();
+  await view("Team");
+  await expect.element(card("Alex's team thread")).toHaveAccessibleDescription("Team project");
+  await expect.element(card("My thread")).not.toBeInTheDocument();
+  await expect.element(draftRow).not.toBeInTheDocument();
 });

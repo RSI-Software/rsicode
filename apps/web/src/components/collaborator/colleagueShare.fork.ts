@@ -1,7 +1,6 @@
 // Fork-only (colleague-collab): share a thread with a saved colleague in one click, with no link,
 // and stop again. The thread menus, the share dialog, and the command palette share these.
 import {
-  awaitAtomResult,
   createEnvironmentRpcCommand,
   isAtomCommandInterrupted,
   runAtomCommand,
@@ -12,12 +11,13 @@ import {
   type ColleagueFork,
   EnvironmentId,
   type ScopedThreadRef,
-  type ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { AsyncResult, type Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { msg } from "gt-react";
 import { useEffect } from "react";
 
@@ -29,7 +29,7 @@ import { readEnvironmentScope } from "~/state/session";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentServerConfigsAtom } from "~/state/server";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { threadSharesQuery } from "./collaboratorAccess.fork";
+import { threadSharesSubscription } from "./collaboratorAccess.fork";
 import { canShareWithCollaboratorFork } from "./collaboratorShareDialogState.fork";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
 import {
@@ -37,34 +37,24 @@ import {
   colleagueShareTargets,
   type ColleagueShareTargetFork,
 } from "./colleagueShare.logic.fork";
-import { colleaguesAtom, colleaguesServedFork } from "./colleagues.fork";
+import { colleaguesAtom, colleaguesServedFork } from "~/state/colleagues.fork";
 
 /** The thread menus' Share gate, read from the live server configs. */
 export const collaboratorShareOfferedFork = (environmentId: EnvironmentId) =>
   canShareWithCollaboratorFork(appAtomRegistry.get(environmentServerConfigsAtom), environmentId);
 
-const refreshShares = (
-  { environmentId, input }: { environmentId: EnvironmentId; input: { threadId: ThreadId } },
-  registry: typeof appAtomRegistry,
-) =>
-  Effect.sync(() =>
-    registry.refresh(threadSharesQuery({ environmentId, input: { threadId: input.threadId } })),
-  );
-
 export const colleagueShareThreadCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "share thread with colleague",
   tag: WS_METHODS.colleagueShareThreadFork,
-  onSuccess: refreshShares,
 });
 
 export const unshareThreadCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "stop sharing thread with collaborator",
   tag: WS_METHODS.collaboratorUnshareThreadFork,
-  onSuccess: refreshShares,
 });
 
 const sharesAtom = ({ environmentId, threadId }: ScopedThreadRef) =>
-  threadSharesQuery({ environmentId, input: { threadId } });
+  threadSharesSubscription({ environmentId, input: { threadId } });
 
 const colleagueSharingAllowed = (environmentId: EnvironmentId) =>
   colleaguesServedFork(appAtomRegistry.get(environmentServerConfigsAtom), environmentId) &&
@@ -129,7 +119,11 @@ export function loadColleagueShareTargetsFork(
 ): ReadonlyArray<ColleagueShareTargetFork> | Promise<ReadonlyArray<ColleagueShareTargetFork>> {
   const saved = loadedColleagues(threadRef.environmentId);
   if (saved.length === 0) return [];
-  return awaitAtomResult(appAtomRegistry, sharesAtom(threadRef), { refresh: true }).pipe(
+  const atom = sharesAtom(threadRef);
+  // The live list stays waiting while it streams, so its first answer is enough.
+  return AtomRegistry.mount(appAtomRegistry, atom).pipe(
+    Effect.andThen(AtomRegistry.getResult(appAtomRegistry, atom)),
+    Effect.scoped,
     Effect.map((shares) => colleagueShareTargets(saved, shares.sharedWith)),
     // A menu never waits long on a slow server; it opens without colleagues instead.
     Effect.timeout("2 seconds"),
