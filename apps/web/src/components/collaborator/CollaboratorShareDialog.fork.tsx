@@ -17,6 +17,7 @@ import {
   WS_METHODS,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, useGT, useMessages } from "gt-react";
 import { CheckIcon, CopyIcon, PlusIcon, UserIcon, XIcon } from "lucide-react";
 import { useState } from "react";
@@ -157,6 +158,8 @@ function CollaboratorShareDialog({
     input: { threadId: threadRef.threadId },
   });
   const shares = useEnvironmentQuerySelector(sharesAtom, selectEnvironmentQueryData);
+  // An older server lacks the live list and answers it with an unknown-request failure.
+  const sharesUnserved = useEnvironmentQuerySelector(sharesAtom, AsyncResult.isFailure);
   const { copyToClipboard, isCopied } = useCopyToClipboard({
     target: namedClipboardTarget(gt("collaborator link")),
   });
@@ -362,6 +365,11 @@ function CollaboratorShareDialog({
             {state.status === "failed" ? (
               <p role="alert" className="text-destructive text-xs">
                 {state.message}
+              </p>
+            ) : null}
+            {sharesUnserved ? (
+              <p role="status" className="text-muted-foreground text-xs">
+                {gt("Update T3 Code on this server to see who has access.")}
               </p>
             ) : null}
             {sharedWith.length > 0 ? (
