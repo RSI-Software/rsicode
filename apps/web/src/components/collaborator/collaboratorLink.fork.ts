@@ -16,6 +16,7 @@ import {
   CollaboratorNameFork,
   ThreadId,
 } from "@t3tools/contracts";
+import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import { useRouter } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import * as Effect from "effect/Effect";
@@ -72,16 +73,19 @@ export function useCollaboratorLinkPairingFork() {
   const router = useRouter();
   const connect = useAtomCommand(connectPairing, { reportFailure: false });
   const saveColleague = useSaveColleagueFork();
-  return async (
-    pairingUrl: string,
-    linkOrigin?: string,
-    paired = new Set<string>(),
-  ): Promise<boolean> => {
+  return async (pairingUrl: string, paired = new Set<string>()): Promise<boolean> => {
     const threadId = linkThreadIdFork(pairingUrl);
     const invite = linkColleagueInviteFork(pairingUrl);
     if (!threadId && !invite) return false;
     const hostName = linkHostNameFork(pairingUrl);
-    const where = linkOrigin ?? new URL(pairingUrl).origin;
+    // A hosted link wraps the server it pairs with; the prompt names that server.
+    let where: string;
+    try {
+      where = new URL(resolveRemotePairingTarget({ pairingUrl }).httpBaseUrl).origin;
+    } catch (error) {
+      reportFailure(error);
+      return true;
+    }
     // The link names its host unverified, so the real origin always shows beside it.
     const origin = hostName === undefined ? where : `${hostName} (${where})`;
     const question = !threadId
