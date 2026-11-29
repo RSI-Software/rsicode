@@ -1,9 +1,13 @@
-// Fork-only (colleague-collab): the collaborator parts of a thread view. Waiting messages sit at
-// the timeline's end with Send, Reply and Dismiss for the host and Withdraw for their author.
-// An `approve` collaborator's composer, and a team thread's, queues for the host; a thread its
-// host stopped sharing, or an older host's `read` team thread, stays readable and locked.
+// Fork-only (colleague-collab): the collaborator parts of a thread view. Waiting messages, and
+// asks for Can send, sit at the timeline's end, answered by the host and withdrawn by their author.
+// An `approve` collaborator's composer queues for the host, and joins or leaves a team thread from
+// its banner; a thread its host stopped sharing, or an older `read` team thread, stays locked.
 import { useAtomValue } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  scopedThreadKey,
+  scopeProjectRef,
+  scopeThreadRef,
+} from "@t3tools/client-runtime/environment";
 import {
   type AtomCommandResult,
   createEnvironmentRpcCommand,
@@ -18,11 +22,16 @@ import {
   type EnvironmentId,
   isCollaboratorGrantFork,
   type OrchestrationV2ThreadShell,
+  type ProjectId,
   type ScopedThreadRef,
   type ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
 import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
+import {
+  ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+  isAttachmentOnlyBootstrapPrompt,
+} from "@t3tools/shared/composerContextReferences";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import type { AsyncResult } from "effect/reactivity";
 import { msg, useGT, useMessages } from "gt-react";
@@ -31,6 +40,9 @@ import {
   Clock3Icon,
   EyeIcon,
   HourglassIcon,
+  LogInIcon,
+  LogOutIcon,
+  KeyRoundIcon,
   MessageCircleQuestionIcon,
   ReplyIcon,
   UnplugIcon,
@@ -39,26 +51,37 @@ import {
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import {
+  type ComposerFileAttachment,
+  type ComposerImageAttachment,
   composerTargetKey,
   useComposerDraftStore,
   type ComposerThreadTarget,
 } from "~/composerDraftStore";
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
+import {
+  awaitAttachmentUploads,
+  getUploadedAttachments,
+  refreshExpiredAttachmentUploads,
+  releaseDraftAttachments,
+  startAttachmentUpload,
+} from "~/lib/attachmentUploadQueue";
 import { useEnvironments } from "~/state/environments";
-import { useQuietThreadShell, useServerConfigs } from "~/state/entities";
+import { useProject, useQuietThreadShell, useServerConfigs } from "~/state/entities";
 import { useEnvironmentQuery, useEnvironmentQuerySelector } from "~/state/query";
 import { environmentSession } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { buildThreadRouteParams, resolveThreadRouteTarget } from "~/threadRoutes";
 import type { ChatComposerHandle } from "../chat/ChatComposer";
+import { draftSendState } from "../chat/chatViewSend";
 import type { ComposerBannerStackItem } from "../chat/ComposerBannerStack";
+import { composerDraftContentChanged } from "../chat/composerSend.logic";
 import { GuestMessageName } from "../chat/guestMessageStyle";
 import { TimelineRowTimestamp } from "../chat/TimelineRowParts";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { DismissedMessageFork, useWaitingListLabelFork } from "./CollaboratorMessageOutcome.fork";
+import { AnsweredMessageFork, useWaitingListLabelFork } from "./CollaboratorMessageOutcome.fork";
 import { collaboratorMessages } from "./useCollaboratorRequests.fork";
 import { useColleagueOfflineBannerFork } from "./colleagueCopy.fork";
 import { useColleagueInboxFork } from "./ColleagueInbox.fork";
@@ -76,13 +99,20 @@ import {
   useColleagueOutboxFork,
 } from "./colleagueOutbox.fork";
 import { takeForceReplyFork } from "./sendMenu.fork";
+import { WaitingAttachmentsFork } from "./WaitingAttachments.fork";
 
 const resolveMessageCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "resolve collaborator message",
   tag: WS_METHODS.collaboratorResolveMessageFork,
 });
 
+const setJoinedCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "join or leave team thread",
+  tag: WS_METHODS.collaboratorSetJoinedFork,
+});
+
 const NO_MESSAGES: ReadonlyArray<CollaboratorMessageFork> = [];
+type ComposerAttachment = ComposerImageAttachment | ComposerFileAttachment;
 // Only the shared flag, so a collaborator's typing does not re-render the chat view.
 const selectShared = <E,>(result: AsyncResult.AsyncResult<CollaboratorTypingStateFork, E>) =>
   selectEnvironmentQueryData(result)?.shared === true;
@@ -117,6 +147,15 @@ const TEAM_BANNER = {
   description: msg("This thread is in a team project. You can read and copy it."),
 } satisfies ComposerBannerStackItem;
 
+const JOINED_BANNER = {
+  id: "collaborator-joined",
+  variant: "info",
+  group: "environment",
+  icon: <ArrowUpIcon />,
+  title: msg("You can send here"),
+  description: msg("Your messages go straight to the agent."),
+} satisfies ComposerBannerStackItem;
+
 const APPROVAL_BANNER = {
   id: "collaborator-approval",
   variant: "info",
@@ -138,6 +177,7 @@ const localizedBanner = (
 interface CollaboratorChatThread {
   readonly environmentId: EnvironmentId;
   readonly id: ThreadId;
+  readonly projectId: ProjectId;
   /** Set only on a collaborator's copy of a shared or team thread. */
   readonly collaboratorFork?: OrchestrationV2ThreadShell["collaboratorFork"];
 }
@@ -153,10 +193,6 @@ export function useCollaboratorChatFork(
   const gt = useGT();
   const messages = useMessages();
   const prompt = () => composerRef.current?.getSendContext().prompt.trim() ?? "";
-  const hasAttachments = () => {
-    const context = composerRef.current?.getSendContext();
-    return (context?.images.length ?? 0) + (context?.files.length ?? 0) > 0;
-  };
   const waiting = useWaitingMessages(thread?.environmentId ?? null).filter(
     (message) => message.threadId === thread?.id,
   );
@@ -196,6 +232,27 @@ export function useCollaboratorChatFork(
     access === undefined ? null : (thread?.environmentId ?? null),
     access === undefined ? null : (thread?.id ?? null),
   );
+  const team =
+    useProject(thread == null ? null : scopeProjectRef(thread.environmentId, thread.projectId))
+      ?.teamFork === true;
+  const setJoined = useAtomCommand(setJoinedCommand);
+  // A live share is a joined thread; a team thread is joined and left here.
+  const joinAction =
+    thread != null && team && (access === "approve" || access === "send") ? (
+      <Button
+        size="xs"
+        variant="ghost"
+        onClick={() =>
+          void setJoined({
+            environmentId: thread.environmentId,
+            input: { threadId: thread.id, joined: !shared },
+          })
+        }
+      >
+        {shared ? <LogOutIcon /> : <LogInIcon />}
+        {shared ? gt("Leave") : gt("Join")}
+      </Button>
+    ) : null;
   const browsing = useColleagueInboxFork().browsing;
   const browsingName =
     browsing !== null && browsing.environmentId === thread?.environmentId ? browsing.name : null;
@@ -220,69 +277,118 @@ export function useCollaboratorChatFork(
             : gt("Your request will send when {name} is back.", { name: outbox.colleague }),
         };
 
-  /** Hands the composer's text to `deliver`, clearing it once that lands. Text only. */
+  const failed = (title: string, result: AtomCommandResult<unknown, unknown>) => {
+    if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
+    toastManager.add({
+      type: "error",
+      title,
+      description:
+        collaboratorErrorTextFork(squashAtomCommandFailure(result)) ??
+        gt("Could not deliver the message."),
+    });
+  };
+  // Asking needs the host online; while an ask waits, its row in the waiting list stands for it.
+  const askForSend =
+    access !== "approve" ||
+    outbox.queues ||
+    thread == null ||
+    waiting.some((message) => message.asksAccessFork && message.outcome === undefined)
+      ? null
+      : {
+          children: gt("Ask for Can send"),
+          onClick: () =>
+            void submit({
+              environmentId: thread.environmentId,
+              input: { threadId: thread.id, asksAccessFork: "send" },
+            }).then((result) => failed(gt("Could not ask for Can send"), result)),
+        };
+
+  /** The composer's files, uploaded to the host; null when any did not upload. */
+  const hostUploads = async (files: ReadonlyArray<ComposerAttachment>) => {
+    if (thread == null) return null;
+    const environmentId = thread.environmentId;
+    for (const image of files) startAttachmentUpload({ environmentId, image, draftTarget });
+    await awaitAttachmentUploads(files.map(({ id }) => id));
+    await refreshExpiredAttachmentUploads({ environmentId, images: files, draftTarget });
+    const uploaded = getUploadedAttachments({ environmentId, images: files });
+    if (uploaded === null) {
+      toastManager.add({
+        type: "error",
+        title: gt("Attachments did not upload"),
+        description: gt("Retry or remove failed uploads, then send again."),
+      });
+    }
+    return uploaded;
+  };
+
+  /** Hands the composer's text and files to `deliver`, clearing it once that lands. */
   const sendText =
     (
-      deliver: (text: string) => Promise<AtomCommandResult<void, unknown>> | null,
-      copy: {
-        readonly attachmentsTitle: string;
-        readonly attachmentsDescription: string;
-        readonly failure: string;
-      },
+      deliver: (
+        text: string,
+        files: ReadonlyArray<ComposerAttachment>,
+      ) => Promise<AtomCommandResult<unknown, unknown> | null> | null,
+      failure: string,
       sent?: () => void,
     ) =>
     (event?: { preventDefault: () => void }) => {
       event?.preventDefault();
-      const text = prompt();
-      if (thread == null || text.length === 0) return;
-      if (hasAttachments()) {
-        toastManager.add({
-          type: "warning",
-          title: copy.attachmentsTitle,
-          description: copy.attachmentsDescription,
+      const context = composerRef.current?.getSendContext();
+      if (thread == null || context === undefined) return;
+      const typed = context.prompt.trim();
+      const files = [...context.images, ...context.files];
+      const text = typed || (files.length > 0 ? ATTACHMENT_ONLY_BOOTSTRAP_PROMPT : "");
+      if (text.length === 0) return;
+      // The composer's own guard: a second Send while files upload would queue the draft twice.
+      const { sendInFlight } = draftSendState(
+        scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
+      );
+      if (sendInFlight.current) return;
+      const draft = useComposerDraftStore.getState().getComposerDraft(draftTarget);
+      sendInFlight.current = true;
+      void (deliver(text, files) ?? Promise.resolve(null))
+        .then((result) => {
+          if (result === null) return;
+          failed(failure, result);
+          if (result._tag !== "Success") return;
+          sent?.();
+          // Keep anything typed or attached while the message was on its way.
+          if (
+            prompt() !== typed ||
+            composerRef.current?.hasPendingAttachments() === true ||
+            composerDraftContentChanged(
+              draft,
+              useComposerDraftStore.getState().getComposerDraft(draftTarget),
+            )
+          ) {
+            return;
+          }
+          releaseDraftAttachments(files);
+          clearComposerContent(draftTarget);
+          composerRef.current?.resetCursorState();
+        })
+        .finally(() => {
+          sendInFlight.current = false;
         });
-        return;
-      }
-      void deliver(text)?.then((result) => {
-        if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-          toastManager.add({
-            type: "error",
-            title: copy.failure,
-            description:
-              collaboratorErrorTextFork(squashAtomCommandFailure(result)) ??
-              gt("Could not deliver the message."),
-          });
-        }
-        if (result._tag !== "Success") return;
-        sent?.();
-        // Keep anything typed while the message was on its way.
-        if (prompt() !== text) return;
-        clearComposerContent(draftTarget);
-        composerRef.current?.resetCursorState();
-      });
     };
   const submitForApproval = (event?: { preventDefault: () => void }) => {
     const forced = takeForceReplyFork(composerTargetKey(draftTarget));
-    sendText(
-      (text) =>
-        thread == null
-          ? null
-          : submit({
-              environmentId: thread.environmentId,
-              input: { threadId: thread.id, text, ...(forced ? { forceReplyFork: true } : {}) },
-            }),
-      {
-        attachmentsTitle: gt("Only text waits for the host"),
-        attachmentsDescription: gt("Remove the attachments to send this message for approval."),
-        failure: gt("Could not send for approval"),
-      },
-    )(event);
+    sendText(async (text, files) => {
+      const attachments = await hostUploads(files);
+      return thread == null || attachments === null
+        ? null
+        : submit({
+            environmentId: thread.environmentId,
+            input: {
+              threadId: thread.id,
+              text,
+              ...(attachments.length === 0 ? {} : { attachments }),
+              ...(forced ? { forceReplyFork: true } : {}),
+            },
+          });
+    }, gt("Could not send for approval"))(event);
   };
-  const queueOffline = sendText(outbox.queue, {
-    attachmentsTitle: gt("Only text waits for {name}", { name: outbox.name }),
-    attachmentsDescription: gt("Remove the attachments to queue this message."),
-    failure: gt("Could not queue the message"),
-  });
+  const queueOffline = sendText(outbox.queue, gt("Could not queue the message"));
   const editQueued = async (message: { readonly id: string; readonly text: string }) => {
     if (!(await outbox.unqueue(message.id))) return;
     composerRef.current?.insertTextAtEnd(message.text, { ensureLeadingBoundary: true });
@@ -291,18 +397,22 @@ export function useCollaboratorChatFork(
 
   const sendReply = (message: CollaboratorMessageFork) =>
     sendText(
-      (text) =>
-        thread == null
+      async (text, files) => {
+        const attachments = await hostUploads(files);
+        return thread == null || attachments === null
           ? null
           : resolve({
               environmentId: thread.environmentId,
-              input: { threadId: thread.id, messageId: message.id, decision: "reply", text },
-            }),
-      {
-        attachmentsTitle: gt("Only text goes in a reply"),
-        attachmentsDescription: gt("Remove the attachments to send this reply."),
-        failure: gt("Could not send the reply"),
+              input: {
+                threadId: thread.id,
+                messageId: message.id,
+                decision: "reply",
+                text,
+                ...(attachments.length === 0 ? {} : { attachments }),
+              },
+            });
       },
+      gt("Could not send the reply"),
       // A newer reply target chosen while this one was on its way stays.
       () => setReplyingTo((current) => (current?.id === message.id ? null : current)),
     );
@@ -370,21 +480,46 @@ export function useCollaboratorChatFork(
             sendDisabledReason: null,
           }
         : { onSend: submitForApproval };
-      if (outbox.queues && access === "send") return { ...sends, ...offline, bannerItems };
+      const joined =
+        joinAction === null
+          ? []
+          : [{ ...localizedBanner(JOINED_BANNER, messages), actions: joinAction }];
+      if (outbox.queues && access === "send") {
+        return { ...sends, ...offline, bannerItems: [...joined, ...bannerItems] };
+      }
       if (access === "approve") {
         // The server refuses an approve collaborator's interrupt, so no Stop button.
         return {
           ...sends,
           ...offline,
           canInterrupt: false,
-          // The offline queue keeps text only, so "Ask the agent" waits for the host to return.
+          // The offline queue keeps no send choice, so "Ask the agent" waits for the host to return.
           ...(outbox.queues ? {} : { sendMenuFork: { askAgent: true } }),
-          bannerItems: [approvalBanner, ...bannerItems],
+          bannerItems: [
+            {
+              ...approvalBanner,
+              actions:
+                askForSend === null ? (
+                  joinAction
+                ) : (
+                  <>
+                    {joinAction}
+                    <Button size="xs" variant="ghost" onClick={askForSend.onClick}>
+                      <KeyRoundIcon />
+                      {askForSend.children}
+                    </Button>
+                  </>
+                ),
+            },
+            ...bannerItems,
+          ],
         };
       }
       // Offered to the host and to collaborators who send directly; approval sends text only.
       const sendMenu = shared ? { sendMenuFork: { askAgent: true } } : {};
-      if (access === "send") return { ...sends, ...sendMenu, bannerItems };
+      if (access === "send") {
+        return { ...sends, ...sendMenu, bannerItems: [...joined, ...bannerItems] };
+      }
       if (browsingName !== null) {
         const readOnly = gt("Read-only here. Switch to My inbox to reply.");
         return {
@@ -427,6 +562,7 @@ export function useCollaboratorChatFork(
                 {outbox.queued.length === 0 ? null : (
                   <QueuedForColleagueFork
                     environmentId={thread.environmentId}
+                    server={outbox.server}
                     messages={outbox.queued}
                     name={outbox.name}
                     online={outbox.online}
@@ -483,9 +619,9 @@ function WaitingMessages({
       <ol className="flex flex-col items-end gap-3" aria-live="polite">
         {messages.map((message) => {
           const busy = busyIds.has(message.id);
-          if (message.outcome === "dismissed") {
+          if (message.outcome !== undefined) {
             return (
-              <DismissedMessageFork
+              <AnsweredMessageFork
                 key={message.id}
                 message={message}
                 timestampFormat={timestampFormat}
@@ -497,10 +633,24 @@ function WaitingMessages({
           return (
             <li key={message.id} className="group/queued flex w-full flex-col items-end gap-1">
               {asAuthor ? null : <GuestMessageName name={message.name} />}
-              <div className="flex min-w-0 max-w-[80%] flex-col rounded-2xl border border-dashed border-guest/50 px-3 py-2 text-muted-foreground text-sm">
-                <p className="whitespace-pre-wrap wrap-anywhere">
-                  {assistantCitationsToPlainText(message.text)}
-                </p>
+              <div className="flex min-w-0 max-w-[80%] flex-col gap-2 rounded-2xl border border-dashed border-guest/50 px-3 py-2 text-muted-foreground text-sm">
+                {message.attachments === undefined ? null : (
+                  <WaitingAttachmentsFork
+                    environmentId={environmentId}
+                    threadRef={{ environmentId, threadId: message.threadId }}
+                    attachments={message.attachments}
+                  />
+                )}
+                {message.asksAccessFork ? (
+                  <p className="flex items-center gap-1.5">
+                    <KeyRoundIcon aria-hidden className="size-3.5" />
+                    {asAuthor ? gt("You asked for Can send") : gt("Asks for Can send")}
+                  </p>
+                ) : isAttachmentOnlyBootstrapPrompt(message.text) ? null : (
+                  <p className="whitespace-pre-wrap wrap-anywhere">
+                    {assistantCitationsToPlainText(message.text)}
+                  </p>
+                )}
               </div>
               <div className="flex items-center gap-0.5 pe-1 text-muted-foreground text-xs">
                 {message.forceReplyFork ? (
@@ -521,6 +671,24 @@ function WaitingMessages({
                     <Clock3Icon aria-hidden className="size-3" />
                     {gt("Waiting for the host")}
                   </span>
+                ) : message.asksAccessFork ? (
+                  <Tooltip>
+                    <TooltipTrigger render={<span className="flex shrink-0" />}>
+                      <Button
+                        size="xs"
+                        variant="ghost-muted"
+                        disabled={busy}
+                        aria-label={gt("Give {name} Can send", { name: message.name })}
+                        onClick={() => void run(message, "send")}
+                      >
+                        <KeyRoundIcon />
+                        {gt("Grant")}
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipPopup>
+                      {gt("Their messages reach the agent at once; full access to this thread")}
+                    </TooltipPopup>
+                  </Tooltip>
                 ) : (
                   <Tooltip>
                     <TooltipTrigger render={<span className="flex shrink-0" />}>
@@ -538,7 +706,7 @@ function WaitingMessages({
                     <TooltipPopup>{gt("Send to the agent")}</TooltipPopup>
                   </Tooltip>
                 )}
-                {asAuthor ? null : (
+                {asAuthor || message.asksAccessFork ? null : (
                   <Tooltip>
                     <TooltipTrigger render={<span className="flex shrink-0" />}>
                       <Button
@@ -568,7 +736,9 @@ function WaitingMessages({
                         aria-label={
                           asAuthor
                             ? gt("Withdraw message")
-                            : gt("Dismiss {name}'s message", { name: message.name })
+                            : message.asksAccessFork
+                              ? gt("Decline {name}'s ask", { name: message.name })
+                              : gt("Dismiss {name}'s message", { name: message.name })
                         }
                         onClick={() => void run(message, "dismiss")}
                       />
@@ -576,7 +746,13 @@ function WaitingMessages({
                   >
                     <XIcon />
                   </TooltipTrigger>
-                  <TooltipPopup>{asAuthor ? gt("Withdraw") : gt("Dismiss")}</TooltipPopup>
+                  <TooltipPopup>
+                    {asAuthor
+                      ? gt("Withdraw")
+                      : message.asksAccessFork
+                        ? gt("Decline")
+                        : gt("Dismiss")}
+                  </TooltipPopup>
                 </Tooltip>
               </div>
             </li>
@@ -607,11 +783,17 @@ function EnvironmentMessageToasts({ environmentId }: { readonly environmentId: E
     for (const message of messages) {
       // The thread already open shows the message where the host answers it.
       if (previous.has(message.id) || message.threadId === openThreadId) continue;
-      const text = assistantCitationsToPlainText(message.text);
+      const text = isAttachmentOnlyBootstrapPrompt(message.text)
+        ? ""
+        : assistantCitationsToPlainText(message.text);
       const toastId = toastManager.add({
         type: "info",
-        title: gt("{name} sent a message for approval", { name: message.name }),
-        description: text.length > 120 ? `${text.slice(0, 120)}…` : text,
+        ...(message.asksAccessFork
+          ? { title: gt("{name} asks for Can send", { name: message.name }) }
+          : {
+              title: gt("{name} sent a message for approval", { name: message.name }),
+              description: text.length > 120 ? `${text.slice(0, 120)}…` : text,
+            }),
         actionProps: {
           children: gt("Review"),
           onClick: () => {
@@ -678,7 +860,7 @@ export function useCollaboratorCitationsFork(threadRef: ScopedThreadRef | null) 
     ),
     // A collaborator sees only their own waiting messages.
     waiting: waiting.flatMap((message) =>
-      message.threadId === threadRef?.threadId
+      message.threadId === threadRef?.threadId && !message.asksAccessFork
         ? [
             {
               id: `waiting:${message.id}`,

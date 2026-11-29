@@ -117,6 +117,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.collaboratorSetAccessFork]: AuthAccessWriteScope, // fork-hook: colleague-collab/rpc-client-guard
   [WS_METHODS.collaboratorSubmitMessageFork]: AuthOrchestrationOperateScope, // fork-hook: colleague-collab/rpc-client-guard
   [WS_METHODS.collaboratorResolveMessageFork]: AuthOrchestrationOperateScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.collaboratorSetJoinedFork]: AuthOrchestrationOperateScope, // fork-hook: colleague-collab/rpc-client-guard
   [WS_METHODS.collaboratorSetTypingFork]: AuthOrchestrationOperateScope, // fork-hook: colleague-collab/rpc-client-guard
   [WS_METHODS.colleagueInviteFork]: AuthAccessWriteScope, // fork-hook: colleague-collab/rpc-client-guard
   [WS_METHODS.colleagueInviteLinkFork]: AuthAccessWriteScope, // fork-hook: colleague-collab/rpc-client-guard
