@@ -10,6 +10,7 @@ import * as Option from "effect/Option";
 import { useState } from "react";
 
 import { environmentCatalog } from "../connection/catalog";
+import { colleagueNamesAtomFork, namedIdentitiesAtomFork } from "./colleagues.fork"; // fork-hook: colleague-collab/environment-names
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import {
   environmentPresentations,
@@ -30,11 +31,12 @@ export interface EnvironmentPresentation extends BaseEnvironmentPresentation {
 function projectEnvironmentPresentation(
   environmentId: EnvironmentId,
   presentation: BaseEnvironmentPresentation,
+  namesFork: ReadonlyMap<EnvironmentId, string> = appAtomRegistry.get(colleagueNamesAtomFork), // fork-hook: colleague-collab/environment-names
 ): EnvironmentPresentation {
   return {
     ...presentation,
     environmentId,
-    label: presentation.entry.target.label,
+    label: namesFork.get(environmentId) ?? presentation.entry.target.label, // fork-hook: colleague-collab/environment-names
     displayUrl: connectionCatalogDisplayUrl(presentation.entry),
     relayManaged: hasRelayRoute(presentation.entry),
   };
@@ -44,9 +46,11 @@ export function useEnvironments() {
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
   const networkStatus = useAtomValue(environmentCatalog.networkStatusValueAtom);
   const presentationById = useAtomValue(environmentPresentations.presentationsAtom);
+  const namesFork = useAtomValue(colleagueNamesAtomFork); // fork-hook: colleague-collab/environment-names
 
-  const environments = [...presentationById.entries()].map(([environmentId, presentation]) =>
-    projectEnvironmentPresentation(environmentId, presentation),
+  const environments = [...presentationById.entries()].map(
+    ([environmentId, presentation]) =>
+      projectEnvironmentPresentation(environmentId, presentation, namesFork), // fork-hook: colleague-collab/environment-names
   );
 
   return {
@@ -88,9 +92,10 @@ export function useEnvironment(
   environmentId: EnvironmentId | null,
 ): EnvironmentPresentation | null {
   const { presentation } = useEnvironmentPresentation(environmentId);
+  const namesFork = useAtomValue(colleagueNamesAtomFork); // fork-hook: colleague-collab/environment-names
   return environmentId === null || presentation === null
     ? null
-    : projectEnvironmentPresentation(environmentId, presentation);
+    : projectEnvironmentPresentation(environmentId, presentation, namesFork); // fork-hook: colleague-collab/environment-names
 }
 
 export function usePrimaryEnvironment(): EnvironmentPresentation | null {
@@ -119,7 +124,7 @@ export function useRetainedRelayEnvironments() {
 }
 
 export function useEnvironmentIdentities() {
-  return useAtomValue(environmentSummaries.identitiesAtom);
+  return useAtomValue(namedIdentitiesAtomFork); // fork-hook: colleague-collab/environment-names
 }
 
 export function usePullRequestsSupported() {

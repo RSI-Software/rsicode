@@ -1,9 +1,9 @@
 // Fork-only (colleague-collab): who a thread is shared with, and their access. The share dialog and
-// the thread details card read the same query, which an access change refreshes.
+// the thread details card read the same live list, so a colleague joining shows at once.
 import { useAtomValue } from "@effect/atom-react";
 import {
   createEnvironmentRpcCommand,
-  createEnvironmentRpcQueryAtomFamily,
+  createEnvironmentRpcSubscriptionAtomFamily,
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
@@ -12,7 +12,6 @@ import {
   isCollaboratorGrantFork,
   WS_METHODS,
 } from "@t3tools/contracts";
-import * as Effect from "effect/Effect";
 import { msg } from "gt-react";
 
 import { connectionAtomRuntime } from "~/connection/runtime";
@@ -20,20 +19,17 @@ import { serverEnvironment } from "~/state/server";
 import { environmentSession, readEnvironmentScope } from "~/state/session";
 import { environmentSnapshotAtom } from "~/state/shell";
 
-export const threadSharesQuery = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
-  label: "environment-data:collaborator:thread-shares",
-  tag: WS_METHODS.collaboratorThreadSharesFork,
-  staleTimeMs: 0,
-  idleTtlMs: 0,
-});
+export const threadSharesSubscription = createEnvironmentRpcSubscriptionAtomFamily(
+  connectionAtomRuntime,
+  {
+    label: "environment-data:collaborator:thread-shares",
+    tag: WS_METHODS.collaboratorThreadSharesFork,
+  },
+);
 
 export const setAccessCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "change collaborator access",
   tag: WS_METHODS.collaboratorSetAccessFork,
-  onSuccess: ({ environmentId, input }, registry) =>
-    Effect.sync(() =>
-      registry.refresh(threadSharesQuery({ environmentId, input: { threadId: input.threadId } })),
-    ),
 });
 
 export const ACCESS: Record<CollaboratorAccessFork, { label: string; detail: string }> = {

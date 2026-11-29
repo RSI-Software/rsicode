@@ -78,7 +78,10 @@ export const CollaboratorThreadSharesInputFork = Schema.Struct({ threadId: Threa
 
 export const CollaboratorThreadSharesResultFork = Schema.Struct({
   sharedWith: Schema.Array(CollaboratorShareFork),
+  /** Everyone the host has shared with; empty when a collaborator asks. */
   collaborators: Schema.Array(CollaboratorFork),
+  /** The host's display name, else git's user.name; absent when neither is set. */
+  host: Schema.optional(Schema.String),
 });
 export type CollaboratorThreadSharesResultFork = typeof CollaboratorThreadSharesResultFork.Type;
 
@@ -94,17 +97,32 @@ export const CollaboratorSetAccessInputFork = Schema.Struct({
 });
 export type CollaboratorSetAccessInputFork = typeof CollaboratorSetAccessInputFork.Type;
 
-/** A collaborator's message waiting for the host, or one the host dismissed, until its author clears it. */
+/** A saved colleague joins a team thread, as a hand share the host sees, or leaves it. */
+export const CollaboratorSetJoinedInputFork = Schema.Struct({
+  threadId: ThreadId,
+  joined: Schema.Boolean,
+});
+export type CollaboratorSetJoinedInputFork = typeof CollaboratorSetJoinedInputFork.Type;
+
+/**
+ * A collaborator's message waiting for the host, or one the host answered, until its author clears
+ * it. `granted` answers only an ask for access.
+ */
 export const CollaboratorMessageFork = Schema.Struct({
   id: TrimmedNonEmptyString,
   threadId: ThreadId,
   subject: Schema.String,
   name: Schema.String,
+  /** Empty for an ask for access. */
   text: Schema.String,
   submittedAt: IsoDateTime,
-  outcome: Schema.optional(Schema.Literal("dismissed")),
+  outcome: Schema.optional(Schema.Literals(["dismissed", "granted"])),
   /** "Ask the agent": once the host sends it, the agent answers it. */
   forceReplyFork: Schema.optional(Schema.Literal(true)),
+  /** An ask for Can send on this thread, not a message; the host's send grants it. */
+  asksAccessFork: Schema.optional(Schema.Literal("send")),
+  /** Stored as the thread's own until the host sends it; a dismissed message has none. */
+  attachments: Schema.optional(Schema.Array(ChatAttachment)),
 });
 export type CollaboratorMessageFork = typeof CollaboratorMessageFork.Type;
 
@@ -115,20 +133,27 @@ const CollaboratorMessageText = TrimmedNonEmptyString.check(
   Schema.isMaxLength(COLLABORATOR_MESSAGE_MAX_LENGTH),
 );
 
-export const CollaboratorSubmitMessageInputFork = Schema.Struct({
-  threadId: ThreadId,
-  text: CollaboratorMessageText,
-  /** Set by a flush from the sender's queue, so a repeat delivery waits once. */
-  id: Schema.optional(TrimmedNonEmptyString),
-  forceReplyFork: Schema.optional(Schema.Literal(true)),
-});
+export const CollaboratorSubmitMessageInputFork = Schema.Union([
+  Schema.Struct({
+    threadId: ThreadId,
+    text: CollaboratorMessageText,
+    /** Set by a flush from the sender's queue, so a repeat delivery waits once. */
+    id: Schema.optional(TrimmedNonEmptyString),
+    forceReplyFork: Schema.optional(Schema.Literal(true)),
+    /** Pending uploads to the host; the host stores them with the message. */
+    attachments: Schema.optional(Schema.Array(ChatAttachment)),
+  }),
+  /** Asks the host for Can send on the thread; it waits once, as a message does. */
+  Schema.Struct({ threadId: ThreadId, asksAccessFork: Schema.Literal("send") }),
+]);
 export type CollaboratorSubmitMessageInputFork = typeof CollaboratorSubmitMessageInputFork.Type;
 
 const ResolvedMessage = { threadId: ThreadId, messageId: TrimmedNonEmptyString };
 
 /**
  * The host sends, dismisses, or replies in the thread with `text`, which the agent reads as said
- * to the person; a collaborator may only dismiss, withdrawing or clearing their own.
+ * to the person; sending an ask for access grants it, and it takes no reply. A collaborator may
+ * only dismiss, withdrawing or clearing their own.
  */
 export const CollaboratorResolveMessageInputFork = Schema.Union([
   Schema.Struct({ ...ResolvedMessage, decision: Schema.Literals(["send", "dismiss"]) }),
@@ -136,6 +161,7 @@ export const CollaboratorResolveMessageInputFork = Schema.Union([
     ...ResolvedMessage,
     decision: Schema.Literal("reply"),
     text: CollaboratorMessageText,
+    attachments: Schema.optional(Schema.Array(ChatAttachment)),
   }),
 ]);
 export type CollaboratorResolveMessageInputFork = typeof CollaboratorResolveMessageInputFork.Type;
@@ -183,9 +209,11 @@ export const CollaboratorTypistFork = Schema.Struct({
 });
 export type CollaboratorTypistFork = typeof CollaboratorTypistFork.Type;
 
-/** `shared`: someone else can see this thread, so its composer heartbeats. */
+/** `shared`: someone else can see this thread, so its composer heartbeats with its draft. */
 export const CollaboratorTypingStateFork = Schema.Struct({
   shared: Schema.Boolean,
+  /** A team thread this viewer has not joined: it heartbeats with no draft and sees none. */
+  presenceOnly: Schema.optional(Schema.Literal(true)),
   typists: Schema.Array(CollaboratorTypistFork),
   /** A collaborator's own name, so their client knows which sent messages are theirs. */
   you: Schema.optional(Schema.String),
@@ -234,7 +262,14 @@ export class CollaboratorThreadMissingErrorFork extends Schema.TaggedError<Colla
 export class CollaboratorShareErrorFork extends Schema.TaggedError<CollaboratorShareErrorFork>()(
   "CollaboratorShareErrorFork",
   {
-    operation: Schema.Literals(["read-thread", "pair", "record-share", "read-shares"]),
+    operation: Schema.Literals([
+      "read-thread",
+      "pair",
+      "record-share",
+      "remove-share",
+      "drop-ask",
+      "read-shares",
+    ]),
     /** Absent for a colleague-only invite link. */
     threadId: Schema.optional(ThreadId),
     cause: Schema.Defect(),
@@ -260,7 +295,8 @@ export class CollaboratorUnshareErrorFork extends Schema.TaggedError<Collaborato
 
 export class CollaboratorAccessErrorFork extends Schema.TaggedError<CollaboratorAccessErrorFork>()(
   "CollaboratorAccessErrorFork",
-  { threadId: ThreadId, cause: Schema.Defect() },
+  /** No cause when the thread is not shared live with the subject. */
+  { threadId: ThreadId, cause: Schema.optional(Schema.Defect()) },
 ) {
   override get message(): string {
     return "Could not change access.";
@@ -276,6 +312,15 @@ export class CollaboratorMessageMissingErrorFork extends Schema.TaggedError<Coll
   }
 }
 
+export class CollaboratorAskReplyErrorFork extends Schema.TaggedError<CollaboratorAskReplyErrorFork>()(
+  "CollaboratorAskReplyErrorFork",
+  { messageId: Schema.String },
+) {
+  override get message(): string {
+    return "An ask for access takes no reply.";
+  }
+}
+
 export class CollaboratorMessageBusyErrorFork extends Schema.TaggedError<CollaboratorMessageBusyErrorFork>()(
   "CollaboratorMessageBusyErrorFork",
   { threadId: ThreadId },
@@ -287,7 +332,22 @@ export class CollaboratorMessageBusyErrorFork extends Schema.TaggedError<Collabo
 
 export class CollaboratorMessageDeliveryErrorFork extends Schema.TaggedError<CollaboratorMessageDeliveryErrorFork>()(
   "CollaboratorMessageDeliveryErrorFork",
-  { threadId: ThreadId, cause: Schema.Defect() },
+  {
+    operation: Schema.optional(
+      Schema.Literals([
+        "grant-access",
+        "record-outcome",
+        "record-message",
+        "read-receipt",
+        "drop-messages",
+        "dispatch-message",
+        "read-messages",
+        "claim-attachments",
+      ]),
+    ),
+    threadId: ThreadId,
+    cause: Schema.Defect(),
+  },
 ) {
   override get message(): string {
     return "Could not deliver the message.";
@@ -296,6 +356,7 @@ export class CollaboratorMessageDeliveryErrorFork extends Schema.TaggedError<Col
 
 export const CollaboratorMessageErrorFork = Schema.Union([
   CollaboratorMessageMissingErrorFork,
+  CollaboratorAskReplyErrorFork,
   CollaboratorMessageBusyErrorFork,
   CollaboratorMessageDeliveryErrorFork,
 ]);
@@ -327,7 +388,7 @@ export const ColleagueGrantFork = Schema.Struct({
   /** The subject the token carries on the issuing server. */
   subject: Schema.String,
   token: Schema.RedactedFromValue(TrimmedNonEmptyString),
-  /** The issuing server's owner, as they named themselves to git; absent when unset. */
+  /** The name the issuing server's owner goes by; absent from older servers. */
   name: Schema.optional(CollaboratorNameFork),
 });
 export type ColleagueGrantFork = typeof ColleagueGrantFork.Type;
@@ -414,6 +475,8 @@ export const ColleagueQueuedMessageFork = Schema.Struct({
   threadId: ThreadId,
   text: Schema.String,
   queuedAt: IsoDateTime,
+  /** Stored on this server; a flush copies them to the colleague's. */
+  attachments: Schema.optional(Schema.Array(ChatAttachment)),
 });
 export type ColleagueQueuedMessageFork = typeof ColleagueQueuedMessageFork.Type;
 
@@ -421,6 +484,8 @@ export const ColleagueQueueMessageInputFork = Schema.Struct({
   environmentId: EnvironmentId,
   threadId: ThreadId,
   text: CollaboratorMessageText,
+  /** Pending uploads to this server. */
+  attachments: Schema.optional(Schema.Array(ChatAttachment)),
 });
 export type ColleagueQueueMessageInputFork = typeof ColleagueQueueMessageInputFork.Type;
 
@@ -440,7 +505,25 @@ export class ColleagueMissingErrorFork extends Schema.TaggedError<ColleagueMissi
 
 export class ColleagueStorageErrorFork extends Schema.TaggedError<ColleagueStorageErrorFork>()(
   "ColleagueStorageErrorFork",
-  { cause: Schema.Defect() },
+  {
+    operation: Schema.optional(
+      Schema.Literals([
+        "claim-attachments",
+        "queue-message",
+        "remove-message",
+        "read-outbox",
+        "rename",
+        "rename-colleague",
+        "read-shares",
+      ]),
+    ),
+    threadId: Schema.optional(ThreadId),
+    subject: Schema.optional(Schema.String),
+    /** The queued message or colleague environment a removal targeted. */
+    queueId: Schema.optional(Schema.String),
+    environmentId: Schema.optional(Schema.String),
+    cause: Schema.Defect(),
+  },
 ) {
   override get message(): string {
     return "Could not read or save colleagues.";
@@ -635,9 +718,18 @@ export class ColleagueForkThreadErrorFork extends Schema.TaggedError<ColleagueFo
 /** Server-to-server routes a colleague's server calls with its grant here. */
 export const COLLEAGUE_PAIR_CLIENT_ROUTE_FORK = "/api/fork/colleague/pair-client";
 export const COLLEAGUE_FORGET_ROUTE_FORK = "/api/fork/colleague/forget";
+/** Each side tells the other the name it goes by, and hears theirs back. */
+export const COLLEAGUE_NAME_ROUTE_FORK = "/api/fork/colleague/name";
+
+/** The caller's name on the way in; the answering server's on the way back. */
+export const ColleagueNameFork = Schema.Struct({ name: Schema.optional(CollaboratorNameFork) });
+export type ColleagueNameFork = typeof ColleagueNameFork.Type;
 
 /** Query param on a `t3code://pair` link naming the thread to open after pairing. */
 export const COLLABORATOR_THREAD_LINK_PARAM = "thread";
 
 /** Query param on a `t3code://pair` link holding a colleague invite: accepting saves both sides. */
 export const COLLEAGUE_INVITE_LINK_PARAM = "colleague";
+
+/** Query param on a collaborator link: the name its host goes by, for the accept question. */
+export const COLLABORATOR_HOST_LINK_PARAM = "from";

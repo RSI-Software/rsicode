@@ -1,15 +1,20 @@
 // Fork-only (colleague-collab): messages for an offline colleague's thread wait on this app's own
 // server and go out through the normal path once their environment reconnects: a send where the
 // share allows it, else a request for their approval. Each keeps its id, so a repeat lands once.
+// Their files wait here too, and copy to the colleague's server as each one goes out.
 import { useAtomValue } from "@effect/atom-react";
+import { deletePendingAttachmentUpload } from "@t3tools/client-runtime/state/attachments";
 import {
   createEnvironmentRpcCommand,
   createEnvironmentRpcSubscriptionAtomFamily,
+  createRuntimeCommand,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
+  type ChatAttachment,
+  ChatAttachmentId,
   collaboratorMessageCommandId,
   CommandId,
   type ColleagueQueuedMessageFork,
@@ -20,13 +25,19 @@ import {
   WS_METHODS,
 } from "@t3tools/contracts";
 import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
-import { useGT } from "gt-react";
+import { isAttachmentOnlyBootstrapPrompt } from "@t3tools/shared/composerContextReferences";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { msg, useGT } from "gt-react";
 import { Atom } from "effect/reactivity";
 import { CircleAlertIcon, Clock3Icon, PencilIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import type { ComposerFileAttachment, ComposerImageAttachment } from "~/composerDraftStore";
 import { connectionAtomRuntime } from "~/connection/runtime";
+import { m } from "~/i18n/messages";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { attachmentEnvironment } from "~/state/attachments";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
 import { useServerConfigs, useThreadShells } from "~/state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
@@ -40,8 +51,13 @@ import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
-import { colleaguesAtom, colleaguesServedFork } from "./colleagues.fork";
+import { colleaguesAtom, colleaguesServedFork } from "~/state/colleagues.fork";
+import {
+  copyColleagueAttachmentFork,
+  uploadColleagueAttachmentFork,
+} from "./colleagueForkAttachments.fork";
 import { useSharerNamesFork } from "./SharedThreadCard.fork";
+import { WaitingAttachmentsFork } from "./WaitingAttachments.fork";
 import {
   colleagueOutboxReadyFork,
   flushColleagueOutboxFork,
@@ -61,6 +77,96 @@ const unqueueCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "colleagues:unqueue-message",
   tag: WS_METHODS.colleagueUnqueueMessageFork,
 });
+
+type ComposerAttachment = ComposerImageAttachment | ComposerFileAttachment;
+
+/** A queued message's file that did not reach its server; `message` is the sender's copy. */
+class QueuedAttachmentErrorFork extends Schema.TaggedError<QueuedAttachmentErrorFork>()(
+  "QueuedAttachmentErrorFork",
+  { message: Schema.String },
+) {}
+
+/** Uploads every attachment's bytes to `to`, or fails with what to tell the sender. */
+const uploadAllCommand = createRuntimeCommand(connectionAtomRuntime, {
+  label: "colleagues:queue-attachments",
+  execute: (
+    input: { readonly to: EnvironmentId; readonly attachments: ReadonlyArray<ComposerAttachment> },
+    registry,
+  ) => {
+    const upload = uploadColleagueAttachmentFork(registry, input.to);
+    return uploadEach(input.to, input.attachments, (attachment) => {
+      const { file, type, name, mimeType, sizeBytes } = attachment;
+      const missing = new QueuedAttachmentErrorFork({
+        message: m(msg("Attach {name} again to queue it.", { name })),
+      });
+      return file === null
+        ? Effect.fail(missing)
+        : Effect.tryPromise({ try: () => file.arrayBuffer(), catch: () => missing }).pipe(
+            Effect.flatMap((bytes) =>
+              upload(
+                { type, id: ChatAttachmentId.make(attachment.id), name, mimeType, sizeBytes },
+                new Uint8Array(bytes),
+              ),
+            ),
+            Effect.filterOrFail(
+              (copy): copy is ChatAttachment => copy !== null,
+              () => missing,
+            ),
+          );
+    });
+  },
+});
+
+/** Copies a queued message's files to the colleague's server; fails when any will not copy. */
+const copyAllCommand = createRuntimeCommand(connectionAtomRuntime, {
+  label: "colleagues:send-queued-attachments",
+  execute: (
+    input: {
+      readonly from: EnvironmentId;
+      readonly to: EnvironmentId;
+      readonly attachments: ReadonlyArray<ChatAttachment>;
+    },
+    registry,
+  ) => {
+    const copy = copyColleagueAttachmentFork(registry, input.from, input.to);
+    return uploadEach(input.to, input.attachments, (attachment) =>
+      copy(attachment).pipe(
+        Effect.filterOrFail(
+          (copied): copied is ChatAttachment => copied !== null,
+          () =>
+            new QueuedAttachmentErrorFork({
+              message: m(msg("Could not copy {name}.", { name: attachment.name })),
+            }),
+        ),
+      ),
+    );
+  },
+});
+
+/** Makes one upload to `to` per item, or none: a failure deletes the uploads made before it. */
+function uploadEach<A, E, R>(
+  to: EnvironmentId,
+  items: ReadonlyArray<A>,
+  each: (item: A) => Effect.Effect<ChatAttachment, E, R>,
+) {
+  const made: Array<ChatAttachment> = [];
+  return Effect.forEach(items, (item) =>
+    each(item).pipe(Effect.tap((upload) => Effect.sync(() => made.push(upload)))),
+  ).pipe(Effect.tapError(() => Effect.sync(() => dropUploads(to, made))));
+}
+
+/** Deletes pending uploads a send did not use. */
+function dropUploads(environmentId: EnvironmentId, attachments: ReadonlyArray<ChatAttachment>) {
+  for (const { id } of attachments) {
+    deletePendingAttachmentUpload({
+      registry: appAtomRegistry,
+      remove: attachmentEnvironment.remove,
+      environmentId,
+      attachmentId: id,
+    });
+  }
+}
+
 const outboxFamily = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
   label: "colleagues:outbox",
   tag: WS_METHODS.colleagueSubscribeOutboxFork,
@@ -86,6 +192,9 @@ function hold(id: string) {
   appAtomRegistry.set(heldAtom, new Map(held).set(id, { tries, retryAt: Date.now() + wait }));
   return tries === 1;
 }
+
+// Withdrawn here, so a flush checks it before the outbox stream catches up.
+const withdrawn = new Set<string>();
 
 function release(ids: ReadonlyArray<string>) {
   const held = new Map(appAtomRegistry.get(heldAtom));
@@ -123,6 +232,7 @@ export function useColleagueOutboxFork(
   const { data: colleagues } = useEnvironmentQuery(server === null ? null : colleaguesAtom(server));
   const { environments } = useEnvironments();
   const queue = useAtomCommand(queueCommand, quiet);
+  const uploadAll = useAtomCommand(uploadAllCommand, quiet);
   const unqueue = useAtomCommand(unqueueCommand);
   const queued = useOutbox(server).filter(
     (message) => message.environmentId === thread?.environmentId && message.threadId === thread.id,
@@ -135,6 +245,8 @@ export function useColleagueOutboxFork(
   );
   const online = environment?.connection.phase === "connected";
   return {
+    /** This app's own server, which keeps the queue and its files. */
+    server,
     queued,
     online,
     held: useAtomValue(heldAtom),
@@ -145,23 +257,38 @@ export function useColleagueOutboxFork(
     colleague: colleague?.name ?? null,
     /** Only a saved colleague's thread queues, and only while their machine is away. */
     queues: server !== null && thread != null && colleague !== undefined && !online,
-    queue: (text: string) =>
-      server === null || thread == null
-        ? null
-        : queue({
-            environmentId: server,
-            input: { environmentId: thread.environmentId, threadId: thread.id, text },
-          }),
+    queue: async (text: string, files: ReadonlyArray<ComposerAttachment>) => {
+      if (server === null || thread == null) return null;
+      const uploaded =
+        files.length === 0 ? null : await uploadAll({ to: server, attachments: files });
+      if (uploaded !== null && uploaded._tag !== "Success") return uploaded;
+      const attachments = uploaded?.value ?? [];
+      const result = await queue({
+        environmentId: server,
+        input: {
+          environmentId: thread.environmentId,
+          threadId: thread.id,
+          text,
+          ...(attachments.length === 0 ? {} : { attachments }),
+        },
+      });
+      if (result._tag !== "Success") dropUploads(server, attachments);
+      return result;
+    },
     /** Resolves true once the message left the queue. */
-    unqueue: async (id: string) =>
-      server !== null &&
-      (await unqueue({ environmentId: server, input: { id } }))._tag === "Success",
+    unqueue: async (id: string) => {
+      if (server === null) return false;
+      const left = (await unqueue({ environmentId: server, input: { id } }))._tag === "Success";
+      if (left) withdrawn.add(id);
+      return left;
+    },
   };
 }
 
 /** Queued messages wear the waiting-message look, with Edit and Withdraw while they wait. */
 export function QueuedForColleagueFork({
   environmentId,
+  server,
   messages,
   name,
   online,
@@ -171,6 +298,8 @@ export function QueuedForColleagueFork({
   onWithdraw,
 }: {
   readonly environmentId: EnvironmentId;
+  /** This app's own server, which keeps the queued files. */
+  readonly server: EnvironmentId | null;
   readonly messages: ReadonlyArray<ColleagueQueuedMessageFork>;
   readonly name: string;
   readonly online: boolean;
@@ -191,10 +320,19 @@ export function QueuedForColleagueFork({
       <ol className="flex flex-col items-end gap-3" aria-live="polite">
         {messages.map((message) => (
           <li key={message.id} className="group/queued flex w-full flex-col items-end gap-1">
-            <div className="flex min-w-0 max-w-[80%] flex-col rounded-2xl border border-dashed border-border px-3 py-2 text-muted-foreground text-sm">
-              <p className="whitespace-pre-wrap wrap-anywhere">
-                {assistantCitationsToPlainText(message.text)}
-              </p>
+            <div className="flex min-w-0 max-w-[80%] flex-col gap-2 rounded-2xl border border-dashed border-border px-3 py-2 text-muted-foreground text-sm">
+              {server === null || message.attachments === undefined ? null : (
+                <WaitingAttachmentsFork
+                  environmentId={server}
+                  threadRef={message}
+                  attachments={message.attachments}
+                />
+              )}
+              {isAttachmentOnlyBootstrapPrompt(message.text) ? null : (
+                <p className="whitespace-pre-wrap wrap-anywhere">
+                  {assistantCitationsToPlainText(message.text)}
+                </p>
+              )}
             </div>
             <div className="flex items-center gap-0.5 pe-1 text-muted-foreground text-xs">
               <span className="me-1 flex items-center px-1 opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/queued:opacity-100">
@@ -220,7 +358,8 @@ export function QueuedForColleagueFork({
                   {online ? gt("Sending…") : gt("Sends when {name} is back", { name })}
                 </span>
               )}
-              {unshared ? (
+              {/* An edit takes back only the text, so a message with files is withdrawn instead. */}
+              {message.attachments !== undefined && !unshared ? null : unshared ? (
                 <MessageCopyButton
                   text={assistantCitationsToPlainText(message.text)}
                   size="icon-xs"
@@ -287,10 +426,13 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
   // Only `send` and `approve` threads route here, which browsing their inbox never blocks
   // (`readSendPermittedFork`); the host's server checks each one.
   const startTurn = useAtomCommand(threadEnvironment.startTurn, quiet);
+  const copyAll = useAtomCommand(copyAllCommand, quiet);
   const unqueue = useAtomCommand(unqueueCommand, quiet);
   const flushing = useRef(false);
   // The queue as it is now, so a message withdrawn or edited mid-flush is skipped.
   const live = useRef(queued);
+  const stillQueued = (id: string) =>
+    !withdrawn.has(id) && live.current.some((candidate) => candidate.id === id);
   // Bumped after each flush, so messages that became ready during it get their turn.
   const [, setRound] = useState(0);
   // After a reload the session's scopes arrive after the socket connects, and a send before them
@@ -311,7 +453,7 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
   const route = (message: ColleagueQueuedMessageFork): OutboxRouteFork => {
     if (!connected.has(message.environmentId)) return null;
     if ((appAtomRegistry.get(heldAtom).get(message.id)?.retryAt ?? 0) > Date.now()) return null;
-    if (!live.current.some((candidate) => candidate.id === message.id)) return null;
+    if (!stillQueued(message.id)) return null;
     const access = shellOf(message)?.collaboratorFork;
     return access === "send" || access === "approve" ? access : null;
   };
@@ -319,30 +461,52 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
     const shell = shellOf(message);
     if (shell === undefined) return false;
     const target = collaboratorMessageCommandId(message.id);
-    const result =
-      how === "approve"
-        ? await submit({
-            environmentId: message.environmentId,
-            input: { threadId: message.threadId, text: message.text, id: message.id },
-          })
-        : await startTurn({
-            environmentId: message.environmentId,
-            input: {
-              threadId: message.threadId,
-              commandId: CommandId.make(target),
-              message: {
-                messageId: MessageId.make(target),
-                role: "user",
-                text: message.text,
-                attachments: [],
-              },
-              runtimeMode: shell.runtimeMode,
-              interactionMode: shell.interactionMode,
-              dispatchMode: "queue",
-              resendAfterSocketLoss: false,
-            },
+    const copied =
+      message.attachments === undefined
+        ? null
+        : await copyAll({
+            from: server,
+            to: message.environmentId,
+            attachments: message.attachments,
           });
+    const attachments = copied?._tag === "Success" ? copied.value : [];
+    // Withdrawn while its files copied: those copies go, and so does the send.
+    if (!stillQueued(message.id)) {
+      dropUploads(message.environmentId, attachments);
+      return false;
+    }
+    const result =
+      copied !== null && copied._tag !== "Success"
+        ? copied
+        : how === "approve"
+          ? await submit({
+              environmentId: message.environmentId,
+              input: {
+                threadId: message.threadId,
+                text: message.text,
+                id: message.id,
+                ...(attachments.length === 0 ? {} : { attachments }),
+              },
+            })
+          : await startTurn({
+              environmentId: message.environmentId,
+              input: {
+                threadId: message.threadId,
+                commandId: CommandId.make(target),
+                message: {
+                  messageId: MessageId.make(target),
+                  role: "user",
+                  text: message.text,
+                  attachments,
+                },
+                runtimeMode: shell.runtimeMode,
+                interactionMode: shell.interactionMode,
+                dispatchMode: "queue",
+                resendAfterSocketLoss: false,
+              },
+            });
     if (result._tag === "Success") return true;
+    dropUploads(message.environmentId, attachments);
     if (hold(message.id) && !isAtomCommandInterrupted(result)) {
       const environment = environments.find(
         (candidate) => candidate.environmentId === message.environmentId,
@@ -375,6 +539,9 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- delivers to a colleague's server, an external system, once its environment connects.
   useEffect(() => {
     live.current = queued;
+    for (const id of withdrawn) {
+      if (!queued.some((message) => message.id === id)) withdrawn.delete(id);
+    }
     const held = appAtomRegistry.get(heldAtom);
     release(
       [...held.keys()].filter((id) => {
