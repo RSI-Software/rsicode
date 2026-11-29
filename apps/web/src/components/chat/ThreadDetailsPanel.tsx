@@ -27,7 +27,10 @@ import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadRepositorySections } from "./ThreadRepositorySections";
 import { ThreadServersPanel } from "./ThreadServersPanel";
-import { ThreadCollaboratorsPanelFork } from "../collaborator/ThreadCollaboratorsPanel.fork"; // fork-hook: colleague-collab/details-panel-import
+import {
+  ColleagueThreadArtifactsFork,
+  ThreadCollaboratorsPanelFork,
+} from "../collaborator/ThreadCollaboratorsPanel.fork"; // fork-hook: colleague-collab/details-panel-import
 import {
   hostOnlyDetailsFork,
   useCollaboratorSessionFork,
@@ -314,8 +317,14 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               ) : null}
 
               {/* fork-hook: colleague-collab/details-panel */}
+              <ColleagueThreadArtifactsFork
+                show={collaboratorSessionFork}
+                environmentId={props.environmentId}
+                threadId={props.threadId}
+              />
               <ThreadCollaboratorsPanelFork
                 show={density === "full" && !props.draftId && visible.collaborators}
+                collaborator={collaboratorSessionFork}
                 environmentId={props.environmentId}
                 threadId={props.threadId}
               />

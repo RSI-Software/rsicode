@@ -1,13 +1,17 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
   AuthOrchestrationReadScope,
   type AuthEnvironmentScope,
   AuthSessionId,
   AuthOrchestrationOperateScope,
+  type ChatAttachment,
+  ChatAttachmentId,
   COLLABORATOR_SCOPES,
   COLLEAGUE_FORGET_ROUTE_FORK,
   COLLEAGUE_INVITE_LINK_PARAM,
+  COLLEAGUE_NAME_ROUTE_FORK,
   COLLEAGUE_PAIR_CLIENT_ROUTE_FORK,
   type ColleagueErrorFork,
   EnvironmentId,
@@ -15,6 +19,7 @@ import {
   type OrchestrationV2ThreadShell,
   ProjectId,
   ProviderInstanceId,
+  type ServerSettings,
   ThreadId,
 } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
@@ -24,19 +29,25 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import type * as Scope from "effect/Scope";
 import * as Redacted from "effect/Redacted";
+import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
+import { createPendingAttachmentId, resolveAttachmentPath } from "../attachmentStore.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as DocumentText from "../provider/DocumentText.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
@@ -103,8 +114,14 @@ interface Server {
   pairingGate: Effect.Effect<void>;
   /** Revokes a session as Settings → Connections does, announcing it. */
   readonly revoke: (sessionId: string) => Effect.Effect<void>;
+  /** Saves a display name in Settings → Sharing & access. */
+  readonly goBy: (name: string) => Effect.Effect<void>;
+  /** Takes one per colleague's name this server has heard and answered. */
+  readonly heardNames: Queue.Queue<void>;
   readonly colleagues: Colleagues.ColleaguesFork["Service"];
   readonly shares: CollaboratorShares.CollaboratorSharesFork["Service"];
+  /** Where uploads and waiting messages' files land; a restart keeps it. */
+  readonly attachmentsDir: string;
   /** The colleague service as a restarted server builds it, over the same database. */
   readonly restarted: Effect.Effect<Colleagues.ColleaguesFork["Service"], never, Scope.Scope>;
 }
@@ -137,7 +154,11 @@ const networkClient = HttpClient.make((request) => {
         })
       : url.pathname === COLLEAGUE_FORGET_ROUTE_FORK
         ? server.colleagues.forget(session.subject).pipe(Effect.as({}))
-        : Effect.undefined;
+        : url.pathname === COLLEAGUE_NAME_ROUTE_FORK
+          ? server.colleagues
+              .exchangeName(session.subject, bodyOf(request))
+              .pipe(Effect.tap(() => Queue.offer(server.heardNames, undefined)))
+          : Effect.undefined;
   return answer.pipe(
     Effect.map((body) =>
       body === undefined ? new Response(null, { status: 404 }) : Response.json(body),
@@ -146,6 +167,9 @@ const networkClient = HttpClient.make((request) => {
     Effect.flatMap((response) => json(request, response)),
   );
 });
+
+const bodyOf = (request: Parameters<typeof HttpClientResponse.fromWeb>[0]) =>
+  request.body._tag === "Uint8Array" ? JSON.parse(new TextDecoder().decode(request.body.body)) : {};
 
 const makeServer = Effect.fn("makeServer")(function* (name: string, port: number) {
   const environmentId = EnvironmentId.make(`env-${name}`);
@@ -209,7 +233,11 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
   const environment = Layer.mock(ServerEnvironment.ServerEnvironment)({
     getDescriptor: Effect.succeed({ environmentId, label: name } as never),
   });
+  const attachmentsDir = yield* Effect.flatMap(FileSystem.FileSystem, (fs) =>
+    fs.makeTempDirectoryScoped({ prefix: "t3-colleagues-" }),
+  ).pipe(Effect.provide(NodeServices.layer));
   const config = Layer.succeed(ServerConfig.ServerConfig, {
+    attachmentsDir,
     host: "127.0.0.1",
     port,
     privateNetworkOnly: false,
@@ -217,6 +245,15 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
   } as never as ServerConfig.ServerConfig["Service"]);
   const threads = Layer.mock(ThreadManagement.ThreadManagementService)({
     getThreadShell: (threadId) => Effect.succeed(threadShell(threadId)),
+  });
+  const displayName = yield* Ref.make<string | undefined>(undefined);
+  const settingsChanged = yield* PubSub.unbounded<ServerSettings>();
+  const currentSettings = Ref.get(displayName).pipe(
+    Effect.map((name) => ({ displayNameFork: name }) as ServerSettings),
+  );
+  const settings = Layer.mock(ServerSettingsService)({
+    getSettings: currentSettings,
+    subscribeChanges: PubSub.subscribe(settingsChanged).pipe(Effect.map(Stream.fromSubscription)),
   });
   const database = yield* Layer.build(NodeSqliteClient.layer({ filename: ":memory:" }));
   yield* ensureForkSchema().pipe(Effect.provide(database));
@@ -233,6 +270,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
           config,
           threads,
           Layer.mock(ThreadSearch.ThreadSearch)({}),
+          DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer)),
           Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({
             latestApplicationSequence: Effect.succeed(0),
             streamApplicationEvents: () => Stream.never,
@@ -242,6 +280,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
             execute: () => Effect.succeed({ stdout: name === "sam" ? "" : "Jo\n" } as never),
           }),
           Layer.succeed(HttpClient.HttpClient, networkClient),
+          settings,
         ),
       ),
     ),
@@ -255,8 +294,15 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     secrets,
     pairingGate: Effect.void,
     revoke: (sessionId) => dropSession(sessionId),
+    goBy: (name) =>
+      Ref.set(displayName, name).pipe(
+        Effect.andThen(currentSettings),
+        Effect.flatMap((value) => PubSub.publish(settingsChanged, value)),
+      ),
+    heardNames: yield* Queue.unbounded<void>(),
     colleagues: Context.get(context, Colleagues.ColleaguesFork),
     shares: Context.get(context, CollaboratorShares.CollaboratorSharesFork),
+    attachmentsDir,
     restarted: build.pipe(Effect.map((next) => Context.get(next, Colleagues.ColleaguesFork))),
   };
   network.set(server.origin, server);
@@ -553,6 +599,19 @@ it.effect("removing a colleague ends their access on both sides", () =>
   ),
 );
 
+it.effect("a display name saved on one side renames them on the other, shares included", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+
+      yield* sam.goBy("Sam Lee");
+      yield* Queue.take(host.heardNames);
+      assert.strictEqual((yield* host.colleagues.list)[0]?.name, "Sam Lee");
+      assert.strictEqual(host.shares.nameOf("colleague:sam"), "Sam Lee");
+    }),
+  ),
+);
+
 it.effect("an unreachable colleague is still removed here, and says so", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -814,21 +873,49 @@ it.effect("a colleague forgotten mid-request keeps no pairing code", () =>
   ),
 );
 
-it.effect("messages queued for an offline colleague keep their order past a restart", () =>
+it.effect("an offline colleague's queued messages keep their order and files past a restart", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam } = yield* acceptedInvite;
       const threadId = ThreadId.make("host-thread");
+      const fs = yield* FileSystem.FileSystem;
+      const path = (attachment: ChatAttachment) =>
+        resolveAttachmentPath({ attachmentsDir: sam.attachmentsDir, attachment })!;
+      const upload = Effect.fnUntraced(function* (name: string) {
+        const attachment = {
+          type: "image",
+          id: ChatAttachmentId.make(createPendingAttachmentId(".png")),
+          name,
+          mimeType: "image/png",
+          sizeBytes: 3,
+        } satisfies ChatAttachment;
+        yield* fs.writeFile(path(attachment), new Uint8Array([1, 2, 3]));
+        return attachment;
+      });
+      const onDisk = (attachments: ReadonlyArray<ChatAttachment> = []) =>
+        Effect.forEach(attachments, (attachment) => fs.exists(path(attachment)));
       const outbox = (colleagues: Server["colleagues"]) =>
         colleagues.outbox.pipe(Stream.runHead, Effect.map(Option.getOrThrow));
       const texts = (colleagues: Server["colleagues"]) =>
         outbox(colleagues).pipe(Effect.map((queued) => queued.map(({ text }) => text)));
 
-      for (const text of ["first", "second", "third"]) {
-        yield* sam.colleagues.queueMessage({ environmentId: host.environmentId, threadId, text });
+      yield* sam.colleagues.queueMessage({
+        environmentId: host.environmentId,
+        threadId,
+        text: "first",
+      });
+      for (const text of ["second", "third"]) {
+        yield* sam.colleagues.queueMessage({
+          environmentId: host.environmentId,
+          threadId,
+          text,
+          attachments: [yield* upload(`${text}.png`)],
+        });
       }
-      const [, second] = yield* outbox(sam.colleagues);
+      const [, second, third] = yield* outbox(sam.colleagues);
+      assert.deepStrictEqual(yield* onDisk(second!.attachments), [true]);
       yield* sam.colleagues.unqueueMessage(second!.id);
+      assert.deepStrictEqual(yield* onDisk(second!.attachments), [false]);
       const stranger = yield* Effect.exit(
         sam.colleagues.queueMessage({
           environmentId: EnvironmentId.make("env-stranger"),
@@ -840,14 +927,17 @@ it.effect("messages queued for an offline colleague keep their order past a rest
 
       const restarted = yield* sam.restarted;
       assert.deepStrictEqual(yield* texts(restarted), ["first", "third"]);
+      assert.deepStrictEqual((yield* outbox(restarted))[1]!.attachments, third!.attachments);
+      assert.deepStrictEqual(yield* onDisk(third!.attachments), [true]);
       assert.deepStrictEqual(
         (yield* outbox(restarted)).map(({ environmentId }) => environmentId),
         [host.environmentId, host.environmentId],
       );
 
-      // Removing the colleague drops what waited for them.
+      // Removing the colleague drops what waited for them, files included.
       yield* sam.colleagues.remove("colleague:jo");
       assert.deepStrictEqual(yield* texts(sam.colleagues), []);
-    }),
+      assert.deepStrictEqual(yield* onDisk(third!.attachments), [false]);
+    }).pipe(Effect.provide(NodeServices.layer)),
   ),
 );

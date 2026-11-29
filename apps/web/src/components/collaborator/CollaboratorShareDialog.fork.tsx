@@ -27,11 +27,7 @@ import { m } from "~/i18n/messages";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useServerConfigs } from "~/state/entities";
 import { useAtomCommand } from "~/state/use-atom-command";
-import {
-  useEnvironmentQuery,
-  useEnvironmentQueryRefresh,
-  useEnvironmentQuerySelector,
-} from "~/state/query";
+import { useEnvironmentQuery, useEnvironmentQuerySelector } from "~/state/query";
 import { readPreparedConnection } from "~/state/session";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
@@ -47,13 +43,13 @@ import {
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { ACCESS, setAccessCommand, threadSharesQuery } from "./collaboratorAccess.fork";
+import { ACCESS, setAccessCommand, threadSharesSubscription } from "./collaboratorAccess.fork";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
 import { collaboratorShareDialogThreadAtom } from "./collaboratorShareDialogState.fork";
 import { ColleagueForkDialogHostFork } from "./ColleagueFork.fork";
 import { colleagueShareThreadCommand, unshareThreadCommand } from "./colleagueShare.fork";
 import { shareSuggestions } from "./colleagueShare.logic.fork";
-import { colleaguesAtom, colleaguesServedFork } from "./colleagues.fork";
+import { colleaguesAtom, colleaguesServedFork } from "~/state/colleagues.fork";
 
 const isCollaboratorName = Schema.is(CollaboratorNameFork);
 
@@ -156,12 +152,11 @@ function CollaboratorShareDialog({
     ).data ?? [];
   const unshare = useAtomCommand(unshareThreadCommand);
   const setAccess = useAtomCommand(setAccessCommand);
-  const sharesAtom = threadSharesQuery({
+  const sharesAtom = threadSharesSubscription({
     environmentId: threadRef.environmentId,
     input: { threadId: threadRef.threadId },
   });
   const shares = useEnvironmentQuerySelector(sharesAtom, selectEnvironmentQueryData);
-  const { refresh: refreshShares } = useEnvironmentQueryRefresh(sharesAtom);
   const { copyToClipboard, isCopied } = useCopyToClipboard({
     target: namedClipboardTarget(gt("collaborator link")),
   });
@@ -212,7 +207,6 @@ function CollaboratorShareDialog({
         ...linkBase(threadRef),
       },
     });
-    refreshShares();
     if (result._tag === "Success") {
       setName("");
       setState({ status: "created", colleague: asColleague, ...result.value });

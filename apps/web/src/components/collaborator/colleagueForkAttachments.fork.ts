@@ -1,6 +1,7 @@
-// Fork-only (colleague-collab): copies one image or file of a colleague's thread onto this machine
-// for "Fork to my machine". The host mints a signed URL for it, as it does to show it, and the
-// bytes upload here as a pending attachment, which the fork then claims for the new thread.
+// Fork-only (colleague-collab): copies one image or file between two servers as a pending upload:
+// a colleague's thread's onto this machine for "Fork to my machine", and a message queued here
+// for an offline colleague onto theirs once they are back. The source mints a signed URL for it,
+// as it does to show it, and whoever receives the upload claims it.
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import {
   deletePendingAttachmentUpload,
@@ -40,30 +41,20 @@ const uploadOf = (attachment: ChatAttachment): AttachmentCreateUploadUrlInput | 
 };
 
 /**
- * Copies `attachment` from the host `from` to this machine's server `to`. Yields the pending copy,
- * or null when it cannot be read or stored here.
+ * Uploads `bytes` to `to` as a pending copy of `attachment`. Yields the copy, or null when `to`
+ * takes no upload of its kind or the upload fails.
  */
-export const copyColleagueAttachmentFork = (
+export const uploadColleagueAttachmentFork = (
   registry: AtomRegistry.AtomRegistry,
-  from: EnvironmentId,
   to: EnvironmentId,
 ) =>
-  Effect.fn("ColleagueFork.copyAttachment")(function* (attachment: ChatAttachment) {
+  Effect.fn("ColleagueFork.uploadAttachment")(function* (
+    attachment: ChatAttachment,
+    bytes: Uint8Array,
+  ) {
     const upload = uploadOf(attachment);
-    const host = readPreparedConnection(from);
-    if (upload === null || host === null) return null;
+    if (upload === null || bytes.byteLength !== attachment.sizeBytes) return null;
     const http = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk);
-    const minted = yield* awaitAtomResult(
-      registry,
-      assetEnvironment.createUrl({
-        environmentId: from,
-        input: { resource: { _tag: "attachment", attachmentId: attachment.id } },
-      }),
-    );
-    const url = resolveAssetUrl(host.httpBaseUrl, minted.relativeUrl);
-    if (url === null) return null;
-    const bytes = new Uint8Array(yield* (yield* http.get(url)).arrayBuffer);
-    if (bytes.byteLength !== attachment.sizeBytes) return null;
     const result = yield* runAttachmentUploadCycle({
       registry,
       createUploadUrl: attachmentEnvironment.createUploadUrl,
@@ -95,4 +86,30 @@ export const copyColleagueAttachmentFork = (
       });
     }
     return null;
+  });
+
+/**
+ * Copies `attachment` from the server `from` to the server `to`. Yields the pending copy, or null
+ * when it cannot be read there or stored here.
+ */
+export const copyColleagueAttachmentFork = (
+  registry: AtomRegistry.AtomRegistry,
+  from: EnvironmentId,
+  to: EnvironmentId,
+) =>
+  Effect.fn("ColleagueFork.copyAttachment")(function* (attachment: ChatAttachment) {
+    const host = readPreparedConnection(from);
+    if (uploadOf(attachment) === null || host === null) return null;
+    const http = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk);
+    const minted = yield* awaitAtomResult(
+      registry,
+      assetEnvironment.createUrl({
+        environmentId: from,
+        input: { resource: { _tag: "attachment", attachmentId: attachment.id } },
+      }),
+    );
+    const url = resolveAssetUrl(host.httpBaseUrl, minted.relativeUrl);
+    if (url === null) return null;
+    const bytes = new Uint8Array(yield* (yield* http.get(url)).arrayBuffer);
+    return yield* uploadColleagueAttachmentFork(registry, to)(attachment, bytes);
   }, Effect.timeout(COPY_TIMEOUT));
