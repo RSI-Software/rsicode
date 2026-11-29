@@ -1,5 +1,6 @@
 // Fork-only: the services the fork's WS handlers need, mocked for upstream tests that build
 // `layerWsRpc` without exercising a fork RPC.
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { CollaboratorSharesFork } from "./collaborator/CollaboratorShares.fork.ts";
@@ -16,6 +17,7 @@ export const layerUnusedWsRpcServicesFork = Layer.mergeAll(
     guardRpc: () => (self) => self,
     isShared: () => false,
     nameOf: () => undefined,
+    hostNameDefault: Effect.undefined,
     messageHandlers: () => {
       throw new Error("No test sends a collaborator message RPC through this harness.");
     },

@@ -10,6 +10,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  AuthSettingsWriteScope,
   type ColleagueFork,
   type ColleagueInviteLinkResultFork,
   CollaboratorNameFork,
@@ -25,10 +26,11 @@ import { useState } from "react";
 import { requestConfirmDialog } from "~/confirmDialog";
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipboard";
+import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "~/hooks/useSettings";
 import { useProjects, useQuietThreadShell, useServerConfigs } from "~/state/entities";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentQuery } from "~/state/query";
-import { readPreparedConnection } from "~/state/session";
+import { readPreparedConnection, useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { SettingsRow, SettingsSection } from "../settings/settingsLayout";
 import { useSearchableSetting } from "../settings/settingsSearch";
@@ -36,7 +38,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { toastManager } from "../ui/toast";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
-import { colleaguesAtom, colleaguesServedFork } from "./colleagues.fork";
+import { colleaguesAtom, colleaguesServedFork } from "~/state/colleagues.fork";
 
 const removeColleagueCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "remove colleague",
@@ -54,6 +56,52 @@ type InviteState =
   | { readonly status: "open"; readonly error?: string }
   | { readonly status: "creating" }
   | ({ readonly status: "created" } & ColleagueInviteLinkResultFork);
+
+/** The name colleagues see for this server's owner; unset, the server's git user.name stands in. */
+function DisplayNameRow(props: { readonly environmentId: EnvironmentId }) {
+  const gt = useGT();
+  const canEdit = useEnvironmentScope(props.environmentId, AuthSettingsWriteScope);
+  const saved = useEnvironmentSettings(props.environmentId, (settings) => settings.displayNameFork);
+  const fallback = useServerConfigs().get(props.environmentId)?.displayNameDefaultFork;
+  const updateSettings = useUpdateEnvironmentSettings(props.environmentId);
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? saved ?? "";
+  const trimmed = value.trim();
+  // Settings cap the name at 64 characters; a rejected name stays in the field to fix.
+  const valid = trimmed === "" || (trimmed.length <= 64 && isCollaboratorName(trimmed));
+  const commit = () => {
+    if (draft === null || !valid) return;
+    setDraft(null);
+    if (trimmed !== (saved ?? "")) updateSettings({ displayNameFork: trimmed });
+  };
+  return (
+    <SettingsRow
+      title={gt("Display name")}
+      description={gt("What colleagues see you as. Empty, it is your git user.name.")}
+      control={
+        <Input
+          className="w-48"
+          aria-label={gt("Display name")}
+          placeholder={fallback ?? gt("Your name")}
+          disabled={!canEdit}
+          aria-invalid={!valid}
+          value={value}
+          onChange={(event) => setDraft(event.currentTarget.value)}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+        />
+      }
+    >
+      {trimmed === "" && fallback === undefined ? (
+        <p role="status" className="pt-2 text-warning text-xs">
+          {gt("Colleagues see your machine's name until you set one.")}
+        </p>
+      ) : null}
+    </SettingsRow>
+  );
+}
 
 /** A link that saves the host and its opener as each other's colleagues and shares no thread. */
 function InviteColleagueRow(props: { readonly environmentId: EnvironmentId }) {
@@ -269,6 +317,7 @@ export function ColleaguesSettingsFork(props: {
   const colleagues = data ?? [];
   return (
     <SettingsSection {...searchableSetting("colleagues")}>
+      <DisplayNameRow environmentId={props.environmentId} />
       <InviteColleagueRow environmentId={props.environmentId} />
       {colleagues.length === 0 ? (
         <p className="px-4 py-3 text-xs text-muted-foreground">

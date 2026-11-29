@@ -90,6 +90,23 @@ export const makeTeamThreads = Effect.gen(function* () {
     return projectId !== undefined && (yield* marksOf(subject)).has(projectId);
   });
 
+  /**
+   * Whether any saved colleague reads the thread through a team project now; failing closed.
+   * Untraced: the host's typing stream reruns it on every share or mark change.
+   */
+  const teamRead = Effect.fnUntraced(
+    function* (threadId: string) {
+      const projectId = yield* projectOf(threadId);
+      if (projectId === undefined) return false;
+      const rows = yield* sql`
+        SELECT 1 FROM fork_team_projects
+        WHERE project_id = ${projectId} AND EXISTS (SELECT 1 FROM fork_colleagues)
+      `;
+      return rows.length > 0;
+    },
+    Effect.orElseSucceed(() => false),
+  );
+
   /** The saved colleague's name while they read the thread through a team project. */
   const colleagueName = Effect.fn("TeamThreads.colleagueName")(
     function* (subject: string, threadId: string) {
@@ -112,6 +129,7 @@ export const makeTeamThreads = Effect.gen(function* () {
     ),
     marksOf,
     readable,
+    teamRead,
     colleagueName,
   };
 });
