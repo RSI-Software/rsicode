@@ -38,6 +38,8 @@ import type * as Scope from "effect/Scope";
 import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as TestClock from "effect/testing/TestClock";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
 import { createPendingAttachmentId, resolveAttachmentPath } from "../attachmentStore.ts";
@@ -124,6 +126,8 @@ interface Server {
   readonly shares: CollaboratorShares.CollaboratorSharesFork["Service"];
   /** Where uploads and waiting messages' files land; a restart keeps it. */
   readonly attachmentsDir: string;
+  /** This server's database, for a test that breaks a statement. */
+  readonly sql: SqlClient.SqlClient;
   /** The colleague service as a restarted server builds it, over the same database. */
   readonly restarted: Effect.Effect<Colleagues.ColleaguesFork["Service"], never, Scope.Scope>;
 }
@@ -321,6 +325,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     colleagues: Context.get(context, Colleagues.ColleaguesFork),
     shares: Context.get(context, CollaboratorShares.CollaboratorSharesFork),
     attachmentsDir,
+    sql: Context.get(database, SqlClient.SqlClient),
     restarted: build.pipe(Effect.map((next) => Context.get(next, Colleagues.ColleaguesFork))),
   };
   network.set(server.origin, server);
@@ -904,7 +909,7 @@ it.effect("a colleague forgotten mid-request keeps no pairing code", () =>
   ),
 );
 
-it.effect("an offline colleague's queued messages keep their order and files past a restart", () =>
+it.effect("an offline colleague's queued messages keep order and files, and go to one sender", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam } = yield* acceptedInvite;
@@ -935,7 +940,7 @@ it.effect("an offline colleague's queued messages keep their order and files pas
         threadId,
         text: "first",
       });
-      for (const text of ["second", "third"]) {
+      for (const text of ["second", "third", "fourth"]) {
         yield* sam.colleagues.queueMessage({
           environmentId: host.environmentId,
           threadId,
@@ -943,9 +948,13 @@ it.effect("an offline colleague's queued messages keep their order and files pas
           attachments: [yield* upload(`${text}.png`)],
         });
       }
-      const [, second, third] = yield* outbox(sam.colleagues);
+      const [, second, third, fourth] = yield* outbox(sam.colleagues);
       assert.deepStrictEqual(yield* onDisk(second!.attachments), [true]);
-      yield* sam.colleagues.unqueueMessage(second!.id);
+      // A reload that fails after the delete still takes the files with it.
+      yield* sam.sql`ALTER TABLE fork_colleague_outbox RENAME COLUMN text TO body`;
+      const unqueued = yield* Effect.exit(sam.colleagues.unqueueMessage({ id: second!.id }));
+      yield* sam.sql`ALTER TABLE fork_colleague_outbox RENAME COLUMN body TO text`;
+      assert.isTrue(Exit.isFailure(unqueued));
       assert.deepStrictEqual(yield* onDisk(second!.attachments), [false]);
       const stranger = yield* Effect.exit(
         sam.colleagues.queueMessage({
@@ -957,13 +966,33 @@ it.effect("an offline colleague's queued messages keep their order and files pas
       assert.isTrue(Exit.isFailure(stranger));
 
       const restarted = yield* sam.restarted;
-      assert.deepStrictEqual(yield* texts(restarted), ["first", "third"]);
+      assert.deepStrictEqual(yield* texts(restarted), ["first", "third", "fourth"]);
       assert.deepStrictEqual((yield* outbox(restarted))[1]!.attachments, third!.attachments);
       assert.deepStrictEqual(yield* onDisk(third!.attachments), [true]);
       assert.deepStrictEqual(
         (yield* outbox(restarted)).map(({ environmentId }) => environmentId),
-        [host.environmentId, host.environmentId],
+        [host.environmentId, host.environmentId, host.environmentId],
       );
+
+      const withdraw = (id: string) =>
+        restarted.unqueueMessage({ id }).pipe(
+          Effect.flip,
+          Effect.map(({ _tag }) => _tag),
+        );
+      const first = (yield* outbox(restarted))[0]!.id;
+      const rivals = Array.from({ length: 2 }, () => restarted.claimMessage({ id: first }));
+      const won = yield* Effect.all(rivals, { concurrency: "unbounded" });
+      assert.deepStrictEqual(won.toSorted(), [false, true], "two windows at once: one sends");
+      assert.strictEqual(yield* withdraw(first), "ColleagueMessageSendingErrorFork");
+      // A sender that never came back frees its claim; delivery removes a claimed message.
+      yield* TestClock.adjust("1 minute");
+      assert.isTrue(yield* restarted.claimMessage({ id: first }));
+      yield* restarted.unqueueMessage({ id: first, delivered: true });
+      assert.strictEqual(yield* withdraw(first), "ColleagueMessageSendingErrorFork");
+      // A withdraw before any claim wins, and no window can claim it after.
+      yield* restarted.unqueueMessage({ id: fourth!.id });
+      assert.isFalse(yield* restarted.claimMessage({ id: fourth!.id }));
+      assert.deepStrictEqual(yield* texts(restarted), ["third"]);
 
       // Removing the colleague drops what waited for them, files included.
       yield* sam.colleagues.remove("colleague:jo");
