@@ -14,10 +14,13 @@ import {
 } from "@t3tools/contracts";
 import { msg } from "gt-react";
 
+import type { ComposerThreadTarget } from "~/composerDraftStore";
 import { connectionAtomRuntime } from "~/connection/runtime";
+import { readThreadShell } from "~/state/entities";
 import { serverEnvironment } from "~/state/server";
 import { environmentSession, readEnvironmentScope } from "~/state/session";
 import { environmentSnapshotAtom } from "~/state/shell";
+import { liftColleagueInboxVetoOnceFork } from "./colleagueInboxState.fork";
 
 export const threadSharesSubscription = createEnvironmentRpcSubscriptionAtomFamily(
   connectionAtomRuntime,
@@ -47,14 +50,24 @@ export const collaboratorRowControlsFork = (thread: { readonly collaboratorFork?
 export const archivedRowControlsFork = (thread: { readonly collaboratorFork?: string }) =>
   thread.collaboratorFork === undefined ? {} : { control: null, onContextMenu: undefined };
 
+const sharedToSend = (thread: { readonly collaboratorFork?: string } | null | undefined) =>
+  thread?.collaboratorFork === "send" || thread?.collaboratorFork === "approve";
+
 /** A collaborator's message is checked by the host's server, so browsing their inbox never blocks it. */
 export const readSendPermittedFork = (
   environmentId: EnvironmentId,
   thread: { readonly collaboratorFork?: string } | undefined,
-) =>
-  thread?.collaboratorFork === "send" ||
-  thread?.collaboratorFork === "approve" ||
-  readEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+) => sharedToSend(thread) || readEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+
+/** The same for the upload of that message's files: its next operate check skips the inbox veto. */
+export const permitSharedUploadFork = (job: {
+  readonly environmentId: EnvironmentId;
+  readonly draftTarget?: ComposerThreadTarget;
+}) => {
+  const target = job.draftTarget;
+  if (typeof target !== "object" || target.environmentId !== job.environmentId) return;
+  if (sharedToSend(readThreadShell(target))) liftColleagueInboxVetoOnceFork(job.environmentId);
+};
 
 const useHostSessionFork = (environmentId: EnvironmentId) =>
   useAtomValue(
