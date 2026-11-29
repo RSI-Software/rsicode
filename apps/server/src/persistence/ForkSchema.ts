@@ -19,10 +19,17 @@ const FORK_COLUMNS: ReadonlyArray<{
   { table: "fork_colleague_shares", column: "frozen_shell_json", definition: "TEXT" },
   // What a live share's collaborator messages may do: `send`, or `approve` to wait for the host.
   { table: "fork_colleague_shares", column: "access", definition: "TEXT" },
-  // `dismissed` once the host dismisses a collaborator's message; null while it waits.
+  // `dismissed` once the host dismisses a collaborator's message, `granted` once it grants an ask
+  // for access; null while it waits.
   { table: "fork_collaborator_messages", column: "outcome", definition: "TEXT" },
   // 1 when the collaborator chose "Ask the agent"; null sends it to be judged like any line.
   { table: "fork_collaborator_messages", column: "force_reply", definition: "INTEGER" },
+  // `send` when the row asks the host for that access instead of carrying a message.
+  { table: "fork_collaborator_messages", column: "asks_access", definition: "TEXT" },
+  // A waiting message's files, stored as its thread's; null for text only or once dismissed.
+  { table: "fork_collaborator_messages", column: "attachments_json", definition: "TEXT" },
+  // An offline colleague's queued message's files, stored on this server; null for text only.
+  { table: "fork_colleague_outbox", column: "attachments_json", definition: "TEXT" },
 ];
 
 /**

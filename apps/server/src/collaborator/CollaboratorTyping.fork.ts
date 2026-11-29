@@ -1,5 +1,5 @@
-// Fork-only (colleague-collab): who is writing in a shared thread's composer, with a read-only
-// copy of their draft. In memory only; a typist the server stops hearing from drops after `TYPING_TTL`.
+// Fork-only (colleague-collab): who is writing in a shared or team thread's composer, with a
+// read-only copy of their draft for those who joined. In memory only; a typist the server stops hearing from drops after `TYPING_TTL`.
 import type { CollaboratorTypingStateFork, CollaboratorTypistFork } from "@t3tools/contracts";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -20,7 +20,8 @@ const sameState = (a: CollaboratorTypingStateFork, b: CollaboratorTypingStateFor
   JSON.stringify(a) === JSON.stringify(b);
 
 interface TypingContext {
-  readonly shared: boolean;
+  /** `draft`: the viewer joined, by a hand share or as the host; `presence`: team access alone. */
+  readonly seen: "draft" | "presence" | undefined;
   /** Everyone the thread is shared with, in the order they joined. */
   readonly people: ReadonlyArray<string>;
   readonly you: string | undefined;
@@ -93,21 +94,31 @@ export const makeCollaboratorTyping = Effect.gen(function* () {
     start,
     stop,
     drop,
-    /** Everyone but `viewer` typing in the thread while `shared`, re-emitted only on a change. */
+    /**
+     * Everyone but `viewer` typing in the thread, re-emitted only on a change. A viewer who has
+     * not joined sees only who types, so a draft's keystrokes reach them as no change.
+     */
     state: (threadId: string, viewer: string, context: Stream.Stream<TypingContext>) =>
       Stream.zipLatestWith(
         context,
         SubscriptionRef.changes(ref),
-        ({ shared, people, you }, all): CollaboratorTypingStateFork => ({
-          shared,
-          typists: shared
-            ? all.flatMap((entry) =>
-                entry.threadId === threadId && entry.typist.subject !== viewer
-                  ? [entry.typist]
-                  : [],
-              )
-            : [],
-          ...(shared ? { people } : {}),
+        ({ seen, people, you }, all): CollaboratorTypingStateFork => ({
+          shared: seen === "draft",
+          ...(seen === "presence" ? { presenceOnly: true as const } : {}),
+          typists:
+            seen === undefined
+              ? []
+              : all.flatMap(({ threadId: id, typist: { draft, ...who } }) =>
+                  id !== threadId || who.subject === viewer
+                    ? []
+                    : seen === "draft"
+                      ? [draft === undefined ? who : { ...who, draft }]
+                      : // Presence hides the draft, so one of only citations, kept while idle, is not typing.
+                        draft === undefined || draft.text !== "" || draft.chips.length > 0
+                        ? [who]
+                        : [],
+                ),
+          ...(seen === "draft" ? { people } : {}),
           ...(you === undefined ? {} : { you, yourSubject: viewer }),
         }),
       ).pipe(Stream.changesWith(sameState)),
