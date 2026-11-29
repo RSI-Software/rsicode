@@ -1,6 +1,6 @@
 // Fork-only (colleague-collab): what the host did with a collaborator's message, shown to them.
 // A sent one marks the message, queued or in the transcript; a reply quotes it above the host's
-// answer; a dismissed one stays until cleared.
+// answer; a dismissed one, or an answered ask for Can send, stays until cleared.
 import { useAtomValue } from "@effect/atom-react";
 import {
   type CollaboratorMessageFork,
@@ -18,8 +18,8 @@ import { TimelineRowTimestamp } from "../chat/TimelineRowParts";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
-/** A dismissed message in the waiting list, with the way to clear it. */
-export function DismissedMessageFork({
+/** A dismissed message or answered ask in the waiting list, with the way to clear it. */
+export function AnsweredMessageFork({
   message,
   timestampFormat,
   busy,
@@ -31,11 +31,14 @@ export function DismissedMessageFork({
   readonly onClear: () => void;
 }) {
   const gt = useGT();
+  const granted = message.outcome === "granted";
   return (
     <li className="flex w-full flex-col items-end gap-1">
       <div className="flex min-w-0 max-w-[80%] flex-col rounded-2xl border border-dashed border-border px-3 py-2 text-muted-foreground/70 text-sm">
         <p className="whitespace-pre-wrap wrap-anywhere">
-          {assistantCitationsToPlainText(message.text)}
+          {message.asksAccessFork
+            ? gt("You asked for Can send")
+            : assistantCitationsToPlainText(message.text)}
         </p>
       </div>
       <div className="flex items-center gap-0.5 pe-1 text-muted-foreground text-xs">
@@ -47,8 +50,18 @@ export function DismissedMessageFork({
           />
         </span>
         <span className="flex items-center gap-1 px-1">
-          <CircleSlashIcon aria-hidden className="size-3" />
-          <T>Dismissed by the host</T>
+          {granted ? (
+            <CheckIcon aria-hidden className="size-3" />
+          ) : (
+            <CircleSlashIcon aria-hidden className="size-3" />
+          )}
+          {granted ? (
+            gt("Granted by the host")
+          ) : message.asksAccessFork ? (
+            gt("Declined by the host")
+          ) : (
+            <T>Dismissed by the host</T>
+          )}
         </span>
         <Tooltip>
           <TooltipTrigger
@@ -57,7 +70,9 @@ export function DismissedMessageFork({
                 size="icon-xs"
                 variant="ghost-muted"
                 disabled={busy}
-                aria-label={gt("Clear dismissed message")}
+                aria-label={
+                  message.asksAccessFork ? gt("Clear answer") : gt("Clear dismissed message")
+                }
                 onClick={onClear}
               />
             }
@@ -73,12 +88,12 @@ export function DismissedMessageFork({
   );
 }
 
-/** The waiting list's name: how many still wait, or that the host dismissed them all. */
+/** The waiting list's name: how many still wait, or that the host answered them all. */
 export function useWaitingListLabelFork(messages: ReadonlyArray<CollaboratorMessageFork>) {
   const gt = useGT();
   const count = messages.filter((message) => message.outcome === undefined).length;
   return count === 0
-    ? gt("Messages the host dismissed")
+    ? gt("Answered by the host")
     : gt(
         "{count, plural, one {{count} message waiting for the host} other {{count} messages waiting for the host}}",
         { count },
