@@ -162,6 +162,7 @@ import {
   type SidebarRowLine,
   type SidebarRowToken,
 } from "./sidebarRowLayout";
+import { COMPACT_GROUP_ROW_LAYOUT_FORK, groupRowLayoutFork } from "./SidebarThreadRow.fork"; // fork-hook: thread-ordering/group-compact-layout-import
 import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
@@ -606,7 +607,15 @@ export function SortableThreadRow(
         : liveThread;
   const cardFork = useThreadWithCollaboratorRequestsFork(thread); // fork-hook: colleague-collab/sidebar-row-requests
   // Keyed by variant so a card/slim switch remounts the row.
-  return <SidebarThreadRow key={rowProps.variant} {...rowProps} thread={cardFork} sortable={bag} />; // fork-hook: colleague-collab/sidebar-row-requests
+  return (
+    <SidebarThreadRow
+      key={rowProps.variant}
+      {...rowProps}
+      layout={groupRowLayoutFork(rowProps, cardFork)} // fork-hook: thread-ordering/group-compact-layout
+      thread={cardFork}
+      sortable={bag}
+    />
+  ); // fork-hook: colleague-collab/sidebar-row-requests
 }
 export type SidebarSweepAction = "settle" | "unsettle" | "unsnooze";
 const dropVerbBadge: Record<SidebarDropVerb, ReactNode> = {
@@ -889,8 +898,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   const isUnread = hasUnseenCompletion({ ...thread, lastVisitedAt });
   const status = resolveSidebarRowStatus({ ...thread, lastVisitedAt });
-  const groupCompactFork =
-    props.groupCompact === true && (status === "working" || status === "waiting"); // fork-hook: thread-ordering/group-compact
+  const groupCompactFork = props.layout === COMPACT_GROUP_ROW_LAYOUT_FORK; // fork-hook: thread-ordering/group-compact-layout
   const lastVisitedDate = lastVisitedAt === undefined ? null : parseTimestampDate(lastVisitedAt);
   const wokeAtDate = props.wokeAt === null ? null : parseTimestampDate(props.wokeAt);
   const isWoke =
