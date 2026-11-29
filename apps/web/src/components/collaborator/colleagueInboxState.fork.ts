@@ -53,6 +53,35 @@ export const inboxProjectKeysFork = (
   );
 };
 
+/** Team is offered while I have a saved colleague or a team project, so removing the last colleague keeps it. */
+export const teamInboxAvailableFork = (
+  colleagueCount: number,
+  projects: readonly Pick<InboxProjectFork, "teamFork">[],
+) => colleagueCount > 0 || projects.some((project) => project.teamFork === true);
+
+/**
+ * Overrides boring mode's `keepEmptyFolders` outside My inbox: an empty folder stays only when the
+ * view's project scope holds one of its projects, so Team and a colleague's skip my pinned folders.
+ */
+export const inboxEmptyFoldersFork = (
+  view: InboxViewFork,
+  scopedProjectKeys: ReadonlySet<string> | null,
+  keepsChosen: boolean,
+) =>
+  view === "mine"
+    ? {}
+    : {
+        keepEmptyFolders: (group: {
+          readonly pinned: boolean;
+          readonly archived: boolean;
+          readonly memberProjectRefs: readonly { environmentId: string; projectId: string }[];
+        }) =>
+          (keepsChosen || (group.pinned && !group.archived)) &&
+          group.memberProjectRefs.some(
+            (ref) => scopedProjectKeys?.has(`${ref.environmentId}:${ref.projectId}`) ?? true,
+          ),
+      };
+
 const vetoes = (
   view: InboxViewFork,
   environmentId: EnvironmentId | null,
