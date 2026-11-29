@@ -101,6 +101,7 @@ Its slot reads **Agent stayed quiet**; choose **Ask the agent** to get an answer
 A message to a colleague's thread while their machine is offline **waits on yours**, marked **Sends when Alex is back**.
 It goes **once they are back**, in order, while **your app is open**.
 Its **images and files** wait with it; to change one, **Withdraw** the message and send it again.
+**Withdraw** works until any of your windows **starts sending** it.
 If they stop sharing first, it reads **Not sent: no longer shared**, with **Copy** and **Remove**.
 
 ## Stop sharing
