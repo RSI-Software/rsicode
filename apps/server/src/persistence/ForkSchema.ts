@@ -30,6 +30,8 @@ const FORK_COLUMNS: ReadonlyArray<{
   { table: "fork_collaborator_messages", column: "attachments_json", definition: "TEXT" },
   // An offline colleague's queued message's files, stored on this server; null for text only.
   { table: "fork_colleague_outbox", column: "attachments_json", definition: "TEXT" },
+  // Until when one sender holds a queued message to deliver it; null while no one does.
+  { table: "fork_colleague_outbox", column: "claimed_until", definition: "TEXT" },
 ];
 
 /**

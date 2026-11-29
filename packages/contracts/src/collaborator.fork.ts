@@ -489,7 +489,18 @@ export const ColleagueQueueMessageInputFork = Schema.Struct({
 });
 export type ColleagueQueueMessageInputFork = typeof ColleagueQueueMessageInputFork.Type;
 
-export const ColleagueUnqueueMessageInputFork = Schema.Struct({ id: TrimmedNonEmptyString });
+export const ColleagueUnqueueMessageInputFork = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  /** Its sender's removal after delivery, which a claim does not stop. */
+  delivered: Schema.optional(Schema.Literal(true)),
+});
+export type ColleagueUnqueueMessageInputFork = typeof ColleagueUnqueueMessageInputFork.Type;
+
+/** Claims a queued message for one sender. */
+export const ColleagueClaimMessageInputFork = Schema.Struct({
+  id: TrimmedNonEmptyString,
+});
+export type ColleagueClaimMessageInputFork = typeof ColleagueClaimMessageInputFork.Type;
 
 /** One id for a collaborator message on either path, so the thread's receipt sees it once. */
 export const collaboratorMessageCommandId = (id: string) => `collaborator-message:${id}`;
@@ -510,6 +521,7 @@ export class ColleagueStorageErrorFork extends Schema.TaggedError<ColleagueStora
       Schema.Literals([
         "claim-attachments",
         "queue-message",
+        "claim-message",
         "remove-message",
         "read-outbox",
         "rename",
@@ -641,8 +653,19 @@ export class ColleagueUnknownShapeErrorFork extends Schema.TaggedError<Colleague
   }
 }
 
+/** A withdraw that came after a sender claimed the message. */
+export class ColleagueMessageSendingErrorFork extends Schema.TaggedError<ColleagueMessageSendingErrorFork>()(
+  "ColleagueMessageSendingErrorFork",
+  { queueId: Schema.String },
+) {
+  override get message(): string {
+    return "That message is already sending.";
+  }
+}
+
 export const ColleagueErrorFork = Schema.Union([
   ColleagueMissingErrorFork,
+  ColleagueMessageSendingErrorFork,
   ColleagueStorageErrorFork,
   ColleagueSelfErrorFork,
   ColleagueOwnGrantErrorFork,
