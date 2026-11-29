@@ -117,6 +117,7 @@ import {
   useInboxProjectKeysFork,
   useInboxSidebarThreadsFork,
 } from "./collaborator/ColleagueInbox.fork"; // fork-hook: colleague-collab/inbox-import
+import { inboxEmptyFoldersFork } from "./collaborator/colleagueInboxState.fork"; // fork-hook: colleague-collab/inbox-empty-folders-import
 import { openProjectWindowFork } from "./Sidebar.fork"; // fork-hook: multi-window/sidebar-open-window-import
 import { SidebarOpenProjectWindowButtonFork } from "./Sidebar.fork"; // fork-hook: multi-window/sidebar-open-window-button-import
 import { useWindowSidebarScopeSeed } from "../windowSidebarScope.fork"; // fork-hook: multi-window/window-sidebar-scope-seed-import
@@ -1528,6 +1529,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       : null,
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
+    ...inboxEmptyFoldersFork(
+      colleagueInboxFork.view,
+      scopedProjectKeys,
+      scopedProjectGroups.length > 0,
+    ), // fork-hook: colleague-collab/inbox-empty-folders
     threadGroups, // fork-hook: thread-ordering/group-working-input
   });
   const threadGroupKey = (thread: EnvironmentThreadShell) =>
