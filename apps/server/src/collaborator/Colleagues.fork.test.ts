@@ -114,6 +114,8 @@ interface Server {
   pairingGate: Effect.Effect<void>;
   /** Revokes a session as Settings → Connections does, announcing it. */
   readonly revoke: (sessionId: string) => Effect.Effect<void>;
+  /** Announces an app of this subject connecting, as its websocket opening does. */
+  readonly appConnects: (subject: string) => Effect.Effect<void>;
   /** Saves a display name in Settings → Sharing & access. */
   readonly goBy: (name: string) => Effect.Effect<void>;
   /** Takes one per colleague's name this server has heard and answered. */
@@ -130,6 +132,8 @@ interface Server {
 const network = new Map<string, Server>();
 /** Each colleague call made, as `origin path`. */
 const calls: Array<string> = [];
+/** Takes each colleague call that found no server, as `origin path`; each `servers` makes it anew. */
+let unanswered: Queue.Queue<string>;
 
 const json = (request: Parameters<typeof HttpClientResponse.fromWeb>[0], response: Response) =>
   Effect.succeed(HttpClientResponse.fromWeb(request, response));
@@ -139,7 +143,13 @@ const networkClient = HttpClient.make((request) => {
   const url = new URL(request.url);
   calls.push(`${url.origin} ${url.pathname}`);
   const server = network.get(url.origin);
-  if (server === undefined) return json(request, new Response(null, { status: 404 }));
+  if (server === undefined) {
+    // A new link's tunnel probe lands here too, and is no colleague's call.
+    return Queue.offer(unanswered, `${url.origin} ${url.pathname}`).pipe(
+      Effect.when(Effect.succeed(url.pathname.startsWith("/api/fork/colleague/"))),
+      Effect.andThen(json(request, new Response(null, { status: 404 }))),
+    );
+  }
   if (url.pathname === "/.well-known/t3/environment") {
     return json(request, Response.json({ environmentId: server.environmentId }));
   }
@@ -177,7 +187,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
   const links: Server["links"] = [];
   const secrets: Server["secrets"] = new Map();
   let issued = 0;
-  const removed = yield* Queue.unbounded<SessionStore.SessionCredentialChange>();
+  const sessionChanges = yield* Queue.unbounded<SessionStore.SessionCredentialChange>();
   const dropSession = (sessionId: string) =>
     Effect.sync(() => {
       for (const [token, session] of sessions) {
@@ -185,7 +195,10 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
       }
     }).pipe(
       Effect.andThen(
-        Queue.offer(removed, { type: "clientRemoved", sessionId: AuthSessionId.make(sessionId) }),
+        Queue.offer(sessionChanges, {
+          type: "clientRemoved",
+          sessionId: AuthSessionId.make(sessionId),
+        }),
       ),
     );
   const auth = Layer.mock(EnvironmentAuth.EnvironmentAuth)({
@@ -223,7 +236,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
   const sessionStore = Layer.mock(SessionStore.SessionStore)({
     cookieName: "unused",
     legacyCookieName: undefined,
-    streamChanges: Stream.fromQueue(removed),
+    streamChanges: Stream.fromQueue(sessionChanges),
   });
   const secretStore = Layer.mock(ServerSecretStore.ServerSecretStore)({
     get: (key) => Effect.succeed(Option.fromNullishOr(secrets.get(key))),
@@ -294,6 +307,11 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     secrets,
     pairingGate: Effect.void,
     revoke: (sessionId) => dropSession(sessionId),
+    appConnects: (subject) =>
+      Queue.offer(sessionChanges, {
+        type: "clientUpserted",
+        clientSession: { subject, connected: true } as never,
+      }),
     goBy: (name) =>
       Ref.set(displayName, name).pipe(
         Effect.andThen(currentSettings),
@@ -347,6 +365,7 @@ const accept = Effect.fn("accept")(function* (
 const servers = Effect.gen(function* () {
   network.clear();
   calls.length = 0;
+  unanswered = yield* Queue.unbounded<string>();
   const host = yield* makeServer("host", 3801);
   const sam = yield* makeServer("sam", 3802);
   yield* host.shares.shareWith({ threadId: "host-thread", subject: samApp.subject, name: "Sam" });
@@ -599,7 +618,7 @@ it.effect("removing a colleague ends their access on both sides", () =>
   ),
 );
 
-it.effect("a display name saved on one side renames them on the other, shares included", () =>
+it.effect("a display name reaches the other side, shares included, even one missed offline", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam } = yield* acceptedInvite;
@@ -608,6 +627,18 @@ it.effect("a display name saved on one side renames them on the other, shares in
       yield* Queue.take(host.heardNames);
       assert.strictEqual((yield* host.colleagues.list)[0]?.name, "Sam Lee");
       assert.strictEqual(host.shares.nameOf("colleague:sam"), "Sam Lee");
+
+      network.delete(sam.origin);
+      yield* host.goBy("Jo Lee");
+      assert.strictEqual(
+        yield* Queue.take(unanswered),
+        `${sam.origin} ${COLLEAGUE_NAME_ROUTE_FORK}`,
+      );
+
+      network.set(sam.origin, sam);
+      yield* host.appConnects("colleague:sam");
+      yield* Queue.take(sam.heardNames);
+      assert.strictEqual((yield* sam.colleagues.list)[0]?.name, "Jo Lee");
     }),
   ),
 );
