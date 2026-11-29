@@ -14,12 +14,13 @@ import {
   inboxProjectKeysFork,
   type InboxViewFork,
   inboxThreadsFork,
+  teamInboxAvailableFork,
 } from "./colleagueInboxState.fork";
 import type { CollaboratorRequestShellFork } from "./collaboratorRequests.logic.fork";
 import { colleaguesAtom, colleaguesServedFork } from "~/state/colleagues.fork";
 import { useThreadsWithCollaboratorRequestsFork } from "./useCollaboratorRequests.fork";
 
-/** The saved colleagues and the view the sidebar shows; with none saved, or one removed, mine. */
+/** The saved colleagues and the view the sidebar shows; a removed colleague's, or an unavailable Team, falls back to mine. */
 export function useColleagueInboxFork() {
   const primary = usePrimaryEnvironmentId();
   const served = colleaguesServedFork(useServerConfigs(), primary);
@@ -28,11 +29,12 @@ export function useColleagueInboxFork() {
       served && primary !== null ? colleaguesAtom(primary) : null,
       selectEnvironmentQueryData,
     ) ?? [];
+  const teamAvailable = teamInboxAvailableFork(colleagues.length, useProjects());
   const stored = useAtomValue(colleagueInboxAtom);
   const browsing = colleagues.find((colleague) => colleague.environmentId === stored) ?? null;
   const view: InboxViewFork =
-    browsing?.environmentId ?? (stored === "team" && colleagues.length > 0 ? "team" : "mine");
-  return { colleagues, browsing, view };
+    browsing?.environmentId ?? (stored === "team" && teamAvailable ? "team" : "mine");
+  return { colleagues, browsing, view, teamAvailable };
 }
 
 type ColleagueInboxFork = ReturnType<typeof useColleagueInboxFork>;
@@ -54,7 +56,7 @@ export const useInboxProjectKeysFork = (
 export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueInboxFork }) {
   const gt = useGT();
   const browse = useAtomSet(colleagueInboxAtom);
-  if (inbox.colleagues.length === 0) return null;
+  if (!inbox.teamAvailable) return null;
   const items: Record<string, string> = {
     mine: gt("My inbox"),
     team: gt("Team"),
