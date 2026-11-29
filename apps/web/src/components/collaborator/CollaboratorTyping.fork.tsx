@@ -1,5 +1,6 @@
 // Fork-only (colleague-collab): each other person's unsent draft, read-only, above a shared thread's
-// composer. Each side sends its draft while editing it; nobody edits another's.
+// composer. Each side sends its draft while editing it; nobody edits another's. A team thread
+// nobody joined shows only who is typing.
 import { RegistryContext } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -16,7 +17,7 @@ import {
   WS_METHODS,
 } from "@t3tools/contracts";
 import { msg, useGT, useMessages } from "gt-react";
-import { useContext, useEffect } from "react";
+import { useContext, useEffect, useRef } from "react";
 
 import {
   type ComposerThreadTarget,
@@ -71,7 +72,7 @@ interface TypingThread {
 export const typingServedFork = (access: OrchestrationV2ThreadShell["collaboratorFork"]) =>
   access !== "frozen" && access !== "read";
 
-/** One idle subscription per open thread; heartbeats only while the server says it is shared. */
+/** One idle subscription per open thread; heartbeats only while the server says someone sees it. */
 export function CollaboratorTypingFork({
   thread,
   draftTarget,
@@ -105,17 +106,19 @@ function ThreadTyping({
   const state = useEnvironmentQuery(
     typingSubscription({ environmentId, input: { threadId } }),
   ).data;
-  const shared = state?.shared === true;
+  const seen = state?.shared === true ? "draft" : state?.presenceOnly === true ? "presence" : null;
   const typists = state?.typists ?? [];
+  // Survives the restart when someone joins, so a draft being written shows at once.
+  const editedAtRef = useRef(Number.NEGATIVE_INFINITY);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sends the draft from the store outside React, so keystrokes never re-render; unsharing or unmount stops
   useEffect(() => {
-    if (!shared) return;
+    if (seen === null) return;
     const target = editDraftId ?? scopeThreadRef(environmentId, threadId);
     const readDraft = () => useComposerDraftStore.getState().getComposerDraft(target);
     // This composer's own slot, so a person's other devices never replace or stop its draft.
     const device = randomUUID();
-    const send = (input: { typing: true; draft: CollaboratorDraftFork } | { typing: false }) =>
+    const send = (input: { typing: boolean; draft?: CollaboratorDraftFork }) =>
       runAtomCommand(
         registry,
         setTypingCommand,
@@ -126,7 +129,6 @@ function ThreadTyping({
     // Whether the server holds this draft, so emptying it must say so.
     let open = false;
     let sentAt = Number.NEGATIVE_INFINITY;
-    let editedAt = Number.NEGATIVE_INFINITY;
     let sending = false;
     let pending = false;
     let closed = false;
@@ -146,12 +148,21 @@ function ThreadTyping({
         pending = true;
         return;
       }
-      const draft = withinActive(collaboratorDraftFork(source, threadId), Date.now() - editedAt);
+      const active = withinActive(
+        collaboratorDraftFork(source, threadId),
+        Date.now() - editedAtRef.current,
+      );
+      // Presence says only that someone types, which cited passages alone are not.
+      const draft =
+        seen === "draft" || active === null || active.text !== "" || active.chips.length > 0
+          ? active
+          : null;
       if (draft === null && !open) return;
       open = draft !== null;
       sending = true;
       sentAt = Date.now();
-      void send(draft === null ? { typing: false } : { typing: true, draft }).then(() => {
+      const input = seen === "draft" && draft !== null ? { typing: true, draft } : { typing: open };
+      void send(input).then(() => {
         sending = false;
         if (closed) return;
         if (pending) {
@@ -166,7 +177,7 @@ function ThreadTyping({
       const next = readDraft();
       if (next === source) return;
       source = next;
-      editedAt = Date.now();
+      editedAtRef.current = Date.now();
       flushAfter(throttled());
     });
     // A draft already open, as after a reload, shares its citations without waiting for an edit.
@@ -177,7 +188,7 @@ function ThreadTyping({
       unsubscribe();
       if (open) void send({ typing: false });
     };
-  }, [registry, environmentId, threadId, editDraftId, shared]);
+  }, [registry, environmentId, threadId, editDraftId, seen]);
 
   // A draft of only this thread's citations shows on the cited passages instead.
   const writing = typists.filter(

@@ -44,7 +44,8 @@ export const makeWsRpcHandlersFork = Effect.fn("makeWsRpcHandlersFork")(function
     "threadGroups.subscribeFork": () => threadGroups.changes,
     "threadGroups.mutateFork": (mutation) => threadGroups.mutate(mutation),
     "collaborator.shareThreadFork": (input) => collaborators.share(input),
-    "collaborator.threadSharesFork": (input) => collaborators.threadShares(input.threadId),
+    "collaborator.subscribeThreadSharesFork": (input) =>
+      collaborators.threadShares(input.threadId, session.subject),
     "collaborator.unshareThreadFork": (input) => collaborators.unshare(input),
     "collaborator.setAccessFork": (input) => collaborators.setAccess(input),
     "collaborator.subscribeMessagesFork": () =>
@@ -53,6 +54,8 @@ export const makeWsRpcHandlersFork = Effect.fn("makeWsRpcHandlersFork")(function
       collaborators.messageHandlers(null)["collaborator.submitMessageFork"](input),
     "collaborator.resolveMessageFork": (input) =>
       collaborators.messageHandlers(null)["collaborator.resolveMessageFork"](input),
+    "collaborator.setJoinedFork": (input) =>
+      collaborators.messageHandlers(null)["collaborator.setJoinedFork"](input),
     "collaborator.setTypingFork": (input) =>
       collaborators.typingHandlers(null)["collaborator.setTypingFork"](input),
     "collaborator.subscribeTypingFork": (input) =>
