@@ -3,10 +3,12 @@
 import {
   AuthOrchestrationReadScope,
   COLLEAGUE_FORGET_ROUTE_FORK,
+  COLLEAGUE_NAME_ROUTE_FORK,
   COLLEAGUE_PAIR_CLIENT_ROUTE_FORK,
   COLLEAGUE_THREAD_ROUTE_FORK,
   COLLEAGUE_THREADS_ROUTE_FORK,
   type ColleagueErrorFork,
+  ColleagueNameFork,
   ColleagueThreadInputFork,
   ColleagueThreadsInputFork,
 } from "@t3tools/contracts";
@@ -27,6 +29,7 @@ const route = <A>(
   answer: (
     colleagues: Colleagues.ColleaguesFork["Service"],
     session: EnvironmentAuth.AuthenticatedSession,
+    request: HttpServerRequest.HttpServerRequest,
   ) => Effect.Effect<A, ColleagueErrorFork>,
 ) =>
   HttpRouter.add(
@@ -42,7 +45,7 @@ const route = <A>(
         Effect.succeed(json({ error: error.message }, 403));
       const failed = (error: ColleagueErrorFork) =>
         Effect.succeed(json({ error: error.message }, 500));
-      return yield* answer(colleagues, session.value).pipe(
+      return yield* answer(colleagues, session.value, request).pipe(
         Effect.map((body) => json(body ?? {})),
         Effect.catchTags({
           ColleagueMissingErrorFork: refused,
@@ -112,6 +115,14 @@ export const routeLayerFork = Layer.mergeAll(
     colleagues.issueClientPairing(session),
   ),
   route(COLLEAGUE_FORGET_ROUTE_FORK, (colleagues, session) => colleagues.forget(session.subject)),
+  // A name that does not decode is no name: the caller still hears this side's.
+  route(COLLEAGUE_NAME_ROUTE_FORK, (colleagues, session, request) =>
+    request.json.pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(ColleagueNameFork)),
+      Effect.orElseSucceed((): ColleagueNameFork => ({})),
+      Effect.flatMap((input) => colleagues.exchangeName(session.subject, input)),
+    ),
+  ),
   readRoute(COLLEAGUE_THREADS_ROUTE_FORK, ColleagueThreadsInputFork, (reads, subject, input) =>
     reads.list(subject, input),
   ),

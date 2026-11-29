@@ -18,6 +18,6 @@ export const colleaguesSearchItemsFork = [
     id: "colleagues",
     title: msg("Colleagues"),
     to: "/settings/access",
-    searchTerms: [msg("saved colleagues people shared threads remove collaborator")],
+    searchTerms: [msg("saved colleagues people shared threads remove collaborator display name")],
   },
 ] as const;

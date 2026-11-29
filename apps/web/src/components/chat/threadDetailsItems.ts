@@ -87,6 +87,8 @@ export const THREAD_DETAILS_BLOCKS = [
   { id: "branch", group: "versionControl", label: msg("Branch and pull request") },
   { id: "git", group: "versionControl", label: msg("Git actions") },
   { id: "repositories", group: "versionControl", label: msg("Repositories") },
+  { id: "artifacts", group: null, label: msg("Artifacts") }, // fork-hook: colleague-collab/details-artifacts-order
+  { id: "collaborators", group: null, label: msg("Collaborators") }, // fork-hook: colleague-collab/details-order
   {
     id: "servers",
     group: null,
