@@ -20,7 +20,6 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { colleaguesAtom, colleaguesServedFork } from "~/state/colleagues.fork";
 import { useServerConfigs } from "~/state/entities";
 import {
-  readEnvironment,
   readPrimaryEnvironmentId,
   useEnvironments,
   usePrimaryEnvironmentId,
@@ -32,6 +31,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { waitForAtomValue } from "~/state/waitForAtomValue";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { createColleagueAttacherFork } from "./colleagueAttach.fork";
+import { ColleagueNameDialogHostFork } from "./ColleagueNameDialog.fork";
 import { ColleagueCopiesSyncFork } from "./colleagueCopy.fork";
 import { closeColleagueInboxFork } from "./colleagueInboxState.fork";
 import { createColleagueReconcilerFork, type KnownColleagueFork } from "./colleagueReconcile.fork";
@@ -87,7 +87,7 @@ export function useSaveColleagueFork() {
   const saveColleague = async (
     sharer: EnvironmentId,
     colleagueInvite: string,
-    sharerName?: string,
+    name: string,
   ): Promise<void> => {
     const own = readPrimaryEnvironmentId();
     if (own === null || own === sharer) return;
@@ -99,7 +99,6 @@ export function useSaveColleagueFork() {
       timeoutMs: SHARER_TIMEOUT_MS,
     });
     const configs = appAtomRegistry.get(environmentServerConfigsAtom);
-    const name = sharerName ?? readEnvironment(sharer)?.label ?? sharer;
     const fail = (description: string, canRetry = true) => {
       const toastId = toastManager.add(
         stackedThreadToast({
@@ -112,7 +111,7 @@ export function useSaveColleagueFork() {
               children: gt("Retry"),
               onClick: () => {
                 toastManager.close(toastId);
-                void saveColleague(sharer, colleagueInvite, sharerName);
+                void saveColleague(sharer, colleagueInvite, name);
               },
             },
           }),
@@ -147,7 +146,7 @@ export function useSaveColleagueFork() {
       invited._tag === "Success" && saved._tag === "Success"
         ? await connect({
             environmentId: own,
-            // The name the sharer goes by; an older server, or no name set, leaves the link's.
+            // The name the sharer goes by; an older server, or no name set, leaves the one given.
             input: {
               subject: invited.value.subject,
               name: saved.value.name ?? name,
@@ -171,7 +170,7 @@ export function useSaveColleagueFork() {
             children: gt("Retry"),
             onClick: () => {
               toastManager.close(toastId);
-              void saveColleague(sharer, colleagueInvite, sharerName);
+              void saveColleague(sharer, colleagueInvite, name);
             },
           },
         }),
@@ -293,7 +292,8 @@ function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
 
 /**
  * Adds each saved colleague's environment the catalog lacks, through a one-time client pairing,
- * and forgets one whose colleague was removed. Copies of shared threads follow any server.
+ * and forgets one whose colleague was removed. Copies of shared threads follow any server, and so
+ * does the dialog naming an invite's host.
  */
 export function ColleaguesAttachSyncFork() {
   const primary = usePrimaryEnvironmentId();
@@ -302,6 +302,7 @@ export function ColleaguesAttachSyncFork() {
     Fragment,
     null,
     createElement(ColleagueCopiesSyncFork),
+    createElement(ColleagueNameDialogHostFork),
     primary === null || !colleaguesServedFork(configs, primary)
       ? null
       : createElement(AttachColleagues, { key: primary, environmentId: primary }),
