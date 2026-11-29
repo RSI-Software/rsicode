@@ -43,6 +43,8 @@ import {
   type ColleagueSaveResultFork,
   type ColleagueShareThreadInputFork,
   ColleagueStorageErrorFork,
+  type ColleagueClaimMessageInputFork,
+  type ColleagueUnqueueMessageInputFork,
   ColleagueUnknownShapeErrorFork,
   AuthSessionId,
   EnvironmentId,
@@ -237,7 +239,13 @@ export class ColleaguesFork extends Context.Service<
       input: ColleagueQueueMessageInputFork,
     ) => Effect.Effect<void, ColleagueErrorFork>;
     /** Removes a queued message: delivered, withdrawn, or taken back to edit. */
-    readonly unqueueMessage: (id: string) => Effect.Effect<void, ColleagueErrorFork>;
+    readonly unqueueMessage: (
+      input: ColleagueUnqueueMessageInputFork,
+    ) => Effect.Effect<void, ColleagueErrorFork>;
+    /** Hands a queued message to one sender at a time; true when the caller sends it. */
+    readonly claimMessage: (
+      input: ColleagueClaimMessageInputFork,
+    ) => Effect.Effect<boolean, ColleagueErrorFork>;
     /**
      * The threads each named or saved colleague's server lets this one read, as their grant here.
      * Read-only. One colleague failing leaves the others readable.
@@ -819,6 +827,7 @@ const make = Effect.gen(function* () {
     outbox: outbox.changes,
     queueMessage,
     unqueueMessage: outbox.unqueue,
+    claimMessage: outbox.claim,
     invite,
     save,
     connect,
