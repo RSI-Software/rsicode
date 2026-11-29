@@ -137,6 +137,7 @@ import {
   CollaboratorUnshareThreadInputFork,
   ColleagueClientPairingFork,
   ColleagueConnectInputFork,
+  ColleagueClaimMessageInputFork,
   ColleagueErrorFork,
   ColleagueFork,
   ColleagueForkThreadErrorFork,
@@ -178,6 +179,7 @@ export const collaboratorRpcFork = {
     colleagueSubscribeOutboxFork: "colleague.subscribeOutboxFork",
     colleagueQueueMessageFork: "colleague.queueMessageFork",
     colleagueUnqueueMessageFork: "colleague.unqueueMessageFork",
+    colleagueClaimMessageFork: "colleague.claimMessageFork",
     colleagueForkThreadFork: "colleague.forkThreadFork",
   } as const,
   rpcs: [
@@ -296,6 +298,12 @@ export const collaboratorRpcFork = {
     }),
     Rpc.make("colleague.unqueueMessageFork", {
       payload: ColleagueUnqueueMessageInputFork,
+      error: Schema.Union([ColleagueErrorFork, EnvironmentAuthorizationError]),
+    }),
+    // True when this sender may deliver the message now; withdraws wait out its claim.
+    Rpc.make("colleague.claimMessageFork", {
+      payload: ColleagueClaimMessageInputFork,
+      success: Schema.Boolean,
       error: Schema.Union([ColleagueErrorFork, EnvironmentAuthorizationError]),
     }),
     // Forks a colleague's thread, from this client's copy of it, into a project on this server.

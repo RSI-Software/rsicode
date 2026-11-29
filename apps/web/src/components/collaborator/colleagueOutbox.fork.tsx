@@ -77,13 +77,17 @@ const unqueueCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "colleagues:unqueue-message",
   tag: WS_METHODS.colleagueUnqueueMessageFork,
 });
+const claimCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "colleagues:claim-message",
+  tag: WS_METHODS.colleagueClaimMessageFork,
+});
 
 type ComposerAttachment = ComposerImageAttachment | ComposerFileAttachment;
 
 /** A queued message's file that did not reach its server; `message` is the sender's copy. */
 class QueuedAttachmentErrorFork extends Schema.TaggedError<QueuedAttachmentErrorFork>()(
   "QueuedAttachmentErrorFork",
-  { message: Schema.String },
+  { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {}
 
 /** Uploads every attachment's bytes to `to`, or fails with what to tell the sender. */
@@ -101,7 +105,10 @@ const uploadAllCommand = createRuntimeCommand(connectionAtomRuntime, {
       });
       return file === null
         ? Effect.fail(missing)
-        : Effect.tryPromise({ try: () => file.arrayBuffer(), catch: () => missing }).pipe(
+        : Effect.tryPromise({
+            try: () => file.arrayBuffer(),
+            catch: (cause) => new QueuedAttachmentErrorFork({ message: missing.message, cause }),
+          }).pipe(
             Effect.flatMap((bytes) =>
               upload(
                 { type, id: ChatAttachmentId.make(attachment.id), name, mimeType, sizeBytes },
@@ -155,7 +162,7 @@ function uploadEach<A, E, R>(
   ).pipe(Effect.tapError(() => Effect.sync(() => dropUploads(to, made))));
 }
 
-/** Deletes pending uploads a send did not use. */
+/** Deletes pending uploads; a server that accepts a send keeps its own copies. */
 function dropUploads(environmentId: EnvironmentId, attachments: ReadonlyArray<ChatAttachment>) {
   for (const { id } of attachments) {
     deletePendingAttachmentUpload({
@@ -184,17 +191,17 @@ const heldAtom = Atom.make<
   ReadonlyMap<string, { readonly tries: number; readonly retryAt: number }>
 >(new Map()).pipe(Atom.keepAlive, Atom.withLabel("colleagues:outbox-held"));
 
-/** Holds a message after a failure; true the first time, when the sender should hear of it. */
-function hold(id: string) {
+/**
+ * Holds a message after a failure; true the first time, when the sender should hear of it. One
+ * another window sends, or one withdrawn, waits without counting as a failure.
+ */
+function hold(id: string, failed = true) {
   const held = appAtomRegistry.get(heldAtom);
-  const tries = (held.get(id)?.tries ?? 0) + 1;
-  const wait = Math.min(FIRST_RETRY_MS * 2 ** (tries - 1), LAST_RETRY_MS);
+  const tries = (held.get(id)?.tries ?? 0) + (failed ? 1 : 0);
+  const wait = Math.min(FIRST_RETRY_MS * 2 ** Math.max(tries - 1, 0), LAST_RETRY_MS);
   appAtomRegistry.set(heldAtom, new Map(held).set(id, { tries, retryAt: Date.now() + wait }));
-  return tries === 1;
+  return failed && tries === 1;
 }
-
-// Withdrawn here, so a flush checks it before the outbox stream catches up.
-const withdrawn = new Set<string>();
 
 function release(ids: ReadonlyArray<string>) {
   const held = new Map(appAtomRegistry.get(heldAtom));
@@ -233,7 +240,8 @@ export function useColleagueOutboxFork(
   const { environments } = useEnvironments();
   const queue = useAtomCommand(queueCommand, quiet);
   const uploadAll = useAtomCommand(uploadAllCommand, quiet);
-  const unqueue = useAtomCommand(unqueueCommand);
+  const gt = useGT();
+  const unqueue = useAtomCommand(unqueueCommand, quiet);
   const queued = useOutbox(server).filter(
     (message) => message.environmentId === thread?.environmentId && message.threadId === thread.id,
   );
@@ -278,9 +286,18 @@ export function useColleagueOutboxFork(
     /** Resolves true once the message left the queue. */
     unqueue: async (id: string) => {
       if (server === null) return false;
-      const left = (await unqueue({ environmentId: server, input: { id } }))._tag === "Success";
-      if (left) withdrawn.add(id);
-      return left;
+      const result = await unqueue({ environmentId: server, input: { id } });
+      if (result._tag === "Success") return true;
+      if (!isAtomCommandInterrupted(result)) {
+        toastManager.add({
+          type: "error",
+          title: gt("Could not withdraw the message"),
+          description:
+            collaboratorErrorTextFork(squashAtomCommandFailure(result)) ??
+            gt("Try again in a moment."),
+        });
+      }
+      return false;
     },
   };
 }
@@ -303,8 +320,8 @@ export function QueuedForColleagueFork({
   readonly messages: ReadonlyArray<ColleagueQueuedMessageFork>;
   readonly name: string;
   readonly online: boolean;
-  /** Messages that failed to send and wait to try again. */
-  readonly held: ReadonlyMap<string, unknown>;
+  /** Messages waiting to try again; those with tries failed to send. */
+  readonly held: ReadonlyMap<string, { readonly tries: number }>;
   /** The share is gone: each message says it was not sent, and offers its text to copy. */
   readonly unshared: boolean;
   readonly onEdit: (message: ColleagueQueuedMessageFork) => void;
@@ -347,7 +364,7 @@ export function QueuedForColleagueFork({
                   <CircleAlertIcon aria-hidden className="size-3" />
                   {gt("Not sent: no longer shared")}
                 </span>
-              ) : online && held.has(message.id) ? (
+              ) : online && (held.get(message.id)?.tries ?? 0) > 0 ? (
                 <span className="flex items-center gap-1 px-1 text-warning">
                   <CircleAlertIcon aria-hidden className="size-3" />
                   {gt("Could not send, retrying")}
@@ -428,11 +445,8 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
   const startTurn = useAtomCommand(threadEnvironment.startTurn, quiet);
   const copyAll = useAtomCommand(copyAllCommand, quiet);
   const unqueue = useAtomCommand(unqueueCommand, quiet);
+  const claim = useAtomCommand(claimCommand, quiet);
   const flushing = useRef(false);
-  // The queue as it is now, so a message withdrawn or edited mid-flush is skipped.
-  const live = useRef(queued);
-  const stillQueued = (id: string) =>
-    !withdrawn.has(id) && live.current.some((candidate) => candidate.id === id);
   // Bumped after each flush, so messages that became ready during it get their turn.
   const [, setRound] = useState(0);
   // After a reload the session's scopes arrive after the socket connects, and a send before them
@@ -453,7 +467,6 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
   const route = (message: ColleagueQueuedMessageFork): OutboxRouteFork => {
     if (!connected.has(message.environmentId)) return null;
     if ((appAtomRegistry.get(heldAtom).get(message.id)?.retryAt ?? 0) > Date.now()) return null;
-    if (!stillQueued(message.id)) return null;
     const access = shellOf(message)?.collaboratorFork;
     return access === "send" || access === "approve" ? access : null;
   };
@@ -470,14 +483,20 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
             attachments: message.attachments,
           });
     const attachments = copied?._tag === "Success" ? copied.value : [];
-    // Withdrawn while its files copied: those copies go, and so does the send.
-    if (!stillQueued(message.id)) {
+    // A failed copy sent nothing, so it claims nothing: a withdraw or the next try may take it.
+    // Otherwise this app's server hands each message to one window, and to none once withdrawn.
+    const claimed =
+      copied !== null && copied._tag !== "Success"
+        ? copied
+        : await claim({ environmentId: server, input: { id: message.id } });
+    if (claimed._tag === "Success" && claimed.value === false) {
       dropUploads(message.environmentId, attachments);
+      hold(message.id, false);
       return false;
     }
     const result =
-      copied !== null && copied._tag !== "Success"
-        ? copied
+      claimed._tag !== "Success"
+        ? claimed
         : how === "approve"
           ? await submit({
               environmentId: message.environmentId,
@@ -505,8 +524,9 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
                 resendAfterSocketLoss: false,
               },
             });
-    if (result._tag === "Success") return true;
+    // The colleague's server keeps its own copies of what it took, and takes none on a repeat.
     dropUploads(message.environmentId, attachments);
+    if (result._tag === "Success") return true;
     if (hold(message.id) && !isAtomCommandInterrupted(result)) {
       const environment = environments.find(
         (candidate) => candidate.environmentId === message.environmentId,
@@ -528,7 +548,8 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
   };
   // A failed removal holds the message too; its retry lands once, as the host skips a repeat.
   const remove = async (message: ColleagueQueuedMessageFork) => {
-    if ((await unqueue({ environmentId: server, input: { id: message.id } }))._tag === "Success") {
+    const input = { id: message.id, delivered: true } as const;
+    if ((await unqueue({ environmentId: server, input }))._tag === "Success") {
       release([message.id]);
       return true;
     }
@@ -538,10 +559,6 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- delivers to a colleague's server, an external system, once its environment connects.
   useEffect(() => {
-    live.current = queued;
-    for (const id of withdrawn) {
-      if (!queued.some((message) => message.id === id)) withdrawn.delete(id);
-    }
     const held = appAtomRegistry.get(heldAtom);
     release(
       [...held.keys()].filter((id) => {
