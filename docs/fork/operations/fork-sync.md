@@ -37,7 +37,7 @@ Typecheck and tests miss a dropped hook, so the `hooks` step **counts marked lin
 | rebase  | `git rebase -i --autosquash <tag>`             | a seam no resolver fixes |
 | carry   | cherry-picks trunk commits since the lease     | a pick conflicts         |
 | hooks   | each trunk hook keeps its marked lines         | a hook lost lines        |
-| check   | session: `vp run fork:ci` on the tip           | the battery is red       |
+| check   | session: `vp run fork:ci --sync-candidate`     | the battery is red       |
 | ci      | land: [candidate CI](#candidate-ci) on the tip | the run is not green     |
 | push    | land: the leased trunk push                    | lease refused            |
 | blocked | land: the [attention issue](#attention-issue)  | `gh` refuses the write   |
@@ -50,7 +50,7 @@ An applied run **cuts the nightly** by itself: `hyprws-release.yml` runs on `hyp
 The land run pushes the trunk directly, so **`sync/candidate` runs `hyprws CI`** in place of a pull request.
 
 1. A sha with a candidate run **reuses it**
-2. A new sha **passes `vp run fork:ci`** first
+2. A new sha **passes `vp run fork:ci --sync-candidate`** first
 3. It **force-pushes** to `sync/candidate`
 4. The driver **waits out the whole run**
 5. A **known flake** reruns its failed jobs **once**
@@ -61,6 +61,7 @@ A run that **never starts or never finishes** inside its deadline is red; `candi
 A **second attempt** never reruns, and a red **reused run** gets the same one rerun.
 On red, **`hyprws` stays** and `ci.jobs` names each red job.
 `fork:ci` **skips stale-delete** on a candidate: every commit is a replay.
+The sync runs it with **`--sync-candidate`**, which **skips budget**: no candidate runs the budget job.
 A `hyprws` push of a sha **already green on `sync/candidate`** skips every `hyprws CI` job.
 
 The land run is the **only trunk writer**; a [`fork-fold`](../../../.agents/skills/fork-fold/SKILL.md) fold lands through the **same marker and gate**.
