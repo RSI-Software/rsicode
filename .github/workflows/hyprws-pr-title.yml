@@ -1,0 +1,13 @@
+# Calls the RSI-Software org PR title workflow: the title is the squash commit
+# header, `type(scope)!: subject`, 80 characters at most. Any scope or none.
+name: hyprws PR title
+on:
+  pull_request:
+    types: [opened, edited, reopened, ready_for_review]
+permissions: {}
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}${{ github.event.action == 'edited' && github.event.changes.title.from == null && '-skipped' || '' }}
+  cancel-in-progress: true
+jobs:
+  pr-title:
+    uses: RSI-Software/.github/.github/workflows/pr-title.yml@main
