@@ -49,6 +49,7 @@ failed fetch reds the ledger steps and names the fix.
                 then vp run fork:delta --check --squash-body; skipped, and
                 named, without --body; --only body needs --body
   knip          vp run knip:check, the Check job's unused-code step
+  i18n          vp run i18n:check, the Check job's i18n catalog step
   check         vp check, the exact form the workflow's Check step runs; never
                 --fix, which reformats files outside branch scope on this trunk
   typecheck     vp run typecheck, the Check job's typecheck step
@@ -140,6 +141,7 @@ const STEPS: ReadonlyArray<StepDefinition> = [
           ],
   },
   { name: "knip", commands: () => [["vp", ["run", "knip:check"]]] },
+  { name: "i18n", commands: () => [["vp", ["run", "i18n:check"]]] },
   { name: "check", commands: () => [["vp", ["check"]]] },
   { name: "typecheck", commands: () => [["vp", ["run", "typecheck"]]] },
   {
