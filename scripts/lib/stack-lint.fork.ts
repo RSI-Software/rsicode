@@ -80,7 +80,7 @@ const BASELINE = [
     ],
   },
   {
-    // RSI-1435: upstream's web components, plus one fork twin of an upstream badge.
+    // RSI-1435: upstream's web components.
     allow: "@base-ui/react",
     upstream: "web",
     files: [
@@ -97,7 +97,6 @@ const BASELINE = [
       "apps/web/src/components/issue/IssueLinkPreview.tsx",
       "apps/web/src/components/pullRequest/PullRequestLinkPreview.tsx",
       "apps/web/src/components/settings/AddProviderInstanceDialog.tsx",
-      "apps/web/src/components/threadArtifacts/ThreadArtifactBadge.fork.tsx",
       "apps/web/src/components/ThreadStatusIndicators.tsx",
       "apps/web/src/components/usage/UsageLimitsPooled.tsx",
       "apps/web/src/components/usage/UsagePage.tsx",
@@ -141,24 +140,19 @@ const stackOptions = ({ allow, uiMessage }: { allow?: string; uiMessage?: string
   };
 };
 
-// Optional keys let the spread replace upstream's root `eslint/no-restricted-imports` (TS2783).
-type StackRules = {
-  "import/no-cycle"?: "error";
-  "no-restricted-globals"?: ["error", { name: string; message: string }];
-  "eslint/no-restricted-imports"?: RestrictedImports;
-};
-
 export const forkStackLint = (upstream: {
   root: Options;
   web: Options;
   pullRequestIcons: Options;
 }) => ({
   rules: {
-    "import/no-cycle": "error",
-    "no-restricted-globals": ["error", { name: "Bun", message: OFF_STACK_BUN }],
-    "eslint/no-restricted-imports": ["error", upstream.root, stackOptions()],
-  } satisfies StackRules as StackRules,
-  // Upstream's overrides replace the root rule; each appends one of these after its options.
+    "import/no-cycle": "error" as const,
+    "no-restricted-globals": ["error", { name: "Bun", message: OFF_STACK_BUN }] as [
+      "error",
+      { name: string; message: string },
+    ],
+  },
+  // Upstream's root rule and overrides each append one of these after their own options.
   options: stackOptions(),
   forgeSharedOptions: stackOptions({ uiMessage: FORGE_SHARED_UI }),
   // Later in `overrides`, so they win: upstream's one-line pullRequestIcons.tsx rule takes no hook.

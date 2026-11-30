@@ -325,6 +325,7 @@ export default defineConfig({
       "eslint/no-restricted-imports": [
         "error",
         { paths: [...RESTRICTED_IMPORT_PATHS, RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS] },
+        FORK_STACK_LINT.options, // fork-hook: fork-meta/stack-lint-root
       ],
       ...FORK_STACK_LINT.rules, // fork-hook: fork-meta/stack-lint-rules-spread
       "t3code/no-global-process-runtime": "error",
