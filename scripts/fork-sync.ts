@@ -1408,7 +1408,7 @@ const localForkCi = (runner: CommandRunner, root: string, sha: string): string |
   if (install.status !== 0 || install.error !== undefined)
     return `skipped: install for the local fork:ci failed (exit ${install.status})`;
   process.stdout.write(`sync: running vp run fork:ci on ${sha.slice(0, 7)}\n`);
-  const local = runner.run("vp", ["run", "fork:ci"], {
+  const local = runner.run("vp", ["run", "fork:ci", "--sync-candidate"], {
     cwd: worktree,
     env: verificationEnv(worktree),
     stream: true,

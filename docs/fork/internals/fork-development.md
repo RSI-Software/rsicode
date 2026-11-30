@@ -117,7 +117,7 @@ A **live cross-repo reference posts** on somebody else's issue.
 - Fork item: **full** `RSI-Software/t3code-hyprws#108`
 - Bare `#108`: a **finding**; it resolves upstream
 
-Run **`vp run fork:upstream-refs <file>` before publishing**; [Scripts](./scripts.md#upstream-reference-guard) owns its coverage.
+Run **`vp run fork:upstream-refs <file>` before publishing**, or `vp run fork:ci --body <file>`, which runs it; [Scripts](./scripts.md#upstream-reference-guard) owns its coverage.
 
 ## Commit discipline
 
