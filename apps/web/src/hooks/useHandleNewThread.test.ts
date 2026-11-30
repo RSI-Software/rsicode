@@ -225,6 +225,10 @@ vi.mock("../lib/t3ProjectFileDefaults", () => ({
   readT3ProjectFile: () => testState.projectFileRead,
   peekT3ProjectFile: () => undefined,
 }));
+vi.mock("../lib/worktrunkConfig.fork", () => ({
+  readWorktrunkConfig: async () => false,
+  peekWorktrunkConfig: () => false,
+})); // fork-hook: worktrunk-hooks/wt-toml-default
 vi.mock("../lib/utils", () => ({
   newDraftId: () => "draft-delayed",
   newThreadId: () => "thread-delayed",
