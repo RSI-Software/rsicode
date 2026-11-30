@@ -49,8 +49,10 @@ const pass = (
     now: START + minutes * 60_000,
   });
 
-const authors = (lines: ReadonlyArray<string>) =>
-  lines.flatMap((line) => line.match(/^ {2}- ([\w-]+):/)?.[1] ?? []);
+const replied = (lines: ReadonlyArray<string>) =>
+  ["old-bot", "coderabbitai", "macroscopeapp"].filter((login) =>
+    lines.some((line) => line.includes(`https://github.com/o/r/pull/1#${login}`)),
+  );
 
 describe("pullRequestWatchStep", () => {
   it("wakes once per bot reply when the caller keeps next between passes", () => {
@@ -58,14 +60,14 @@ describe("pullRequestWatchStep", () => {
     assert.deepStrictEqual(start.lines, []);
 
     const first = pass([reply("old-bot", -5), reply("coderabbitai", 2)], 2, start.next);
-    assert.deepStrictEqual(authors(first.lines), ["coderabbitai"]);
+    assert.deepStrictEqual(replied(first.lines), ["coderabbitai"]);
 
     const second = pass(
       [reply("old-bot", -5), reply("coderabbitai", 2), reply("macroscopeapp", 4)],
       4,
       first.next,
     );
-    assert.deepStrictEqual(authors(second.lines), ["macroscopeapp"]);
+    assert.deepStrictEqual(replied(second.lines), ["macroscopeapp"]);
   });
 
   it("keeps a failure from before the watch quiet while other checks run", () => {

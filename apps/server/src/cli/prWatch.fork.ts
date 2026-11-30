@@ -5,6 +5,8 @@ import { rollupCheckStatuses } from "@t3tools/source-control-core/server/pullReq
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Stdio from "effect/Stdio";
+import * as Stream from "effect/Stream";
 import * as Struct from "effect/Struct";
 import { Command } from "effect/cli";
 
@@ -71,12 +73,20 @@ export function pullRequestWatchStep(input: PullRequestWatchStepInput) {
   return { next: report.next, exhausted: report.exhausted, lines };
 }
 
-const decodeInput = Schema.decodeUnknownEffect(Schema.fromJsonString(PullRequestWatchStepInput));
+const PullRequestWatchStepOutput = Schema.Struct({
+  next: ThreadPullRequestWatch,
+  exhausted: Schema.Boolean,
+  lines: Schema.Array(Schema.String),
+});
 
-const readStdin = Effect.promise(async () => {
-  const chunks: Array<Buffer> = [];
-  for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
-  return Buffer.concat(chunks).toString("utf8");
+const decodeInput = Schema.decodeUnknownEffect(Schema.fromJsonString(PullRequestWatchStepInput));
+const encodeOutput = Schema.encodeEffect(Schema.fromJsonString(PullRequestWatchStepOutput));
+
+const runStep = Effect.fn("cli.prWatchStep.run")(function* () {
+  const stdio = yield* Stdio.Stdio;
+  const input = yield* decodeInput(yield* stdio.stdin.pipe(Stream.decodeText(), Stream.mkString));
+  const output = yield* encodeOutput(pullRequestWatchStep(input));
+  yield* Stream.make(`${output}\n`).pipe(Stream.run(stdio.stdout()));
 });
 
 export const pullRequestWatchStepCommand = Command.make("pr-watch-step").pipe(
@@ -84,12 +94,5 @@ export const pullRequestWatchStepCommand = Command.make("pr-watch-step").pipe(
     "Read one PR watch pass as JSON on stdin; print its next watch and wake lines as JSON.",
   ),
   Command.unlisted,
-  Command.withHandler(() =>
-    readStdin.pipe(
-      Effect.flatMap(decodeInput),
-      Effect.map((input) => {
-        process.stdout.write(`${JSON.stringify(pullRequestWatchStep(input))}\n`);
-      }),
-    ),
-  ),
+  Command.withHandler(runStep),
 );
