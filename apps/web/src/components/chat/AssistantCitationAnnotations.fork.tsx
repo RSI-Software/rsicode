@@ -1,4 +1,3 @@
-import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { getUserQueuedThreadRuns } from "@t3tools/client-runtime/state/thread-workflows";
@@ -7,7 +6,14 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { useGT } from "gt-react";
 import { PencilIcon, QuoteIcon, Trash2Icon } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ComponentProps,
+  type CSSProperties,
+} from "react";
 import { createPortal } from "react-dom";
 
 import { queuedRunEditDraftId, useComposerDraftStore } from "~/composerDraftStore";
@@ -502,7 +508,7 @@ function AnnotationMarker({
 }) {
   const gt = useGT();
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
-  const actionsRef = useRef<PopoverPrimitive.Root.Actions | null>(null);
+  const actionsRef: NonNullable<ComponentProps<typeof Popover>["actionsRef"]> = useRef(null);
   const isOpen = open !== null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Base UI forgets a click open only when it closes itself; without this, hover never reopens a clicked marker
   useEffect(() => {
