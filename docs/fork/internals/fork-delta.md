@@ -674,6 +674,8 @@ Local VCS status **reports `worktrunk: true`** while the marker exists, which th
 `pre-start` and `post-start` run **before the setup script**; `post-remove` runs in the primary checkout.
 Hooks run **headless** through `wt hook <type> --yes`; a failed create hook lands as error activity.
 The mode **needs `.config/wt.toml` and `wt` on PATH**; without either it degrades to `worktree`.
+A repo with **`.config/wt.toml` defaults to `worktrunk`**, over the global default, unless a project setting or `t3.json` names a mode; MCP launches follow it.
+This repo's **`wt.toml` and `t3.json` both run its setup**; the script **runs once** per worktree, so plain worktrees still get it.
 Pull-request threads and mobile are **unsupported**; mobile maps a `worktrunk` default to a worktree.
 Worktree **paths stay T3 Code's**; the fork never delegates to `wt switch` or `wt remove`.
 The runner, `apps/server/src/worktrunk/`, runs **through `ProcessRunner`** with tmux variables stripped.
