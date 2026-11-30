@@ -131,7 +131,7 @@ import {
 } from "./sidebar/SidebarProjectChooser.fork"; // fork-hook: workspaces/chooser-import
 import {
   ProjectChooserModeFork,
-  ProjectChooserRowMarkFork,
+  ProjectChooserRowMarksFork,
 } from "./sidebar/SidebarProjectChooser.fork"; // fork-hook: workspaces/chooser-mode-import
 import { isElectron } from "../env";
 import {
@@ -3698,14 +3698,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               if (project) handleProjectSettings(event, project);
                             }}
                           >
-                            {/* fork-hook: workspaces/chooser-row-mark */}
-                            <ProjectChooserRowMarkFork
-                              selected={projectChooser.selectedValues.has(item.value)}
-                              excluded={
-                                windowFilter.filter.mode === "exclude" && item.value !== "all"
-                              }
-                            />
-                            {/* fork-hook-end */}
                             <ProjectScopeRowIcon isSelected={isSelected}>
                               {project ? (
                                 <ProjectFavicon
@@ -3721,6 +3713,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               )}
                             </ProjectScopeRowIcon>
                             <span className="min-w-0 truncate text-sm">{item.label}</span>
+                            {/* fork-hook: workspaces/chooser-row-marks */}
+                            <ProjectChooserRowMarksFork
+                              excluded={projectChooser.excludedValues.has(item.value)}
+                            />
+                            {/* fork-hook-end */}
                             {/* fork-hook: colleague-collab/team-project-mark */}
                             <TeamProjectMarkFork project={project} />
                             {/* fork-hook-end */}
