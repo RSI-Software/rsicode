@@ -10,7 +10,13 @@ import { readProject, readThreadShells } from "../state/entities";
 import { readEnvironment } from "../state/environments";
 import { readUnloadedThreadCount } from "../state/olderSettledShelf";
 import { resolveNewDraftStartFromOrigin } from "./chatThreadActions";
-import { peekT3ProjectFile, readT3ProjectFile } from "./t3ProjectFileDefaults";
+import {
+  peekT3ProjectFile,
+  readT3ProjectFile,
+  readsProjectFileFork,
+  settingsForProjectFileFork,
+  withWorktrunkModeFork,
+} from "./worktrunkDefault.fork"; // fork-hook: worktrunk-hooks/wt-toml-default-import
 
 function readWorkspaceContext(projectRef: ScopedProjectRef) {
   const project = readProject(projectRef);
@@ -24,8 +30,7 @@ async function newThreadWorkspace(projectRef: ScopedProjectRef, signal: AbortSig
   const workspaceRoot = project?.workspaceRoot;
   if (
     workspaceRoot &&
-    resolveProjectSettings(settings, projectRef.projectId, project).settings
-      .defaultThreadEnvMode === null
+    readsProjectFileFork(resolveProjectSettings(settings, projectRef.projectId, project)) // fork-hook: worktrunk-hooks/wt-toml-default
   ) {
     const cached = peekT3ProjectFile(projectRef.environmentId, workspaceRoot);
     if (cached === undefined) {
@@ -37,7 +42,7 @@ async function newThreadWorkspace(projectRef: ScopedProjectRef, signal: AbortSig
     }
   }
   const projectSettings = resolveProjectSettings(
-    settings,
+    settingsForProjectFileFork(settings, projectFile), // fork-hook: worktrunk-hooks/wt-toml-default
     projectRef.projectId,
     project,
     projectFile,
@@ -57,10 +62,11 @@ async function newThreadWorkspace(projectRef: ScopedProjectRef, signal: AbortSig
         [],
       ) > 0,
   });
+  const exactEnvMode = withWorktrunkModeFork(envMode, projectFile, projectSettings); // fork-hook: worktrunk-hooks/wt-toml-default
   return {
-    envMode,
+    envMode: exactEnvMode, // fork-hook: worktrunk-hooks/wt-toml-default
     startFromOrigin: resolveNewDraftStartFromOrigin({
-      envMode,
+      envMode: exactEnvMode, // fork-hook: worktrunk-hooks/wt-toml-default
       newWorktreesStartFromOrigin: projectSettings.settings.newWorktreesStartFromOrigin,
     }),
   };

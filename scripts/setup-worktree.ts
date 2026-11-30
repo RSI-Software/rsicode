@@ -15,10 +15,11 @@ const markerDir = NodePath.join(worktree, ".t3");
 const runningMarker = NodePath.join(markerDir, "setup-running");
 const doneMarker = NodePath.join(markerDir, "setup-done");
 const failedMarker = NodePath.join(markerDir, "setup-failed");
+NodeFS.mkdirSync(markerDir, { recursive: true }); // fork-hook: upstream-fixes/setup-worktree-claim
+if (!SetupWorktreeFork.claimSetupFork(runningMarker))
+  await SetupWorktreeFork.awaitSetupFork(runningMarker, doneMarker); // fork-hook: upstream-fixes/setup-worktree-claim
 NodeFS.rmSync(doneMarker, { force: true });
 NodeFS.rmSync(failedMarker, { force: true });
-NodeFS.mkdirSync(markerDir, { recursive: true });
-NodeFS.writeFileSync(runningMarker, `${process.pid}\n`);
 let failureDetail = "";
 process.on("uncaughtExceptionMonitor", (error) => {
   failureDetail = error.stack ?? String(error);
