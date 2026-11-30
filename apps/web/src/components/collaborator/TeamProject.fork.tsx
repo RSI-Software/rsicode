@@ -16,6 +16,7 @@ import { ITEM_ICON_CLASS, type CommandPaletteActionItem } from "../CommandPalett
 import { SettingsRow } from "../settings/settingsLayout";
 import { Switch } from "../ui/switch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { PROJECT_CHOOSER_MARK_CLASS_FORK } from "../sidebar/SidebarProjectChooser.fork";
 import { collaboratorsServedFork } from "./collaboratorShareDialogState.fork";
 
 type TeamMember = Pick<
@@ -82,7 +83,7 @@ export function TeamProjectMarkFork({ project }: { readonly project: TeamGroup |
   const label = gt("Team project");
   return (
     <Tooltip>
-      <TooltipTrigger render={<span className="flex shrink-0 text-muted-foreground" />}>
+      <TooltipTrigger render={<span className={PROJECT_CHOOSER_MARK_CLASS_FORK} />}>
         <UsersIcon aria-label={label} role="img" className="size-3.5" />
       </TooltipTrigger>
       <TooltipPopup>{label}</TooltipPopup>
