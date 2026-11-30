@@ -23,6 +23,8 @@ permissions:
 jobs:
   body:
     name: Body
+    # Drafts start no runner; `ready_for_review` checks the body then.
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -65,12 +67,11 @@ jobs:
 
       # The squash commit takes the pull-request body as its message, so check
       # the current body fetched above for its trailer block. Both edited-trigger
-      # runs and failed-job reruns use the live body. Draft and non-hyprws pull
-      # requests are rehearsal surfaces that do not land by squash merge.
+      # runs and failed-job reruns use the live body. Non-hyprws pull requests
+      # are rehearsal surfaces that do not land by squash merge.
       - name: Fork ledger (squash body)
         if: >-
           github.event_name == 'pull_request' &&
-          github.event.pull_request.base.ref == 'hyprws' &&
-          github.event.pull_request.draft == false
+          github.event.pull_request.base.ref == 'hyprws'
         run: |
           vp run fork:delta --check --squash-body "$RUNNER_TEMP/pull-request-body.md"
