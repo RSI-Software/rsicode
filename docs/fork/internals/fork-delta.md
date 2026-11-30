@@ -359,7 +359,7 @@ Upstream ships rich Markdown editing with safe frontmatter and MDX boundaries, o
 
 It owns the **fork sections** of `README.md`, `AGENTS.md`, and `docs/README.md`, plus this document, [Fork development](./fork-development.md), and [Fork sync](../operations/fork-sync.md).
 It owns `scripts/fork-*.ts`; each **hand-run one gets** a `fork:*` alias.
-It owns the [`fork-sync`](../../../.agents/skills/fork-sync/SKILL.md) skill and the `hyprws-upstream-sync.yml`, `hyprws-sync-resolution.yml`, and `hyprws-actionlint.yml` workflows.
+It owns the [`fork-sync`](../../../.agents/skills/fork-sync/SKILL.md) skill and the `hyprws-upstream-sync.yml`, `hyprws-sync-resolution.yml`, `hyprws-actionlint.yml`, and `hyprws-pr-title.yml` workflows.
 The PR template's trailer block **points to `FORK_DOMAINS`** for the domain list.
 `.rsi-agent/workflows/*.md` are rsi-agent **copies** of `.macroscope/check-run-agents/`, each **pinned** as a [workflow copy](../operations/fork-sync.md#workflow-copies).
 Every fork workflow checkout that runs rebased code **scrubs its persisted credential** first, as `hyprws-upstream-sync.yml` does.
