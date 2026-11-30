@@ -2,6 +2,7 @@
 // each colleague's environment in the catalog so their shares appear live. Mounted once by
 // `__root.tsx`; a server without the capability is never asked.
 import {
+  type AtomCommandResult,
   createEnvironmentRpcCommand,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -17,7 +18,11 @@ import { connectPairing } from "~/connection/onboarding";
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { getLocalStorageItem, setLocalStorageItem } from "~/hooks/useLocalStorage";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { colleaguesAtom, colleaguesServedFork } from "~/state/colleagues.fork";
+import {
+  colleagueAttachFailuresAtomFork,
+  colleaguesAtom,
+  colleaguesServedFork,
+} from "~/state/colleagues.fork";
 import { useServerConfigs } from "~/state/entities";
 import {
   readPrimaryEnvironmentId,
@@ -65,6 +70,16 @@ const sharerConnected = (environmentId: EnvironmentId) =>
     predicate: (state) => AsyncResult.isSuccess(state) && state.value.phase === "connected",
     timeoutMs: SHARER_TIMEOUT_MS,
   });
+
+const setAttachFailure = (environmentId: EnvironmentId, failure: unknown) => {
+  const current = appAtomRegistry.get(colleagueAttachFailuresAtomFork);
+  if (failure === null ? !current.has(environmentId) : current.get(environmentId) === failure)
+    return;
+  const next = new Map(current);
+  if (failure === null) next.delete(environmentId);
+  else next.set(environmentId, failure);
+  appAtomRegistry.set(colleagueAttachFailuresAtomFork, next);
+};
 
 // Sharers whose save already warned that they cannot reach this server; the saved toast stands down.
 const warnedSaves = new Set<EnvironmentId>();
@@ -245,16 +260,22 @@ function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
     return () => clearInterval(timer);
   }, [unattached]);
   const attach = async (colleague: ColleagueFork) => {
+    const noteFailure = (result: AtomCommandResult<unknown, unknown>) => {
+      if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
+      setAttachFailure(colleague.environmentId, squashAtomCommandFailure(result));
+    };
     const pairing = await pairClient({
       environmentId: props.environmentId,
       input: { subject: colleague.subject },
     });
-    if (pairing._tag === "Failure") return;
-    await connect({
+    if (pairing._tag === "Failure") return noteFailure(pairing);
+    const connected = await connect({
       host: pairing.value.url,
       pairingCode: pairing.value.credential,
       expectedEnvironmentId: pairing.value.environmentId,
     });
+    if (connected._tag === "Failure") return noteFailure(connected);
+    setAttachFailure(colleague.environmentId, null);
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pairs the external environment catalog with saved colleagues: adds new ones, forgets removed ones.
   useEffect(() => {
