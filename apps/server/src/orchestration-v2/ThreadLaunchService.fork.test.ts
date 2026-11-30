@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type * as TaskFolders from "../workspace/TaskFolders.ts";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -48,7 +49,10 @@ const integrationLayers = (options: {
   );
 
 /** Runs the post-create step for a launch already tracking its checkout stage. */
-const integrate = (strategy: { readonly type: string; readonly worktrunk?: boolean }) =>
+const integrate = (
+  strategy: { readonly type: string; readonly worktrunk?: boolean },
+  projectCommands: TaskFolders.ProjectCommands = "permitted",
+) =>
   Effect.gen(function* () {
     const tracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
     yield* tracker.begin({
@@ -60,7 +64,7 @@ const integrate = (strategy: { readonly type: string; readonly worktrunk?: boole
     });
     yield* tracker.stageStatus(threadId, "checkout", "done");
     const run = yield* makeThreadWorktreeIntegrationsFork;
-    yield* run({ threadId, projectCwd, worktreePath, strategy });
+    yield* run({ threadId, projectCwd, worktreePath, strategy, projectCommands });
     const snapshot = yield* tracker.get(threadId);
     return snapshot?.stages.find((stage) => stage.id === "checkout");
   });
@@ -108,6 +112,7 @@ describe("thread launch worktree integrations (fork)", () => {
   it.effect("leaves Worktrunk hooks alone for a plain worktree launch", () => {
     const calls: Calls = { createHooks: [] };
     return integrate({ type: "worktree" }).pipe(
+      Effect.andThen(integrate({ type: "worktree", worktrunk: true }, "agent-below-full-access")),
       Effect.map((checkout) => {
         assert.deepStrictEqual(calls.createHooks, []);
         assert.strictEqual(checkout?.status, "done");
