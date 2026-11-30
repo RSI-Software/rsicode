@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // @effect-diagnostics nodeBuiltinImport:off - This pre-pull-request battery runs before an Effect runtime exists.
 
-// The local pre-pull-request battery, each check as hyprws-ci.yml runs it so local green is never
-// greener than CI; HELP lists the steps. Body, builds, browser tests, and the non-fork product
-// tests run apart.
+// The local pre-pull-request battery, each check as the hyprws pull-request workflows run it so
+// local green is never greener than CI; HELP lists the steps. Builds, browser tests, and the
+// non-fork product tests run apart.
+
+import * as NodePath from "node:path";
 
 import {
   deriveForkCiFlags,
@@ -14,7 +16,7 @@ import {
 import { runCommand } from "./lib/fork-command.ts";
 import { SystemGit } from "./lib/fork-git-reader.ts";
 
-const HELP = `Usage: vp run fork:ci [--only <step>[,<step>...]]
+const HELP = `Usage: vp run fork:ci [--body <file>] [--only <step>[,<step>...]] [--sync-candidate]
 
 Runs what the fork's pull-request CI jobs run, in CI's own shape. Before the
 first ledger step it fetches upstream main and origin hyprws, as the Fork
@@ -38,6 +40,14 @@ failed fetch reds the ledger steps and names the fix.
                 included): the additive gate (scripts/lib/fork-additive-gate.ts),
                 the hook guard (scripts/lib/fork-hook-guard.ts), and the
                 authoring findings (scripts/fork-scan-authoring.ts)
+  budget        bash scripts/fork-context-budget.sh origin/hyprws <head>, the
+                Agent context budget job on the merge CI judges; growth stays
+                red here, and only the agent-context-increase label accepts it
+                in CI; skipped with --sync-candidate, which fork:sync passes:
+                a candidate never runs that job
+  body          the Body job on the --body file: vp run fork:upstream-refs,
+                then vp run fork:delta --check --squash-body; skipped, and
+                named, without --body; --only body needs --body
   knip          vp run knip:check, the Check job's unused-code step
   check         vp check, the exact form the workflow's Check step runs; never
                 --fix, which reformats files outside branch scope on this trunk
@@ -49,8 +59,7 @@ failed fetch reds the ledger steps and names the fix.
 
 The ledger flags come from scripts/lib/fork-ci-flags.ts. Every step runs,
 one at a time, and the summary names every red one; --only reruns just the
-named steps. Never runs the Body job's squash-body check, nor the release or
-sync workflows.
+named steps. Never runs the release or sync workflows.
 
 Exit codes: 0 every run step green, 1 a step red, 2 a usage error.
 `;
@@ -65,6 +74,10 @@ type Command = readonly [string, ReadonlyArray<string>];
 interface StepContext {
   readonly flags: () => ForkCiFlags;
   readonly git: SystemGit;
+  /** The pull-request body file `--body` names, or null. */
+  readonly body: string | null;
+  /** `--sync-candidate`: fork:sync's tip, which no pull-request workflow judges. */
+  readonly syncCandidate: boolean;
 }
 
 /** One named step: its commands in order, or null when it does not apply to this head. */
@@ -106,6 +119,25 @@ const STEPS: ReadonlyArray<StepDefinition> = [
   {
     name: "scan",
     commands: ({ flags }) => [["vp", ["run", "fork:scan", ...forkScanArguments(flags())]]],
+  },
+  {
+    // CI compares against the pull request's base; locally that is the trunk, fetched by flags().
+    // A sync candidate never runs the budget workflow and may carry upstream's own growth.
+    name: "budget",
+    commands: ({ flags, syncCandidate }) =>
+      syncCandidate
+        ? null
+        : [["bash", ["scripts/fork-context-budget.sh", "origin/hyprws", flags().head]]],
+  },
+  {
+    name: "body",
+    commands: ({ body }) =>
+      body === null
+        ? null
+        : [
+            ["vp", ["run", "fork:upstream-refs", body]],
+            ["vp", ["run", "fork:delta", "--check", "--squash-body", body]],
+          ],
   },
   { name: "knip", commands: () => [["vp", ["run", "knip:check"]]] },
   { name: "check", commands: () => [["vp", ["check"]]] },
@@ -149,15 +181,43 @@ const FETCHES: ReadonlyArray<Command> = [
 
 const STEP_NAMES: ReadonlyArray<string> = STEPS.map((step) => step.name);
 
-/** The steps `--only` names, in battery order; a string when the argv is not a valid selection. */
-const selectSteps = (argv: ReadonlyArray<string>): ReadonlyArray<StepDefinition> | string => {
-  if (argv.length === 0) return STEPS;
-  if (argv[0] !== "--only" || argv.length !== 2) return "unexpected argument";
-  const names = argv[1]!.split(",").filter((name) => name.length > 0);
-  const unknown = names.filter((name) => !STEP_NAMES.includes(name));
-  if (names.length === 0 || unknown.length > 0)
-    return `unknown step ${unknown.join(", ") || "''"}; steps: ${STEP_NAMES.join(", ")}`;
-  return STEPS.filter((step) => names.includes(step.name));
+interface Options {
+  readonly steps: ReadonlyArray<StepDefinition>;
+  readonly body: string | null;
+  readonly syncCandidate: boolean;
+}
+
+/** The `--only` steps in battery order, the `--body` file, and `--sync-candidate`; a string when the argv is invalid. */
+const parseArgs = (argv: ReadonlyArray<string>): Options | string => {
+  let steps = STEPS;
+  let body: string | null = null;
+  let syncCandidate = false;
+  const seen = new Set<string>();
+  for (let index = 0; index < argv.length; index += 1) {
+    const flag = argv[index]!;
+    if (seen.has(flag)) return `${flag} given twice`;
+    seen.add(flag);
+    if (flag === "--sync-candidate") {
+      syncCandidate = true;
+      continue;
+    }
+    const value = argv[(index += 1)];
+    if (value === undefined) return "unexpected argument";
+    if (flag === "--body") {
+      body = value;
+    } else if (flag === "--only") {
+      const names = value.split(",").filter((name) => name.length > 0);
+      const unknown = names.filter((name) => !STEP_NAMES.includes(name));
+      if (names.length === 0 || unknown.length > 0)
+        return `unknown step ${unknown.join(", ") || "''"}; steps: ${STEP_NAMES.join(", ")}`;
+      steps = STEPS.filter((step) => names.includes(step.name));
+    } else {
+      return "unexpected argument";
+    }
+  }
+  if (body === null && steps !== STEPS && steps.some((step) => step.name === "body"))
+    return "--only body needs --body <file>";
+  return { steps, body, syncCandidate };
 };
 
 const systemStep: ForkCiStep = (command, args, cwd) =>
@@ -172,11 +232,12 @@ export const run = (
     process.stdout.write(HELP);
     return 0;
   }
-  const selected = selectSteps(argv);
-  if (typeof selected === "string") {
-    process.stderr.write(`fork:ci: ${selected}\n`);
+  const options = parseArgs(argv);
+  if (typeof options === "string") {
+    process.stderr.write(`fork:ci: ${options}\n`);
     return 2;
   }
+  const body = options.body === null ? null : NodePath.resolve(cwd, options.body);
 
   const git = new SystemGit(cwd);
   const root = git.run(["rev-parse", "--show-toplevel"]).trim();
@@ -213,10 +274,10 @@ export const run = (
 
   const green: Array<string> = [];
   const red: Array<string> = [];
-  for (const definition of selected) {
+  for (const definition of options.steps) {
     let commands;
     try {
-      commands = definition.commands({ flags, git });
+      commands = definition.commands({ flags, git, body, syncCandidate: options.syncCandidate });
     } catch (error) {
       process.stderr.write(
         `fork:ci: ${definition.name}: ${error instanceof Error ? error.message : String(error)}\n`,
@@ -224,7 +285,11 @@ export const run = (
       red.push(definition.name);
       continue;
     }
-    if (commands === null) continue;
+    if (commands === null) {
+      if (definition.name === "body")
+        process.stdout.write("fork:ci: body skipped; pass --body <file> to check it\n");
+      continue;
+    }
     process.stdout.write(`fork:ci: ${definition.name}\n`);
     const passed = commands.every(([command, args]) => step(command, args, root) === 0);
     (passed ? green : red).push(definition.name);
@@ -234,7 +299,7 @@ export const run = (
   if (red.length > 0) {
     process.stderr.write(
       `fork:ci: red on ${shortSha(head)}: ${red.join(", ")}${green.length === 0 ? "" : `; green: ${green.join(", ")}`}\n` +
-        `fix them, then rerun the red ones: vp run fork:ci --only ${red.join(",")}\n`,
+        `fix them, then rerun the red ones: vp run fork:ci${red.includes("body") ? ` --body ${options.body}` : ""} --only ${red.join(",")}\n`,
     );
     return 1;
   }

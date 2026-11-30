@@ -2,7 +2,8 @@ name: hyprws Agent Context Budget
 
 # Fork copy of upstream's agent-context-budget.yml, which compares against `main`,
 # the fork's upstream mirror. This one compares against the PR's base branch, so
-# a stack layer is judged against the layer below it. Fails when a PR raises a
+# a stack layer is judged against the layer below it. scripts/fork-context-budget.sh
+# holds the comparison, which `vp run fork:ci` runs too. Fails when a PR raises a
 # value in agentContextBudget.json; the agent-context-increase label accepts it.
 # The pin names the upstream commit this copy last matched; fork:scan flags a sync past it.
 # fork-mirror: .github/workflows/agent-context-budget.yml@2808e878de91aacc7fb82887f18414976be7ae34
@@ -21,37 +22,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
-      BUDGET: apps/server/src/provider/agentContextBudget.json
-      BASE_REF: ${{ github.base_ref }}
       ALLOW_INCREASE: ${{ contains(github.event.pull_request.labels.*.name, 'agent-context-increase') }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          sparse-checkout: apps/server/src/provider/agentContextBudget.json
+          sparse-checkout: |
+            apps/server/src/provider/agentContextBudget.json
+            scripts/fork-context-budget.sh
           sparse-checkout-cone-mode: false
           fetch-depth: 2
 
+      # HEAD^1 of the PR merge commit is the base branch tip. `vp run fork:ci`
+      # runs the same script against the trunk.
       - name: Compare with base
-        run: |
-          if ! git cat-file -e "HEAD^1:$BUDGET" 2>/dev/null; then
-            echo "$BASE_REF has no agent context budget yet."
-            exit 0
-          fi
-          git show "HEAD^1:$BUDGET" > "$RUNNER_TEMP/base.json"
-          grown=$(jq -r --slurpfile base "$RUNNER_TEMP/base.json" '
-            to_entries[]
-            | select($base[0][.key] != null and .value > $base[0][.key])
-            | "\(.key): \($base[0][.key]) -> \(.value) (+\(.value - $base[0][.key]))"
-          ' "$BUDGET")
-          if [ -z "$grown" ]; then
-            echo "Agent context is not larger than $BASE_REF."
-            exit 0
-          fi
-          printf 'Agent context grew compared to %s:\n%s\n' "$BASE_REF" "$grown"
-          if [ "$ALLOW_INCREASE" = "true" ]; then
-            echo "Accepted by the agent-context-increase label."
-            exit 0
-          fi
-          echo "::error file=$BUDGET::Agent context grew compared to $BASE_REF. Cut the added text and rerun the evals that cover it (evals/README.md), or ask a maintainer to add the agent-context-increase label."
-          exit 1
+        run: bash scripts/fork-context-budget.sh HEAD^1
