@@ -77,7 +77,7 @@ it("fails an untagged tip through the delta check and still runs the rest", () =
   }
 });
 
-it("runs delta, stale-delete, fixup fold, merge-tree, scan, budget, body, knip, check, typecheck, suite, and fork tests in order when every step passes", () => {
+it("runs delta, stale-delete, fixup fold, merge-tree, scan, budget, body, knip, i18n, check, typecheck, suite, and fork tests in order when every step passes", () => {
   const { root, head, base } = untaggedFixture();
   try {
     // Only app and package fork unit tests run; browser tests and vendored copies stay out.
@@ -121,6 +121,7 @@ it("runs delta, stale-delete, fixup fold, merge-tree, scan, budget, body, knip, 
       ["vp", "run", "fork:upstream-refs", body],
       ["vp", "run", "fork:delta", "--check", "--squash-body", body],
       ["vp", "run", "knip:check"],
+      ["vp", "run", "i18n:check"],
       ["vp", "check"],
       ["vp", "run", "typecheck"],
       ["vp", "run", "--filter", "@t3tools/scripts", "test"],
@@ -151,13 +152,13 @@ it("names every red step and the --only rerun, reformatting nothing", () => {
     const summary = stderr.join("");
     assert.include(
       summary,
-      `fork:ci: red on ${head.slice(0, 7)}: check, typecheck; green: delta, stale-delete, fixup-fold, merge-tree, scan, budget, knip, scripts\n`,
+      `fork:ci: red on ${head.slice(0, 7)}: check, typecheck; green: delta, stale-delete, fixup-fold, merge-tree, scan, budget, knip, i18n, scripts\n`,
     );
     assert.include(summary, "vp run fork:ci --only check,typecheck\n");
     // Without --body the body step is skipped; budget still runs.
-    const [delta, staleDelete, fixupFold, mergeTree, scan, , knip, check, typecheck, suite] =
+    const [delta, staleDelete, fixupFold, mergeTree, scan, , knip, , check, typecheck, suite] =
       calls.slice(fetches.length);
-    assert.strictEqual(calls.length, fetches.length + 10);
+    assert.strictEqual(calls.length, fetches.length + 11);
     assert.deepStrictEqual(delta?.slice(0, 2), ["vp", "run"]);
     assert.deepStrictEqual(staleDelete?.slice(0, 2), ["vp", "run"]);
     assert.deepStrictEqual(fixupFold?.slice(0, 2), ["vp", "run"]);
