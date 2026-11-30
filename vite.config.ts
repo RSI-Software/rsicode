@@ -107,10 +107,14 @@ const RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS = {
   message:
     "Pick a glyph by meaning from PullRequestGlyph in apps/web/src/components/pullRequest/pullRequestIcons.tsx so every surface draws the same pull request the same way.",
 };
-const FORK_STACK_LINT = forkStackLint([
-  ...RESTRICTED_IMPORT_PATHS,
-  RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS,
-]); // fork-hook: fork-meta/stack-lint-rules
+const FORK_STACK_LINT = forkStackLint({
+  root: { paths: [...RESTRICTED_IMPORT_PATHS, RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS] },
+  web: {
+    paths: [...RESTRICTED_IMPORT_PATHS, RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS],
+    patterns: RESTRICTED_UI_VARIANT_PATTERNS,
+  },
+  pullRequestIcons: { paths: RESTRICTED_IMPORT_PATHS },
+}); // fork-hook: fork-meta/stack-lint-rules
 
 // Vite+ supports remote configuration before its published types include it.
 const cacheUrl = remoteCacheUrl(import.meta.dirname);
@@ -443,6 +447,7 @@ export default defineConfig({
               paths: [...RESTRICTED_IMPORT_PATHS, RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS],
               patterns: RESTRICTED_UI_VARIANT_PATTERNS,
             },
+            FORK_STACK_LINT.options, // fork-hook: fork-meta/stack-lint-web
           ],
         },
       },
@@ -482,9 +487,9 @@ export default defineConfig({
                   message:
                     "Shared forge definitions load on the server and every client; keep UI and server code out.",
                 },
-                ...FORK_STACK_LINT.forgePatterns, // fork-hook: fork-meta/stack-lint-forge-shared
               ],
             },
+            FORK_STACK_LINT.forgeSharedOptions, // fork-hook: fork-meta/stack-lint-forge-shared
           ],
         },
       },
@@ -506,9 +511,9 @@ export default defineConfig({
                   message:
                     "A forge's client entry is UI-only; the server reads its `shared/definition`.",
                 },
-                ...FORK_STACK_LINT.forgePatterns, // fork-hook: fork-meta/stack-lint-forge-server
               ],
             },
+            FORK_STACK_LINT.options, // fork-hook: fork-meta/stack-lint-forge-server
           ],
         },
       },
@@ -632,7 +637,7 @@ export default defineConfig({
         rules: { "t3code/no-untranslated-copy": "error" },
       },
       ...FORK_LINT_OVERRIDES, // fork-hook: fork-meta/untranslated-copy-warn
-      ...FORK_STACK_LINT.baseline, // fork-hook: fork-meta/stack-lint-baseline
+      ...FORK_STACK_LINT.overrides, // fork-hook: fork-meta/stack-lint-overrides
       {
         // React Compiler owns memoization; upstream rules do not ban redundant useMemo/useCallback.
         files: ["apps/web/src/**/*.{ts,tsx}"],
