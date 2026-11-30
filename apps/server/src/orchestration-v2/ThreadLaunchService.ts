@@ -994,6 +994,7 @@ const make = Effect.gen(function* () {
           projectCwd: project.workspaceRoot,
           worktreePath,
           strategy: input.workspaceStrategy, // fork-hook: worktrunk-hooks/launch-worktree-strategy
+          projectCommands: yield* projectCommandsNow, // fork-hook: worktrunk-hooks/launch-hooks-command-gate
         }); // fork-hook: worktrunk-hooks/launch-worktree-create-hooks
       }
 

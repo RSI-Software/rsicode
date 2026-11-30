@@ -48,7 +48,13 @@ import {
 } from "../lib/chatThreadActions";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { trackPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
-import { peekT3ProjectFile, readT3ProjectFile } from "../lib/t3ProjectFileDefaults";
+import {
+  peekT3ProjectFile,
+  readT3ProjectFile,
+  readsProjectFileFork,
+  settingsForProjectFileFork,
+  storedModeFork,
+} from "../lib/worktrunkDefault.fork"; // fork-hook: worktrunk-hooks/wt-toml-default-import
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentSummaries } from "../state/presentation";
 import { environmentServerConfigsAtom } from "../state/server";
@@ -211,7 +217,7 @@ export function createNewThreadHandler(router: AnyRouter) {
     const envModeFor = (projectFile: T3ProjectFile | null): DraftThreadEnvMode =>
       resolveNewThreadEnvMode({
         projectSettings: resolveProjectSettings(
-          targetServerSettings,
+          settingsForProjectFileFork(targetServerSettings, projectFile), // fork-hook: worktrunk-hooks/wt-toml-default
           project?.id ?? null,
           project,
           projectFile,
@@ -232,7 +238,7 @@ export function createNewThreadHandler(router: AnyRouter) {
         ? "local"
         : resolveDefaultStoredThreadEnvMode({
             projectSetting: project ? fromWireThreadEnvModeFields(project) : null, // fork-hook: worktrunk-hooks/env-mode-inherit-default
-            projectFile: projectFile?.defaultThreadEnvMode ?? null, // fork-hook: worktrunk-hooks/env-mode-inherit-default
+            projectFile: storedModeFork(projectFile, targetServerSettings), // fork-hook: worktrunk-hooks/wt-toml-default
             globalDefault: fromWireThreadEnvModeFields(targetServerSettings) ?? "local", // fork-hook: worktrunk-hooks/env-mode-inherit-default
           }); // fork-hook: worktrunk-hooks/env-mode-new-project-folder
     const startFromOriginFor = (envMode: DraftThreadEnvMode) =>
@@ -246,7 +252,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       // Environment queries wait for a connection, so an offline machine's file is never read.
       const consultProjectFile =
         project !== undefined &&
-        projectSettings.settings.defaultThreadEnvMode === null &&
+        readsProjectFileFork(projectSettings) && // fork-hook: worktrunk-hooks/wt-toml-default
         appAtomRegistry
           .get(environmentSummaries.connectedEnvironmentIdsAtom)
           .includes(project.environmentId);
