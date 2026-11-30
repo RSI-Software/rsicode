@@ -41,6 +41,8 @@ To share with a saved colleague, right-click the thread, then **Share with → t
 The share dialog and command palette offer the same; a thread you share **appears live** in their sidebar.
 
 **Settings → Sharing & access → Colleagues** lists each colleague with **your team projects** and the threads you share with them.
+Each row shows **both directions**: **they → you** is their app on your machine; **you → they** is your app on theirs.
+One direction can work **while the other fails**, for example when your network can't reach their machine.
 **Remove** ends their access on both sides; if their machine is unreachable, it still lists you until it is removed there too.
 
 ## Team projects
