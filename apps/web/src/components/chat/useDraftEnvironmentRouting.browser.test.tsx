@@ -68,6 +68,10 @@ vi.mock("../../state/entities", () => ({
     ) ?? null,
 }));
 vi.mock("../../hooks/useScratchProject", () => ({ useScratchProject: () => ({}) }));
+vi.mock("../../lib/worktrunkConfig.fork", () => ({
+  readWorktrunkConfig: async () => false,
+  peekWorktrunkConfig: () => false,
+})); // fork-hook: worktrunk-hooks/wt-toml-default
 
 vi.mock(import("../../state/vcs"), async (original) => {
   const { vcsEnvironment } = await original();
