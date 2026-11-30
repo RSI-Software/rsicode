@@ -11,6 +11,7 @@ import { run, type ForkCiStep } from "./fork-ci.ts";
 
 const forkDeltaScript = NodePath.join(import.meta.dirname, "fork-delta.ts");
 const mergeTreeScript = NodePath.join(import.meta.dirname, "fork-merge-tree.sh");
+const budgetScript = NodePath.join(import.meta.dirname, "fork-context-budget.sh");
 // The Fork ledger step's fetch, before the first ledger step derives its flags.
 const upstreamFetch = ["git", "fetch", "--no-tags", "upstream", "main"];
 const fetches = [upstreamFetch, ["git", "fetch", "--no-tags", "origin", "hyprws"]];
@@ -76,7 +77,7 @@ it("fails an untagged tip through the delta check and still runs the rest", () =
   }
 });
 
-it("runs delta, stale-delete, fixup fold, merge-tree, scan, knip, check, typecheck, suite, and fork tests in order when every step passes", () => {
+it("runs delta, stale-delete, fixup fold, merge-tree, scan, budget, body, knip, check, typecheck, suite, and fork tests in order when every step passes", () => {
   const { root, head, base } = untaggedFixture();
   try {
     // Only app and package fork unit tests run; browser tests and vendored copies stay out.
@@ -94,7 +95,8 @@ it("runs delta, stale-delete, fixup fold, merge-tree, scan, knip, check, typeche
       calls.push([command, ...args]);
       return 0;
     };
-    assert.strictEqual(run([], root, step), 0);
+    assert.strictEqual(run(["--body", "body.md"], root, step), 0);
+    const body = NodePath.join(root, "body.md");
     // No origin/hyprws ref in the fixture: since falls back to head^ and
     // replay-of is absent, exactly as deriveForkCiFlags defines.
     assert.deepStrictEqual(calls, [
@@ -115,6 +117,9 @@ it("runs delta, stale-delete, fixup fold, merge-tree, scan, knip, check, typeche
         `${head}^`,
         "--no-typecheck",
       ],
+      ["bash", "scripts/fork-context-budget.sh", "origin/hyprws", head],
+      ["vp", "run", "fork:upstream-refs", body],
+      ["vp", "run", "fork:delta", "--check", "--squash-body", body],
       ["vp", "run", "knip:check"],
       ["vp", "check"],
       ["vp", "run", "typecheck"],
@@ -146,12 +151,13 @@ it("names every red step and the --only rerun, reformatting nothing", () => {
     const summary = stderr.join("");
     assert.include(
       summary,
-      `fork:ci: red on ${head.slice(0, 7)}: check, typecheck; green: delta, stale-delete, fixup-fold, merge-tree, scan, knip, scripts\n`,
+      `fork:ci: red on ${head.slice(0, 7)}: check, typecheck; green: delta, stale-delete, fixup-fold, merge-tree, scan, budget, knip, scripts\n`,
     );
     assert.include(summary, "vp run fork:ci --only check,typecheck\n");
-    const [delta, staleDelete, fixupFold, mergeTree, scan, knip, check, typecheck, suite] =
+    // Without --body the body step is skipped; budget still runs.
+    const [delta, staleDelete, fixupFold, mergeTree, scan, , knip, check, typecheck, suite] =
       calls.slice(fetches.length);
-    assert.strictEqual(calls.length, fetches.length + 9);
+    assert.strictEqual(calls.length, fetches.length + 10);
     assert.deepStrictEqual(delta?.slice(0, 2), ["vp", "run"]);
     assert.deepStrictEqual(staleDelete?.slice(0, 2), ["vp", "run"]);
     assert.deepStrictEqual(fixupFold?.slice(0, 2), ["vp", "run"]);
@@ -166,7 +172,7 @@ it("names every red step and the --only rerun, reformatting nothing", () => {
   }
 });
 
-it("skips stale-delete on a sync candidate and scans from its base", () => {
+it("skips stale-delete on a sync candidate, and budget with --sync-candidate, and scans from its base", () => {
   const { root, head: oldTip, base: oldBase } = untaggedFixture();
   try {
     git(root, ["update-ref", "refs/remotes/origin/hyprws", oldTip]);
@@ -182,7 +188,9 @@ it("skips stale-delete on a sync candidate and scans from its base", () => {
       calls.push([command, ...args]);
       return 0;
     };
-    assert.strictEqual(run([], root, step), 0);
+    assert.strictEqual(run(["--sync-candidate"], root, step), 0);
+    // No budget either: upstream's own growth would block the sync.
+    assert.deepStrictEqual(calls[6], ["vp", "run", "knip:check"]);
     assert.deepStrictEqual(calls.slice(0, 6), [
       ...fetches,
       ["vp", "run", "fork:delta", "--check", "--head", head],
@@ -235,8 +243,9 @@ it("refuses a head-only merge-tree conflict", () => {
       git(root, ["checkout", "--quiet", "--detach", head]);
       const calls: Array<string> = [];
       const step: ForkCiStep = (command, args, cwd) => {
-        calls.push(command === "bash" ? "merge-tree" : (args[1] ?? command));
-        if (command !== "bash") return 0;
+        const mergeTree = args[0] === "scripts/fork-merge-tree.sh";
+        calls.push(mergeTree ? "merge-tree" : (args[1] ?? command));
+        if (!mergeTree) return 0;
         return (
           NodeChildProcess.spawnSync("bash", [mergeTreeScript, ...args.slice(1)], { cwd }).status ??
           1
@@ -259,6 +268,52 @@ it("refuses a head-only merge-tree conflict", () => {
   }
 });
 
+it("judges agent context growth on the trunk's merge with the head, as CI does", () => {
+  const { root } = untaggedFixture();
+  const file = "apps/server/src/provider/agentContextBudget.json";
+  // One key per line, as the real file has, so a cut and a growth merge cleanly.
+  const budgetJson = (claude: number, codex: number): string =>
+    `{\n  "claude": ${claude},\n  "x": 0,\n  "codex": ${codex}\n}\n`;
+  const commit = (json: string, path = file): string => {
+    NodeFS.writeFileSync(NodePath.join(root, path), json);
+    git(root, ["commit", "--quiet", "--all", "-m", json]);
+    return git(root, ["rev-parse", "HEAD"]);
+  };
+  const budget = (head: string, allow = ""): number | null =>
+    NodeChildProcess.spawnSync("bash", [budgetScript, "trunk", head], {
+      cwd: root,
+      env: { ...process.env, ALLOW_INCREASE: allow },
+    }).status;
+  try {
+    NodeFS.mkdirSync(NodePath.join(root, NodePath.dirname(file)), { recursive: true });
+    NodeFS.writeFileSync(NodePath.join(root, file), budgetJson(100, 50));
+    git(root, ["add", "."]);
+    git(root, ["commit", "--quiet", "-m", "budget"]);
+    git(root, ["branch", "trunk"]);
+    // The index matches trunk here, so a missing head that read it would pass.
+    assert.strictEqual(budget("missing"), 1);
+    const grown = commit(budgetJson(90, 51));
+    assert.strictEqual(budget(grown), 1);
+    assert.strictEqual(budget(grown, "true"), 0);
+    // A trunk cut the head never saw stays green: the merge keeps the cut.
+    git(root, ["checkout", "--quiet", "trunk"]);
+    commit(budgetJson(80, 50));
+    git(root, ["checkout", "--quiet", "-b", "topic", "trunk~1"]);
+    assert.strictEqual(budget(commit(budgetJson(100, 49))), 0);
+    // A conflict anywhere is red, even when the budget merges clean.
+    git(root, ["checkout", "--quiet", "trunk"]);
+    commit("trunk\n", "base.txt");
+    git(root, ["checkout", "--quiet", "topic"]);
+    assert.strictEqual(budget(commit("topic\n", "base.txt")), 1);
+    assert.strictEqual(
+      NodeChildProcess.spawnSync("bash", [budgetScript, "missing", "HEAD"], { cwd: root }).status,
+      1,
+    );
+  } finally {
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 it("--only reruns just the named steps, in battery order", () => {
   const { root, head } = untaggedFixture();
   try {
@@ -276,6 +331,9 @@ it("--only reruns just the named steps, in battery order", () => {
     calls.length = 0;
     assert.strictEqual(run(["--only", "typecheck,lint"], root, step), 2);
     assert.strictEqual(run(["--only"], root, step), 2);
+    // A body rerun without the file would skip the check and go green.
+    assert.strictEqual(run(["--only", "body,check"], root, step), 2);
+    assert.strictEqual(run(["--only", "body", "--only", "check"], root, step), 2);
     assert.deepStrictEqual(calls, []);
     // Offline or without the upstream remote, the ledger steps go red on the stale refs
     // instead of judging them, fetching once, and the rest still run.

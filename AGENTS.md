@@ -22,7 +22,7 @@ Correctness and client compatibility remain the baseline.
 - Topology: **rebase onto release tags**; never merge
 - Every commit: **`Fork-Domain`, `Fork-Tier`**
 - Bugfixes: **also `Fork-Upstreamable`**, `yes` or `no`
-- PR gate: **`vp run fork:ci`** before every PR
+- PR gate: **`vp run fork:ci --body <file>`** before every PR
 - Windows: **one shared backend**; Hyprland places
 - Upstream citations: **code spans** or fences
 - Fork citations: **full `owner/repo#N` form**
