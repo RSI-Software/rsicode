@@ -438,6 +438,7 @@ it.effect(
                 return {
                   thread: { id: threadId, projectId, deletedAt: null },
                   runs: snapshot,
+                  runtimeRequests: [], // fork-hook: device-auth/thread-wait-fixtures
                 } as unknown as OrchestrationV2ThreadProjection;
               }),
           }),
