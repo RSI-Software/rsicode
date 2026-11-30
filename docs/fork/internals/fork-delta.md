@@ -968,6 +968,37 @@ Upstream keeps cited passages marked in the transcript, with each comment readab
 | `apps/web/src/components/chat/AssistantCitationAnnotations.fork.tsx`, `apps/web/src/components/chat/assistantCitationAnnotations.fork.ts` | Fork-only; a conflict means upstream took the path                  |
 | `apps/web/src/components/collaborator/CollaboratorChat.fork.tsx`                                                                          | `useCollaboratorCitationsFork`: others' drafts and waiting messages |
 
+## pr-watch-step
+
+### Need
+
+- **`rsi pr watch`** wakes by T3 Code's rule
+- **One implementation** of the PR watch wake rule
+- Upstream runs it **only inside the server**
+
+### Shape
+
+Hidden **`t3 pr-watch-step`** reads one pass as JSON on stdin and prints JSON on stdout.
+Input: the host `detail` and `remarks` in contract shapes, `now`, and the last pass's `watch`.
+No `watch` **starts one**; that pass is its baseline, as `watch_pull_request` starts the server's.
+Output: `next`, `exhausted`, and `lines`, the server's change lines; empty means no wake.
+The lines skip the server's closing, which tells a T3 thread that T3 wakes it.
+The caller **keeps `next`** between passes, so each new reply wakes once; replies first seen together share one wake.
+It calls `evaluatePullRequestWatch` and `changeLines` **unchanged**; the caller reads the host.
+
+### Retirement condition
+
+Upstream exposes the PR watch evaluator to callers outside the server.
+
+### Rebase scan
+
+| Path                                                                                                                                           | Why it matters                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `apps/server/src/cli/prWatch.fork.ts`                                                                                                          | Fork-only; a conflict means upstream took the path |
+| `apps/server/src/binCli.ts`                                                                                                                    | Command registration hooks                         |
+| `apps/server/src/orchestration-v2/Orchestrator.ts`                                                                                             | Start watch the command's `startWatch` mirrors     |
+| `apps/server/src/orchestration-v2/pullRequestWatch.ts`, `packages/contracts/src/pullRequest.ts`, `packages/contracts/src/threadPullRequest.ts` | Evaluator, `changeLines` export hook, wire shapes  |
+
 ## Adding a domain
 
 A new domain needs a section with the **same four headings** and a **`FORK_DOMAINS` entry** to carry as `Fork-Domain`.
