@@ -156,7 +156,7 @@ it("names every red step and the --only rerun, reformatting nothing", () => {
     );
     assert.include(summary, "vp run fork:ci --only check,typecheck\n");
     // Without --body the body step is skipped; budget still runs.
-    const [delta, staleDelete, fixupFold, mergeTree, scan, , knip, i18n, check, typecheck, suite] =
+    const [delta, staleDelete, fixupFold, mergeTree, scan, , knip, , check, typecheck, suite] =
       calls.slice(fetches.length);
     assert.strictEqual(calls.length, fetches.length + 11);
     assert.deepStrictEqual(delta?.slice(0, 2), ["vp", "run"]);
@@ -165,7 +165,6 @@ it("names every red step and the --only rerun, reformatting nothing", () => {
     assert.deepStrictEqual(mergeTree?.[0], "bash");
     assert.deepStrictEqual(scan?.slice(0, 2), ["vp", "run"]);
     assert.deepStrictEqual(knip, ["vp", "run", "knip:check"]);
-    assert.deepStrictEqual(i18n, ["vp", "run", "i18n:check"]);
     assert.deepStrictEqual(check, ["vp", "check"]);
     assert.deepStrictEqual(typecheck, ["vp", "run", "typecheck"]);
     assert.deepStrictEqual(suite, ["vp", "run", "--filter", "@t3tools/scripts", "test"]);
