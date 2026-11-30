@@ -4,6 +4,7 @@ import * as NodeURL from "node:url";
 import { remoteCacheUrl } from "./infra/task-cache/src/remoteCache.ts";
 import { cachedTestTasks } from "./scripts/lib/cached-tests.ts";
 import { FORK_LINT_OVERRIDES } from "./scripts/lib/lint-overrides.fork.ts"; // fork-hook: fork-meta/untranslated-copy-import
+import { forkStackLint } from "./scripts/lib/stack-lint.fork.ts"; // fork-hook: fork-meta/stack-lint-import
 import { FORK_TEST_EXCLUDE } from "./scripts/lib/test-exclude.fork.ts"; // fork-hook: distribution/test-exclude-import
 import { cliTestFiles } from "./scripts/lib/cli-test-files.ts";
 
@@ -106,6 +107,10 @@ const RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS = {
   message:
     "Pick a glyph by meaning from PullRequestGlyph in apps/web/src/components/pullRequest/pullRequestIcons.tsx so every surface draws the same pull request the same way.",
 };
+const FORK_STACK_LINT = forkStackLint([
+  ...RESTRICTED_IMPORT_PATHS,
+  RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS,
+]); // fork-hook: fork-meta/stack-lint-rules
 
 // Vite+ supports remote configuration before its published types include it.
 const cacheUrl = remoteCacheUrl(import.meta.dirname);
@@ -317,6 +322,7 @@ export default defineConfig({
         "error",
         { paths: [...RESTRICTED_IMPORT_PATHS, RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS] },
       ],
+      ...FORK_STACK_LINT.rules, // fork-hook: fork-meta/stack-lint-rules-spread
       "t3code/no-global-process-runtime": "error",
       "t3code/no-inline-schema-compile": "error",
       "t3code/no-low-value-comments": "error",
@@ -624,6 +630,7 @@ export default defineConfig({
         rules: { "t3code/no-untranslated-copy": "error" },
       },
       ...FORK_LINT_OVERRIDES, // fork-hook: fork-meta/untranslated-copy-warn
+      ...FORK_STACK_LINT.baseline, // fork-hook: fork-meta/stack-lint-baseline
       {
         // React Compiler owns memoization; upstream rules do not ban redundant useMemo/useCallback.
         files: ["apps/web/src/**/*.{ts,tsx}"],

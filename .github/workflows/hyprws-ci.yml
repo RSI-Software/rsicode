@@ -187,6 +187,16 @@ jobs:
       - name: Check i18n catalogs
         run: vp run i18n:check
 
+      # RSI's stack lint drift check (scripts/lib/stack-lint.fork.ts) loads
+      # vite.config.ts with Bun, which GitHub-hosted runners lack.
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+
+      - name: Stack lint drift
+        uses: RSI-Software/.github/actions/stack-lint@main
+
       - name: Check
         run: vp check
 
