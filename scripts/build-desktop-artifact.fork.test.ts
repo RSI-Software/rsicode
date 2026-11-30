@@ -2,9 +2,12 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 
 import {
   createBuildConfig,
+  packWindowsServerAsar,
   resolveDesktopUpdateChannel,
   resolveGitHubPublishConfig,
 } from "./build-desktop-artifact.ts";
@@ -52,6 +55,29 @@ it.layer(NodeServices.layer)((it) => {
       assert.equal(nightly.entry.Name, "T3 Code (hyprws Nightly)");
       assert.equal(nightly.productName, "T3 Code (Nightly)");
     }),
+  );
+
+  // Agent sandboxes set TMPDIR=~/.cache/tmp; asar's unpack match skips dot folders.
+  it.effect("unpacks Windows natives from a stage under a dot folder", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-dot-stage-" });
+        const sourceDir = path.join(tempDir, ".cache", "server");
+        const files = ["node_modules/a/conpty/OpenConsole.exe", "node_modules/a/pty.node"];
+        for (const file of files) {
+          yield* fs.makeDirectory(path.dirname(path.join(sourceDir, file)), { recursive: true });
+          yield* fs.writeFileString(path.join(sourceDir, file), "MZ");
+        }
+
+        const asarPath = path.join(tempDir, "server.asar");
+        yield* packWindowsServerAsar({ sourceDir, asarPath, arch: "x64" });
+        for (const file of files) {
+          assert.isTrue(yield* fs.exists(path.join(`${asarPath}.unpacked`, file)), file);
+        }
+      }),
+    ),
   );
 });
 
