@@ -482,6 +482,7 @@ export default defineConfig({
                   message:
                     "Shared forge definitions load on the server and every client; keep UI and server code out.",
                 },
+                ...FORK_STACK_LINT.forgePatterns, // fork-hook: fork-meta/stack-lint-forge-shared
               ],
             },
           ],
@@ -505,6 +506,7 @@ export default defineConfig({
                   message:
                     "A forge's client entry is UI-only; the server reads its `shared/definition`.",
                 },
+                ...FORK_STACK_LINT.forgePatterns, // fork-hook: fork-meta/stack-lint-forge-server
               ],
             },
           ],

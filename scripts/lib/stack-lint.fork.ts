@@ -1,13 +1,14 @@
 // RSI's stack lint: the caller copy of RSI-Software/.github actions/stack-lint/stack.oxlintrc.json.
 // hyprws CI's stack-lint step fails when `rules` drift from it. Root `no-restricted-imports`
 // keeps upstream's paths and adds the stack's; `baseline` exempts upstream files per rule.
-const OFF_STACK_UI = "Off the app stack: use UI SDK, through @rsi/ui (docs/app-stack.md).";
-const OFF_STACK_BUN = "Off the app stack: use Node APIs (docs/app-stack.md).";
+const STACK_DOC = "https://github.com/RSI-Software/rsi/blob/main/docs/app-stack.md";
+const OFF_STACK_UI = `Off the app stack: use the UI primitives in apps/web/src/components/ui (${STACK_DOC}).`;
+const OFF_STACK_BUN = `Off the app stack: use Node APIs (${STACK_DOC}).`;
 
 const STACK_PATHS = [
   { name: "bun", message: OFF_STACK_BUN },
-  { name: "bun:sqlite", message: "Off the app stack: use Quarry Postgres (docs/app-stack.md)." },
-  { name: "bun:test", message: "Off the app stack: use vp test (docs/app-stack.md)." },
+  { name: "bun:sqlite", message: `Off the app stack: use Quarry Postgres (${STACK_DOC}).` },
+  { name: "bun:test", message: `Off the app stack: use vp test (${STACK_DOC}).` },
   { name: "@base-ui/react", message: OFF_STACK_UI },
   { name: "radix-ui", message: OFF_STACK_UI },
 ];
@@ -33,7 +34,7 @@ const STACK_PATTERNS = [
       "@ant-design/icons",
       "@ant-design/icons/**",
     ],
-    message: "Off the app stack: use lucide-react (docs/app-stack.md).",
+    message: `Off the app stack: use lucide-react (${STACK_DOC}).`,
   },
 ];
 
@@ -94,8 +95,10 @@ const restrictedImports = (
   upstreamPaths: ReadonlyArray<object>,
   allow?: string,
 ): RestrictedImports => {
-  // Lifts `allow` and its subpaths only; wider globs such as `@tabler/icons*` stay, negated for it.
-  const kept = (name: string) => allow === undefined || !name.startsWith(allow);
+  // Lifts `allow` and its subpaths only, at the package boundary: a sibling such as
+  // `@base-ui/react-x` stays banned; wider globs such as `@tabler/icons*` stay, negated for it.
+  const kept = (name: string) =>
+    allow === undefined || (name !== allow && !name.startsWith(`${allow}/`));
   const unban = allow === undefined ? [] : [`!${allow}`, `!${allow}/**`];
   return [
     "error",
@@ -124,6 +127,14 @@ export const forkStackLint = (upstreamPaths: ReadonlyArray<object>) => ({
     "no-restricted-globals": ["error", { name: "Bun", message: OFF_STACK_BUN }],
     "eslint/no-restricted-imports": restrictedImports(upstreamPaths),
   } satisfies StackRules as StackRules,
+  // Upstream's forge overrides replace the root rule; each spreads these into its `patterns`.
+  forgePatterns: [
+    ...STACK_PATHS.map(({ name, message }) => ({
+      regex: `^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+      message,
+    })),
+    ...STACK_PATTERNS,
+  ],
   baseline: BASELINE.map(({ allow, files }) => ({
     files,
     rules: { "eslint/no-restricted-imports": restrictedImports(upstreamPaths, allow) },
