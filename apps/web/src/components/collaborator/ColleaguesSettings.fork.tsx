@@ -3,6 +3,7 @@
 // and invites one by a colleague-only link. Removing one ends their access on both servers;
 // their devices stay listed under Authorized clients until then.
 import { useAtomValue } from "@effect/atom-react";
+import { connectionErrorText, connectionStatusText } from "@t3tools/client-runtime/connection";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   createEnvironmentRpcCommand,
@@ -10,6 +11,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  type AuthClientSession,
   AuthSettingsWriteScope,
   type ColleagueFork,
   type ColleagueInviteLinkResultFork,
@@ -18,27 +20,47 @@ import {
   type ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useState } from "react";
 
 import { requestConfirmDialog } from "~/confirmDialog";
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipboard";
-import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "~/hooks/useSettings";
+import { useNowSecond } from "~/hooks/useNowSecond";
+import {
+  useClientSettings,
+  useEnvironmentSettings,
+  useUpdateEnvironmentSettings,
+} from "~/hooks/useSettings";
+import { authEnvironment } from "~/state/auth";
+import {
+  type EnvironmentPresentation,
+  useEnvironment,
+  usePrimaryEnvironmentId,
+} from "~/state/environments";
 import { useProjects, useQuietThreadShell, useServerConfigs } from "~/state/entities";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentQuery } from "~/state/query";
 import { readPreparedConnection, useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { formatElapsedDurationLabel } from "~/timestampFormat";
+import { ConnectionStatusDot } from "../ConnectionStatusDot";
+import { formatAccessTimestamp } from "../settings/ConnectionsSettings.logic";
+import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME } from "../settings/itemRows";
 import { SettingsRow, SettingsSection } from "../settings/settingsLayout";
 import { useSearchableSetting } from "../settings/settingsSearch";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { toastManager } from "../ui/toast";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
-import { colleaguesAtom, colleaguesServedFork } from "~/state/colleagues.fork";
+import {
+  colleagueAttachFailuresAtomFork,
+  colleaguesAtom,
+  colleaguesServedFork,
+} from "~/state/colleagues.fork";
 
 const removeColleagueCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "remove colleague",
@@ -215,14 +237,154 @@ function SharedThreadTitle(props: {
   return <li className="truncate">{title ?? (props.settled ? gt("Untitled thread") : null)}</li>;
 }
 
+type LinkTone = "live" | "pending" | "down" | "idle";
+interface LinkStatus {
+  readonly tone: LinkTone;
+  readonly label: string;
+  readonly tooltip?: string | undefined;
+}
+const TONE_DOT: Record<LinkTone, string> = {
+  live: "bg-success",
+  pending: "bg-warning",
+  down: "bg-destructive",
+  idle: "bg-muted-foreground/30",
+};
+
+function LinkStatusItem(props: { readonly direction: string; readonly status: LinkStatus }) {
+  const { status } = props;
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5">
+      <ConnectionStatusDot
+        {...(status.tooltip === undefined ? {} : { tooltipText: status.tooltip })}
+        dotClassName={TONE_DOT[status.tone]}
+        pingClassName={status.tone === "pending" ? "bg-warning/60" : null}
+      />
+      <span className="min-w-0 wrap-anywhere">{props.direction}</span>
+      <span className={status.tone === "down" ? "text-destructive" : "text-foreground"}>
+        {status.label}
+      </span>
+    </span>
+  );
+}
+
+/** Their app on this server: any of their sessions here connected now, else the latest. */
+function useInboundStatus(
+  sessions: ReadonlyArray<AuthClientSession> | null,
+  subject: string,
+): LinkStatus | null {
+  const gt = useGT();
+  const m = useMessages();
+  const nowMs = useNowSecond();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  if (sessions === null) return null;
+  const theirs = sessions.filter((session) => session.subject === subject);
+  const live = theirs.find((session) => session.connected);
+  if (live !== undefined)
+    return {
+      tone: "live",
+      label: gt("Connected"),
+      tooltip:
+        live.lastConnectedAt === null
+          ? undefined
+          : gt("Connected for {duration}", {
+              duration: formatElapsedDurationLabel(
+                DateTime.formatIso(live.lastConnectedAt),
+                nowMs,
+                m,
+              ),
+            }),
+    };
+  const last = theirs
+    .map((session) => session.lastConnectedAt)
+    .filter((at) => at !== null)
+    .map(DateTime.formatIso)
+    .toSorted()
+    .at(-1);
+  return {
+    tone: "idle",
+    label: gt("Not connected"),
+    tooltip:
+      last === undefined
+        ? undefined
+        : gt("Last connected at {time}", { time: formatAccessTimestamp(last, timestampFormat) }),
+  };
+}
+
+/** Short labels as Saved environments shows them; the reason waits in the tooltip. */
+function outboundLink(
+  { entry, connection }: EnvironmentPresentation,
+  gt: ReturnType<typeof useGT>,
+): Pick<LinkStatus, "tone" | "label"> {
+  if (!entry.enabled && connection.phase !== "unsupported")
+    return { tone: "idle", label: gt("Off", { $context: "environment switched off" }) };
+  switch (connection.phase) {
+    case "connected":
+      return { tone: "live", label: gt("Connected") };
+    case "connecting":
+      return { tone: "pending", label: gt("Connecting") };
+    case "reconnecting":
+      return connection.awaitingApproval === true
+        ? { tone: "pending", label: gt("Waiting for approval") }
+        : { tone: connection.error === null ? "pending" : "down", label: gt("Reconnecting") };
+    case "error":
+      return { tone: "down", label: gt("Connection failed") };
+    case "unsupported":
+      return { tone: "down", label: gt("Client not supported") };
+    case "offline":
+      return { tone: "idle", label: gt("Offline") };
+    case "available":
+      return { tone: "idle", label: gt("Not connected") };
+  }
+}
+
+/**
+ * This app to their server: its catalog connection once attached, else why attaching failed.
+ * Only the primary environment's colleagues are attached automatically.
+ */
+function useOutboundStatus(environmentId: EnvironmentId, attaches: boolean): LinkStatus {
+  const gt = useGT();
+  const m = useMessages();
+  const environment = useEnvironment(environmentId);
+  const failures = useAtomValue(colleagueAttachFailuresAtomFork);
+  if (environment === null) {
+    if (failures.has(environmentId))
+      return {
+        tone: "down",
+        label: gt("Connection failed"),
+        tooltip:
+          collaboratorErrorTextFork(failures.get(environmentId), m) ??
+          gt("Their machine did not answer."),
+      };
+    return attaches
+      ? { tone: "pending", label: gt("Connecting") }
+      : { tone: "idle", label: gt("Not connected") };
+  }
+  const { connection } = environment;
+  return {
+    ...outboundLink(environment, gt),
+    tooltip:
+      connection.phase === "unsupported"
+        ? (connectionErrorText(connection, m) ?? connectionStatusText(connection, m))
+        : environment.entry.enabled
+          ? connectionStatusText(connection, m)
+          : undefined,
+  };
+}
+
 function ColleagueRow(props: {
   readonly environmentId: EnvironmentId;
   readonly colleague: ColleagueFork;
   readonly teamProjects: ReadonlyArray<string>;
+  readonly sessions: ReadonlyArray<AuthClientSession> | null;
   readonly canRemove: boolean;
 }) {
   const gt = useGT();
   const { colleague } = props;
+  const inbound = useInboundStatus(props.sessions, colleague.subject);
+  const outbound = useOutboundStatus(
+    colleague.environmentId,
+    props.environmentId === usePrimaryEnvironmentId(),
+  );
   const removeColleague = useAtomCommand(removeColleagueCommand);
   const titles = useEnvironmentQuery(
     colleague.threadIds.length === 0
@@ -260,19 +422,32 @@ function ColleagueRow(props: {
     );
   };
   return (
-    <SettingsRow
-      title={colleague.name}
-      description={
-        colleague.threadIds.length === 0 && props.teamProjects.length === 0 ? (
-          gt("Nothing shared with them")
-        ) : (
-          <>
+    <div className={ITEM_ROW_CLASSNAME}>
+      <div className={ITEM_ROW_INNER_CLASSNAME}>
+        <div className="min-w-0 flex-1 space-y-1">
+          <h3 className="text-sm font-medium text-foreground wrap-anywhere">{colleague.name}</h3>
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            {inbound === null ? null : (
+              <LinkStatusItem
+                direction={gt("{name} → you", { name: colleague.name })}
+                status={inbound}
+              />
+            )}
+            <LinkStatusItem
+              direction={gt("You → {name}", { name: colleague.name })}
+              status={outbound}
+            />
+          </p>
+          <div className="text-xs text-muted-foreground">
+            {colleague.threadIds.length === 0 && props.teamProjects.length === 0 ? (
+              <p>{gt("Nothing shared with them")}</p>
+            ) : null}
             {props.teamProjects.length === 0 ? null : (
-              <span className="block">
+              <p>
                 {gt("Reads all threads in team projects: {projects}", {
                   projects: props.teamProjects.join(", "),
                 })}
-              </span>
+              </p>
             )}
             {colleague.threadIds.length === 0 ? null : (
               <ul aria-label={gt("Threads shared with {name}", { name: colleague.name })}>
@@ -287,17 +462,17 @@ function ColleagueRow(props: {
                 ))}
               </ul>
             )}
-          </>
-        )
-      }
-      control={
-        props.canRemove ? (
-          <Button size="sm" variant="outline" onClick={() => void remove()}>
-            {gt("Remove", { $context: "verb, removes a saved colleague" })}
-          </Button>
-        ) : undefined
-      }
-    />
+          </div>
+        </div>
+        {props.canRemove ? (
+          <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">
+            <Button size="xs" variant="destructive-outline" onClick={() => void remove()}>
+              {gt("Remove", { $context: "verb, removes a saved colleague" })}
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
@@ -313,16 +488,24 @@ export function ColleaguesSettingsFork(props: {
   const teamProjects = useProjects()
     .filter((project) => project.environmentId === props.environmentId && project.teamFork)
     .map((project) => project.title);
+  const access = useEnvironmentQuery(
+    served
+      ? authEnvironment.accessChanges({ environmentId: props.environmentId, input: null })
+      : null,
+  );
   if (!served) return null;
   const colleagues = data ?? [];
+  const sessions = access.data?.type === "snapshot" ? access.data.payload.clientSessions : null;
   return (
     <SettingsSection {...searchableSetting("colleagues")}>
       <DisplayNameRow environmentId={props.environmentId} />
       <InviteColleagueRow environmentId={props.environmentId} />
       {colleagues.length === 0 ? (
-        <p className="px-4 py-3 text-xs text-muted-foreground">
-          {gt("Colleagues appear here once someone accepts your colleague invite.")}
-        </p>
+        <div className={ITEM_ROW_CLASSNAME}>
+          <p className="text-xs text-muted-foreground/60">
+            {gt("Colleagues appear here once someone accepts your colleague invite.")}
+          </p>
+        </div>
       ) : (
         colleagues.map((colleague) => (
           <ColleagueRow
@@ -330,6 +513,7 @@ export function ColleaguesSettingsFork(props: {
             environmentId={props.environmentId}
             colleague={colleague}
             teamProjects={teamProjects}
+            sessions={sessions}
             canRemove={props.canRemove}
           />
         ))
