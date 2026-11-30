@@ -984,6 +984,7 @@ No `watch` **starts one**; that pass is its baseline, as `watch_pull_request` st
 Output: `next`, `exhausted`, and `lines`, the server's change lines; empty means no wake.
 The lines skip the server's closing, which tells a T3 thread that T3 wakes it.
 The caller **keeps `next`** between passes, so each new reply wakes once; replies first seen together share one wake.
+`exhausted` true ends the watch: deliver its `lines`, then **stop reusing** that `next`.
 It calls `evaluatePullRequestWatch` and `changeLines` **unchanged**; the caller reads the host.
 
 ### Retirement condition

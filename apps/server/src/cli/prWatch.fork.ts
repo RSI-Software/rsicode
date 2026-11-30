@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 import * as Struct from "effect/Struct";
-import { Command } from "effect/cli";
+import * as Command from "effect/cli/Command";
 
 import { changeLines, evaluatePullRequestWatch } from "../orchestration-v2/pullRequestWatch.ts";
 
