@@ -36,7 +36,6 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { waitForAtomValue } from "~/state/waitForAtomValue";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { createColleagueAttacherFork } from "./colleagueAttach.fork";
-import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
 import { ColleagueNameDialogHostFork } from "./ColleagueNameDialog.fork";
 import { ColleagueCopiesSyncFork } from "./colleagueCopy.fork";
 import { closeColleagueInboxFork } from "./colleagueInboxState.fork";
@@ -72,12 +71,13 @@ const sharerConnected = (environmentId: EnvironmentId) =>
     timeoutMs: SHARER_TIMEOUT_MS,
   });
 
-const setAttachFailure = (environmentId: EnvironmentId, reason: string | null) => {
+const setAttachFailure = (environmentId: EnvironmentId, failure: unknown) => {
   const current = appAtomRegistry.get(colleagueAttachFailuresAtomFork);
-  if ((current.get(environmentId) ?? null) === reason) return;
+  if (failure === null ? !current.has(environmentId) : current.get(environmentId) === failure)
+    return;
   const next = new Map(current);
-  if (reason === null) next.delete(environmentId);
-  else next.set(environmentId, reason);
+  if (failure === null) next.delete(environmentId);
+  else next.set(environmentId, failure);
   appAtomRegistry.set(colleagueAttachFailuresAtomFork, next);
 };
 
@@ -262,11 +262,7 @@ function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
   const attach = async (colleague: ColleagueFork) => {
     const noteFailure = (result: AtomCommandResult<unknown, unknown>) => {
       if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
-      setAttachFailure(
-        colleague.environmentId,
-        collaboratorErrorTextFork(squashAtomCommandFailure(result)) ??
-          gt("Their machine did not answer."),
-      );
+      setAttachFailure(colleague.environmentId, squashAtomCommandFailure(result));
     };
     const pairing = await pairClient({
       environmentId: props.environmentId,

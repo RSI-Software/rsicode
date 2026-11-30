@@ -31,10 +31,11 @@ export const colleaguesServedFork = (
   configs.get(environmentId)?.environment?.capabilities.colleaguesFork === true;
 
 /**
- * Why this app last failed to attach each colleague, by their environment; a later attach clears
- * it. A failed attach leaves no catalog entry, so this is the only sign this app cannot reach them.
+ * The error this app last failed to attach each colleague with, by their environment; a later
+ * attach clears it. A failed attach leaves no catalog entry, so this is the only sign this app
+ * cannot reach them. Kept raw so the reason shows in the current language.
  */
-export const colleagueAttachFailuresAtomFork = Atom.make<ReadonlyMap<EnvironmentId, string>>(
+export const colleagueAttachFailuresAtomFork = Atom.make<ReadonlyMap<EnvironmentId, unknown>>(
   new Map(),
 ).pipe(Atom.keepAlive);
 

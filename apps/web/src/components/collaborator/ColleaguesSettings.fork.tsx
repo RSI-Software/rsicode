@@ -3,7 +3,7 @@
 // and invites one by a colleague-only link. Removing one ends their access on both servers;
 // their devices stay listed under Authorized clients until then.
 import { useAtomValue } from "@effect/atom-react";
-import { connectionStatusText } from "@t3tools/client-runtime/connection";
+import { connectionErrorText, connectionStatusText } from "@t3tools/client-runtime/connection";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   createEnvironmentRpcCommand,
@@ -50,7 +50,6 @@ import { formatElapsedDurationLabel } from "~/timestampFormat";
 import { ConnectionStatusDot } from "../ConnectionStatusDot";
 import { formatAccessTimestamp } from "../settings/ConnectionsSettings.logic";
 import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME } from "../settings/itemRows";
-import { savedBackendStatus } from "../settings/SavedEnvironmentRows";
 import { SettingsRow, SettingsSection } from "../settings/settingsLayout";
 import { useSearchableSetting } from "../settings/settingsSearch";
 import { Button } from "../ui/button";
@@ -311,19 +310,31 @@ function useInboundStatus(
   };
 }
 
-function linkTone({ entry, connection }: EnvironmentPresentation): LinkTone {
-  if (!entry.enabled) return "idle";
+/** Short labels as Saved environments shows them; the reason waits in the tooltip. */
+function outboundLink(
+  { entry, connection }: EnvironmentPresentation,
+  gt: ReturnType<typeof useGT>,
+): Pick<LinkStatus, "tone" | "label"> {
+  if (!entry.enabled && connection.phase !== "unsupported")
+    return { tone: "idle", label: gt("Off", { $context: "environment switched off" }) };
   switch (connection.phase) {
     case "connected":
-      return "live";
+      return { tone: "live", label: gt("Connected") };
     case "connecting":
-      return "pending";
+      return { tone: "pending", label: gt("Connecting") };
     case "reconnecting":
-      return connection.error === null || connection.awaitingApproval === true ? "pending" : "down";
+      return connection.awaitingApproval === true
+        ? { tone: "pending", label: gt("Waiting for approval") }
+        : { tone: connection.error === null ? "pending" : "down", label: gt("Reconnecting") };
     case "error":
-      return "down";
+      return { tone: "down", label: gt("Connection failed") };
+    case "unsupported":
+      return { tone: "down", label: gt("Client not supported") };
+    case "offline":
+      return { tone: "idle", label: gt("Offline") };
+    case "available":
+      return { tone: "idle", label: gt("Not connected") };
   }
-  return "idle";
 }
 
 /**
@@ -334,18 +345,29 @@ function useOutboundStatus(environmentId: EnvironmentId, attaches: boolean): Lin
   const gt = useGT();
   const m = useMessages();
   const environment = useEnvironment(environmentId);
-  const failure = useAtomValue(colleagueAttachFailuresAtomFork).get(environmentId);
+  const failures = useAtomValue(colleagueAttachFailuresAtomFork);
   if (environment === null) {
-    if (failure !== undefined)
-      return { tone: "down", label: gt("Connection failed"), tooltip: failure };
+    if (failures.has(environmentId))
+      return {
+        tone: "down",
+        label: gt("Connection failed"),
+        tooltip:
+          collaboratorErrorTextFork(failures.get(environmentId), m) ??
+          gt("Their machine did not answer."),
+      };
     return attaches
       ? { tone: "pending", label: gt("Connecting") }
       : { tone: "idle", label: gt("Not connected") };
   }
+  const { connection } = environment;
   return {
-    tone: linkTone(environment),
-    label: savedBackendStatus(environment, m).text,
-    tooltip: connectionStatusText(environment.connection, m),
+    ...outboundLink(environment, gt),
+    tooltip:
+      connection.phase === "unsupported"
+        ? (connectionErrorText(connection, m) ?? connectionStatusText(connection, m))
+        : environment.entry.enabled
+          ? connectionStatusText(connection, m)
+          : undefined,
   };
 }
 
