@@ -259,13 +259,12 @@ jobs:
         shell: bash
         env:
           RELEASE_CHANNEL: ${{ steps.release_channel.outputs.channel }}
-          NIGHTLY_DATE: ${{ github.run_started_at }}
           NIGHTLY_RUN_NUMBER: ${{ github.run_number }}
           RELEASE_SHA: ${{ steps.release_ref.outputs.sha }}
           STABLE_TAG: ${{ inputs.tag }}
         run: |
           if [[ "$RELEASE_CHANNEL" == "nightly" ]]; then
-            nightly_date="$(date -u -d "$NIGHTLY_DATE" +%Y%m%d)"
+            nightly_date="$(date -u +%Y%m%d)"
             node scripts/fork-release-version.ts \
               --channel "$RELEASE_CHANNEL" \
               --date "$nightly_date" \
