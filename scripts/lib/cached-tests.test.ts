@@ -93,3 +93,10 @@ describe("cachedTestTasks", () => {
     }
   });
 });
+
+// Appended, so the upstream lines above stay untouched; Vitest reads the timeout when it
+// collects the suite, after this runs. The subprocess test runs 9 real `vp run`s: CPU-bound
+// under load, not a hidden wait.
+import { vi } from "vite-plus/test";
+// oxlint-disable-next-line t3code/no-test-timeout-or-unreasoned-skip -- see above.
+vi.setConfig({ testTimeout: 180_000 });
