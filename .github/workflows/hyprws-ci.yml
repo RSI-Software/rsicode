@@ -8,13 +8,11 @@ name: hyprws CI
 # fork-mirror: .github/workflows/ci.yml@4d01919e679c3e0b8bb2be4f819b1a057d393286
 
 on:
-  # No `ready_for_review`: GitHub already runs `pull_request` on a draft, so the
-  # matrix has normally passed on this exact head before the draft is marked
-  # ready, and listing the event only discards those results and reruns them.
-  # No `branches` filter: a native stack layer targets the layer below it, not
-  # the trunk, and must still get the required checks before it lands.
+  # Drafts and lower native-stack layers start no runner: every job skips
+  # them, and a skipped required check passes. `ready_for_review` runs a
+  # draft's skipped jobs; the top stack layer's run covers the layers below.
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
   # A merge queue builds `gh-readonly-queue/<base>/**` and waits for the
   # contexts the branch ruleset requires. Every one of them comes from this
   # workflow, so without this trigger a queued entry reports nothing and sits
@@ -41,6 +39,9 @@ jobs:
   # except a hyprws push of a sha this workflow already passed on sync/candidate.
   changes:
     name: Changes
+    # The org draft and stack skip (RSI-Software/.github docs/ci.md); every job
+    # repeats it, as `!cancelled()` and `always()` would run past a skipped need.
+    if: ${{ !github.event.pull_request.draft && (github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -85,8 +86,11 @@ jobs:
             !/.repos/
           sparse-checkout-cone-mode: false
 
+      # A stack's top layer diffs only against the layer below, yet covers
+      # every layer; skipping detection leaves each output empty: run every job.
       - name: Detect affected jobs
         id: detect
+        if: ${{ !(github.event.pull_request.stack.size > 1) }}
         uses: ./.github/actions/ci-changes
 
   # The fork ledger, knip, and format checks always run; typecheck and the
@@ -94,7 +98,7 @@ jobs:
   check:
     name: Check
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' && !github.event.pull_request.draft && (github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size) }}
     # Playwright 1.60 cannot install Chromium on ubuntu-latest (26.04).
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -288,7 +292,7 @@ jobs:
   merge-tree:
     name: merge-tree
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' && !github.event.pull_request.draft && (github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -318,7 +322,7 @@ jobs:
   test:
     name: Test
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' && needs.changes.outputs.test != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' && needs.changes.outputs.test != 'false' && !github.event.pull_request.draft && (github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -395,7 +399,7 @@ jobs:
   test_mobile:
     name: Test Mobile
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' && needs.changes.outputs.test_mobile != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' && needs.changes.outputs.test_mobile != 'false' && !github.event.pull_request.draft && (github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -421,7 +425,7 @@ jobs:
   test_web:
     name: Test Web ${{ matrix.shard }}
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' && needs.changes.outputs.test_web != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' && needs.changes.outputs.test_web != 'false' && !github.event.pull_request.draft && (github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size) }}
     # Playwright 1.60 cannot install Chromium on ubuntu-latest (26.04).
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -477,7 +481,7 @@ jobs:
   test_scripts:
     name: Test Scripts
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' && !github.event.pull_request.draft && (github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -526,7 +530,7 @@ jobs:
   test_server:
     name: Test Server ${{ matrix.shard }}
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' && !github.event.pull_request.draft && (github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size) }}
     # Playwright 1.60 cannot install Chromium on ubuntu-latest (26.04).
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -582,7 +586,7 @@ jobs:
   # without `changes` saying it was not needed.
   ci:
     name: CI
-    if: ${{ always() }}
+    if: ${{ always() && !github.event.pull_request.draft && (github.event.pull_request.stack == null || github.event.pull_request.stack.position == github.event.pull_request.stack.size) }}
     needs: [changes, check, test, test_mobile, test_web, test_scripts, test_server, merge-tree]
     runs-on: ubuntu-latest
     timeout-minutes: 5
