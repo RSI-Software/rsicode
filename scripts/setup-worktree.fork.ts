@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - runs before `vp i`, so only Node built-ins exist.
+// @effect-diagnostics nodeBuiltinImport:off globalTimers:off - runs before `vp i`, so only Node built-ins exist.
 /**
  * Fork seams for `scripts/setup-worktree.ts`. A setup command typed into a
  * long-lived shell never received the runner's `T3CODE_PROJECT_ROOT`, so the
@@ -192,5 +192,65 @@ export function checkTrunkBase(
       `[setup-worktree] notice: local 'hyprws' (${shortSha(assessment.localTrunkSha)}) is behind or diverged from origin/hyprws (${shortSha(assessment.publishedSha)}); ` +
         `reset it in the canonical checkout: git -C ${projectRoot} reset --hard origin/hyprws\n`,
     );
+  }
+}
+
+/**
+ * Claims `setup-running` for this process, or returns false while another live setup holds
+ * it. Worktrunk's `post-start` hook and T3's setup action both start one for a Worktrunk
+ * thread, and two installs into one `node_modules` would race.
+ */
+export function claimSetupFork(runningMarker: string): boolean {
+  // The PID is written before the link publishes it, so no claim is ever seen empty.
+  const claim = `${runningMarker}.${process.pid}`;
+  NodeFS.writeFileSync(claim, `${process.pid}\n`);
+  try {
+    for (;;) {
+      try {
+        NodeFS.linkSync(claim, runningMarker);
+        return true;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      }
+      const holder = setupHolder(runningMarker);
+      if (holder === undefined) continue;
+      if (holder !== null && isAlive(holder)) return false;
+      NodeFS.rmSync(runningMarker, { force: true });
+    }
+  } finally {
+    NodeFS.rmSync(claim, { force: true });
+  }
+}
+
+/** Waits for the setup holding `setup-running`, then exits with its result. */
+export async function awaitSetupFork(runningMarker: string, doneMarker: string): Promise<never> {
+  process.stdout.write("Setup is already running; waiting for it.\n");
+  for (;;) {
+    const holder = setupHolder(runningMarker);
+    if (holder === undefined || holder === null || !isAlive(holder)) break;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  process.exit(NodeFS.existsSync(doneMarker) ? 0 : 1);
+}
+
+/** The holder's PID; `null` for a marker with no PID; `undefined` with no marker. */
+function setupHolder(runningMarker: string): number | null | undefined {
+  let contents: string;
+  try {
+    contents = NodeFS.readFileSync(runningMarker, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+  const pid = Number.parseInt(contents, 10);
+  return pid > 0 ? pid : null;
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
   }
 }
