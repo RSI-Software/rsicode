@@ -75,7 +75,7 @@ const BASELINE = [
   },
   {
     // RSI-1436: upstream's mobile icons.
-    allow: "@tabler/icons",
+    allow: "@tabler/icons-react-native",
     files: [
       "apps/mobile/src/components/ui/AppSymbol.android.tsx",
       "apps/mobile/src/components/ui/AppSymbol.tsx",
@@ -94,7 +94,9 @@ const restrictedImports = (
   upstreamPaths: ReadonlyArray<object>,
   allow?: string,
 ): RestrictedImports => {
+  // Lifts `allow` and its subpaths only; wider globs such as `@tabler/icons*` stay, negated for it.
   const kept = (name: string) => allow === undefined || !name.startsWith(allow);
+  const unban = allow === undefined ? [] : [`!${allow}`, `!${allow}/**`];
   return [
     "error",
     {
@@ -102,7 +104,9 @@ const restrictedImports = (
       patterns: STACK_PATTERNS.map((pattern) => ({
         ...pattern,
         group: pattern.group.filter(kept),
-      })).filter((pattern) => pattern.group.length > 0),
+      }))
+        .filter((pattern) => pattern.group.length > 0)
+        .map((pattern) => ({ ...pattern, group: [...pattern.group, ...unban] })),
     },
   ];
 };
