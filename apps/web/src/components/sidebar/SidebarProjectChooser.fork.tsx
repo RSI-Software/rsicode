@@ -3,13 +3,12 @@
 // combobox and carries marked hook lines pointing here: the chooser state, its
 // value and change handler, the trigger's label and icon, and the row extras.
 import type { ProjectFilter } from "@t3tools/client-runtime/state/project-filter";
-import { CheckIcon, FocusIcon, FolderIcon, FoldersIcon, MinusIcon } from "lucide-react";
+import { EyeOffIcon, FocusIcon, FolderIcon, FoldersIcon } from "lucide-react";
 import { useGT } from "gt-react";
 import { useLayoutEffect, useRef, type MouseEvent as ReactMouseEvent } from "react";
 
 import { openCommandPalette } from "~/commandPaletteBus";
 
-import { cn } from "~/lib/utils";
 import {
   projectChooserState,
   projectChooserMode,
@@ -36,7 +35,11 @@ export function useSidebarProjectChooserFork<Group extends ProjectChooserGroup>(
 }) {
   const { filter, setFilter, projectGroups, enabled, setMenuOpen } = input;
   const state = projectChooserState(filter, projectGroups);
-  const selectedValues = new Set(state.value.map((item) => item.value));
+  const excludedValues = new Set(
+    filter.mode === "exclude"
+      ? state.value.map((item) => item.value).filter((value) => value !== "all")
+      : [],
+  );
   const unavailableValues = new Set(
     state.items.filter((item) => item.unavailable).map((item) => item.value),
   );
@@ -93,7 +96,7 @@ export function useSidebarProjectChooserFork<Group extends ProjectChooserGroup>(
   return {
     ...state,
     items: [addProjectItem, ...state.items],
-    selectedValues,
+    excludedValues,
     unavailableValues,
     onValueChange,
     showOnly,
@@ -105,17 +108,27 @@ export function ProjectChooserTriggerIconFork({ count }: { readonly count: numbe
   return count > 1 ? <FoldersIcon className="size-4" /> : <FolderIcon className="size-4" />;
 }
 
-/** A row's selection mark; kept in layout when unselected so labels stay aligned. */
-export function ProjectChooserRowMarkFork({
-  selected,
-  excluded = false,
-}: {
-  readonly selected: boolean;
-  readonly excluded?: boolean;
-}) {
-  const Icon = excluded ? MinusIcon : CheckIcon;
-  return <Icon aria-hidden className={cn("size-3.5 shrink-0", selected ? null : "invisible")} />;
+/**
+ * Pushes a row's marks and actions to its right edge. The excluded mark, like the team mark,
+ * sits last at rest and gives way to the actions on the highlighted row.
+ */
+export function ProjectChooserRowMarksFork({ excluded }: { readonly excluded: boolean }) {
+  const gt = useGT();
+  return (
+    <>
+      <span aria-hidden className="flex-1" />
+      {excluded ? (
+        <span className={PROJECT_CHOOSER_MARK_CLASS_FORK}>
+          <EyeOffIcon aria-label={gt("Excluded")} role="img" className="size-3.5" />
+        </span>
+      ) : null}
+    </>
+  );
 }
+
+/** A rest-state mark: last in the row, in an action-sized slot, hidden while highlighted. */
+export const PROJECT_CHOOSER_MARK_CLASS_FORK =
+  "order-last flex size-7 shrink-0 items-center justify-center text-muted-foreground sm:size-6 pointer-fine:in-data-highlighted:hidden";
 
 /** The All projects row's exclusion switch changes the picks' meaning without resetting them. */
 export function ProjectChooserModeFork({
@@ -128,7 +141,7 @@ export function ProjectChooserModeFork({
   const mode = projectChooserMode(filter);
   return (
     <Label
-      className="ml-auto shrink-0"
+      className="order-last shrink-0"
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => event.stopPropagation()}
@@ -163,6 +176,7 @@ export function ProjectChooserShowOnlyButtonFork<Group extends ProjectChooserGro
       tabIndex={-1}
       aria-hidden="true"
       title={`Show only ${props.project.displayName}`}
+      className="pointer-fine:hidden pointer-fine:in-data-highlighted:flex"
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => props.onShowOnly(event, props.project)}
     >
