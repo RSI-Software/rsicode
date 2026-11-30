@@ -1,5 +1,4 @@
 import type { ScopedThreadRef, ThreadArtifactLink } from "@t3tools/contracts";
-import { useRender } from "@base-ui/react/use-render";
 import { fileBasename } from "@t3tools/shared/path";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { FileCodeIcon, FileIcon, FileTextIcon } from "lucide-react";
@@ -44,28 +43,24 @@ export function ThreadArtifactBadgeFork({
   artifacts,
   onOpenList,
 }: {
-  readonly render: ReactElement<{ render?: useRender.RenderProp }>;
+  readonly render: ReactElement;
   readonly artifacts: ReadonlyArray<ThreadArtifactLink> | undefined;
   readonly onOpenList: () => void;
 }) {
   const links = artifacts ?? [];
-  const control = useRender({
-    render,
-    props: {
-      render: <button type="button" />,
-      "aria-label": `${links.length} linked artifact${links.length === 1 ? "" : "s"}`,
-      onPointerDown: (event: MouseEvent<HTMLElement>) => event.stopPropagation(),
-      onClick: (event: MouseEvent<HTMLElement>) => {
-        event.preventDefault();
-        event.stopPropagation();
-        onOpenList();
-      },
-    },
-  });
   if (links.length === 0) return null;
   return (
     <Tooltip>
-      <TooltipTrigger render={control}>
+      <TooltipTrigger
+        render={render}
+        aria-label={`${links.length} linked artifact${links.length === 1 ? "" : "s"}`}
+        onPointerDown={(event: MouseEvent<HTMLElement>) => event.stopPropagation()}
+        onClick={(event: MouseEvent<HTMLElement>) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onOpenList();
+        }}
+      >
         <span className="contents font-normal text-xs tabular-nums text-muted-foreground">
           <ThreadArtifactsTabIconFork aria-hidden className="size-3 shrink-0" />
           <span className="text-secondary-label">{links.length}</span>
