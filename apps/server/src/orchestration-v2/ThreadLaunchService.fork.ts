@@ -6,6 +6,7 @@ import { type ThreadId, TurnItemId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import type * as TaskFolders from "../workspace/TaskFolders.ts";
 
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as WorktrunkHookRunner from "../worktrunk/WorktrunkHookRunner.ts";
@@ -18,6 +19,8 @@ interface ThreadWorktreeCreatedFork {
   readonly worktreePath: string;
   /** A `worktree` strategy with `worktrunk` set is a Worktrunk worktree: run its create hooks. */
   readonly strategy: { readonly type: string; readonly worktrunk?: boolean | undefined };
+  /** Hooks are the project's code, so they follow the setup script's command gate. */
+  readonly projectCommands: TaskFolders.ProjectCommands;
 }
 
 type ThreadWorktreeIntegrationsFork = (input: ThreadWorktreeCreatedFork) => Effect.Effect<void>;
@@ -79,6 +82,7 @@ export const makeThreadWorktreeIntegrationsFork = Effect.gen(function* () {
     "ThreadLaunchService.fork.worktreeIntegrations",
   )(function* (input) {
     if (input.strategy.type !== "worktree" || input.strategy.worktrunk !== true) return;
+    if (input.projectCommands === "agent-below-full-access") return;
     let failure: string | undefined;
     if (Option.isNone(worktrunk)) {
       failure = "Worktrunk hooks unavailable on this server";
