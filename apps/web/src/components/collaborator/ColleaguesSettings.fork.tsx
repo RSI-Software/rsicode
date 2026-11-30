@@ -36,7 +36,11 @@ import {
   useUpdateEnvironmentSettings,
 } from "~/hooks/useSettings";
 import { authEnvironment } from "~/state/auth";
-import { useEnvironment, usePrimaryEnvironmentId } from "~/state/environments";
+import {
+  type EnvironmentPresentation,
+  useEnvironment,
+  usePrimaryEnvironmentId,
+} from "~/state/environments";
 import { useProjects, useQuietThreadShell, useServerConfigs } from "~/state/entities";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentQuery } from "~/state/query";
@@ -46,6 +50,7 @@ import { formatElapsedDurationLabel } from "~/timestampFormat";
 import { ConnectionStatusDot } from "../ConnectionStatusDot";
 import { formatAccessTimestamp } from "../settings/ConnectionsSettings.logic";
 import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME } from "../settings/itemRows";
+import { savedBackendStatus } from "../settings/SavedEnvironmentRows";
 import { SettingsRow, SettingsSection } from "../settings/settingsLayout";
 import { useSearchableSetting } from "../settings/settingsSearch";
 import { Button } from "../ui/button";
@@ -249,13 +254,13 @@ const TONE_DOT: Record<LinkTone, string> = {
 function LinkStatusItem(props: { readonly direction: string; readonly status: LinkStatus }) {
   const { status } = props;
   return (
-    <span className="inline-flex items-center gap-1.5">
+    <span className="inline-flex min-w-0 items-center gap-1.5">
       <ConnectionStatusDot
         {...(status.tooltip === undefined ? {} : { tooltipText: status.tooltip })}
         dotClassName={TONE_DOT[status.tone]}
         pingClassName={status.tone === "pending" ? "bg-warning/60" : null}
       />
-      <span>{props.direction}</span>
+      <span className="min-w-0 wrap-anywhere">{props.direction}</span>
       <span className={status.tone === "down" ? "text-destructive" : "text-foreground"}>
         {status.label}
       </span>
@@ -296,15 +301,29 @@ function useInboundStatus(
     .map(DateTime.formatIso)
     .toSorted()
     .at(-1);
-  return last === undefined
-    ? { tone: "idle", label: gt("Never connected") }
-    : {
-        tone: "idle",
-        label: gt("Not connected"),
-        tooltip: gt("Last connected at {time}", {
-          time: formatAccessTimestamp(last, timestampFormat),
-        }),
-      };
+  return {
+    tone: "idle",
+    label: gt("Not connected"),
+    tooltip:
+      last === undefined
+        ? undefined
+        : gt("Last connected at {time}", { time: formatAccessTimestamp(last, timestampFormat) }),
+  };
+}
+
+function linkTone({ entry, connection }: EnvironmentPresentation): LinkTone {
+  if (!entry.enabled) return "idle";
+  switch (connection.phase) {
+    case "connected":
+      return "live";
+    case "connecting":
+      return "pending";
+    case "reconnecting":
+      return connection.error === null || connection.awaitingApproval === true ? "pending" : "down";
+    case "error":
+      return "down";
+  }
+  return "idle";
 }
 
 /**
@@ -314,28 +333,20 @@ function useInboundStatus(
 function useOutboundStatus(environmentId: EnvironmentId, attaches: boolean): LinkStatus {
   const gt = useGT();
   const m = useMessages();
-  const connection = useEnvironment(environmentId)?.connection;
+  const environment = useEnvironment(environmentId);
   const failure = useAtomValue(colleagueAttachFailuresAtomFork).get(environmentId);
-  if (connection === undefined) {
+  if (environment === null) {
     if (failure !== undefined)
-      return { tone: "down", label: gt("Can't reach them"), tooltip: failure };
+      return { tone: "down", label: gt("Connection failed"), tooltip: failure };
     return attaches
-      ? { tone: "pending", label: gt("Connecting…") }
+      ? { tone: "pending", label: gt("Connecting") }
       : { tone: "idle", label: gt("Not connected") };
   }
-  const tooltip = connectionStatusText(connection, m);
-  switch (connection.phase) {
-    case "connected":
-      return { tone: "live", label: gt("Connected") };
-    case "available":
-      return { tone: "idle", label: gt("Not connected"), tooltip };
-    case "connecting":
-      return { tone: "pending", label: gt("Connecting…"), tooltip };
-    case "reconnecting":
-      if (connection.error === null || connection.awaitingApproval === true)
-        return { tone: "pending", label: gt("Connecting…"), tooltip };
-  }
-  return { tone: "down", label: gt("Can't reach them"), tooltip };
+  return {
+    tone: linkTone(environment),
+    label: savedBackendStatus(environment, m).text,
+    tooltip: connectionStatusText(environment.connection, m),
+  };
 }
 
 function ColleagueRow(props: {
@@ -392,7 +403,7 @@ function ColleagueRow(props: {
     <div className={ITEM_ROW_CLASSNAME}>
       <div className={ITEM_ROW_INNER_CLASSNAME}>
         <div className="min-w-0 flex-1 space-y-1">
-          <h3 className="text-sm font-medium text-foreground">{colleague.name}</h3>
+          <h3 className="text-sm font-medium text-foreground wrap-anywhere">{colleague.name}</h3>
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             {inbound === null ? null : (
               <LinkStatusItem
