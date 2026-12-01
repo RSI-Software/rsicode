@@ -12,6 +12,7 @@ import { useProjects, useQuietThreadShells } from "../state/entities";
 import { makeThreadFixture } from "../test-fixtures";
 import type { Project } from "../types";
 import Sidebar from "./Sidebar";
+import type { SharedWithFork } from "./collaborator/colleagueShare.fork";
 import { SidebarProvider } from "./ui/sidebar";
 
 vi.mock("../state/entities", { spy: true });
@@ -28,11 +29,12 @@ vi.mock(import("../state/environments"), async (original) => ({
 vi.mock(import("./collaborator/colleagueShare.fork"), async (original) => ({
   ...(await original()),
   sharedWithAtomFork: Atom.make(
-    new Map([["mine:thread-mine-shared", ["Alex", "Kai"]]]) as ReadonlyMap<
-      string,
-      readonly string[]
-    >,
+    new Map([
+      ["mine:thread-mine-shared", { colleagues: ["Alex", "Kai"], guests: ["Sam"] }],
+      ["mine:thread-mine-guest", { colleagues: [], guests: ["Sam"] }],
+    ]) as ReadonlyMap<string, SharedWithFork>,
   ),
+  hostNamesAtomFork: Atom.make(new Map([[EnvironmentId.make("guest"), "Sam"]])),
 }));
 vi.mock(import("../state/colleagues.fork"), async (original) => ({
   ...(await original()),
@@ -101,6 +103,7 @@ async function renderSidebar() {
       id: ThreadId.make("thread-mine-team"),
     },
     { ...thread("mine", "My shared thread"), id: ThreadId.make("thread-mine-shared") },
+    { ...thread("mine", "My guest-link thread"), id: ThreadId.make("thread-mine-guest") },
     thread("alex", "Alex's thread", "approve"),
     teamThread,
     {
@@ -142,18 +145,23 @@ it("marks shared threads both ways, and leaves frozen copies and my unshared or 
   const { card } = screen;
 
   await expect.element(card("Alex's thread")).toHaveAccessibleDescription("Shared by Alex");
-  await expect.element(card("Guest link thread")).toHaveAccessibleDescription("Shared with you");
+  await expect.element(card("Guest link thread")).toHaveAccessibleDescription("Shared by Sam");
   await expect
     .element(card("Alex's hand share in a team project"))
     .toHaveAccessibleDescription("Shared by Alex");
   await expect
     .element(card("My shared thread"))
-    .toHaveAccessibleDescription("Shared with Alex, Kai");
+    .toHaveAccessibleDescription("Shared with Alex, Kai, Sam (guest)");
+  await expect
+    .element(card("My guest-link thread"))
+    .toHaveAccessibleDescription("Shared with Sam (guest)");
   await expect.element(card("My thread")).not.toHaveAttribute("aria-describedby");
   await expect.element(card("Alex's frozen copy")).not.toHaveAttribute("aria-describedby");
   await expect.element(card("My team thread")).not.toHaveAttribute("aria-describedby");
   await card("My team thread").hover();
   await expect.element(screen.getByText("All colleagues")).toBeVisible();
+  await card("Guest link thread").hover();
+  await expect.element(screen.getByText("Sam", { exact: true })).toBeVisible();
 });
 
 it("Shared lists a thread I shared out, without my drafts; All lists everything", async () => {
