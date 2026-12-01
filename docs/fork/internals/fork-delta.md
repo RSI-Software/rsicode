@@ -850,7 +850,7 @@ The sender's app delivers it **on reconnect**, oldest first per thread, through 
 An agent reads a colleague's threads with **`t3_colleague_threads`** and **`t3_colleague_thread_read`**: this server posts to theirs with the stored grant, and their server answers through **`canRead`** alone, so it **reads what their app shows** and writes nothing.
 The sidebar's **inbox switch** filters the **normal list**: **My inbox**, **Shared**, **All**, or **a saved colleague's**; see the [guide](../user/collaborator-sharing.md#switch-inbox).
 My inbox hides **team-only** threads, which the host marks `collaboratorViaTeamFork`; a hand share is mine, so is a joined thread.
-Shared hides rows **per thread**, not per project, so the Working shelf and Settled paging still count the rows it hides; a colleague's lists every thread my grant reads on their server.
+Shared hides rows **per thread**, not per project, so the Working shelf still counts the rows it hides; its Settled shelf **pages no history** and reads each thread I shared **by id**. A colleague's lists every thread my grant reads on their server.
 While I browse theirs, `colleagueInboxAtom` **withholds operate** on their environment through `session.ts`, so their threads open **read-only**.
 A thread they shared **still sends**: `send` directly, `approve` as a request; `readSendPermittedFork` lifts the veto at the two send checks, and their server checks its own.
 
