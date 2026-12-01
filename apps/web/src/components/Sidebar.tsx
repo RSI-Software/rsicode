@@ -103,7 +103,6 @@ import {
   dispatchColleagueShareFork,
   collaboratorShareOfferedFork,
   loadColleagueShareTargetsFork,
-  useColleagueListsWarmFork,
 } from "./collaborator/colleagueShare.fork"; // fork-hook: colleague-collab/sidebar-colleague-menu-import
 import {
   canForkColleagueThreadFork,
@@ -1163,7 +1162,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     { open: false, query: "" },
   );
   const windowFilter = useWindowProjectFilter(projectGroups); // fork-hook: workspaces/filter
-  useColleagueListsWarmFork(); // fork-hook: colleague-collab/sidebar-colleague-warm
   const colleagueInboxFork = useColleagueInboxFork(); // fork-hook: colleague-collab/inbox
   const projectChooser = useSidebarProjectChooserFork({
     filter: windowFilter.filter,

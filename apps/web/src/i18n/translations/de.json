@@ -1683,15 +1683,6 @@
     },
     " klonen und die lokalen Dateien mitnehmen, die git nicht verfolgt."
   ],
-  "8cc15a6f70507c21": "Mit dir geteilt",
-  "3b725f8fc56f81e0": [
-    "Geteilt von ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "77494a56d6315a2e": "Klonen über",
   "1c7a3992dd8e38af": "Ignorierte Dateien kopieren",
   "7d4bb884e519b298": "Dateien werden nach dem Klonen kopiert. Ordner, die git komplett ignoriert, etwa node_modules, werden ausgelassen.",
@@ -3429,6 +3420,9 @@
   "266ebf899450e0ac": "Teamprojekt konnte nicht markiert werden",
   "92204b9c69bd23f1": "Teamprojekt-Markierung konnte nicht entfernt werden",
   "ecccdcc05d730fc3": "Teamprojekt",
+  "1cc3fafd978a499a": "Mit dir geteilt",
+  "d892e43ae94d02b9": "Geteilt von {name}",
+  "3225cbc5a347f5bf": "Alle Kolleginnen und Kollegen",
   "6a2b862a6e55df9e": "Ausgeschlossen",
   "a1a1d73b0b64fefb": "Teamprojekt-Markierung entfernen",
   "6a45d83536a41212": "Als Teamprojekt markieren",
@@ -5267,6 +5261,8 @@
   "bc1ebf16b72c9ce5": "Verworfene Nachricht entfernen",
   "60b68a9c401acc81": "Vom Gastgeber verworfen",
   "1e358d7eaaf622b5": "Agent hat geschwiegen",
+  "fdf1768effa564f6": "Geteilt mit {names} und allen Kolleginnen und Kollegen",
+  "3317a7dfd2dfcd75": "Geteilt mit {names}",
   "f117327416f9e171": "Der Agent konnte nicht gefragt werden",
   "4f113bb0bc732b3d": "Entfernen",
   "0bbf2aafc8237b02": "Vom Gastgeber gesendet",

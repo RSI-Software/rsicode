@@ -1684,15 +1684,6 @@
     },
     " i przenieś lokalne pliki, których git nie śledzi."
   ],
-  "8cc15a6f70507c21": "Udostępnione Tobie",
-  "3b725f8fc56f81e0": [
-    "Udostępnione przez ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "77494a56d6315a2e": "Klonowanie przez",
   "1c7a3992dd8e38af": "Kopiuj ignorowane pliki",
   "7d4bb884e519b298": "Pliki są kopiowane po zakończeniu klonowania. Foldery ignorowane w całości przez gita, jak node_modules, są pomijane.",
@@ -3427,6 +3418,9 @@
   "266ebf899450e0ac": "Nie udało się oznaczyć projektu jako zespołowego",
   "92204b9c69bd23f1": "Nie udało się usunąć oznaczenia projektu zespołowego",
   "ecccdcc05d730fc3": "Projekt zespołowy",
+  "1cc3fafd978a499a": "Udostępnione Tobie",
+  "d892e43ae94d02b9": "Udostępnione przez {name}",
+  "3225cbc5a347f5bf": "Wszyscy koledzy",
   "6a2b862a6e55df9e": "Wykluczony",
   "a1a1d73b0b64fefb": "Usuń oznaczenie projektu zespołowego",
   "6a45d83536a41212": "Oznacz jako projekt zespołowy",
@@ -5230,6 +5224,8 @@
   "bc1ebf16b72c9ce5": "Wyczyść odrzuconą wiadomość",
   "60b68a9c401acc81": "Odrzucone przez hosta",
   "1e358d7eaaf622b5": "Agent nie odpowiedział",
+  "fdf1768effa564f6": "Udostępnione: {names} i wszyscy koledzy",
+  "3317a7dfd2dfcd75": "Udostępnione: {names}",
   "f117327416f9e171": "Nie udało się zapytać agenta",
   "4f113bb0bc732b3d": "Wyczyść",
   "0bbf2aafc8237b02": "Wysłane przez hosta",

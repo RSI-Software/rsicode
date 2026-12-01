@@ -1684,15 +1684,6 @@
     },
     " och ta med de lokala filer som git inte spårar."
   ],
-  "8cc15a6f70507c21": "Delad med dig",
-  "3b725f8fc56f81e0": [
-    "Delad av ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "77494a56d6315a2e": "Klona via",
   "1c7a3992dd8e38af": "Kopiera ignorerade filer",
   "7d4bb884e519b298": "Filerna kopieras när kloningen är klar. Mappar som git ignorerar helt, som node_modules, utelämnas.",
@@ -3428,6 +3419,9 @@
   "266ebf899450e0ac": "Det gick inte att markera teamprojektet",
   "92204b9c69bd23f1": "Det gick inte att avmarkera teamprojektet",
   "ecccdcc05d730fc3": "Teamprojekt",
+  "1cc3fafd978a499a": "Delad med dig",
+  "d892e43ae94d02b9": "Delad av {name}",
+  "3225cbc5a347f5bf": "Alla kollegor",
   "6a2b862a6e55df9e": "Exkluderat",
   "a1a1d73b0b64fefb": "Avmarkera teamprojekt",
   "6a45d83536a41212": "Markera som teamprojekt",
@@ -5266,6 +5260,8 @@
   "bc1ebf16b72c9ce5": "Rensa avvisat meddelande",
   "60b68a9c401acc81": "Avvisat av värden",
   "1e358d7eaaf622b5": "Agenten höll tyst",
+  "fdf1768effa564f6": "Delad med {names} och alla kollegor",
+  "3317a7dfd2dfcd75": "Delad med {names}",
   "f117327416f9e171": "Kunde inte fråga agenten",
   "4f113bb0bc732b3d": "Rensa",
   "0bbf2aafc8237b02": "Skickat av värden",
