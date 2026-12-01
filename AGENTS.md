@@ -23,6 +23,7 @@ Correctness and client compatibility remain the baseline.
 - Every commit: **`Fork-Domain`, `Fork-Tier`**
 - Bugfixes: **also `Fork-Upstreamable`**, `yes` or `no`
 - PR gate: **`vp run fork:ci --body <file>`** before every PR
+- Non-trivial PR: **load `second-opinion`** first
 - Windows: **one shared backend**; Hyprland places
 - Upstream citations: **code spans** or fences
 - Fork citations: **full `owner/repo#N` form**
