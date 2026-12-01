@@ -10,6 +10,7 @@ import type { ClientSettings } from "@t3tools/contracts/settings";
 
 import type { EnvironmentProject } from "./models.ts";
 import { normalizeProjectPathForComparison, preferredPathSeparator } from "./projects.ts";
+import { withBareRepositoryNamesFork } from "./projectGrouping.fork.ts"; // fork-hook: workspaces/project-group-bare-repository-name-import
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
@@ -255,6 +256,7 @@ export function deriveProjectGroupLabel(input: {
     Pick<EnvironmentProject, "title" | "hasCustomTitle" | "repositoryIdentity" | "workspaceRoot">
   >;
 }): string {
+  input = withBareRepositoryNamesFork(input); // fork-hook: workspaces/project-group-bare-repository-name
   // A rename reaches only the checkouts that exist at that moment; one added later, on any
   // environment, still has its folder title. A renamed subfolder doesn't name the repository.
   const isSubfolderOfRepositoryGroup = (member: (typeof input.members)[number]) =>

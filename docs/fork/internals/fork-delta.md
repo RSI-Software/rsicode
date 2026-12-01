@@ -165,6 +165,7 @@ Upstream ships per-window project filters with equivalent chooser controls.
 | `apps/mobile/src/features/home/HomeRouteScreen.tsx`, `apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx`, `apps/mobile/src/persistence/mobile-preferences.ts`, `packages/client-runtime/package.json` | Mobile filter, shared model      |
 | `apps/web/src/components/chat/ChatHeader.tsx`, `apps/web/src/routes/__root.tsx`, `packages/shared/package.json`                                                                                                  | Outside-thread add, window title |
 | `apps/web/src/components/AppSidebarLayout.tsx`, `apps/web/src/components/Sidebar*.ts`, `apps/web/src/components/pullRequest/pullRequestProjectFilter.logic*.ts`, `apps/web/src/index.css`                        | Pull-request project scope       |
+| `packages/client-runtime/src/state/projectGrouping.ts`                                                                                                                                                           | Bare repository group label      |
 
 ## browser-bookmarks
 
