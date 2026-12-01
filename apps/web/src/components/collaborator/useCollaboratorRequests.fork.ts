@@ -2,7 +2,7 @@
 // environment that serves collaborators, shared by the thread view and every sidebar card.
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import { createEnvironmentRpcSubscriptionAtomFamily } from "@t3tools/client-runtime/state/runtime";
-import { type CollaboratorMessageFork, WS_METHODS } from "@t3tools/contracts";
+import { WS_METHODS } from "@t3tools/contracts";
 import { useEffect, useState } from "react";
 
 import { connectionAtomRuntime } from "~/connection/runtime";
@@ -43,23 +43,23 @@ function useCollaboratorRequestsFork() {
 
 const NO_KEYS: readonly string[] = [];
 
-/** Reads the family of each requested thread the shells leave out, as an open thread's route does. */
-function useRequestedThreadFamiliesFork(
-  requests: ReadonlyMap<string, readonly CollaboratorMessageFork[]>,
+/** Reads the family of each thread, by scoped key, the shells leave out, as an open thread's route does. */
+export function useThreadFamiliesFork(
+  wanted: ReadonlyMap<string, unknown>,
   threads: readonly CollaboratorRequestShellFork[],
 ) {
   const [mounted, setMounted] = useState(NO_KEYS);
   const next =
-    requests.size === 0 && mounted.length === 0
+    wanted.size === 0 && mounted.length === 0
       ? NO_KEYS
       : requestedFamiliesToMountFork({
-          requested: requests.keys(),
+          requested: wanted.keys(),
           loaded: new Set(threads.map(collaboratorRequestKeyFork)),
           mounted,
         });
   const mountedKey = mounted.join("\n");
   if (next.join("\n") !== mountedKey) setMounted(next);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds requested threads' families in the thread family registry while their requests wait
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the threads' families in the thread family registry while they are asked for
   useEffect(() => {
     const releases = mountedKey.split("\n").flatMap((key) => {
       const ref = key === "" ? null : parseScopedThreadKey(key);
@@ -78,7 +78,7 @@ export function useThreadsWithCollaboratorRequestsFork<T extends CollaboratorReq
   threads: readonly T[],
 ): readonly T[] {
   const requests = useCollaboratorRequestsFork();
-  useRequestedThreadFamiliesFork(requests, threads);
+  useThreadFamiliesFork(requests, threads);
   if (requests.size === 0) return threads;
   return threads.map((thread) =>
     withCollaboratorRequestsFork(thread, requests.get(collaboratorRequestKeyFork(thread))),
