@@ -304,6 +304,7 @@ function formatComposerContextProviderMarker(
   label: string,
   contextId: ComposerContextId,
 ): string {
+  if ((kind as string) === "person-fork") return label; // fork-hook: colleague-collab/person-mentions
   const cleanLabel = label
     .replace(/[\r\n;\]]/g, " ")
     .replace(/\s+/g, " ")
@@ -490,6 +491,7 @@ export function projectComposerContextForProvider(input: {
     if (seen.has(occurrence.contextId) || isExample(occurrence)) continue;
     seen.add(occurrence.contextId);
     const record = recordsById.get(occurrence.contextId);
+    if (occurrence.kind === "person-fork") continue; // fork-hook: colleague-collab/person-mentions
     const entry = formatEnvelopeEntry(
       record?.kind ?? occurrence.kind,
       occurrence.contextId,

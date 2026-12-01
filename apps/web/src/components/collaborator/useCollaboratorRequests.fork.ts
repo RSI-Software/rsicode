@@ -45,8 +45,8 @@ const NO_KEYS: readonly string[] = [];
 
 /** Reads the family of each thread, by scoped key, the shells leave out, as an open thread's route does. */
 export function useThreadFamiliesFork(
-  wanted: ReadonlyMap<string, unknown>,
-  threads: readonly CollaboratorRequestShellFork[],
+  wanted: ReadonlyMap<string, unknown> | ReadonlySet<string>,
+  threads: readonly Pick<CollaboratorRequestShellFork, "environmentId" | "id">[],
 ) {
   const [mounted, setMounted] = useState(NO_KEYS);
   const next =

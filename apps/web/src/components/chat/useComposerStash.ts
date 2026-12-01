@@ -2,6 +2,7 @@ import { msg } from "gt-react";
 import { m } from "~/i18n/messages";
 import type { ChatComposerProps } from "./ChatComposer";
 import { isFileEditorSaveShortcutFork } from "../files/fileEditorSaveShortcut.fork"; // fork-hook: markdown-editing/file-save-import
+import { keepPersonMentionsInThreadFork } from "@t3tools/shared/personMentions.fork"; // fork-hook: colleague-collab/person-mentions
 import {
   type ComposerContextRecord,
   type EnvironmentId,
@@ -256,8 +257,9 @@ export function useComposerStash(input: {
       return;
     }
 
-    const { entry, durable } = takeStashEntry(menuEntry.id);
-    if (!entry) return;
+    const { entry: takenEntry, durable } = takeStashEntry(menuEntry.id); // fork-hook: colleague-collab/person-mentions
+    if (!takenEntry) return; // fork-hook: colleague-collab/person-mentions
+    const entry = keepPersonMentionsInThreadFork(takenEntry, composerDraftTarget); // fork-hook: colleague-collab/person-mentions
     if (!durable) {
       toastManager.add({
         type: "warning",
@@ -610,6 +612,7 @@ export function useComposerStash(input: {
       ...(replyTo ? [replyTo] : []),
       ...composerThreadContexts,
       ...(getComposerDraft(composerDraftTarget)?.environmentContexts ?? []),
+      ...(getComposerDraft(composerDraftTarget)?.personMentionsFork ?? []), // fork-hook: colleague-collab/person-mentions
       ...readTerminalContexts().map(terminalContextRecord),
       ...composerReviewComments.map(reviewCommentContextRecord),
       ...composerPreviewAnnotations.map((annotation) =>
@@ -707,6 +710,7 @@ export function useComposerStash(input: {
         unreadableImageNames: [],
         pendingImageCount: images.length,
         ...(stashedRecords.length > 0 ? { records: stashedRecords } : {}),
+        ...(typeof stashTarget === "string" ? {} : { threadFork: stashTarget }), // fork-hook: colleague-collab/person-mentions
       });
 
       // A full or rejected write kept nothing, so leave the composer untouched.
