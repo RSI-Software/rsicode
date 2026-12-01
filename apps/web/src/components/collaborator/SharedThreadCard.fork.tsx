@@ -1,11 +1,14 @@
-// Fork-only (colleague-collab): a thread a colleague shared with me says so on its sidebar card.
-// The sharer is the saved colleague whose environment the thread lives on; a team thread says so instead.
+// Fork-only (colleague-collab): a shared thread carries an icon mark on its sidebar card, and its
+// hover card says who has it. Mine: people icon; shared with me: a person with an arrow in.
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@t3tools/contracts";
-import { T, useGT, Var } from "gt-react";
-import { UsersIcon } from "lucide-react";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { useGT } from "gt-react";
+import { ArrowDownLeftIcon, UserRoundIcon, UsersIcon } from "lucide-react";
 
 import { colleagueNamesAtomFork } from "~/state/colleagues.fork";
+import { ColleagueMarkFork } from "./ColleagueInbox.fork";
+import { sharedWithAtomFork } from "./colleagueShare.fork";
 
 export const SHARED_THREAD_CARD_CLASS_FORK =
   "before:absolute before:inset-y-2 before:start-0 before:w-0.5 before:rounded-full before:bg-primary/70";
@@ -15,35 +18,87 @@ export function useSharerNamesFork() {
   return useAtomValue(colleagueNamesAtomFork);
 }
 
-/** Who shared a card's thread: the saved colleague on its environment, or null for a one-time
- * guest copy. A thread in their team project says so instead, from the project's mark. */
-export type SharedCardFork = { readonly name: string | null; readonly team: boolean };
+/**
+ * Shared with me: the saved colleague on its environment (null for a one-time guest copy), and
+ * whether I read it only through their team project. Mine: the colleagues I shared it with by
+ * hand, and whether its project is a team project.
+ */
+export type SharedCardFork =
+  | { readonly from: string | null; readonly viaTeam: boolean }
+  | { readonly sharedWith: readonly string[]; readonly team: boolean };
 
-/** One read for the whole list. A shared thread's card names its sharer in place of the machine. */
+const TEAM_ONLY: SharedCardFork = { sharedWith: [], team: true };
+
+/**
+ * One read for the whole list. A thread of mine shared only through its team project gets no mark;
+ * its hover card still says all colleagues read it (`sharingFork`).
+ */
 export function useSharedCardPropsFork() {
   const nameByEnvironment = useSharerNamesFork();
+  const sharedWithByThread = useAtomValue(sharedWithAtomFork);
   return (
     thread: {
       readonly environmentId: EnvironmentId;
+      readonly id: ThreadId;
       readonly collaboratorFork?: string | undefined;
+      readonly collaboratorViaTeamFork?: boolean | undefined;
     },
     project: { readonly teamFork?: boolean | undefined } | undefined,
-  ) =>
-    thread.collaboratorFork === undefined
-      ? {}
-      : {
-          sharedByFork: {
-            name: nameByEnvironment.get(thread.environmentId) ?? null,
-            // A "Can send" hand share keeps its sharer: the team grant gives only `approve`.
-            team: project?.teamFork === true && thread.collaboratorFork !== "send",
-          } satisfies SharedCardFork,
-          environmentLabel: null,
-        };
+  ): { readonly sharedByFork?: SharedCardFork; readonly sharingFork?: SharedCardFork } => {
+    // A frozen copy is no longer shared: the host stopped, so it carries no mark.
+    if (thread.collaboratorFork === "frozen") return {};
+    if (thread.collaboratorFork !== undefined) {
+      return {
+        sharedByFork: {
+          from: nameByEnvironment.get(thread.environmentId) ?? null,
+          viaTeam: thread.collaboratorViaTeamFork === true,
+        },
+      };
+    }
+    const sharedWith = sharedWithByThread.get(
+      scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
+    );
+    const team = project?.teamFork === true;
+    if (sharedWith !== undefined) return { sharedByFork: { sharedWith, team } };
+    return team ? { sharingFork: TEAM_ONLY } : {};
+  };
 }
 
-/** The card's accessible name stays the title; this describes it, so focus also says who shared it. */
+/** The card's accessible name stays the title; this describes it, so focus also says who has it. */
 export const sharedByIdFork = (threadKey: string) => `sidebar-shared-by-${threadKey}`;
 
+const ICON_CLASS = "size-3.5 shrink-0 text-primary";
+
+/** Shared with me: a person with a small arrow pointing in. */
+function ReceivedIconFork({ className }: { readonly className: string }) {
+  return (
+    <span aria-hidden className="relative inline-flex shrink-0">
+      <UserRoundIcon className={className} />
+      <ArrowDownLeftIcon
+        strokeWidth={3}
+        className="absolute -right-1 -bottom-1 size-2.5 rounded-full bg-sidebar text-primary"
+      />
+    </span>
+  );
+}
+
+function useShareLabelFork() {
+  const gt = useGT();
+  return (share: SharedCardFork) => {
+    if ("sharedWith" in share) {
+      const names = share.sharedWith.join(", ");
+      return share.team
+        ? gt("Shared with {names} and all colleagues", { names })
+        : gt("Shared with {names}", { names });
+    }
+    if (share.viaTeam) return gt("Team project");
+    return share.from === null
+      ? gt("Shared with you")
+      : gt("Shared by {name}", { name: share.from });
+  };
+}
+
+/** The card's mark: icon only, so it never crowds out the machine label. */
 export function SharedByFork({
   id,
   share,
@@ -51,22 +106,56 @@ export function SharedByFork({
   readonly id: string;
   readonly share: SharedCardFork;
 }) {
-  const gt = useGT();
-  const { name, team } = share;
+  const label = useShareLabelFork()(share);
   return (
-    <>
-      <UsersIcon aria-hidden className="size-3.5 shrink-0 text-primary" />
-      <span id={id} className="min-w-0 truncate font-medium text-primary">
-        {team ? (
-          gt("Team project")
-        ) : name === null ? (
-          <T>Shared with you</T>
-        ) : (
-          <T>
-            Shared by <Var>{name}</Var>
-          </T>
-        )}
+    <span role="img" aria-label={label} className="inline-flex shrink-0 items-center">
+      <span id={id} className="sr-only">
+        {label}
       </span>
-    </>
+      {"sharedWith" in share ? (
+        <UsersIcon aria-hidden className={ICON_CLASS} />
+      ) : (
+        <ReceivedIconFork className={ICON_CLASS} />
+      )}
+    </span>
+  );
+}
+
+/** The hover card's sharing row: the card's mark, then who has it. */
+export function ThreadHoverCardSharingFork({
+  share,
+}: {
+  readonly share: SharedCardFork | undefined;
+}) {
+  const gt = useGT();
+  if (share === undefined) return null;
+  // Shared with me: the machine row above already names the sharer, so say only how it arrived.
+  if (!("sharedWith" in share)) {
+    return (
+      <div className="flex min-w-0 items-center gap-2">
+        <ReceivedIconFork className="size-3 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 truncate text-muted-foreground">
+          {share.viaTeam ? gt("Team project") : gt("Shared with you")}
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className="flex min-w-0 items-start gap-2">
+      <UsersIcon aria-hidden className="mt-0.5 size-3 shrink-0 text-muted-foreground" />
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+        {share.team ? <span className="text-muted-foreground">{gt("All colleagues")}</span> : null}
+        {share.sharedWith.map((name, index) => (
+          <span
+            // oxlint-disable-next-line react/no-array-index-key -- two colleagues can share a name
+            key={`${index}:${name}`}
+            className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-foreground/75"
+          >
+            <ColleagueMarkFork name={name} />
+            <span className="min-w-0 truncate">{name}</span>
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
