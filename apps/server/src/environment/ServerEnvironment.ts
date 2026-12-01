@@ -231,6 +231,7 @@ export const make = Effect.gen(function* () {
       pullRequests: true,
       pullRequestChecks: true,
       threadGroupsFork: true, // fork-hook: thread-ordering/server-environment-thread-groups-capability
+      mentionsFork: true, // fork-hook: colleague-collab/mentions-capability
       collaboratorsFork: true, // fork-hook: colleague-collab/server-environment-capability
       colleaguesFork: true, // fork-hook: colleague-collab/server-colleagues-capability
       collaboratorSharesFeedFork: true, // fork-hook: colleague-collab/server-shares-feed-capability

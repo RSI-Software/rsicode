@@ -11,6 +11,8 @@ const FORK_COLUMNS: ReadonlyArray<{
   readonly column: string;
   readonly definition: string;
 }> = [
+  { table: "fork_collaborator_messages", column: "mentions_json", definition: "TEXT" },
+  { table: "fork_colleague_outbox", column: "mentions_json", definition: "TEXT" },
   // The external MCP policy an owner attached to a device approval.
   { table: "auth_device_authorizations", column: "mcp_policy_json", definition: "TEXT" },
   // The run an external MCP interrupt committed to, read back by its retry.
@@ -40,6 +42,15 @@ const FORK_COLUMNS: ReadonlyArray<{
  * and an upgraded one both simply have them afterwards.
  */
 const FORK_TABLES = [
+  `CREATE TABLE IF NOT EXISTS fork_person_mention_reads (
+    recipient_subject TEXT NOT NULL,
+    thread_id TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    PRIMARY KEY (recipient_subject, thread_id, message_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS fork_person_mention_messages_idx
+    ON orchestration_v2_projection_messages (created_at)
+    WHERE role = 'user' AND instr(payload_json, '"person-fork"') > 0`,
   // Owner-approved native client requests for the device-auth domain. Only a
   // digest of the device code is stored; rows prune once expired.
   `CREATE TABLE IF NOT EXISTS auth_device_authorizations (
@@ -260,6 +271,8 @@ export const hasPendingForkSchema = Effect.fn("hasPendingForkSchema")(function* 
     if (!columns.some((existing) => existing.name === column)) return true;
   }
   for (const statement of FORK_TABLES) {
+    const indexedTable = /CREATE INDEX.*\sON (\w+)/s.exec(statement)?.[1];
+    if (indexedTable !== undefined && !(yield* tableExists(sql, indexedTable))) continue;
     const name = /CREATE (?:TABLE|INDEX) IF NOT EXISTS (\w+)/.exec(statement)![1]!;
     const rows = yield* sql`SELECT 1 FROM sqlite_schema WHERE name = ${name}`;
     if (rows.length === 0) return true;
@@ -274,6 +287,8 @@ export const ensureForkSchema = Effect.fn("ensureForkSchema")(function* () {
 
   // Tables first, so a column can extend a fork table on a fresh database.
   for (const statement of FORK_TABLES) {
+    const indexedTable = /CREATE INDEX.*\sON (\w+)/s.exec(statement)?.[1];
+    if (indexedTable !== undefined && !(yield* tableExists(sql, indexedTable))) continue;
     yield* sql.unsafe(statement);
   }
 

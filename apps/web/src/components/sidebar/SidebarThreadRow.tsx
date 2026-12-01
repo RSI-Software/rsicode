@@ -140,6 +140,7 @@ import { Kbd } from "../ui/kbd";
 import { ThreadArtifactBadgeFork } from "../threadArtifacts/ThreadArtifactBadge.fork"; // fork-hook: thread-artifacts/thread-artifact-badge-import
 import { collaboratorRequestedLabelFork } from "../collaborator/collaboratorRequests.logic.fork"; // fork-hook: colleague-collab/sidebar-requests-import
 import { useThreadWithCollaboratorRequestsFork } from "../collaborator/useCollaboratorRequests.fork"; // fork-hook: colleague-collab/sidebar-requests-import
+import { useMentionCardFork } from "../collaborator/MentionAttention.fork"; // fork-hook: colleague-collab/mention-card
 import { ThreadHoverCardArtifactsFork } from "../threadArtifacts/ThreadArtifactBadge.fork"; // fork-hook: thread-artifacts/thread-hover-card-artifacts-import
 import {
   SHARED_THREAD_CARD_CLASS_FORK,
@@ -558,7 +559,10 @@ export function sidebarCardHeightRem(input: {
   bottomFolds: boolean;
   titleLine: Exclude<SidebarRowLine, "hidden">;
   reservesWrappedTitle: boolean;
+  extraRemFork?: number; // fork-hook: colleague-collab/mention-card
 }): number {
+  if (input.extraRemFork)
+    return sidebarCardHeightRem({ ...input, extraRemFork: 0 }) + input.extraRemFork; // fork-hook: colleague-collab/mention-card
   return (
     (16 +
       20 +
@@ -809,6 +813,7 @@ const NO_INTENT_PREFETCH = {
 } as const;
 
 export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowProps) {
+  const mentionCardFork = useMentionCardFork(props.thread.environmentId, props.thread.id); // fork-hook: colleague-collab/mention-card
   const gt = useGT();
   const messages = useMessages();
   const {
@@ -926,6 +931,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     isWoke,
     isActive: props.isActive,
     isSelected,
+    ...(mentionCardFork.active && { isActive: true }), // fork-hook: colleague-collab/mention-card
   });
   const runStatus =
     status === "preparing" || status === "working"
@@ -1777,6 +1783,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     bottomFolds,
     titleLine,
     reservesWrappedTitle: titleWraps && !titleGrows,
+    ...(mentionCardFork.active && { extraRemFork: 1.5 }), // fork-hook: colleague-collab/mention-card
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
 
@@ -2019,6 +2026,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {props.sweepAction !== null ? dragDestination : null}
           </div>
           {multiline ? metaLine : null}
+          {mentionCardFork.attention /* fork-hook: colleague-collab/mention-card */}
         </ThreadHoverCardTrigger>
       </li>
     );
@@ -2207,6 +2215,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             </div>
           )}
           {metaLine}
+          {mentionCardFork.attention /* fork-hook: colleague-collab/mention-card */}
         </div>
       </ThreadHoverCardTrigger>
     </li>

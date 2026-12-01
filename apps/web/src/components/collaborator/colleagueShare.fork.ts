@@ -137,7 +137,7 @@ export const hostNamesAtomFork = Atom.make((get): ReadonlyMap<EnvironmentId, str
 });
 
 // Reads a value only if something already holds the atom, so a menu never starts a request.
-const loadedValue = <A, E>(atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>): A | undefined =>
+export const loadedValue = <A, E>(atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>): A | undefined =>
   Option.getOrUndefined(
     Option.flatMap(appAtomRegistry.getNodes().get(atom)?.valueOption() ?? Option.none(), (result) =>
       AsyncResult.value(result as AsyncResult.AsyncResult<A, E>),

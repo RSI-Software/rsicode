@@ -146,6 +146,7 @@ function CollaboratorQueuedRuns<
           return (
             <li
               key={item.key}
+              data-message-id={item.messageId ?? undefined}
               aria-label={gt("Queued message {position} of {total}, not sent", {
                 position: position + 1,
                 total: items.length,

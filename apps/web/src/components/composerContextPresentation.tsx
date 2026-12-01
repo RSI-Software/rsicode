@@ -63,6 +63,8 @@ import {
   UnresolvedChip,
 } from "./contextChipParts";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import type { PersonMentionRecordFork } from "@t3tools/shared/personMentions.fork"; // fork-hook: colleague-collab/person-mentions
+import { PersonMentionChipFork } from "./collaborator/personMentions.fork"; // fork-hook: colleague-collab/person-mentions
 
 export interface ComposerImageContextAttachment extends Omit<ComposerImageAttachment, "file"> {
   readonly file: File | null;
@@ -89,6 +91,7 @@ export type ComposerDraftContextRecord =
       upload?: AttachmentUploadState | undefined;
       contextId?: ComposerContextId | undefined;
     }
+  | { kind: "person-fork"; record: PersonMentionRecordFork } // fork-hook: colleague-collab/person-mentions
   | { kind: "thread"; record: ThreadContextRecord }
   | { kind: "environment"; record: EnvironmentContextRecord };
 
@@ -116,6 +119,7 @@ export function composerContextRecordsFromDraft(input: {
   previewAnnotations?: ReadonlyArray<PreviewAnnotationPayload>;
   threadContexts?: ReadonlyArray<ThreadContextRecord>;
   environmentContexts?: ReadonlyArray<EnvironmentContextRecord>;
+  personMentionsFork?: ReadonlyArray<PersonMentionRecordFork>; // fork-hook: colleague-collab/person-mentions
   images?: ReadonlyArray<ComposerImageAttachment>;
   files?: ReadonlyArray<ComposerFileAttachment>;
   existingAttachments?:
@@ -187,6 +191,9 @@ export function composerContextRecordsFromDraft(input: {
   for (const record of input.threadContexts ?? []) {
     records.set(record.contextId, { kind: "thread", record });
   }
+  for (const record of input.personMentionsFork ?? []) {
+    records.set(record.contextId, { kind: "person-fork", record });
+  } // fork-hook: colleague-collab/person-mentions
   for (const record of input.environmentContexts ?? []) {
     records.set(record.contextId, { kind: "environment", record });
   }
@@ -648,6 +655,7 @@ export function ComposerContextReferenceChip(props: {
   label: string;
 }): ReactElement {
   const records = use(ComposerContextRecordsContext);
+  if (props.kind === "person-fork") return <PersonMentionChipFork label={props.label} />; // fork-hook: colleague-collab/person-mentions
   return composerContextPresentationRegistry.render(props.kind, records.get(props.contextId), {
     label: props.label,
   });
