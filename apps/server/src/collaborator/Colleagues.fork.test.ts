@@ -623,6 +623,26 @@ it.effect("removing a colleague ends their access on both sides", () =>
   ),
 );
 
+it.effect("the guest feed lists link guests, not saved colleagues, and drops an unshare", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host } = yield* acceptedInvite;
+      const quinn = "collaborator:quinn";
+      yield* host.shares.shareWith({ threadId: "host-thread", subject: quinn, name: "Quinn" });
+      const feed = yield* Queue.unbounded<unknown>();
+      yield* host.colleagues.guestShares.pipe(
+        Stream.runForEach((item) => Queue.offer(feed, item)),
+        Effect.forkScoped,
+      );
+      assert.deepStrictEqual(yield* Queue.take(feed), {
+        guests: [{ subject: quinn, name: "Quinn", threadIds: [ThreadId.make("host-thread")] }],
+      });
+      yield* host.shares.unshare({ threadId: ThreadId.make("host-thread"), subject: quinn });
+      assert.deepStrictEqual(yield* Queue.take(feed), { guests: [] });
+    }),
+  ),
+);
+
 it.effect("a display name reaches the other side, shares included, even one missed offline", () =>
   Effect.scoped(
     Effect.gen(function* () {
