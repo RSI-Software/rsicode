@@ -66,11 +66,13 @@ export const inboxProjectKeysFork = (
   );
 };
 
-/** Shared is offered while I have a saved colleague or a team project, so removing the last colleague keeps it. */
+/** Shared and All are offered while I have a saved colleague, a thread shared out (guest links too), or a team project. */
 export const sharedInboxAvailableFork = (
   colleagueCount: number,
+  sharedOutCount: number,
   projects: readonly Pick<InboxProjectFork, "teamFork">[],
-) => colleagueCount > 0 || projects.some((project) => project.teamFork === true);
+) =>
+  colleagueCount > 0 || sharedOutCount > 0 || projects.some((project) => project.teamFork === true);
 
 const NO_EMPTY_FOLDERS = { keepEmptyFolders: () => false };
 

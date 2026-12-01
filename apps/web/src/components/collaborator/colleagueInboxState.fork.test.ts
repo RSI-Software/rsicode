@@ -133,8 +133,9 @@ it("My inbox drops team-only threads; Shared keeps hand shares either way and no
   expect(titles(alex)).toBeUndefined();
 });
 
-it("Shared stays offered while a team project exists", () => {
-  expect(sharedInboxAvailableFork(0, [{}, { teamFork: true }])).toBe(true);
-  expect(sharedInboxAvailableFork(1, [])).toBe(true);
-  expect(sharedInboxAvailableFork(0, [{ teamFork: false }])).toBe(false);
+it("Shared stays offered while a team project or a guest-link share exists", () => {
+  expect(sharedInboxAvailableFork(0, 0, [{}, { teamFork: true }])).toBe(true);
+  expect(sharedInboxAvailableFork(1, 0, [])).toBe(true);
+  expect(sharedInboxAvailableFork(0, 1, [])).toBe(true);
+  expect(sharedInboxAvailableFork(0, 0, [{ teamFork: false }])).toBe(false);
 });
