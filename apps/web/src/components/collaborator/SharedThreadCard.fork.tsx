@@ -1,14 +1,16 @@
 // Fork-only (colleague-collab): a shared thread carries an icon mark on its sidebar card, and its
-// hover card says who has it. Mine: people icon; shared with me: a person with an arrow in.
+// hover card says who has it. Mine: people icon, with a link badge when a guest has it by link;
+// shared with me: a person with an arrow in.
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { ArrowDownLeftIcon, UserRoundIcon, UsersIcon } from "lucide-react";
+import { ArrowDownLeftIcon, LinkIcon, UserRoundIcon, UsersIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { colleagueNamesAtomFork } from "~/state/colleagues.fork";
 import { ColleagueMarkFork } from "./ColleagueInbox.fork";
-import { sharedWithAtomFork } from "./colleagueShare.fork";
+import { hostNamesAtomFork, sharedWithAtomFork, type SharedWithFork } from "./colleagueShare.fork";
 
 export const SHARED_THREAD_CARD_CLASS_FORK =
   "before:absolute before:inset-y-2 before:start-0 before:w-0.5 before:rounded-full before:bg-primary/70";
@@ -19,15 +21,15 @@ export function useSharerNamesFork() {
 }
 
 /**
- * Shared with me: the saved colleague on its environment (null for a one-time guest copy), and
- * whether I read it only through their team project. Mine: the colleagues I shared it with by
- * hand, and whether its project is a team project.
+ * Shared with me: the saved colleague on its environment (null for a one-time guest copy), the
+ * host's own name when known, and whether I read it only through their team project. Mine: who I
+ * shared it with, colleagues and guests, and whether its project is a team project.
  */
 export type SharedCardFork =
-  | { readonly from: string | null; readonly viaTeam: boolean }
-  | { readonly sharedWith: readonly string[]; readonly team: boolean };
+  | { readonly from: string | null; readonly host: string | null; readonly viaTeam: boolean }
+  | { readonly sharedWith: SharedWithFork; readonly team: boolean };
 
-const TEAM_ONLY: SharedCardFork = { sharedWith: [], team: true };
+const TEAM_ONLY: SharedCardFork = { sharedWith: { colleagues: [], guests: [] }, team: true };
 
 /**
  * One read for the whole list. A thread of mine shared only through its team project gets no mark;
@@ -35,6 +37,7 @@ const TEAM_ONLY: SharedCardFork = { sharedWith: [], team: true };
  */
 export function useSharedCardPropsFork() {
   const nameByEnvironment = useSharerNamesFork();
+  const hostByEnvironment = useAtomValue(hostNamesAtomFork);
   const sharedWithByThread = useAtomValue(sharedWithAtomFork);
   return (
     thread: {
@@ -51,6 +54,7 @@ export function useSharedCardPropsFork() {
       return {
         sharedByFork: {
           from: nameByEnvironment.get(thread.environmentId) ?? null,
+          host: hostByEnvironment.get(thread.environmentId) ?? null,
           viaTeam: thread.collaboratorViaTeamFork === true,
         },
       };
@@ -69,16 +73,48 @@ export const sharedByIdFork = (threadKey: string) => `sidebar-shared-by-${thread
 
 const ICON_CLASS = "size-3.5 shrink-0 text-primary";
 
-/** Shared with me: a person with a small arrow pointing in. */
-function ReceivedIconFork({ className }: { readonly className: string }) {
+const BADGE_CLASS = "absolute -right-1 -bottom-1 size-2.5 rounded-full";
+// Each badge's ring matches the surface it sits on: the sidebar card, or the hover card.
+const CARD_BADGE_CLASS = `${BADGE_CLASS} bg-sidebar text-primary`;
+const HOVER_BADGE_CLASS = `${BADGE_CLASS} bg-popover text-muted-foreground`;
+type IconProps = { readonly className: string; readonly badgeClass: string };
+
+/** An icon with a small badge on its lower corner. */
+function BadgedFork({
+  children,
+  badge,
+}: {
+  readonly children: ReactNode;
+  readonly badge: ReactNode;
+}) {
   return (
     <span aria-hidden className="relative inline-flex shrink-0">
-      <UserRoundIcon className={className} />
-      <ArrowDownLeftIcon
-        strokeWidth={3}
-        className="absolute -right-1 -bottom-1 size-2.5 rounded-full bg-sidebar text-primary"
-      />
+      {children}
+      {badge}
     </span>
+  );
+}
+
+/** Shared with me: a person with a small arrow pointing in. */
+function ReceivedIconFork({ className, badgeClass }: IconProps) {
+  return (
+    <BadgedFork badge={<ArrowDownLeftIcon strokeWidth={3} className={badgeClass} />}>
+      <UserRoundIcon className={className} />
+    </BadgedFork>
+  );
+}
+
+/** Mine: people, with a link badge when a guest has it by link. */
+function SharedIconFork({
+  className,
+  badgeClass,
+  guests,
+}: IconProps & { readonly guests: boolean }) {
+  if (!guests) return <UsersIcon aria-hidden className={className} />;
+  return (
+    <BadgedFork badge={<LinkIcon strokeWidth={3} className={badgeClass} />}>
+      <UsersIcon className={className} />
+    </BadgedFork>
   );
 }
 
@@ -86,15 +122,17 @@ function useShareLabelFork() {
   const gt = useGT();
   return (share: SharedCardFork) => {
     if ("sharedWith" in share) {
-      const names = share.sharedWith.join(", ");
+      const { colleagues, guests } = share.sharedWith;
+      const names = [...colleagues, ...guests.map((name) => gt("{name} (guest)", { name }))].join(
+        ", ",
+      );
       return share.team
         ? gt("Shared with {names} and all colleagues", { names })
         : gt("Shared with {names}", { names });
     }
     if (share.viaTeam) return gt("Team project");
-    return share.from === null
-      ? gt("Shared with you")
-      : gt("Shared by {name}", { name: share.from });
+    const from = share.from ?? share.host;
+    return from === null ? gt("Shared with you") : gt("Shared by {name}", { name: from });
   };
 }
 
@@ -113,9 +151,13 @@ export function SharedByFork({
         {label}
       </span>
       {"sharedWith" in share ? (
-        <UsersIcon aria-hidden className={ICON_CLASS} />
+        <SharedIconFork
+          className={ICON_CLASS}
+          badgeClass={CARD_BADGE_CLASS}
+          guests={share.sharedWith.guests.length > 0}
+        />
       ) : (
-        <ReceivedIconFork className={ICON_CLASS} />
+        <ReceivedIconFork className={ICON_CLASS} badgeClass={CARD_BADGE_CLASS} />
       )}
     </span>
   );
@@ -129,29 +171,54 @@ export function ThreadHoverCardSharingFork({
 }) {
   const gt = useGT();
   if (share === undefined) return null;
-  // Shared with me: the machine row above already names the sharer, so say only how it arrived.
+  // Shared with me: a colleague's machine row above already names them; a guest copy's names no one.
   if (!("sharedWith" in share)) {
     return (
       <div className="flex min-w-0 items-center gap-2">
-        <ReceivedIconFork className="size-3 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 truncate text-muted-foreground">
-          {share.viaTeam ? gt("Team project") : gt("Shared with you")}
-        </span>
+        <ReceivedIconFork
+          className="size-3 shrink-0 text-muted-foreground"
+          badgeClass={HOVER_BADGE_CLASS}
+        />
+        {!share.viaTeam && share.from === null && share.host !== null ? (
+          <span className="inline-flex min-w-0 items-center gap-1.5 text-foreground/75">
+            <ColleagueMarkFork name={share.host} />
+            <span className="truncate">{share.host}</span>
+          </span>
+        ) : (
+          <span className="min-w-0 truncate text-muted-foreground">
+            {share.viaTeam ? gt("Team project") : gt("Shared with you")}
+          </span>
+        )}
       </div>
     );
   }
+  const { colleagues, guests } = share.sharedWith;
+  const people = [
+    ...colleagues.map((name) => ({ name, guest: false })),
+    ...guests.map((name) => ({ name, guest: true })),
+  ];
   return (
     <div className="flex min-w-0 items-start gap-2">
-      <UsersIcon aria-hidden className="mt-0.5 size-3 shrink-0 text-muted-foreground" />
+      <SharedIconFork
+        className="mt-0.5 size-3 shrink-0 text-muted-foreground"
+        badgeClass={HOVER_BADGE_CLASS}
+        guests={guests.length > 0}
+      />
       <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
         {share.team ? <span className="text-muted-foreground">{gt("All colleagues")}</span> : null}
-        {share.sharedWith.map((name, index) => (
+        {people.map(({ name, guest }, index) => (
           <span
-            // oxlint-disable-next-line react/no-array-index-key -- two colleagues can share a name
+            // oxlint-disable-next-line react/no-array-index-key -- two people can share a name
             key={`${index}:${name}`}
             className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-foreground/75"
           >
-            <ColleagueMarkFork name={name} />
+            {guest ? (
+              <BadgedFork badge={<LinkIcon strokeWidth={3} className={HOVER_BADGE_CLASS} />}>
+                <ColleagueMarkFork name={name} />
+              </BadgedFork>
+            ) : (
+              <ColleagueMarkFork name={name} />
+            )}
             <span className="min-w-0 truncate">{name}</span>
           </span>
         ))}

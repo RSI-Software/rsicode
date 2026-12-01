@@ -2,7 +2,7 @@
 
 Share a thread with a collaborator's own T3 Code app.
 They follow it live; their messages **run on your machine**, with your agents, marked with their name.
-In their sidebar, the thread's card shows **a person with an arrow in**; on yours, threads you share with colleagues show **two people**.
+In their sidebar, the thread's card shows **a person with an arrow in**; on yours, threads you share show **two people**, with a **link badge** when a guest has it by link.
 Hover a card to see who has it.
 Above the composer, each of you sees **the other's unsent draft** live, read-only; attachments and other context show by name only.
 Passages either of you cites stay **marked in the transcript** in that person's colour, with their initial; hover one to read whose it is and their comment.
@@ -69,12 +69,12 @@ These reads **never send, run, or change** anything on their machine.
 
 **Switch inbox** at the top of the sidebar picks what the list shows:
 
-| View         | Shows                                                         |
-| ------------ | ------------------------------------------------------------- |
-| **My inbox** | your threads, and those **shared with you**                   |
-| **Shared**   | only threads **you shared** or **shared with you**, no drafts |
-| **All**      | every thread you can read, **team project** threads included  |
-| **Alex**     | every thread of theirs **you can read**                       |
+| View         | Shows                                                        |
+| ------------ | ------------------------------------------------------------ |
+| **My inbox** | your threads, and those **shared with you**                  |
+| **Shared**   | **you shared**, links too, or **shared with you**; no drafts |
+| **All**      | every thread you can read, **team project** threads included |
+| **Alex**     | every thread of theirs **you can read**                      |
 
 In **Alex**, their threads open **read-only**; a thread they shared with you **still sends** as that share allows.
 
