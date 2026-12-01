@@ -2,7 +2,8 @@
 
 Share a thread with a collaborator's own T3 Code app.
 They follow it live; their messages **run on your machine**, with your agents, marked with their name.
-In their sidebar, the thread's card is marked **Shared by** you.
+In their sidebar, the thread's card shows **a person with an arrow in**; on yours, threads you share with colleagues show **two people**.
+Hover a card to see who has it.
 Above the composer, each of you sees **the other's unsent draft** live, read-only; attachments and other context show by name only.
 Passages either of you cites stay **marked in the transcript** in that person's colour, with their initial; hover one to read whose it is and their comment.
 
@@ -51,7 +52,7 @@ Turn on **Team** in a project's settings, or run **Mark as team project** from t
 Only **someone with sharing rights** on that machine sees these controls; an agent marks a project only for such a person.
 
 Every saved colleague then **reads all its threads**, past and **archived** ones included, with no share.
-Their card reads **Team project**; their messages there **wait for your approval**.
+A thread they read **only** through it shows **Team project** on hover; their messages there **wait for your approval**.
 They **Join** a thread from its banner, or by **sending** there, and then show in your **Collaborators**, where you can **raise them** to Can send.
 **Leave** takes them off the list; they still read the thread.
 You each see **who is typing** there; the draft itself shows once they join.

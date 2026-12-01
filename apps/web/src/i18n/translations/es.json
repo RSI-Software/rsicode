@@ -1684,15 +1684,6 @@
     },
     " y trae los archivos locales que git no rastrea."
   ],
-  "8cc15a6f70507c21": "Compartido contigo",
-  "3b725f8fc56f81e0": [
-    "Compartido por ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "77494a56d6315a2e": "Clonar por",
   "1c7a3992dd8e38af": "Copiar archivos ignorados",
   "7d4bb884e519b298": "Los archivos se copian cuando termina la clonación. Las carpetas que git ignora por completo, como node_modules, se omiten.",
@@ -3428,6 +3419,9 @@
   "266ebf899450e0ac": "No se pudo marcar el proyecto de equipo",
   "92204b9c69bd23f1": "No se pudo desmarcar el proyecto de equipo",
   "ecccdcc05d730fc3": "Proyecto de equipo",
+  "1cc3fafd978a499a": "Compartido contigo",
+  "d892e43ae94d02b9": "Compartido por {name}",
+  "3225cbc5a347f5bf": "Todos los colegas",
   "6a2b862a6e55df9e": "Excluido",
   "a1a1d73b0b64fefb": "Desmarcar proyecto de equipo",
   "6a45d83536a41212": "Marcar como proyecto de equipo",
@@ -5265,6 +5259,8 @@
   "bc1ebf16b72c9ce5": "Borrar mensaje descartado",
   "60b68a9c401acc81": "Descartado por el anfitrión",
   "1e358d7eaaf622b5": "El agente no respondió",
+  "fdf1768effa564f6": "Compartido con {names} y todos los colegas",
+  "3317a7dfd2dfcd75": "Compartido con {names}",
   "f117327416f9e171": "No se pudo preguntar al agente",
   "4f113bb0bc732b3d": "Borrar",
   "0bbf2aafc8237b02": "Enviado por el anfitrión",

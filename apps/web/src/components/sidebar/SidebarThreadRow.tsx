@@ -144,6 +144,7 @@ import { ThreadHoverCardArtifactsFork } from "../threadArtifacts/ThreadArtifactB
 import {
   SHARED_THREAD_CARD_CLASS_FORK,
   SharedByFork,
+  ThreadHoverCardSharingFork,
   type SharedCardFork,
   sharedByIdFork,
 } from "../collaborator/SharedThreadCard.fork"; // fork-hook: colleague-collab/shared-card-import
@@ -325,7 +326,9 @@ function SidebarThreadTooltip({
   branchMismatch,
   terminalStatus,
   terminalProcessCount,
+  sharedFork, // fork-hook: colleague-collab/shared-card-hover
 }: {
+  sharedFork?: SharedCardFork | undefined; // fork-hook: colleague-collab/shared-card-hover
   thread: SidebarThreadSummary;
   project: ProjectFaviconProject | null;
   projectDisplayName: string | null;
@@ -379,6 +382,9 @@ function SidebarThreadTooltip({
             <div className="min-w-0 truncate text-foreground/75">{environmentLabel}</div>
           </div>
         ) : null}
+        {/* fork-hook: colleague-collab/shared-card-hover */}
+        <ThreadHoverCardSharingFork share={sharedFork} />
+        {/* fork-hook-end */}
         {thread.branch ? (
           <div className="flex min-w-0 items-center gap-2">
             <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
@@ -673,6 +679,7 @@ type SidebarThreadRowProps = {
   groupParent?: boolean | undefined; // fork-hook: thread-ordering/group-parent-prop
   groupCompact?: boolean | undefined; // fork-hook: thread-ordering/group-compact-prop
   sharedByFork?: SharedCardFork | undefined; // fork-hook: colleague-collab/shared-card-prop
+  sharingFork?: SharedCardFork | undefined; // fork-hook: colleague-collab/shared-card-prop
   thread: SidebarThreadSummary;
   // "folder" is a one-line row inside a boring sidebar project folder;
   // "folder-multiline" adds the card's top and bottom line items under it.
@@ -1024,6 +1031,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       branchMismatch={branchMismatch}
       terminalStatus={terminalStatus}
       terminalProcessCount={terminalProcessCount}
+      sharedFork={
+        props.sharedByFork ?? props.sharingFork
+      } /* fork-hook: colleague-collab/shared-card-hover */
     />
   );
 
