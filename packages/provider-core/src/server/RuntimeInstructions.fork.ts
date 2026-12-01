@@ -12,7 +12,7 @@ const LINK_PRUNING =
 
 // Mirrors `resolveGitHubReferenceHref` in apps/web/src/components/chat/githubReferences.fork.ts.
 const GITHUB_REFERENCES =
-  "Chat turns every #N you write into a link to this project's repository, or to this thread's linked PR or issue with that number, even right after you name another repository. So for any other repository, qualify every mention, repeats included: write infra#12 (or owner/repo#12 under another owner), never #12 or infra #12.";
+  "Chat links a bare #N only to this thread's linked PR or issue with that number, even right after you name another repository; any other bare #N stays plain text. So write every other PR or issue as repo#12 (or owner/repo#12 under another owner), this project's included, repeats included, never #12 or repo #12. Call list items item 3, never #3.";
 
 export const THREAD_ISSUE_LINKING_INSTRUCTION_FORK = `${ISSUE_LINKING}\n${LINK_PRUNING}\n${GITHUB_REFERENCES}`;
 

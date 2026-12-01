@@ -67,13 +67,13 @@ export interface LinkedGitHubReference {
 
 /**
  * The GitHub URL a placeholder names. A bare `#12` or `repo#12` is first the thread's own linked
- * pull request or issue, since agents often work outside the project's repository; failing a
- * single match, `#12` is the thread repository's and `repo#12` a sibling under the same owner.
- * Null when nothing resolves it.
+ * pull request or issue, since agents often work outside the project's repository. Failing a
+ * single match, `repo#12` is a sibling under the thread repository's owner, and a bare `#12`
+ * stays text: agents also number list rows `#3`. Null when nothing resolves it.
  */
 export function resolveGitHubReferenceHref(
   href: string,
-  repository: { readonly owner: string; readonly name: string } | null,
+  repository: { readonly owner: string } | null,
   linked: ReadonlyArray<LinkedGitHubReference> = [],
 ): string | null {
   const parts = href.slice(GITHUB_REFERENCE_HREF_PREFIX.length).split("/");
@@ -93,8 +93,8 @@ export function resolveGitHubReferenceHref(
     matches.every((link) => link.repository.toLowerCase() === match.repository.toLowerCase())
   )
     return match.url;
-  if (repository === null) return null;
-  return `https://github.com/${repository.owner}/${qualifier[0] ?? repository.name}/issues/${number}`;
+  if (repository === null || name === undefined) return null;
+  return `https://github.com/${repository.owner}/${qualifier[0]}/issues/${number}`;
 }
 
 /**
