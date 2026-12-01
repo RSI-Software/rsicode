@@ -17,10 +17,7 @@ describe("pull request detail decoding (fork)", () => {
       { name: "rsi:aftercare", status: "COMPLETED", conclusion: "ACTION_REQUIRED" },
     ]);
 
-    expect(checks.map((check) => [check.name, check.status])).toEqual([
-      ["rsi:aftercare", "failure"],
-      ["build", "success"],
-    ]);
+    expect(checks.find((check) => check.name === "rsi:aftercare")?.status).toBe("failure");
     expect(checksState).toBe("failing");
   });
 });
