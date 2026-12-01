@@ -117,6 +117,7 @@ import {
   useInboxSidebarThreadsFork,
 } from "./collaborator/ColleagueInbox.fork"; // fork-hook: colleague-collab/inbox-import
 import { inboxEmptyFoldersFork } from "./collaborator/colleagueInboxState.fork"; // fork-hook: colleague-collab/inbox-empty-folders-import
+import { useInboxSettledShelfFork } from "./collaborator/ColleagueInbox.fork"; // fork-hook: colleague-collab/inbox-settled-import
 import { openProjectWindowFork } from "./Sidebar.fork"; // fork-hook: multi-window/sidebar-open-window-import
 import { SidebarOpenProjectWindowButtonFork } from "./Sidebar.fork"; // fork-hook: multi-window/sidebar-open-window-button-import
 import { useWindowSidebarScopeSeed } from "../windowSidebarScope.fork"; // fork-hook: multi-window/window-sidebar-scope-seed-import
@@ -605,6 +606,7 @@ function useSidebarThreads(input: {
     scopes: olderSettledScopes([...serverConfigs.keys()], scopedProjectKeys),
     expanded: settledShelfExpanded,
     visibleCount: settledVisibleCount,
+    ...useInboxSettledShelfFork(), // fork-hook: colleague-collab/inbox-settled
   });
   const listedSettledThreads = settledThreads.filter(olderSettledShelf.isListed);
   useOlderSettledShelfGrowth(olderSettledShelf, listedSettledThreads);
