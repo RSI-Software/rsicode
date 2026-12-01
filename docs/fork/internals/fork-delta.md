@@ -848,9 +848,9 @@ Images and files **pass through the client**: it fetches each from the host's **
 A send to a saved colleague's thread while **their environment is not connected** waits in `fork_colleague_outbox` on **the sender's own server**.
 The sender's app delivers it **on reconnect**, oldest first per thread, through **the share's normal path**; the host **dedupes resends** by the queued id, and delivery **needs the sender's app open**.
 An agent reads a colleague's threads with **`t3_colleague_threads`** and **`t3_colleague_thread_read`**: this server posts to theirs with the stored grant, and their server answers through **`canRead`** alone, so it **reads what their app shows** and writes nothing.
-The sidebar's **inbox switch** filters the **normal list**: **My inbox**, **Team**, or **a saved colleague's**.
+The sidebar's **inbox switch** filters the **normal list**: **My inbox**, **Shared**, **All**, or **a saved colleague's**; see the [guide](../user/collaborator-sharing.md#switch-inbox).
 My inbox hides **team-only** threads, which the host marks `collaboratorViaTeamFork`; a hand share is mine, so is a joined thread.
-Team lists every thread of a `teamFork` project, **mine included**; a colleague's lists every thread my grant reads on their server.
+Shared hides rows **per thread**, not per project, so the Working shelf and Settled paging still count the rows it hides; a colleague's lists every thread my grant reads on their server.
 While I browse theirs, `colleagueInboxAtom` **withholds operate** on their environment through `session.ts`, so their threads open **read-only**.
 A thread they shared **still sends**: `send` directly, `approve` as a request; `readSendPermittedFork` lifts the veto at the two send checks, and their server checks its own.
 
