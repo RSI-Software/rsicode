@@ -1,6 +1,6 @@
 // Fork-only (colleague-collab): which inbox the sidebar shows. My inbox holds my threads and those
-// shared with me; Team every team project thread, mine included; a colleague's, every thread of
-// theirs I read. While I browse a colleague's, my session there drops operate, so every surface
+// shared with me; Shared only hand-shared threads, either way; All every thread I read; a colleague's,
+// every thread of theirs I read. While I browse a colleague's, my session there drops operate, so every surface
 // gating on it turns read-only until I switch back.
 import { useAtomValue } from "@effect/atom-react";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
@@ -14,21 +14,35 @@ import { Atom } from "effect/reactivity";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 
-/** Mine, every team thread, or the environment of the colleague whose inbox the sidebar shows. */
-export type InboxViewFork = "mine" | "team" | EnvironmentId;
+/** Mine, hand-shared, everything, or the environment of the colleague whose inbox the sidebar shows. */
+export type InboxViewFork = "mine" | "shared" | "all" | EnvironmentId;
 
 export const colleagueInboxAtom = Atom.make<InboxViewFork>("mine").pipe(
   Atom.keepAlive,
   Atom.withLabel("colleague-inbox-fork"),
 );
 
-/** `threads` as My inbox lists them, leaving out threads I read only through a team project. */
-export const inboxThreadsFork = <T extends { readonly collaboratorViaTeamFork?: boolean }>(
+export interface InboxThreadFork {
+  readonly collaboratorFork?: string | undefined;
+  readonly collaboratorViaTeamFork?: boolean | undefined;
+}
+
+/** Shared by hand: with me by a colleague, or by me with one (`sharedOut`), never only via a team project or once frozen. */
+const handSharedFork = <T extends InboxThreadFork>(thread: T, sharedOut: (thread: T) => boolean) =>
+  sharedOut(thread) ||
+  (thread.collaboratorFork !== undefined &&
+    thread.collaboratorFork !== "frozen" &&
+    thread.collaboratorViaTeamFork !== true);
+
+const notTeamOnlyFork = (thread: InboxThreadFork) => thread.collaboratorViaTeamFork !== true;
+
+/** Which threads `view` lists: My inbox leaves out team-only reads; Shared keeps hand shares only; undefined lists all. */
+export const inboxListsThreadFork = <T extends InboxThreadFork>(
   view: InboxViewFork,
-  threads: readonly T[],
-): readonly T[] => {
-  if (view !== "mine" || !threads.some((thread) => thread.collaboratorViaTeamFork)) return threads;
-  return threads.filter((thread) => thread.collaboratorViaTeamFork !== true);
+  sharedOut: (thread: T) => boolean,
+): ((thread: T) => boolean) | undefined => {
+  if (view === "shared") return (thread) => handSharedFork(thread, sharedOut);
+  return view === "mine" ? notTeamOnlyFork : undefined;
 };
 
 interface InboxProjectFork {
@@ -37,50 +51,53 @@ interface InboxProjectFork {
   readonly teamFork?: boolean | undefined;
 }
 
-/** The sidebar's project scope narrowed to `view`: team projects, or the colleague's projects. */
+/** The sidebar's project scope narrowed to a colleague's projects; other views filter threads, not projects. */
 export const inboxProjectKeysFork = (
   view: InboxViewFork,
   scopedProjectKeys: ReadonlySet<string> | null,
   projects: readonly InboxProjectFork[],
 ): ReadonlySet<string> | null => {
-  if (view === "mine") return scopedProjectKeys;
+  if (view === "mine" || view === "shared" || view === "all") return scopedProjectKeys;
   return new Set(
     projects.flatMap((project) => {
       const key = scopedProjectKey(scopeProjectRef(project.environmentId, project.id));
-      const inView = view === "team" ? project.teamFork === true : project.environmentId === view;
-      return inView && (scopedProjectKeys?.has(key) ?? true) ? [key] : [];
+      return project.environmentId === view && (scopedProjectKeys?.has(key) ?? true) ? [key] : [];
     }),
   );
 };
 
-/** Team is offered while I have a saved colleague or a team project, so removing the last colleague keeps it. */
-export const teamInboxAvailableFork = (
+/** Shared is offered while I have a saved colleague or a team project, so removing the last colleague keeps it. */
+export const sharedInboxAvailableFork = (
   colleagueCount: number,
   projects: readonly Pick<InboxProjectFork, "teamFork">[],
 ) => colleagueCount > 0 || projects.some((project) => project.teamFork === true);
 
+const NO_EMPTY_FOLDERS = { keepEmptyFolders: () => false };
+
 /**
- * Overrides boring mode's `keepEmptyFolders` outside My inbox: an empty folder stays only when the
- * view's project scope holds one of its projects, so Team and a colleague's skip my pinned folders.
+ * Overrides boring mode's `keepEmptyFolders` outside My inbox and All: Shared keeps none; a
+ * colleague's keeps one only when its project scope holds one of the folder's projects.
  */
 export const inboxEmptyFoldersFork = (
   view: InboxViewFork,
   scopedProjectKeys: ReadonlySet<string> | null,
   keepsChosen: boolean,
 ) =>
-  view === "mine"
+  view === "mine" || view === "all"
     ? {}
-    : {
-        keepEmptyFolders: (group: {
-          readonly pinned: boolean;
-          readonly archived: boolean;
-          readonly memberProjectRefs: readonly { environmentId: string; projectId: string }[];
-        }) =>
-          (keepsChosen || (group.pinned && !group.archived)) &&
-          group.memberProjectRefs.some(
-            (ref) => scopedProjectKeys?.has(`${ref.environmentId}:${ref.projectId}`) ?? true,
-          ),
-      };
+    : view === "shared"
+      ? NO_EMPTY_FOLDERS
+      : {
+          keepEmptyFolders: (group: {
+            readonly pinned: boolean;
+            readonly archived: boolean;
+            readonly memberProjectRefs: readonly { environmentId: string; projectId: string }[];
+          }) =>
+            (keepsChosen || (group.pinned && !group.archived)) &&
+            group.memberProjectRefs.some(
+              (ref) => scopedProjectKeys?.has(`${ref.environmentId}:${ref.projectId}`) ?? true,
+            ),
+        };
 
 const vetoes = (
   view: InboxViewFork,

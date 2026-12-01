@@ -69,11 +69,12 @@ These reads **never send, run, or change** anything on their machine.
 
 **Switch inbox** at the top of the sidebar picks what the list shows:
 
-| View         | Shows                                       |
-| ------------ | ------------------------------------------- |
-| **My inbox** | your threads, and those **shared with you** |
-| **Team**     | every **team project** thread, yours too    |
-| **Alex**     | every thread of theirs **you can read**     |
+| View         | Shows                                                         |
+| ------------ | ------------------------------------------------------------- |
+| **My inbox** | your threads, and those **shared with you**                   |
+| **Shared**   | only threads **you shared** or **shared with you**, no drafts |
+| **All**      | every thread you can read, **team project** threads included  |
+| **Alex**     | every thread of theirs **you can read**                       |
 
 In **Alex**, their threads open **read-only**; a thread they shared with you **still sends** as that share allows.
 
