@@ -31,7 +31,10 @@ import {
 import type { CollaboratorRequestShellFork } from "./collaboratorRequests.logic.fork";
 import { colleaguesAtom, colleaguesServedFork } from "~/state/colleagues.fork";
 import { sharedWithAtomFork } from "./colleagueShare.fork";
-import { useThreadsWithCollaboratorRequestsFork } from "./useCollaboratorRequests.fork";
+import {
+  useThreadFamiliesFork,
+  useThreadsWithCollaboratorRequestsFork,
+} from "./useCollaboratorRequests.fork";
 
 /** The saved colleagues and the view the sidebar shows; a removed colleague's, or an unavailable Shared, falls back to mine. */
 export function useColleagueInboxFork() {
@@ -63,16 +66,12 @@ interface InboxSidebarThreadFork extends InboxThreadFork {
   readonly id: ThreadId;
 }
 
-/** Whether I shared a thread of mine live with a colleague, or with a guest by link. */
-function useSharedOutFork() {
-  const sharedWith = useAtomValue(sharedWithAtomFork);
-  return (thread: InboxSidebarThreadFork) =>
-    sharedWith.has(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)));
-}
+const NOT_SHARED: ReadonlyMap<string, unknown> = new Map();
 
 /**
  * The sidebar list's `threads` with their waiting requests, and which of them the inbox view lists.
- * The list keeps every thread, so the Working shelf and Settled paging see rows the view hides.
+ * The list keeps every thread, so the Working shelf sees rows the view hides. Shared reads each
+ * thread I shared by id, so shells that leave older settled threads out still list it.
  */
 export function useInboxSidebarThreadsFork<
   T extends InboxSidebarThreadFork & CollaboratorRequestShellFork,
@@ -81,7 +80,11 @@ export function useInboxSidebarThreadsFork<
   threads: readonly T[],
 ): { readonly threads?: readonly T[]; readonly inboxListsFork?: (thread: T) => boolean } {
   const listed = useThreadsWithCollaboratorRequestsFork(threads);
-  const lists = inboxListsThreadFork(view, useSharedOutFork());
+  const sharedWith = useAtomValue(sharedWithAtomFork);
+  useThreadFamiliesFork(view === "shared" ? sharedWith : NOT_SHARED, threads);
+  const lists = inboxListsThreadFork(view, (thread: T) =>
+    sharedWith.has(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))),
+  );
   return {
     ...(listed !== threads && { threads: listed }),
     ...(lists !== undefined && { inboxListsFork: lists }),
@@ -93,6 +96,13 @@ export const useInboxProjectKeysFork = (
   inbox: { readonly view: InboxViewFork },
   scopedProjectKeys: ReadonlySet<string> | null,
 ) => inboxProjectKeysFork(inbox.view, scopedProjectKeys, useProjects());
+
+/**
+ * The Settled shelf's scopes in Shared: none, so it pages no settled history the view would hide.
+ * Shared threads arrive whole: mine read by id, a colleague's in untrimmed snapshots.
+ */
+export const useInboxSettledShelfFork = () =>
+  useColleagueInboxFork().view === "shared" ? { scopes: [] } : {};
 
 /** My drafts are never shared, so Shared lists none, even in a project holding a thread I shared. */
 export const useInboxHidesDraftsFork = () => useColleagueInboxFork().view === "shared";
