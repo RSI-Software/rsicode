@@ -85,6 +85,14 @@ export const CollaboratorThreadSharesResultFork = Schema.Struct({
 });
 export type CollaboratorThreadSharesResultFork = typeof CollaboratorThreadSharesResultFork.Type;
 
+/** Who has the host's threads by guest link, not as a saved colleague: the sidebar's guest marks. */
+export const CollaboratorSharesFeedFork = Schema.Struct({
+  guests: Schema.Array(
+    Schema.Struct({ ...CollaboratorFork.fields, threadIds: Schema.Array(ThreadId) }),
+  ),
+});
+export type CollaboratorSharesFeedFork = typeof CollaboratorSharesFeedFork.Type;
+
 export const CollaboratorUnshareThreadInputFork = Schema.Struct({
   threadId: ThreadId,
   subject: Schema.String,

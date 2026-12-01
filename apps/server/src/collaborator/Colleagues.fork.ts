@@ -18,6 +18,7 @@ import {
   type AuthEnvironmentScope,
   CollaboratorNameFork,
   type CollaboratorShareErrorFork,
+  type CollaboratorSharesFeedFork,
   type CollaboratorThreadMissingErrorFork,
   ColleagueNotInvitedErrorFork,
   ColleagueNoScopeErrorFork,
@@ -205,6 +206,8 @@ export class ColleaguesFork extends Context.Service<
     ) => Effect.Effect<ColleagueFork, ColleagueErrorFork>;
     readonly list: Effect.Effect<ReadonlyArray<ColleagueFork>>;
     readonly changes: Stream.Stream<ReadonlyArray<ColleagueFork>>;
+    /** Who has my threads by guest link, not as a saved colleague, now and on every change. */
+    readonly guestShares: Stream.Stream<CollaboratorSharesFeedFork>;
     /** Shares a thread with a saved colleague; their attached app shows it live. */
     readonly shareThread: (
       input: ColleagueShareThreadInputFork,
@@ -317,6 +320,21 @@ const make = Effect.gen(function* () {
     Stream.map(([rows, threadIds]) => rows.map((row) => toColleague(row, threadIds))),
   );
   const list = Stream.runHead(changes).pipe(Effect.map(Option.getOrElse(() => [])));
+  const guestShares = Stream.zipLatest(SubscriptionRef.changes(ref), shares.liveThreadIds).pipe(
+    Stream.map(([rows, live]) => {
+      const saved = new Set(rows.map((row) => row.subject));
+      return {
+        guests: [...live].flatMap(([subject, threadIds]) => {
+          const name = shares.nameOf(subject);
+          return saved.has(subject) || threadIds.length === 0 || name === undefined
+            ? []
+            : [{ subject, name, threadIds }];
+        }),
+      };
+    }),
+    Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),
+    Stream.withSpan("ColleaguesFork.guestShares"),
+  );
 
   const selfId = environment.getDescriptor.pipe(Effect.map((self) => self.environmentId));
   // The grant `invite` issued per sharer environment, until `connect` saves the row recording it.
@@ -833,6 +851,7 @@ const make = Effect.gen(function* () {
     connect,
     list,
     changes,
+    guestShares,
     shareThread,
     pairClient,
     remove,
