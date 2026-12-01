@@ -3,6 +3,7 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   createEnvironmentRpcCommand,
+  createEnvironmentRpcSubscriptionAtomFamily,
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
@@ -13,6 +14,7 @@ import {
   type ColleagueFork,
   type EnvironmentId,
   type ScopedThreadRef,
+  type ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -61,16 +63,45 @@ const colleagueSharingAllowed = (environmentId: EnvironmentId) =>
   colleaguesServedFork(appAtomRegistry.get(environmentServerConfigsAtom), environmentId) &&
   appAtomRegistry.get(colleagueShareThreadCommand.permissionAtom(environmentId));
 
-type SharedWith = ReadonlyMap<string, readonly string[]>;
+/** Who has one of my threads: saved colleagues, and one-off guests by link. */
+export type SharedWithFork = {
+  readonly colleagues: readonly string[];
+  readonly guests: readonly string[];
+};
+type SharedWith = ReadonlyMap<string, SharedWithFork>;
+
+const guestSharesFamily = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
+  label: "collaborator:guest-shares",
+  tag: WS_METHODS.collaboratorSubscribeSharesFork,
+});
+
+// An older server has no feed: its cards keep their colleague marks and show no guests.
+const guestShares = (get: Atom.AtomContext, environmentId: EnvironmentId) =>
+  get(environmentServerConfigsAtom).get(environmentId)?.environment?.capabilities
+    .collaboratorSharesFeedFork === true
+    ? (AsyncResult.getOrElse(get(guestSharesFamily({ environmentId, input: {} })), () => null)
+        ?.guests ?? [])
+    : [];
+
+// Keeps the previous map while its entries hold, so the sidebar's cards skip a render.
+const stable = <K, V>(previous: Option.Option<ReadonlyMap<K, V>>, next: ReadonlyMap<K, V>) => {
+  const kept = Option.getOrNull(previous);
+  return kept !== null && JSON.stringify([...kept]) === JSON.stringify([...next]) ? kept : next;
+};
 
 /**
- * Who each of my threads is shared with live, by scoped thread key: saved colleagues' names, on
- * every machine whose colleagues I can read. Kept stable while the lists hold. Reading it holds
- * those lists open, so sidebar menus read them without waiting.
+ * Who each of my threads is shared with live, by scoped thread key, on every machine whose
+ * colleagues I can read: saved colleagues' names, then guests'. Kept stable while the lists hold.
+ * Reading it holds those lists open, so sidebar menus read them without waiting.
  */
 export const sharedWithAtomFork = Atom.make((get): SharedWith => {
   const configs = get(environmentServerConfigsAtom);
-  const byThread = new Map<string, string[]>();
+  const byThread = new Map<string, { colleagues: string[]; guests: string[] }>();
+  const add = (key: string, kind: "colleagues" | "guests", name: string) => {
+    const entry = byThread.get(key) ?? { colleagues: [], guests: [] };
+    entry[kind].push(name);
+    byThread.set(key, entry);
+  };
   for (const environmentId of configs.keys()) {
     if (
       !colleaguesServedFork(configs, environmentId) ||
@@ -78,22 +109,31 @@ export const sharedWithAtomFork = Atom.make((get): SharedWith => {
     ) {
       continue;
     }
+    const keyOf = (threadId: ThreadId) => scopedThreadKey(scopeThreadRef(environmentId, threadId));
     for (const { name, threadIds } of AsyncResult.getOrElse(
       get(colleaguesAtom(environmentId)),
       () => [],
     )) {
-      for (const threadId of threadIds) {
-        const key = scopedThreadKey(scopeThreadRef(environmentId, threadId));
-        byThread.set(key, [...(byThread.get(key) ?? []), name]);
-      }
+      for (const threadId of threadIds) add(keyOf(threadId), "colleagues", name);
+    }
+    for (const { name, threadIds } of guestShares(get, environmentId)) {
+      for (const threadId of threadIds) add(keyOf(threadId), "guests", name);
     }
   }
-  const previous = Option.getOrNull(get.self<SharedWith>());
-  const same =
-    previous !== null &&
-    previous.size === byThread.size &&
-    [...byThread].every(([key, names]) => previous.get(key)?.join("\n") === names.join("\n"));
-  return same ? previous : byThread;
+  return stable(get.self<SharedWith>(), byThread);
+});
+
+/**
+ * The name each machine's owner goes by, by its environment, from its live server config, so a
+ * guest copy names its sharer. Kept stable while the names hold.
+ */
+export const hostNamesAtomFork = Atom.make((get): ReadonlyMap<EnvironmentId, string> => {
+  const names = new Map<EnvironmentId, string>();
+  for (const [environmentId, config] of get(environmentServerConfigsAtom)) {
+    const name = config.settings.displayNameFork || config.displayNameDefaultFork;
+    if (name) names.set(environmentId, name);
+  }
+  return stable(get.self<ReadonlyMap<EnvironmentId, string>>(), names);
 });
 
 // Reads a value only if something already holds the atom, so a menu never starts a request.
