@@ -5,6 +5,10 @@
 import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
+  type CollaboratorMentionFork,
+  type CollaboratorMentionErrorFork,
+  type CollaboratorReadMentionInputFork,
+  type PersonMentionFork,
   CollaboratorMessageDeliveryErrorFork,
   type CollaboratorMessageErrorFork,
   type CollaboratorMessageFork,
@@ -51,6 +55,11 @@ import { makeCollaboratorArtifacts } from "./CollaboratorArtifacts.fork.ts";
 import { makeCollaboratorTyping } from "./CollaboratorTyping.fork.ts";
 import { isCollaboratorSubject } from "./collaboratorSubject.fork.ts";
 import { makeOwnNameFork } from "./ownName.fork.ts";
+import {
+  personMentionRecordsFromTransportFork,
+  personMentionTransportFork,
+} from "@t3tools/shared/personMentions.fork";
+import { makeCollaboratorMentions } from "./CollaboratorMentions.fork.ts";
 import { makeTeamThreads } from "./TeamThreads.fork.ts";
 
 // Every host session types as one typist, so a host never sees their own other device.
@@ -216,6 +225,8 @@ const {
   subscribeCommandOutput: OUTPUT,
 } = ORCHESTRATION_V2_WS_METHODS;
 const {
+  collaboratorSubscribeMentionsFork: MENTIONS,
+  collaboratorReadMentionFork: READ_MENTION,
   collaboratorSubscribeMessagesFork: MESSAGES,
   collaboratorSubmitMessageFork: SUBMIT,
   collaboratorResolveMessageFork: RESOLVE,
@@ -228,6 +239,13 @@ type MessageError = CollaboratorMessageErrorFork | EnvironmentAuthorizationError
 
 /** The waiting-message RPCs, answered per session: `null` is the host, who sees and sends all. */
 export interface CollaboratorMessageHandlersFork {
+  readonly [MENTIONS]: () => Stream.Stream<
+    ReadonlyArray<CollaboratorMentionFork>,
+    CollaboratorMentionErrorFork | EnvironmentAuthorizationError
+  >;
+  readonly [READ_MENTION]: (
+    input: CollaboratorReadMentionInputFork,
+  ) => Effect.Effect<void, CollaboratorMentionErrorFork | EnvironmentAuthorizationError>;
   readonly [MESSAGES]: () => Stream.Stream<
     ReadonlyArray<CollaboratorMessageFork>,
     EnvironmentAuthorizationError
@@ -406,6 +424,7 @@ const COLLABORATOR_OPEN_RPCS: ReadonlySet<string> = new Set([
   ARCHIVE,
   THREAD,
   MESSAGES,
+  MENTIONS,
   // Accepting a colleague invite saves the host; `ColleaguesFork.save` refuses any other caller.
   WS_METHODS.colleagueSaveFork,
 ]);
@@ -417,6 +436,7 @@ const UPLOAD_RPCS: ReadonlySet<string> = new Set([
 ]);
 const COLLABORATOR_THREAD_RPCS: ReadonlySet<string> = new Set([
   SET_TYPING,
+  READ_MENTION,
   SUBMIT,
   RESOLVE,
   SET_JOINED,
@@ -482,9 +502,52 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
   const threads = yield* ThreadManagement.ThreadManagementService;
   const ownName = yield* makeOwnNameFork;
   const hostName = ownName.current;
+  const mentions = yield* makeCollaboratorMentions;
+  const validateMentions = Effect.fn("CollaboratorSharesFork.validateMentions")(function* (
+    threadId: string,
+    sender: string,
+    selected: readonly PersonMentionFork[] | undefined,
+  ) {
+    if (selected === undefined || selected.length === 0) return [];
+    const names = new Map(
+      [...current()].flatMap(([subject, share]) =>
+        share.threadIds.has(threadId) ? [[subject, share.name] as const] : [],
+      ),
+    );
+    names.set("host", (yield* hostName) ?? "Owner");
+    const result: PersonMentionFork[] = [];
+    for (const mention of selected) {
+      if (mention.subject === sender) continue;
+      const name = names.get(mention.subject);
+      if (name === undefined) return yield* notShared(AuthOrchestrationReadScope);
+      result.push({ ...mention, name: name.slice(0, 200) });
+    }
+    return result;
+  });
+  const validateCommandMentions = Effect.fn("CollaboratorSharesFork.validateCommandMentions")(
+    function* (
+      command: Extract<OrchestrationV2Command, { type: "message.dispatch" | "queued-run.edit" }>,
+      sender: string,
+    ) {
+      const selected = personMentionTransportFork(command.text, command.context?.records);
+      const validated = yield* validateMentions(command.threadId, sender, selected);
+      if (command.context === undefined) return command;
+      return {
+        ...command,
+        context: {
+          ...command.context,
+          records: [
+            ...command.context.records.filter((record) => record.kind !== "person-fork"),
+            ...personMentionRecordsFromTransportFork(validated),
+          ],
+        },
+      };
+    },
+  );
   const messages = yield* makeCollaboratorMessages(
     (threadId) => hostName.pipe(Effect.map((host) => ({ host, others: sharedNames(threadId) }))),
     state.grant,
+    validateMentions,
   );
 
   const shell = <SE, SR>(
@@ -625,6 +688,8 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
   const messageHandlers: Service["messageHandlers"] = (subject) =>
     subject === null || !isCollaboratorSubject(subject)
       ? {
+          [MENTIONS]: () => mentions.subscribe("host", () => Effect.succeed(true), accessTouched),
+          [READ_MENTION]: (input) => mentions.read("host", input),
           [MESSAGES]: () =>
             // The host's work is what still waits; a dismissed message is its author's to clear.
             messages.visible(
@@ -690,6 +755,13 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
   });
 
   const collaboratorMessageHandlers = (subject: string): CollaboratorMessageHandlersFork => ({
+    [MENTIONS]: () =>
+      mentions.subscribe(subject, (threadId) => canRead(subject, threadId), accessTouched),
+    [READ_MENTION]: Effect.fn("CollaboratorSharesFork.readMention")(function* (input) {
+      if (!(yield* canRead(subject, input.threadId)))
+        return yield* notShared(AuthOrchestrationReadScope);
+      yield* mentions.read(subject, input);
+    }),
     [MESSAGES]: () =>
       messages.visible(
         (message) =>
@@ -856,9 +928,14 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
             return dispatch(clean, options);
           }
           // A prefix would hide a native command such as /compact from the provider.
-          if (clean.text.trimStart().startsWith("/")) return dispatch(clean, options);
-          return hostLine(clean).pipe(
-            Effect.flatMap((attributed) => dispatch(attributed ?? clean, options)),
+          return validateCommandMentions(clean, "host").pipe(
+            Effect.flatMap((validated) =>
+              validated.text.trimStart().startsWith("/")
+                ? dispatch(validated, options)
+                : hostLine(validated).pipe(
+                    Effect.flatMap((attributed) => dispatch(attributed ?? validated, options)),
+                  ),
+            ),
           );
         },
         [LAUNCH]: (input, options) => launch(launchWithoutAttribution(input), options),
@@ -887,12 +964,13 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
               author?.subject === subject ? Effect.void : Effect.fail(hostOnly),
             ),
             Effect.andThen(() =>
-              dispatch(
-                command.type === "queued-run.edit"
-                  ? attributed({ name: share.name, subject }, command)
-                  : command,
-                options,
-              ),
+              command.type === "queued-run.edit"
+                ? validateCommandMentions(command, subject).pipe(
+                    Effect.flatMap((validated) =>
+                      dispatch(attributed({ name: share.name, subject }, validated), options),
+                    ),
+                  )
+                : dispatch(command, options),
             ),
           );
         }
@@ -905,7 +983,11 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
         if (!(command.attachments ?? []).every(attachmentIsPendingUpload)) {
           return Effect.fail(hostOnly);
         }
-        return dispatch(attributed({ name: share.name, subject }, command), options);
+        return validateCommandMentions(command, subject).pipe(
+          Effect.flatMap((validated) =>
+            dispatch(attributed({ name: share.name, subject }, validated), options),
+          ),
+        );
       },
       [SHELL]: (input, options) => shell(subject, input, (fresh) => subscribeShell(fresh, options)),
       // The archive lists the archived threads the shell would show, and only their projects.

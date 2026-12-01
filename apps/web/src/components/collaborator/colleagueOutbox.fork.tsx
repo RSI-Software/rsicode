@@ -18,13 +18,13 @@ import {
   collaboratorMessageCommandId,
   CommandId,
   type ColleagueQueuedMessageFork,
+  type PersonMentionFork,
   type EnvironmentId,
   MessageId,
   type OrchestrationV2ThreadShell,
   type ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
-import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
 import { isAttachmentOnlyBootstrapPrompt } from "@t3tools/shared/composerContextReferences";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -57,6 +57,8 @@ import {
   uploadColleagueAttachmentFork,
 } from "./colleagueForkAttachments.fork";
 import { useSharerNamesFork } from "./SharedThreadCard.fork";
+import { personMentionRecordsFromTransportFork } from "@t3tools/shared/personMentions.fork";
+import { collaboratorMessageTextFork } from "./mentionTransport.fork";
 import { WaitingAttachmentsFork } from "./WaitingAttachments.fork";
 import {
   colleagueOutboxReadyFork,
@@ -265,7 +267,11 @@ export function useColleagueOutboxFork(
     colleague: colleague?.name ?? null,
     /** Only a saved colleague's thread queues, and only while their machine is away. */
     queues: server !== null && thread != null && colleague !== undefined && !online,
-    queue: async (text: string, files: ReadonlyArray<ComposerAttachment>) => {
+    queue: async (
+      text: string,
+      files: ReadonlyArray<ComposerAttachment>,
+      mentionsFork: readonly PersonMentionFork[] = [],
+    ) => {
       if (server === null || thread == null) return null;
       const uploaded =
         files.length === 0 ? null : await uploadAll({ to: server, attachments: files });
@@ -277,6 +283,7 @@ export function useColleagueOutboxFork(
           environmentId: thread.environmentId,
           threadId: thread.id,
           text,
+          ...(mentionsFork.length === 0 ? {} : { mentionsFork }),
           ...(attachments.length === 0 ? {} : { attachments }),
         },
       });
@@ -347,7 +354,7 @@ export function QueuedForColleagueFork({
               )}
               {isAttachmentOnlyBootstrapPrompt(message.text) ? null : (
                 <p className="whitespace-pre-wrap wrap-anywhere">
-                  {assistantCitationsToPlainText(message.text)}
+                  {collaboratorMessageTextFork(message.text)}
                 </p>
               )}
             </div>
@@ -378,7 +385,7 @@ export function QueuedForColleagueFork({
               {/* An edit takes back only the text, so a message with files is withdrawn instead. */}
               {message.attachments !== undefined && !unshared ? null : unshared ? (
                 <MessageCopyButton
-                  text={assistantCitationsToPlainText(message.text)}
+                  text={collaboratorMessageTextFork(message.text)}
                   size="icon-xs"
                   variant="ghost"
                 />
@@ -504,6 +511,7 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
                 threadId: message.threadId,
                 text: message.text,
                 id: message.id,
+                ...(message.mentionsFork?.length ? { mentionsFork: message.mentionsFork } : {}),
                 ...(attachments.length === 0 ? {} : { attachments }),
               },
             })
@@ -517,6 +525,14 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
                   role: "user",
                   text: message.text,
                   attachments,
+                  ...(message.mentionsFork?.length
+                    ? {
+                        context: {
+                          version: 1 as const,
+                          records: personMentionRecordsFromTransportFork(message.mentionsFork),
+                        },
+                      }
+                    : {}),
                 },
                 runtimeMode: shell.runtimeMode,
                 interactionMode: shell.interactionMode,

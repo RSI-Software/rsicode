@@ -11,6 +11,7 @@ import {
   MonitorIcon,
   MousePointerClickIcon,
   QuoteIcon,
+  UserRoundIcon, // fork-hook: colleague-collab/person-mentions
   TerminalIcon,
 } from "lucide-react";
 import type { ReactElement } from "react";
@@ -40,6 +41,7 @@ const CONTEXT_REFERENCE_ICONS: Record<
   "review-comment": () => <MessageCircleIcon />,
   thread: () => <MessagesSquareIcon />,
   environment: () => <MonitorIcon />,
+  "person-fork": () => <UserRoundIcon />, // fork-hook: colleague-collab/person-mentions
 };
 
 // Mirrors the editor's chip: only a draft record of the same kind resolves a reference.
@@ -94,6 +96,15 @@ export function CollapsedComposerPromptPreview(props: {
         );
       case "context-reference": {
         const entry = resolvedContextRecord(props.contextRecords, segment.kind, segment.contextId);
+        if (entry?.kind === "person-fork")
+          return (
+            <ContextChipShell
+              key={key}
+              kind="mention"
+              icon={<UserRoundIcon />}
+              label={segment.label}
+            />
+          ); // fork-hook: colleague-collab/person-mentions
         return entry ? (
           <ContextChipShell
             key={key}

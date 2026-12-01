@@ -853,6 +853,10 @@ My inbox hides **team-only** threads, which the host marks `collaboratorViaTeamF
 Shared hides rows **per thread**, not per project, so the Working shelf still counts the rows it hides; its Settled shelf **pages no history** and reads each thread I shared **by id**. A colleague's lists every thread my grant reads on their server.
 While I browse theirs, `colleagueInboxAtom` **withholds operate** on their environment through `session.ts`, so their threads open **read-only**.
 A thread they shared **still sends**: `send` directly, `approve` as a request; `readSendPermittedFork` lifts the veto at the two send checks, and their server checks its own.
+A **person mention** is a `person-fork` context record on the message: **the transcript owns it**, and `fork_person_mention_reads` stores **only read receipts**.
+The server **validates each mentioned person** against the thread's shares before the message lands.
+The hook in `packages/shared/src/composerContextReferences.ts` **keeps the record out of provider text**; the agent reads the name.
+A **stock client** shows the record as an **unknown chip**.
 
 ### Retirement condition
 

@@ -959,6 +959,7 @@ it.effect("an offline colleague's queued messages keep order and files, and go t
         environmentId: host.environmentId,
         threadId,
         text: "first",
+        mentionsFork: [{ contextId: "host", subject: "host", name: "Owner" }],
       });
       for (const text of ["second", "third", "fourth"]) {
         yield* sam.colleagues.queueMessage({
@@ -987,6 +988,9 @@ it.effect("an offline colleague's queued messages keep order and files, and go t
 
       const restarted = yield* sam.restarted;
       assert.deepStrictEqual(yield* texts(restarted), ["first", "third", "fourth"]);
+      assert.deepStrictEqual((yield* outbox(restarted))[0]!.mentionsFork, [
+        { contextId: "host", subject: "host", name: "Owner" },
+      ]);
       assert.deepStrictEqual((yield* outbox(restarted))[1]!.attachments, third!.attachments);
       assert.deepStrictEqual(yield* onDisk(third!.attachments), [true]);
       assert.deepStrictEqual(
