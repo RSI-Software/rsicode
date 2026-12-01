@@ -1686,15 +1686,6 @@
     },
     " and bring the local files git does not track."
   ],
-  "8cc15a6f70507c21": "Shared with you",
-  "3b725f8fc56f81e0": [
-    "Shared by ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "77494a56d6315a2e": "Clone over",
   "1c7a3992dd8e38af": "Copy ignored files",
   "7d4bb884e519b298": "Files are copied after the clone finishes. Folders git ignores whole, like node_modules, are left out.",
@@ -3430,6 +3421,9 @@
   "266ebf899450e0ac": "Failed to mark team project",
   "92204b9c69bd23f1": "Failed to unmark team project",
   "ecccdcc05d730fc3": "Team project",
+  "1cc3fafd978a499a": "Shared with you",
+  "d892e43ae94d02b9": "Shared by {name}",
+  "3225cbc5a347f5bf": "All colleagues",
   "6a2b862a6e55df9e": "Excluded",
   "a1a1d73b0b64fefb": "Unmark team project",
   "6a45d83536a41212": "Mark as team project",
@@ -5273,6 +5267,8 @@
   "bc1ebf16b72c9ce5": "Clear dismissed message",
   "60b68a9c401acc81": "Dismissed by the host",
   "1e358d7eaaf622b5": "Agent stayed quiet",
+  "fdf1768effa564f6": "Shared with {names} and all colleagues",
+  "3317a7dfd2dfcd75": "Shared with {names}",
   "f117327416f9e171": "Could not ask the agent",
   "4f113bb0bc732b3d": "Clear",
   "0bbf2aafc8237b02": "Sent by the host",

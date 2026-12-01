@@ -1686,15 +1686,6 @@
     },
     " et apporter les fichiers locaux que git ne suit pas."
   ],
-  "8cc15a6f70507c21": "Partagé avec vous",
-  "3b725f8fc56f81e0": [
-    "Partagé par ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "77494a56d6315a2e": "Cloner via",
   "1c7a3992dd8e38af": "Copier les fichiers ignorés",
   "7d4bb884e519b298": "Les fichiers sont copiés une fois le clonage terminé. Les dossiers entièrement ignorés par git, comme node_modules, sont exclus.",
@@ -3430,6 +3421,9 @@
   "266ebf899450e0ac": "Impossible de marquer le projet d’équipe",
   "92204b9c69bd23f1": "Impossible de retirer la marque de projet d’équipe",
   "ecccdcc05d730fc3": "Projet d’équipe",
+  "1cc3fafd978a499a": "Partagé avec vous",
+  "d892e43ae94d02b9": "Partagé par {name}",
+  "3225cbc5a347f5bf": "Tous les collègues",
   "6a2b862a6e55df9e": "Exclu",
   "a1a1d73b0b64fefb": "Ne plus marquer comme projet d’équipe",
   "6a45d83536a41212": "Marquer comme projet d’équipe",
@@ -5272,6 +5266,8 @@
   "bc1ebf16b72c9ce5": "Effacer le message refusé",
   "60b68a9c401acc81": "Refusé par l’hôte",
   "1e358d7eaaf622b5": "L’agent est resté silencieux",
+  "fdf1768effa564f6": "Partagé avec {names} et tous les collègues",
+  "3317a7dfd2dfcd75": "Partagé avec {names}",
   "f117327416f9e171": "Impossible de demander à l’agent",
   "4f113bb0bc732b3d": "Effacer",
   "0bbf2aafc8237b02": "Envoyé par l’hôte",

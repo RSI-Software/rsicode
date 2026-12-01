@@ -63,7 +63,7 @@ export const useInboxProjectKeysFork = (
 ) => inboxProjectKeysFork(inbox.view, scopedProjectKeys, useProjects());
 
 /** A colleague's initials, the mark for their inbox in the switch and its trigger. */
-function ColleagueMarkFork({ name }: { readonly name: string }) {
+export function ColleagueMarkFork({ name }: { readonly name: string }) {
   const initials = name
     .trim()
     .split(/\s+/)
