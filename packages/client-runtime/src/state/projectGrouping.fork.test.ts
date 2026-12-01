@@ -44,21 +44,13 @@ const groupsOf = (projects: ReadonlyArray<EnvironmentProject>) =>
   });
 
 describe("buildProjectGroups (fork)", () => {
-  it("labels a grouped repository by its bare name, not owner/repo", () => {
-    const groups = groupsOf([
-      makeProject("t3code", "/work/t3code"),
-      makeProject("t3code-review", "/work/t3code-review"),
-    ]);
-    expect(groups.map((group) => group.label)).toEqual(["t3code"]);
-  });
-
   forkSupersedes({
     upstream:
       "packages/client-runtime/src/state/projectGrouping.test.ts > keeps a fork apart from its upstream checkout and labels it by its own remote",
     reason: "the fork labels a grouped repository by its bare name, without the owner",
     commit: "76fa2cf5307",
   });
-  it("keeps a fork apart from its upstream checkout and labels it by its own repository name", () => {
+  it("labels upstream and fork groups by their bare repository names, not owner/repo", () => {
     const fork = makeProject("fork", "/work/t3code-fork", {
       repositoryIdentity: {
         ...repositoryIdentity,
@@ -71,7 +63,12 @@ describe("buildProjectGroups (fork)", () => {
     const forkWorktree = makeProject("fork-2", "/work/t3code-fork-2", {
       repositoryIdentity: fork.repositoryIdentity,
     });
-    const projects = [makeProject("t3code", "/work/t3code"), fork, forkWorktree];
+    const projects = [
+      makeProject("t3code", "/work/t3code"),
+      makeProject("t3code-review", "/work/t3code-review"),
+      fork,
+      forkWorktree,
+    ];
 
     const groups = groupsOf(projects);
     expect(groups.map((group) => group.key)).toEqual([
@@ -79,6 +76,6 @@ describe("buildProjectGroups (fork)", () => {
       "github.com/julius/t3code-fork",
     ]);
     expect(groups[1]?.members.map((member) => member.project.id)).toEqual(["fork", "fork-2"]);
-    expect(groups[1]?.label).toBe("t3code-fork");
+    expect(groups.map((group) => group.label)).toEqual(["t3code", "t3code-fork"]);
   });
 });
