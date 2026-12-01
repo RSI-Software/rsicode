@@ -49,6 +49,10 @@ export const makeWsRpcHandlersFork = Effect.fn("makeWsRpcHandlersFork")(function
     "collaborator.subscribeSharesFork": () => colleagues.guestShares,
     "collaborator.unshareThreadFork": (input) => collaborators.unshare(input),
     "collaborator.setAccessFork": (input) => collaborators.setAccess(input),
+    "collaborator.subscribeMentionsFork": () =>
+      collaborators.messageHandlers(session.subject)["collaborator.subscribeMentionsFork"](),
+    "collaborator.readMentionFork": (input) =>
+      collaborators.messageHandlers(session.subject)["collaborator.readMentionFork"](input),
     "collaborator.subscribeMessagesFork": () =>
       collaborators.messageHandlers(null)["collaborator.subscribeMessagesFork"](),
     "collaborator.submitMessageFork": (input) =>

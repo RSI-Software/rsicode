@@ -1,3 +1,10 @@
+import {
+  type MentionRequestFork,
+  MentionOpenFailedFork,
+  useMentionFoldsFork,
+  useMentionNavigationFork,
+  useVisibleMentionReadsFork,
+} from "../collaborator/mentionNavigation.fork"; // fork-hook: colleague-collab/mention-navigation
 import { T, useGT, useMessages, Var } from "gt-react";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
@@ -244,6 +251,7 @@ interface MessagesTimelineProps {
   canOperateThread?: boolean;
   onRespondToApproval?: TimelineRowSharedState["onRespondToApproval"];
   citationRequest?: AssistantCitationRequest | null;
+  mentionRequestFork?: MentionRequestFork | null; // fork-hook: colleague-collab/mention-navigation
   citationHistory?: CitedHistory;
   onCiteAssistantText?: (
     citation: AssistantCitation,
@@ -375,6 +383,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   canOperateThread = false,
   onRespondToApproval,
   citationRequest = null,
+  mentionRequestFork = null, // fork-hook: colleague-collab/mention-navigation
   citationHistory = CITED_HISTORY_LOADING,
   onCiteAssistantText,
   onReplyToResponse,
@@ -605,7 +614,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
   );
   const toolCallVisibility =
     findActive && preferredToolCallVisibility === "zen" ? "hideAll" : preferredToolCallVisibility;
-  const revealedMessageId = citationRequest?.citation.messageId ?? null;
+  const revealedMessageId =
+    citationRequest?.citation.messageId ?? mentionRequestFork?.messageId ?? null; // fork-hook: colleague-collab/mention-navigation
   // Imported turns and post-steer work fold under synthetic keys, not the entries' run ids.
   const findFoldRunIds = findActive
     ? timelineTurnFoldRunIdsByEntryId({
@@ -676,6 +686,22 @@ const ConversationTimeline = memo(function ConversationTimeline({
       );
     }
   }
+  useMentionFoldsFork({
+    request: mentionRequestFork,
+    entries: timelineEntries,
+    foldRunIds: () =>
+      timelineTurnFoldRunIdsByEntryId({
+        timelineEntries,
+        latestRun,
+        runningRunId,
+        isWorking,
+        runlessWorkActive,
+        toolCallVisibility,
+        revealedMessageId,
+      }),
+    setExpandedRunIds,
+    setExpandedAttemptIds,
+  }); // fork-hook: colleague-collab/mention-navigation
   const visibleExpandedRunIds =
     !activeFindRunId || paintedExpandedRunIds.has(activeFindRunId)
       ? paintedExpandedRunIds
@@ -781,11 +807,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
       listOpenedOn,
       rememberedPosition,
       citationPending: citationRequest !== null,
+      ...(mentionRequestFork !== null && { citationPending: true }), // fork-hook: colleague-collab/mention-navigation
       releaseForFind: findOpenAtOpening,
       onPositioned: setPositionedThreadKey,
     });
   }, [
     citationRequest,
+    mentionRequestFork, // fork-hook: colleague-collab/mention-navigation
     findOpenAtOpening,
     listIdentityKey,
     listOpenedOn,
@@ -800,7 +828,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   );
   const {
     target: readyCitationRequest,
-    positioning: citationPositioning,
+    positioning: assistantCitationPositioning, // fork-hook: colleague-collab/mention-navigation
     onListLoad: onCitationListLoad,
     alwaysRender: citationAlwaysRender,
   } = useAssistantCitationTarget({
@@ -817,6 +845,16 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onManualNavigation: navigateTimeline,
   });
   const [findListReady, setFindListReady] = useState(false);
+  const mentionNavigationFork = useMentionNavigationFork({
+    request: mentionRequestFork,
+    rows,
+    listRef,
+    viewport: timelineViewportElement,
+    ready: findListReady,
+    navigate: navigateTimeline,
+  }); // fork-hook: colleague-collab/mention-navigation
+  useVisibleMentionReadsFork(timelineViewportElement, citationThreadRef); // fork-hook: colleague-collab/mention-navigation
+  const citationPositioning = assistantCitationPositioning || mentionNavigationFork.pending; // fork-hook: colleague-collab/mention-navigation
   const handleListLoad = () => {
     onCitationListLoad();
     setFindListReady(true);
@@ -840,6 +878,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     ...(firstMessageRow ? [firstMessageRow.id] : []),
     ...(lastMessageRow && lastMessageRow !== firstMessageRow ? [lastMessageRow.id] : []),
     ...(citationAlwaysRender?.keys ?? []),
+    ...(mentionNavigationFork.rowId ? [mentionNavigationFork.rowId] : []), // fork-hook: colleague-collab/mention-navigation
     ...(fullscreenAppRowId === null ? [] : [fullscreenAppRowId]),
     ...new Set(
       [...playingAudioRows].filter(([audio]) => audio.isConnected).map(([, rowId]) => rowId),
@@ -1456,6 +1495,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
               entries={timelineEntries}
             />
             {/* fork-hook-end */}
+            {/* fork-hook: colleague-collab/mention-navigation */}
+            <MentionOpenFailedFork failed={mentionNavigationFork.failed} />
+            {/* fork-hook-end */}
             <LegendList<MessagesTimelineRow>
               ref={setTimelineList}
               data={rows}
@@ -1467,6 +1509,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
               initialScrollAtEnd={
                 !findActive && citationRequest === null && rememberedPosition?.atEnd !== false
               }
+              {...(mentionRequestFork !== null && {
+                initialScrollAtEnd: false,
+              })} /* fork-hook: colleague-collab/mention-navigation */
               // Legend needs a data refresh to mount new pins without a scroll event.
               dataVersion={`${readyCitationRequest?.key ?? listIdentityKey}:${alwaysRenderKeys.join(",")}`}
               {...(alwaysRender ? { alwaysRender } : {})}

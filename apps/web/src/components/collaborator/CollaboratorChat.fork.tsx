@@ -17,6 +17,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   type CollaboratorMessageFork,
+  type PersonMentionFork,
   type CollaboratorTypingStateFork,
   type CollaboratorTypistFork,
   type EnvironmentId,
@@ -27,7 +28,6 @@ import {
   type ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
-import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
 import {
   ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
   isAttachmentOnlyBootstrapPrompt,
@@ -98,6 +98,11 @@ import {
   submitMessageCommand,
   useColleagueOutboxFork,
 } from "./colleagueOutbox.fork";
+import {
+  personMentionRecordsFromTransportFork,
+  personMentionTransportFork,
+} from "@t3tools/shared/personMentions.fork";
+import { collaboratorMessageTextFork } from "./mentionTransport.fork";
 import { takeForceReplyFork } from "./sendMenu.fork";
 import { WaitingAttachmentsFork } from "./WaitingAttachments.fork";
 
@@ -327,6 +332,7 @@ export function useCollaboratorChatFork(
       deliver: (
         text: string,
         files: ReadonlyArray<ComposerAttachment>,
+        mentions: readonly PersonMentionFork[],
       ) => Promise<AtomCommandResult<unknown, unknown> | null> | null,
       failure: string,
       sent?: () => void,
@@ -346,7 +352,10 @@ export function useCollaboratorChatFork(
       if (sendInFlight.current) return;
       const draft = useComposerDraftStore.getState().getComposerDraft(draftTarget);
       sendInFlight.current = true;
-      void (deliver(text, files) ?? Promise.resolve(null))
+      void (
+        deliver(text, files, personMentionTransportFork(text, context.personMentionsFork)) ??
+        Promise.resolve(null)
+      )
         .then((result) => {
           if (result === null) return;
           failed(failure, result);
@@ -373,7 +382,7 @@ export function useCollaboratorChatFork(
     };
   const submitForApproval = (event?: { preventDefault: () => void }) => {
     const forced = takeForceReplyFork(composerTargetKey(draftTarget));
-    sendText(async (text, files) => {
+    sendText(async (text, files, mentionsFork) => {
       const attachments = await hostUploads(files);
       return thread == null || attachments === null
         ? null
@@ -382,6 +391,7 @@ export function useCollaboratorChatFork(
             input: {
               threadId: thread.id,
               text,
+              ...(mentionsFork.length === 0 ? {} : { mentionsFork }),
               ...(attachments.length === 0 ? {} : { attachments }),
               ...(forced ? { forceReplyFork: true } : {}),
             },
@@ -389,15 +399,28 @@ export function useCollaboratorChatFork(
     }, gt("Could not send for approval"))(event);
   };
   const queueOffline = sendText(outbox.queue, gt("Could not queue the message"));
-  const editQueued = async (message: { readonly id: string; readonly text: string }) => {
+  const editQueued = async (message: {
+    readonly id: string;
+    readonly text: string;
+    readonly mentionsFork?: readonly PersonMentionFork[] | undefined;
+  }) => {
     if (!(await outbox.unqueue(message.id))) return;
+    const store = useComposerDraftStore.getState();
+    const records = store.getComposerDraft(draftTarget)?.personMentionsFork ?? [];
+    const merged = new Map(
+      [...records, ...personMentionRecordsFromTransportFork(message.mentionsFork)].map((record) => [
+        record.contextId,
+        record,
+      ]),
+    );
+    store.setPersonMentionsFork(draftTarget, [...merged.values()]);
     composerRef.current?.insertTextAtEnd(message.text, { ensureLeadingBoundary: true });
     composerRef.current?.focusAtEnd();
   };
 
   const sendReply = (message: CollaboratorMessageFork) =>
     sendText(
-      async (text, files) => {
+      async (text, files, mentionsFork) => {
         const attachments = await hostUploads(files);
         return thread == null || attachments === null
           ? null
@@ -408,6 +431,7 @@ export function useCollaboratorChatFork(
                 messageId: message.id,
                 decision: "reply",
                 text,
+                ...(mentionsFork.length === 0 ? {} : { mentionsFork }),
                 ...(attachments.length === 0 ? {} : { attachments }),
               },
             });
@@ -457,7 +481,7 @@ export function useCollaboratorChatFork(
               icon: <ReplyIcon />,
               title: replyGone ? gone : gt("Replying to {name}", { name: replying.name }),
               description: (
-                <span className="line-clamp-2">{assistantCitationsToPlainText(replying.text)}</span>
+                <span className="line-clamp-2">{collaboratorMessageTextFork(replying.text)}</span>
               ),
               dismissLabel: gt("Cancel reply"),
               onDismiss: () => setReplyingTo(null),
@@ -648,7 +672,7 @@ function WaitingMessages({
                   </p>
                 ) : isAttachmentOnlyBootstrapPrompt(message.text) ? null : (
                   <p className="whitespace-pre-wrap wrap-anywhere">
-                    {assistantCitationsToPlainText(message.text)}
+                    {collaboratorMessageTextFork(message.text)}
                   </p>
                 )}
               </div>
@@ -785,7 +809,7 @@ function EnvironmentMessageToasts({ environmentId }: { readonly environmentId: E
       if (previous.has(message.id) || message.threadId === openThreadId) continue;
       const text = isAttachmentOnlyBootstrapPrompt(message.text)
         ? ""
-        : assistantCitationsToPlainText(message.text);
+        : collaboratorMessageTextFork(message.text);
       const toastId = toastManager.add({
         type: "info",
         ...(message.asksAccessFork
