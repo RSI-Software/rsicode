@@ -1,3 +1,7 @@
+import {
+  type PersonMentionRecordFork,
+  isPersonMentionRecordFork,
+} from "@t3tools/shared/personMentions.fork"; // fork-hook: colleague-collab/person-mentions
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
@@ -109,11 +113,12 @@ interface QueuedRunEditContent {
   readonly previewAnnotations: ReadonlyArray<PreviewAnnotationPayload>;
   readonly threadContexts: ReadonlyArray<ThreadContextRecord>;
   readonly environmentContexts: ReadonlyArray<EnvironmentContextRecord>;
+  readonly personMentionsFork?: ReadonlyArray<PersonMentionRecordFork>; // fork-hook: colleague-collab/person-mentions
   readonly replyTo?: ResponseContextRecord | null;
 }
 
 const isDraftOwnedRecord = (record: ComposerContextRecord) =>
-  record.kind === "thread" || record.kind === "environment";
+  record.kind === "thread" || record.kind === "environment" || record.kind === "person-fork"; // fork-hook: colleague-collab/person-mentions
 
 async function submitQueuedRunEdit(input: {
   readonly environmentId: EnvironmentId;
@@ -174,6 +179,8 @@ async function submitQueuedRunEdit(input: {
         previewAnnotations: content.previewAnnotations,
         threadContexts: content.threadContexts,
         environmentContexts: content.environmentContexts,
+        personMentionsFork: content.personMentionsFork ?? [], // fork-hook: colleague-collab/person-mentions
+        messageText: content.prompt, // fork-hook: colleague-collab/person-mentions
         replyTo: content.replyTo ?? null,
         attachments: newAttachments.map((attachment, index) => ({
           attachment,
@@ -341,6 +348,7 @@ export function useQueuedRunEdit(input: {
       target,
       records.filter((record): record is EnvironmentContextRecord => record.kind === "environment"),
     );
+    store.setPersonMentionsFork(target, records.filter(isPersonMentionRecordFork)); // fork-hook: colleague-collab/person-mentions
     if (reply) store.setReplyTo(target, reply);
     const threadRef = { environmentId, threadId: activeThreadId };
     queuedRunEdits.begin(
