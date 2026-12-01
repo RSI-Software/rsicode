@@ -16,11 +16,14 @@ import {
   GUEST_PENDING_MESSAGE_LIMIT,
   MessageId,
   type OrchestrationMessageContext,
+  PersonMentionFork,
+  type EnvironmentAuthorizationError,
   ThreadId,
 } from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -29,6 +32,10 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import {
+  personMentionRecordsFromTransportFork,
+  personMentionTransportFork,
+} from "@t3tools/shared/personMentions.fork";
 import { QUIET_MARKER } from "./quietTurn.fork.ts";
 import {
   attachmentsColumnFork,
@@ -133,6 +140,10 @@ export const hostAttribution = (
   };
 };
 
+const mentionsJson = Schema.fromJsonString(Schema.Array(PersonMentionFork));
+const decodeMentions = Schema.decodeUnknownOption(mentionsJson);
+const encodeMentions = Schema.encodeEffect(mentionsJson);
+
 interface MessageRow {
   readonly id: string;
   readonly thread_id: string;
@@ -144,6 +155,7 @@ interface MessageRow {
   readonly force_reply: number | null;
   readonly asks_access: string | null;
   readonly attachments_json: string | null;
+  readonly mentions_json: string | null;
 }
 
 const fromRow = (row: MessageRow): CollaboratorMessageFork => ({
@@ -157,6 +169,10 @@ const fromRow = (row: MessageRow): CollaboratorMessageFork => ({
   ...(row.force_reply === 1 ? { forceReplyFork: true as const } : {}),
   ...(row.asks_access === "send" ? { asksAccessFork: "send" as const } : {}),
   ...attachmentsFromColumnFork(row.attachments_json),
+  ...Option.match(decodeMentions(row.mentions_json), {
+    onNone: () => ({}),
+    onSome: (mentionsFork) => ({ mentionsFork }),
+  }),
 });
 
 /** A failed delivery on the thread, naming the step that failed where one does. */
@@ -182,6 +198,11 @@ export const makeCollaboratorMessages = Effect.fn("makeCollaboratorMessages")(fu
     readonly others: ReadonlyArray<string>;
   }>,
   grant: GrantAccessFork,
+  validateMentions: (
+    threadId: string,
+    sender: string,
+    selected: readonly PersonMentionFork[] | undefined,
+  ) => Effect.Effect<readonly PersonMentionFork[], EnvironmentAuthorizationError>,
 ) {
   const sql = yield* SqlClient.SqlClient;
   const threads = yield* ThreadManagement.ThreadManagementService;
@@ -194,7 +215,7 @@ export const makeCollaboratorMessages = Effect.fn("makeCollaboratorMessages")(fu
 
   const read = sql<MessageRow>`
   SELECT id, thread_id, subject, collaborator_name, text, submitted_at, outcome, force_reply,
-    asks_access, attachments_json
+    asks_access, attachments_json, mentions_json
   FROM fork_collaborator_messages ORDER BY submitted_at
 `.pipe(Effect.map((rows) => rows.map(fromRow)));
   const ref = yield* SubscriptionRef.make(yield* read.pipe(Effect.orDie));
@@ -219,7 +240,16 @@ export const makeCollaboratorMessages = Effect.fn("makeCollaboratorMessages")(fu
     readonly forceReplyFork?: true | undefined;
     readonly asksAccessFork?: "send" | undefined;
     readonly attachments?: ReadonlyArray<ChatAttachment> | undefined;
+    readonly mentionsFork?: readonly PersonMentionFork[] | undefined;
   }) {
+    const mentions = yield* validateMentions(
+      input.threadId,
+      input.subject,
+      personMentionTransportFork(
+        input.text ?? "",
+        personMentionRecordsFromTransportFork(input.mentionsFork),
+      ),
+    );
     const messages = yield* SubscriptionRef.get(ref);
     const mine = ({ subject, threadId, outcome }: CollaboratorMessageFork) =>
       subject === input.subject && threadId === input.threadId && outcome === undefined;
@@ -246,11 +276,14 @@ export const makeCollaboratorMessages = Effect.fn("makeCollaboratorMessages")(fu
     const kept = yield* stored
       .store(input.threadId, input.attachments)
       .pipe(Effect.mapError(failed(input.threadId, "claim-attachments")));
+    const mentionsJson = yield* encodeMentions(mentions).pipe(
+      Effect.mapError(failed(input.threadId, "record-message")),
+    );
     const attachmentsJson = attachmentsColumnFork(kept.attachments);
     yield* sql`
     INSERT INTO fork_collaborator_messages
-      (id, thread_id, subject, collaborator_name, text, submitted_at, force_reply, asks_access, attachments_json)
-    VALUES (${id}, ${input.threadId}, ${input.subject}, ${input.name}, ${input.text ?? ""}, ${submittedAt}, ${input.forceReplyFork ? 1 : null}, ${input.asksAccessFork ?? null}, ${attachmentsJson})
+      (id, thread_id, subject, collaborator_name, text, submitted_at, force_reply, asks_access, attachments_json, mentions_json)
+    VALUES (${id}, ${input.threadId}, ${input.subject}, ${input.name}, ${input.text ?? ""}, ${submittedAt}, ${input.forceReplyFork ? 1 : null}, ${input.asksAccessFork ?? null}, ${attachmentsJson}, ${mentions.length === 0 ? null : mentionsJson})
   `.pipe(
       Effect.onError(() => stored.removePaths(kept.claimedPaths)),
       Effect.mapError(failed(input.threadId, "record-message")),
@@ -306,9 +339,17 @@ export const makeCollaboratorMessages = Effect.fn("makeCollaboratorMessages")(fu
               ),
             )
           : collaboratorAttribution(message, message.text, forced);
+      const selectedMentions = yield* validateMentions(
+        message.threadId,
+        reply ? "host" : message.subject,
+        personMentionTransportFork(
+          reply ? input.text : message.text,
+          personMentionRecordsFromTransportFork(reply ? input.mentionsFork : message.mentionsFork),
+        ),
+      );
       const context: OrchestrationMessageContext = {
         version: 1,
-        records: [],
+        records: personMentionRecordsFromTransportFork(selectedMentions),
         ...(forced ? { forceReplyFork: true as const } : {}),
         collaboratorFork: reply
           ? attribution.context.collaboratorFork
