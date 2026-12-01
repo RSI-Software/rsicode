@@ -17,8 +17,9 @@ import {
   colleagueInboxAtom,
   inboxProjectKeysFork,
   inboxEmptyFoldersFork,
-  inboxThreadsFork,
-  teamInboxAvailableFork,
+  inboxListsThreadFork,
+  type InboxViewFork,
+  sharedInboxAvailableFork,
 } from "./colleagueInboxState.fork";
 import { readEnvironmentScopeDenied } from "~/state/session";
 
@@ -68,7 +69,7 @@ it("browsing a colleague's inbox denies operate on their environment only, excep
   expect(threadTriagePermitted(alex)).toBe(true);
 });
 
-it("My inbox drops team-only threads; Team keeps team projects and their pinned folders; a colleague's keeps theirs", () => {
+it("My inbox drops team-only threads; Shared keeps hand shares either way and no empty folders; All keeps everything; a colleague's keeps theirs", () => {
   const alex = EnvironmentId.make("alex");
   const mine = EnvironmentId.make("mine");
   const project = (environmentId: EnvironmentId, id: string, teamFork?: true) => ({
@@ -89,8 +90,9 @@ it("My inbox drops team-only threads; Team keeps team projects and their pinned 
       keys.has(scopedProjectKey(scopeProjectRef(p.environmentId, p.id))) ? [p.id] : [],
     );
 
-  expect(ids(inboxProjectKeysFork("mine", null, projects))).toBeNull();
-  expect(ids(inboxProjectKeysFork("team", null, projects))).toEqual(["mine-team", "alex-team"]);
+  for (const view of ["mine", "shared", "all"] as const) {
+    expect(ids(inboxProjectKeysFork(view, null, projects))).toBeNull();
+  }
   expect(ids(inboxProjectKeysFork(alex, null, projects))).toEqual(["alex", "alex-team"]);
   const scoped = new Set([scopedProjectKey(scopeProjectRef(alex, ProjectId.make("alex")))]);
   expect(ids(inboxProjectKeysFork(alex, scoped, projects))).toEqual(["alex"]);
@@ -101,22 +103,38 @@ it("My inbox drops team-only threads; Team keeps team projects and their pinned 
     memberProjectRefs: [{ environmentId, projectId }],
   });
   const { keepEmptyFolders } = inboxEmptyFoldersFork(
-    "team",
-    inboxProjectKeysFork("team", null, projects),
+    alex,
+    inboxProjectKeysFork(alex, null, projects),
     false,
   );
   expect(keepEmptyFolders?.(folder(mine, "mine"))).toBe(false);
-  expect(keepEmptyFolders?.(folder(mine, "mine-team"))).toBe(true);
-  expect(keepEmptyFolders?.(folder(mine, "mine-team", false))).toBe(false);
+  expect(keepEmptyFolders?.(folder(alex, "alex"))).toBe(true);
+  expect(keepEmptyFolders?.(folder(alex, "alex", false))).toBe(false);
+  expect(inboxEmptyFoldersFork("shared", null, true).keepEmptyFolders?.(folder(mine, "mine"))).toBe(
+    false,
+  );
+  expect(inboxEmptyFoldersFork("all", null, false)).toEqual({});
 
-  const threads = [{ title: "share" }, { title: "team only", collaboratorViaTeamFork: true }];
-  expect(inboxThreadsFork("mine", threads).map((t) => t.title)).toEqual(["share"]);
-  expect(inboxThreadsFork("team", threads)).toBe(threads);
-  expect(inboxThreadsFork(alex, threads)).toBe(threads);
+  const threads = [
+    { title: "mine" },
+    { title: "shared out" },
+    { title: "shared in", collaboratorFork: "send" },
+    { title: "frozen", collaboratorFork: "frozen" },
+    { title: "team only", collaboratorFork: "approve", collaboratorViaTeamFork: true },
+  ];
+  const sharedOut = (thread: (typeof threads)[number]) => thread.title === "shared out";
+  const titles = (view: InboxViewFork) => {
+    const lists = inboxListsThreadFork(view, sharedOut);
+    return lists === undefined ? undefined : threads.filter(lists).map((t) => t.title);
+  };
+  expect(titles("mine")).toEqual(["mine", "shared out", "shared in", "frozen"]);
+  expect(titles("shared")).toEqual(["shared out", "shared in"]);
+  expect(titles("all")).toBeUndefined();
+  expect(titles(alex)).toBeUndefined();
 });
 
-it("Team stays offered while a team project exists", () => {
-  expect(teamInboxAvailableFork(0, [{}, { teamFork: true }])).toBe(true);
-  expect(teamInboxAvailableFork(1, [])).toBe(true);
-  expect(teamInboxAvailableFork(0, [{ teamFork: false }])).toBe(false);
+it("Shared stays offered while a team project exists", () => {
+  expect(sharedInboxAvailableFork(0, [{}, { teamFork: true }])).toBe(true);
+  expect(sharedInboxAvailableFork(1, [])).toBe(true);
+  expect(sharedInboxAvailableFork(0, [{ teamFork: false }])).toBe(false);
 });
