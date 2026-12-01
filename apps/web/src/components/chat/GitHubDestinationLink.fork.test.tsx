@@ -60,7 +60,6 @@ describe("GitHub references written as text", () => {
   const thread = { owner: "RSI-Software", name: "donjor-skills" };
 
   it.each([
-    ["see #12 here", "https://github.com/RSI-Software/donjor-skills/issues/12"],
     ["(rsi#1182)", "https://github.com/RSI-Software/rsi/issues/1182"],
     ["in pingdotgg/t3code#7.", "https://github.com/pingdotgg/t3code/issues/7"],
   ])("resolves %s against the thread repository", (text, url) => {
@@ -103,7 +102,8 @@ describe("GitHub references written as text", () => {
     expect(resolve("#781")).toBe(pullRequest);
     expect(resolve("rsi-agent#781")).toBe(pullRequest);
     expect(resolve("rsi#781")).toBe("https://github.com/RSI-Software/rsi/issues/781");
-    expect(resolve("#5")).toBe("https://github.com/RSI-Software/donjor-skills/issues/5");
+    expect(resolve("#5")).toBeNull();
+    expect(resolve("#3")).toBeNull();
     expect(resolveGitHubReferenceHref(findGitHubReferences("#781")[0]!.url, null, linked)).toBe(
       pullRequest,
     );
