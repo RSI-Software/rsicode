@@ -25,6 +25,15 @@ vi.mock(import("../state/environments"), async (original) => ({
   ...(await original()),
   usePrimaryEnvironmentId: () => EnvironmentId.make("mine"),
 }));
+vi.mock(import("./collaborator/colleagueShare.fork"), async (original) => ({
+  ...(await original()),
+  sharedWithAtomFork: Atom.make(
+    new Map([["mine:thread-mine-shared", ["Alex", "Kai"]]]) as ReadonlyMap<
+      string,
+      readonly string[]
+    >,
+  ),
+}));
 vi.mock(import("../state/colleagues.fork"), async (original) => ({
   ...(await original()),
   colleagueNamesAtomFork: Atom.make(new Map([[EnvironmentId.make("alex"), "Alex"]])),
@@ -65,7 +74,11 @@ async function renderSidebar() {
     project("alex", true),
     project("mine", true),
   ];
-  const thread = (environmentId: string, title: string, collaboratorFork?: "send" | "approve") =>
+  const thread = (
+    environmentId: string,
+    title: string,
+    collaboratorFork?: "send" | "approve" | "frozen",
+  ) =>
     makeThreadFixture({
       environmentId: EnvironmentId.make(environmentId),
       projectId: ProjectId.make(`project-${environmentId}`),
@@ -87,14 +100,16 @@ async function renderSidebar() {
       projectId: ProjectId.make("project-mine-team"),
       id: ThreadId.make("thread-mine-team"),
     },
+    { ...thread("mine", "My shared thread"), id: ThreadId.make("thread-mine-shared") },
     thread("alex", "Alex's thread", "approve"),
     teamThread,
     {
-      ...thread("alex", "Alex's send share in a team project", "send"),
+      ...thread("alex", "Alex's hand share in a team project", "approve"),
       projectId: ProjectId.make("project-alex-team"),
       id: ThreadId.make("thread-alex-team-send"),
     },
     thread("guest", "Guest link thread", "send"),
+    { ...thread("alex", "Alex's frozen copy", "frozen"), id: ThreadId.make("thread-alex-frozen") },
   ];
   const routeThreadRef = { environmentId: threads[0]!.environmentId, threadId: threads[0]!.id };
   vi.mocked(useProjects).mockReturnValue(projects);
@@ -122,17 +137,23 @@ async function renderSidebar() {
   return Object.assign(screen, { card });
 }
 
-it("names who shared a thread on its card, and leaves my own cards alone", async () => {
+it("marks shared threads both ways, and leaves frozen copies and my unshared or team-only cards alone", async () => {
   await using screen = await renderSidebar();
   const { card } = screen;
 
   await expect.element(card("Alex's thread")).toHaveAccessibleDescription("Shared by Alex");
   await expect.element(card("Guest link thread")).toHaveAccessibleDescription("Shared with you");
   await expect
-    .element(card("Alex's send share in a team project"))
+    .element(card("Alex's hand share in a team project"))
     .toHaveAccessibleDescription("Shared by Alex");
+  await expect
+    .element(card("My shared thread"))
+    .toHaveAccessibleDescription("Shared with Alex, Kai");
   await expect.element(card("My thread")).not.toHaveAttribute("aria-describedby");
-  await expect.element(card("My thread")).not.toHaveTextContent("Shared");
+  await expect.element(card("Alex's frozen copy")).not.toHaveAttribute("aria-describedby");
+  await expect.element(card("My team thread")).not.toHaveAttribute("aria-describedby");
+  await card("My team thread").hover();
+  await expect.element(screen.getByText("All colleagues")).toBeVisible();
 });
 
 it("the inbox switch narrows the list and hides my drafts outside My inbox", async () => {
