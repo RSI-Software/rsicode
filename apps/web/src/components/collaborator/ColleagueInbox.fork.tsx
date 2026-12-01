@@ -42,7 +42,12 @@ export function useColleagueInboxFork() {
       served && primary !== null ? colleaguesAtom(primary) : null,
       selectEnvironmentQueryData,
     ) ?? [];
-  const sharedAvailable = sharedInboxAvailableFork(colleagues.length, useProjects());
+  const sharedOutCount = useAtomValue(sharedWithAtomFork).size;
+  const sharedAvailable = sharedInboxAvailableFork(
+    colleagues.length,
+    sharedOutCount,
+    useProjects(),
+  );
   const stored = useAtomValue(colleagueInboxAtom);
   const browsing = colleagues.find((colleague) => colleague.environmentId === stored) ?? null;
   const view: InboxViewFork =
@@ -58,7 +63,7 @@ interface InboxSidebarThreadFork extends InboxThreadFork {
   readonly id: ThreadId;
 }
 
-/** Whether I shared a thread of mine live with a colleague. */
+/** Whether I shared a thread of mine live with a colleague, or with a guest by link. */
 function useSharedOutFork() {
   const sharedWith = useAtomValue(sharedWithAtomFork);
   return (thread: InboxSidebarThreadFork) =>

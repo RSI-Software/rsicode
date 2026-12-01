@@ -191,6 +191,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.threadGroupsMutateFork]: "orchestration", // fork-hook: thread-ordering/thread-groups-rpc-aggregate
   [WS_METHODS.collaboratorShareThreadFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
   [WS_METHODS.collaboratorThreadSharesFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.collaboratorSubscribeSharesFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
   [WS_METHODS.collaboratorUnshareThreadFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
   [WS_METHODS.collaboratorSetAccessFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
   [WS_METHODS.collaboratorSubscribeMessagesFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
