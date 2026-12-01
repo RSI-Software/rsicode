@@ -601,8 +601,9 @@ function toCheckStatus(raw: CheckFields): PullRequestCheckStatus {
   switch ((raw.conclusion ?? raw.state)?.trim().toUpperCase()) {
     case "SUCCESS":
       return "success";
+    // Gated workflow runs never reach the rollup; they are read separately. A check run that ends
+    // action_required is an app's finished check with findings.
     case "ACTION_REQUIRED":
-      return "action-required";
     case "FAILURE":
     case "ERROR":
     case "TIMED_OUT":
