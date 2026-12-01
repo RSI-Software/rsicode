@@ -129,6 +129,7 @@ import {
   CollaboratorShareErrorFork,
   CollaboratorShareThreadInputFork,
   CollaboratorShareThreadResultFork,
+  CollaboratorSharesFeedFork,
   CollaboratorThreadSharesInputFork,
   CollaboratorThreadMissingErrorFork,
   CollaboratorThreadSharesResultFork,
@@ -160,6 +161,7 @@ export const collaboratorRpcFork = {
   methodNames: {
     collaboratorShareThreadFork: "collaborator.shareThreadFork",
     collaboratorThreadSharesFork: "collaborator.subscribeThreadSharesFork",
+    collaboratorSubscribeSharesFork: "collaborator.subscribeSharesFork",
     collaboratorUnshareThreadFork: "collaborator.unshareThreadFork",
     collaboratorSetAccessFork: "collaborator.setAccessFork",
     collaboratorSetJoinedFork: "collaborator.setJoinedFork",
@@ -196,6 +198,13 @@ export const collaboratorRpcFork = {
     Rpc.make("collaborator.subscribeThreadSharesFork", {
       payload: CollaboratorThreadSharesInputFork,
       success: CollaboratorThreadSharesResultFork,
+      stream: true,
+    }),
+    // Guest-link shares on the host, for the sidebar's marks.
+    Rpc.make("collaborator.subscribeSharesFork", {
+      payload: Schema.Struct({}),
+      success: CollaboratorSharesFeedFork,
+      error: EnvironmentAuthorizationError,
       stream: true,
     }),
     Rpc.make("collaborator.unshareThreadFork", {
