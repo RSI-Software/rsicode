@@ -156,7 +156,7 @@ it("marks shared threads both ways, and leaves frozen copies and my unshared or 
   await expect.element(screen.getByText("All colleagues")).toBeVisible();
 });
 
-it("the inbox switch narrows the list and hides my drafts outside My inbox", async () => {
+it("Shared lists a thread I shared out, without my drafts; All lists everything", async () => {
   const drafts = useComposerDraftStore.getState();
   using stack = new DisposableStack();
   stack.defer(() => useComposerDraftStore.setState(drafts, true));
@@ -179,8 +179,11 @@ it("the inbox switch narrows the list and hides my drafts outside My inbox", asy
   await expect.element(card("My thread")).toBeVisible();
   await expect.element(draftRow).toBeInTheDocument();
   await expect.element(card("Alex's team thread")).not.toBeInTheDocument();
-  await view("Team");
-  await expect.element(card("Alex's team thread")).toHaveAccessibleDescription("Team project");
+  await view("Shared");
+  await expect.element(card("My shared thread")).toBeVisible();
   await expect.element(card("My thread")).not.toBeInTheDocument();
   await expect.element(draftRow).not.toBeInTheDocument();
+  await view("All");
+  await expect.element(card("Alex's team thread")).toHaveAccessibleDescription("Team project");
+  await expect.element(card("My thread")).toBeVisible();
 });
