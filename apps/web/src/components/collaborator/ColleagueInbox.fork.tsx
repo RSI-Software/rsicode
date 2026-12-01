@@ -30,6 +30,7 @@ import {
 } from "./colleagueInboxState.fork";
 import type { CollaboratorRequestShellFork } from "./collaboratorRequests.logic.fork";
 import { colleaguesAtom, colleaguesServedFork } from "~/state/colleagues.fork";
+import { useMentionedFamiliesFork } from "./MentionAttention.fork";
 import { sharedWithAtomFork } from "./colleagueShare.fork";
 import {
   useThreadFamiliesFork,
@@ -79,6 +80,7 @@ export function useInboxSidebarThreadsFork<
   view: InboxViewFork,
   threads: readonly T[],
 ): { readonly threads?: readonly T[]; readonly inboxListsFork?: (thread: T) => boolean } {
+  useMentionedFamiliesFork(threads);
   const listed = useThreadsWithCollaboratorRequestsFork(threads);
   const sharedWith = useAtomValue(sharedWithAtomFork);
   useThreadFamiliesFork(view === "shared" ? sharedWith : NOT_SHARED, threads);

@@ -236,6 +236,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Keeps more than one account per standalone issue tracker; older servers keep one. */
   issueTrackerAccounts: Schema.optionalKey(Schema.Boolean),
   threadGroupsFork: Schema.optionalKey(Schema.Boolean), // fork-hook: thread-ordering/environment-thread-groups-capability
+  mentionsFork: Schema.optionalKey(Schema.Boolean), // fork-hook: colleague-collab/mentions-capability
   collaboratorsFork: Schema.optionalKey(Schema.Boolean), // fork-hook: colleague-collab/environment-capability
   colleaguesFork: Schema.optionalKey(Schema.Boolean), // fork-hook: colleague-collab/colleagues-capability
   collaboratorSharesFeedFork: Schema.optionalKey(Schema.Boolean), // fork-hook: colleague-collab/shares-feed-capability

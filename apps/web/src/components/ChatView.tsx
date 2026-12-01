@@ -75,6 +75,7 @@ import { canMoveThreadWorkspaceAtom } from "../state/threadWorkspace";
 import { MissingWorkspaceWarning } from "./chat/ThreadWorkspaceDialog";
 import { ChatBannerLane } from "./chat/ChatBannerLane";
 import { useCollaboratorChatFork } from "./collaborator/CollaboratorChat.fork"; // fork-hook: colleague-collab/chat-import
+import { useMentionRequestFork } from "./collaborator/mentionNavigation.fork"; // fork-hook: colleague-collab/mention-navigation
 import * as Schema from "effect/Schema";
 import {
   AuthOrchestrationOperateScope,
@@ -1864,6 +1865,7 @@ export default function ChatView(props: ChatViewProps) {
   );
   const timelineEmpty = timelineEntries.length === 0 && !hasStreamedTimelineRows;
   const displayedTimelineKey = activeThreadKey ?? routeThreadKey;
+  const mentionRequestFork = useMentionRequestFork(displayedTimelineKey); // fork-hook: colleague-collab/mention-navigation
   const displayedThreadRef = parseScopedThreadKey(displayedTimelineKey);
   const {
     worktreeSetup,
@@ -3905,6 +3907,7 @@ export default function ChatView(props: ChatViewProps) {
                   syncing={threadSyncPhase !== null}
                   detailLoading={threadDetailLoading}
                   citationRequest={citationRequest}
+                  mentionRequestFork={mentionRequestFork} // fork-hook: colleague-collab/mention-navigation
                   citationHistory={citationHistory}
                   onCiteAssistantText={citeAssistantTextStable}
                   onReplyToResponse={replyToResponseStable}

@@ -209,6 +209,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.agentSessionsImport]: AuthOrchestrationOperateScope,
   [WS_METHODS.threadGroupsSubscribeFork]: AuthOrchestrationReadScope, // fork-hook: thread-ordering/thread-groups-rpc-auth
   [WS_METHODS.threadGroupsMutateFork]: AuthOrchestrationOperateScope, // fork-hook: thread-ordering/thread-groups-rpc-auth
+  [WS_METHODS.collaboratorSubscribeMentionsFork]: AuthOrchestrationReadScope, // fork-hook: colleague-collab/mentions-rpc-auth
+  [WS_METHODS.collaboratorReadMentionFork]: AuthOrchestrationReadScope, // fork-hook: colleague-collab/mentions-rpc-auth
   [WS_METHODS.collaboratorThreadSharesFork]: AuthOrchestrationReadScope, // fork-hook: colleague-collab/thread-shares-rpc-auth
   [WS_METHODS.collaboratorSubscribeSharesFork]: AuthAccessReadScope, // fork-hook: colleague-collab/thread-shares-rpc-auth
   [WS_METHODS.collaboratorSubscribeMessagesFork]: AuthOrchestrationReadScope, // fork-hook: colleague-collab/messages-rpc-auth

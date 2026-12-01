@@ -95,6 +95,12 @@ They can also **Ask for Can send**, from the notice above their composer; the as
 A message sent with **Ask the agent** waits marked **Asks the agent**; once you send it, the agent **answers it**.
 They see which you did: **Sent by the host** under a sent message, **Replied to** their name above your reply, or **Dismissed by the host** on a dismissed one until they clear it.
 
+## Mention a person
+
+In a shared thread, type **@** and **pick a person**.
+Their thread card **shows the mention**; opening it jumps to the message.
+**Seeing the message** or **dismissing** it clears it **for them only**.
+
 ## Quiet replies
 
 In a shared thread, the agent **stays quiet** when people talk to each other; it answers what is asked of it.
