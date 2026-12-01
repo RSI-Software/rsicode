@@ -48,6 +48,7 @@ export type ComposerCommandItem =
       label: string;
       description: string;
     }
+  | { id: string; type: "person-fork"; subject: string; label: string; description: string } // fork-hook: colleague-collab/person-mentions
   | {
       id: string;
       type: "slash-command";
@@ -298,6 +299,11 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           theme={props.resolvedTheme}
         />
       ) : null}
+      {/* fork-hook: colleague-collab/person-mentions */}
+      {props.item.type === "person-fork" ? (
+        <UserRoundIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
+      ) : null}
+      {/* fork-hook-end */}
       {props.item.type === "thread" ? (
         <MessagesSquareIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
       ) : null}

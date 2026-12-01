@@ -13,6 +13,7 @@ export function composerDraftContentChanged(
   if (!before || !after) return true;
   const sameIds = (left: ReadonlyArray<{ id: string }>, right: ReadonlyArray<{ id: string }>) =>
     left.length === right.length && left.every((item, index) => item.id === right[index]?.id);
+  if (before.personMentionsFork !== after.personMentionsFork) return true; // fork-hook: colleague-collab/person-mentions
   return (
     before.prompt !== after.prompt ||
     !sameIds(before.images, after.images) ||

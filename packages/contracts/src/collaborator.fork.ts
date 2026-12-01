@@ -74,6 +74,45 @@ export const CollaboratorShareFork = Schema.Struct({
 });
 export type CollaboratorShareFork = typeof CollaboratorShareFork.Type;
 
+export const PersonMentionFork = Schema.Struct({
+  contextId: TrimmedNonEmptyString.check(
+    Schema.isMaxLength(128),
+    Schema.isPattern(/^[a-z0-9_-]+$/i),
+  ),
+  subject: TrimmedNonEmptyString,
+  name: Schema.String.check(Schema.isMaxLength(200)),
+});
+export type PersonMentionFork = typeof PersonMentionFork.Type;
+const PersonMentionsFork = Schema.Array(PersonMentionFork).check(Schema.isMaxLength(20));
+
+export const CollaboratorMentionFork = Schema.Struct({
+  threadId: ThreadId,
+  messageId: TrimmedNonEmptyString,
+  senderName: Schema.String,
+  createdAt: IsoDateTime,
+});
+export type CollaboratorMentionFork = typeof CollaboratorMentionFork.Type;
+export const CollaboratorReadMentionInputFork = Schema.Struct({
+  threadId: ThreadId,
+  messageId: TrimmedNonEmptyString,
+});
+export type CollaboratorReadMentionInputFork = typeof CollaboratorReadMentionInputFork.Type;
+export class CollaboratorMentionErrorFork extends Schema.TaggedError<CollaboratorMentionErrorFork>()(
+  "CollaboratorMentionErrorFork",
+  {
+    operation: Schema.Literals(["read-mentions", "read-receipt", "stream-events"]),
+    cause: Schema.Defect(),
+  },
+) {
+  override get message(): string {
+    return {
+      "read-mentions": "Could not read mentions.",
+      "read-receipt": "Could not mark the mention as read.",
+      "stream-events": "Could not follow mention updates.",
+    }[this.operation];
+  }
+}
+
 export const CollaboratorThreadSharesInputFork = Schema.Struct({ threadId: ThreadId });
 
 export const CollaboratorThreadSharesResultFork = Schema.Struct({
@@ -131,6 +170,7 @@ export const CollaboratorMessageFork = Schema.Struct({
   asksAccessFork: Schema.optional(Schema.Literal("send")),
   /** Stored as the thread's own until the host sends it; a dismissed message has none. */
   attachments: Schema.optional(Schema.Array(ChatAttachment)),
+  mentionsFork: Schema.optional(PersonMentionsFork),
 });
 export type CollaboratorMessageFork = typeof CollaboratorMessageFork.Type;
 
@@ -150,6 +190,7 @@ export const CollaboratorSubmitMessageInputFork = Schema.Union([
     forceReplyFork: Schema.optional(Schema.Literal(true)),
     /** Pending uploads to the host; the host stores them with the message. */
     attachments: Schema.optional(Schema.Array(ChatAttachment)),
+    mentionsFork: Schema.optional(PersonMentionsFork),
   }),
   /** Asks the host for Can send on the thread; it waits once, as a message does. */
   Schema.Struct({ threadId: ThreadId, asksAccessFork: Schema.Literal("send") }),
@@ -170,6 +211,7 @@ export const CollaboratorResolveMessageInputFork = Schema.Union([
     decision: Schema.Literal("reply"),
     text: CollaboratorMessageText,
     attachments: Schema.optional(Schema.Array(ChatAttachment)),
+    mentionsFork: Schema.optional(PersonMentionsFork),
   }),
 ]);
 export type CollaboratorResolveMessageInputFork = typeof CollaboratorResolveMessageInputFork.Type;
@@ -485,6 +527,7 @@ export const ColleagueQueuedMessageFork = Schema.Struct({
   queuedAt: IsoDateTime,
   /** Stored on this server; a flush copies them to the colleague's. */
   attachments: Schema.optional(Schema.Array(ChatAttachment)),
+  mentionsFork: Schema.optional(PersonMentionsFork),
 });
 export type ColleagueQueuedMessageFork = typeof ColleagueQueuedMessageFork.Type;
 
@@ -494,6 +537,7 @@ export const ColleagueQueueMessageInputFork = Schema.Struct({
   text: CollaboratorMessageText,
   /** Pending uploads to this server. */
   attachments: Schema.optional(Schema.Array(ChatAttachment)),
+  mentionsFork: Schema.optional(PersonMentionsFork),
 });
 export type ColleagueQueueMessageInputFork = typeof ColleagueQueueMessageInputFork.Type;
 

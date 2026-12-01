@@ -10,11 +10,14 @@ import {
   type ColleagueUnqueueMessageInputFork,
   EnvironmentId,
   IsoDateTime,
+  PersonMentionFork,
   ThreadId,
 } from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
@@ -25,6 +28,10 @@ import {
   makeStoredAttachmentsFork,
 } from "./storedAttachments.fork.ts";
 
+const mentionsJson = Schema.fromJsonString(Schema.Array(PersonMentionFork));
+const decodeMentions = Schema.decodeUnknownOption(mentionsJson);
+const encodeMentions = Schema.encodeEffect(mentionsJson);
+
 interface OutboxRow {
   readonly id: string;
   readonly environment_id: string;
@@ -32,6 +39,7 @@ interface OutboxRow {
   readonly text: string;
   readonly queued_at: string;
   readonly attachments_json: string | null;
+  readonly mentions_json: string | null;
 }
 
 const fromRow = (row: OutboxRow): ColleagueQueuedMessageFork => ({
@@ -41,6 +49,10 @@ const fromRow = (row: OutboxRow): ColleagueQueuedMessageFork => ({
   text: row.text,
   queuedAt: IsoDateTime.make(row.queued_at),
   ...attachmentsFromColumnFork(row.attachments_json),
+  ...Option.match(decodeMentions(row.mentions_json), {
+    onNone: () => ({}),
+    onSome: (mentionsFork) => ({ mentionsFork }),
+  }),
 });
 
 export const makeColleagueOutbox = Effect.gen(function* () {
@@ -50,7 +62,7 @@ export const makeColleagueOutbox = Effect.gen(function* () {
 
   // Insertion order is send order.
   const read = sql<OutboxRow>`
-    SELECT id, environment_id, thread_id, text, queued_at, attachments_json
+    SELECT id, environment_id, thread_id, text, queued_at, attachments_json, mentions_json
     FROM fork_colleague_outbox ORDER BY rowid
   `.pipe(Effect.map((rows) => rows.map(fromRow)));
   const ref = yield* SubscriptionRef.make(yield* read.pipe(Effect.orDie));
@@ -67,10 +79,13 @@ export const makeColleagueOutbox = Effect.gen(function* () {
     const kept = yield* stored
       .store(threadId, input.attachments)
       .pipe(Effect.mapError(fail("claim-attachments")));
+    const mentionsJson = yield* encodeMentions(input.mentionsFork ?? []).pipe(
+      Effect.mapError(fail("queue-message")),
+    );
     const attachmentsJson = attachmentsColumnFork(kept.attachments);
     yield* sql`
-      INSERT INTO fork_colleague_outbox (id, environment_id, thread_id, text, queued_at, attachments_json)
-      VALUES (${id}, ${input.environmentId}, ${threadId}, ${input.text}, ${queuedAt}, ${attachmentsJson})
+      INSERT INTO fork_colleague_outbox (id, environment_id, thread_id, text, queued_at, attachments_json, mentions_json)
+      VALUES (${id}, ${input.environmentId}, ${threadId}, ${input.text}, ${queuedAt}, ${attachmentsJson}, ${input.mentionsFork === undefined ? null : mentionsJson})
     `.pipe(
       Effect.onError(() => stored.removePaths(kept.claimedPaths)),
       Effect.mapError(fail("queue-message")),

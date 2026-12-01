@@ -33,6 +33,7 @@ import {
   listOutdentForTab,
 } from "../../composer-list-continuation";
 import type { Dispatch, RefObject, SetStateAction } from "react";
+import { useComposerDraftStore } from "~/composerDraftStore"; // fork-hook: colleague-collab/person-mentions
 
 /**
  * The composer's key handling inside the editor: send shortcuts, the slash/mention menu,
@@ -155,6 +156,9 @@ export function composerCommandKeyHandler(input: {
     setComposerDraftPrompt(composerDraftTarget, nextPrompt);
     setComposerDraftThreadContexts(composerDraftTarget, mentions.threadContexts);
     setComposerDraftEnvironmentContexts(composerDraftTarget, mentions.environmentContexts);
+    useComposerDraftStore
+      .getState()
+      .setPersonMentionsFork(composerDraftTarget, mentions.personMentionsFork ?? []); // fork-hook: colleague-collab/person-mentions
     setComposerCursor(collapseExpandedComposerCursor(nextPrompt, nextPrompt.length));
     setComposerTrigger(null);
     setComposerHighlightedItemId(null);

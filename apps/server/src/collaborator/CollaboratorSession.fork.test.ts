@@ -33,6 +33,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import { createPendingAttachmentId, resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
+import { personMentionRecordsFromTransportFork } from "@t3tools/shared/personMentions.fork";
 import { collaboratorAttribution, hostAttribution } from "./CollaboratorMessages.fork.ts";
 import * as CollaboratorShares from "./CollaboratorShares.fork.ts";
 import {
@@ -1713,6 +1714,72 @@ database("CollaboratorSessionFork", (it) => {
           subject: "colleague:pat",
         });
         assert.isFalse(service.isShared("colleague:pat", other));
+      }),
+    ),
+  );
+  it.effect("validates mentioned people and preserves them through host approval", () =>
+    withService(
+      Effect.gen(function* () {
+        const service = yield* CollaboratorShares.CollaboratorSharesFork;
+        yield* shareSam(service, shared, "send");
+        const selected = [
+          { contextId: "mention_sam", subject: "colleague:sam", name: "Forged name" },
+        ];
+        const text = "[@Sam](t3-context://v1/person-fork/mention_sam) please check";
+        const host = service.wrapHandlers("owner", handlers);
+        const sent = yield* host["orchestration.dispatchCommand"](
+          message(shared, "message.dispatch", text, {
+            version: 1,
+            records: personMentionRecordsFromTransportFork(selected),
+            collaboratorFork: { subject: "colleague:spoof", name: "Spoof" },
+          }),
+          undefined as never,
+        );
+        assert.deepStrictEqual(
+          sentContext(sent)?.records,
+          personMentionRecordsFromTransportFork([{ ...selected[0]!, name: "Sam" }]),
+        );
+        assert.strictEqual(sentAuthor(sent)?.name, HOST);
+        yield* service.rename("colleague:sam", "S".repeat(220));
+        const longName = yield* host["orchestration.dispatchCommand"](
+          message(shared, "message.dispatch", text, {
+            version: 1,
+            records: personMentionRecordsFromTransportFork(selected),
+          }),
+          undefined as never,
+        );
+        assert.strictEqual(sentContext(longName)?.records[0]?.label.length, 200);
+        yield* service.rename("colleague:sam", "Sam");
+        const invalid = yield* Effect.exit(
+          host["orchestration.dispatchCommand"](
+            message(shared, "message.dispatch", text, {
+              version: 1,
+              records: personMentionRecordsFromTransportFork([
+                { ...selected[0]!, subject: "colleague:stranger" },
+              ]),
+            }),
+            undefined as never,
+          ),
+        );
+        assert.isTrue(Exit.isFailure(invalid));
+        yield* shareSam(service, shared, "approve");
+        const sam = service.messageHandlers("colleague:sam");
+        const mentionHost = [{ contextId: "mention_host", subject: "host", name: "Spoof" }];
+        yield* sam["collaborator.submitMessageFork"]({
+          threadId: shared,
+          text: "[@Owner](t3-context://v1/person-fork/mention_host)",
+          mentionsFork: mentionHost,
+          id: "mention-approval",
+        });
+        yield* service.messageHandlers(null)["collaborator.resolveMessageFork"]({
+          threadId: shared,
+          messageId: "mention-approval",
+          decision: "send",
+        });
+        assert.deepStrictEqual(
+          sentContext(hostDispatches.at(-1)!)?.records,
+          personMentionRecordsFromTransportFork([{ ...mentionHost[0]!, name: HOST }]),
+        );
       }),
     ),
   );

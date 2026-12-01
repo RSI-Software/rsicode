@@ -303,6 +303,14 @@ export async function rewindToMessage(input: {
     store.addEnvironmentContexts(draftTarget, mentions.environmentContexts, {
       appendReference: false,
     });
+    store.setPersonMentionsFork(
+      draftTarget,
+      withRestored(
+        store.getComposerDraft(draftTarget)?.personMentionsFork,
+        mentions.personMentionsFork ?? [],
+        (record) => record.contextId,
+      ),
+    ); // fork-hook: colleague-collab/person-mentions
     store.addImages(draftTarget, images, { allowDuplicates: true });
     store.addFiles(draftTarget, restoredFiles, { allowDuplicates: true });
     return { error: null, prompt: nextPrompt };
@@ -365,6 +373,14 @@ export function restoreComposerDraft(
       (record) => record.contextId,
     ),
   );
+  store.setPersonMentionsFork(
+    draftTarget,
+    withRestored(
+      current?.personMentionsFork,
+      snapshot.personMentionsFork ?? [],
+      (record) => record.contextId,
+    ),
+  ); // fork-hook: colleague-collab/person-mentions
   return images;
 }
 

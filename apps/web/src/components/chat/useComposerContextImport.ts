@@ -71,6 +71,7 @@ import type { QueuedAttachmentContextBinding } from "./composerContextUndo";
 import { matchRestorableQueuedAttachment } from "./queuedMessageEdit";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentThreadDetails } from "~/state/threads";
+import { importMentionFork } from "../collaborator/personMentions.fork"; // fork-hook: colleague-collab/person-mentions
 
 const isUnreachable = Schema.is(
   Schema.Union([ConnectionTransientError, ConnectionBlockedError, EnvironmentRpcUnavailableError]),
@@ -339,6 +340,11 @@ export function useComposerContextImport(input: {
     threadDraftTarget = attachmentDraftTarget,
   ): ReadonlyMap<string, string> => {
     const rewritten = new Map<string, string>();
+    const mentionTargetFork = {
+      draft: threadDraftTarget,
+      thread:
+        questionThread || !activeThreadId ? null : scopeThreadRef(environmentId, activeThreadId),
+    }; // fork-hook: colleague-collab/person-mentions
     const dependentAttachmentLocalIds = new Map<string, string>();
     const skippedDependentAttachmentIds = new Set<string>();
     // Resolve annotations before their dependent screenshot records even if a foreign
@@ -351,6 +357,7 @@ export function useComposerContextImport(input: {
           : 0,
     );
     for (const candidate of orderedRecords) {
+      if (importMentionFork(candidate, sourceEnvironmentId, mentionTargetFork, rewritten)) continue; // fork-hook: colleague-collab/person-mentions
       // Producer ids fold into context ids, so two different excerpts can collide. Only skip
       // when the draft already holds the same payload; a colliding but different record is
       // re-minted under a fresh id so both survive the paste. Threads resolve below.

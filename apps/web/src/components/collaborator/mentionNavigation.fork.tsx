@@ -1,0 +1,265 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { LegendListRef } from "@legendapp/list/react";
+import { getUserQueuedThreadRuns } from "@t3tools/client-runtime/state/thread-workflows";
+import {
+  parseScopedThreadKey,
+  scopeThreadRef,
+  scopedThreadKey,
+} from "@t3tools/client-runtime/environment";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import {
+  AuthOrchestrationReadScope,
+  MessageId,
+  type EnvironmentId,
+  type RunAttemptId,
+  type RunId,
+  type ScopedThreadRef,
+  type ThreadId,
+} from "@t3tools/contracts";
+import { useLocation } from "@tanstack/react-router";
+import { T, msg } from "gt-react";
+import { m } from "~/i18n/messages";
+import { Atom } from "effect/reactivity";
+import {
+  use,
+  useEffect,
+  useState,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction,
+} from "react";
+import { HiddenThreadContext } from "../chat/backgroundThread";
+import { useStableCallback } from "~/hooks/useStableCallback";
+import { environmentThreadDetails, threadEnvironment } from "~/state/threads";
+import { useEnvironmentScope } from "~/state/session";
+import { isThreadRoutePathname } from "~/threadRoutes";
+import { useAtomCommand } from "~/state/use-atom-command";
+import { Alert, AlertDescription } from "../ui/alert";
+import {
+  citedThreadSnapshot,
+  loadCitedHistory,
+  waitForSettledThread,
+  type CitedHistory,
+} from "../chat/citationProcedure";
+import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
+import type { TimelineEntry } from "../../session-logic";
+import { observeVisibleMentionsFork } from "./mentionVisibility.fork";
+import { readMentionFork, useMentionsFork } from "./MentionAttention.fork";
+
+function mentionFromHashFork(hash: string): { messageId: MessageId } | null {
+  const message = new URLSearchParams(hash.replace(/^#/, "")).get("message");
+  return message ? { messageId: MessageId.make(message) } : null;
+}
+
+export function useMentionRequestFork(threadKey: string) {
+  const hash = useLocation({ select: (location) => location.hash });
+  const key = useLocation({ select: (location) => location.state.__TSR_key });
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const mention = mentionFromHashFork(hash);
+  const ref = parseScopedThreadKey(threadKey);
+  return mention && ref && isThreadRoutePathname(pathname, ref)
+    ? { ...mention, ...ref, key: `${key ?? hash}:${threadKey}` }
+    : null;
+}
+
+export type MentionRequestFork = NonNullable<ReturnType<typeof useMentionRequestFork>>;
+
+/** Opens the run and superseded attempt folding the mentioned message, once per activation. */
+export function useMentionFoldsFork(input: {
+  request: MentionRequestFork | null;
+  entries: ReadonlyArray<TimelineEntry>;
+  foldRunIds: () => ReadonlyMap<string, RunId>;
+  setExpandedRunIds: Dispatch<SetStateAction<ReadonlySet<RunId>>>;
+  setExpandedAttemptIds: Dispatch<SetStateAction<ReadonlySet<RunAttemptId>>>;
+}) {
+  const { request } = input;
+  const [expandedFor, setExpandedFor] = useState<string | null>(null);
+  if (!request && expandedFor !== null) setExpandedFor(null);
+  const entry =
+    request && expandedFor !== request.key
+      ? input.entries.find(
+          (candidate) => candidate.kind === "message" && candidate.message.id === request.messageId,
+        )
+      : undefined;
+  if (request && entry) {
+    setExpandedFor(request.key);
+    const runId = input.foldRunIds().get(entry.id);
+    if (runId) input.setExpandedRunIds((previous) => new Set(previous).add(runId));
+    const attempt = entry.attempt;
+    if (attempt?.status === "superseded")
+      input.setExpandedAttemptIds((previous) => new Set(previous).add(attempt.id));
+  }
+}
+
+/** Returns a render-phase check that expands the queue once when the mention targets a queued run. */
+export function useQueuedMentionRevealFork(environmentId: EnvironmentId, threadId: ThreadId) {
+  const [revealed, setRevealed] = useState<string | null>(null);
+  const mention = useMentionRequestFork(scopedThreadKey(scopeThreadRef(environmentId, threadId)));
+  return (items: ReadonlyArray<{ readonly messageId?: string | null }>, reveal: () => void) => {
+    if (
+      mention !== null &&
+      items.some((item) => item.messageId === mention.messageId) &&
+      revealed !== mention.key
+    ) {
+      setRevealed(mention.key);
+      reveal();
+    }
+  };
+}
+type MentionRequest = MentionRequestFork;
+const mentionHistory = Atom.family((request: MentionRequest) => {
+  const ref = { environmentId: request.environmentId, threadId: request.threadId };
+  const snapshot = Atom.make((get) => {
+    const thread = get(environmentThreadDetails.quietThreadAtom(ref));
+    if (
+      thread &&
+      getUserQueuedThreadRuns(thread.projection).some(
+        (run) => run.userMessageId === request.messageId,
+      )
+    ) {
+      return { message: "assistant" as const, hasMoreHistory: false };
+    }
+    const value = citedThreadSnapshot({
+      thread,
+      history: get(environmentThreadDetails.historyAtom(ref)),
+      status: get(environmentThreadDetails.statusAtom(ref)),
+      error: get(environmentThreadDetails.errorAtom(ref)),
+      messageId: request.messageId,
+    });
+    // The shared paging procedure accepts assistant messages; mentions target human messages.
+    return value?.message === "other" ? { ...value, message: "assistant" as const } : value;
+  });
+  return Atom.make((get): CitedHistory => {
+    const controller = new AbortController();
+    get.addFinalizer(() => controller.abort());
+    void loadCitedHistory({
+      signal: controller.signal,
+      readThread: () => waitForSettledThread(get.registry, snapshot, controller.signal),
+      loadThrough: async () => {
+        const result = await runAtomCommand(
+          get.registry,
+          threadEnvironment.loadEarlierHistory,
+          {
+            environmentId: request.environmentId,
+            input: { threadId: request.threadId, throughEntryId: request.messageId },
+          },
+          { label: "load mentioned message", reportFailure: false },
+        );
+        return result._tag === "Success"
+          ? result.value
+          : { _tag: "error", message: m(msg("Could not load message.")) };
+      },
+    }).then((result) => {
+      if (result._tag !== "aborted") get.setSelf({ _tag: result._tag });
+    });
+    return { _tag: "loading" };
+  });
+});
+const noHistory = Atom.make<CitedHistory>({ _tag: "loading" });
+const noThread = Atom.make(null);
+
+export function useMentionNavigationFork({
+  request,
+  rows,
+  listRef,
+  viewport,
+  ready,
+  navigate,
+}: {
+  request: MentionRequest | null;
+  rows: readonly MessagesTimelineRow[];
+  listRef: RefObject<LegendListRef | null>;
+  viewport: HTMLElement | null;
+  ready: boolean;
+  navigate: () => void;
+}) {
+  const history = useAtomValue(request ? mentionHistory(request) : noHistory);
+  const thread = useAtomValue(
+    request ? environmentThreadDetails.quietThreadAtom(request) : noThread,
+  );
+  const queued =
+    request !== null &&
+    thread !== null &&
+    getUserQueuedThreadRuns(thread.projection).some(
+      (run) => run.userMessageId === request.messageId,
+    );
+  const [finished, setFinished] = useState<string | null>(null);
+  const onNavigate = useStableCallback(navigate);
+  const rowIndex = request
+    ? rows.findIndex((row) => row.kind === "message" && row.message.id === request.messageId)
+    : -1;
+  const pending = request !== null && finished !== request.key && history._tag !== "failed";
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- positions the virtual list on the message selected from personal thread-card attention
+  useEffect(() => {
+    if (!pending) return;
+    onNavigate();
+    const list = listRef.current;
+    if (!ready || !list || (!queued && rowIndex < 0) || !request) return;
+    let active = true;
+    const scroll = queued
+      ? list.scrollToEnd({ animated: false })
+      : list.scrollToIndex({ index: rowIndex, viewPosition: 0.35, animated: false });
+    void scroll.then(
+      () => {
+        if (!active) return;
+        if (queued) {
+          const target = [
+            ...(viewport?.querySelectorAll<HTMLElement>("[data-message-id]") ?? []),
+          ].find((element) => element.dataset.messageId === request.messageId);
+          target?.scrollIntoView({ block: "center", behavior: "instant" });
+        }
+        onNavigate();
+        setFinished(request.key);
+      },
+      () => {
+        if (active) setFinished(request.key);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [pending, ready, rowIndex, request, listRef, viewport, queued, onNavigate]);
+  return {
+    pending,
+    failed: history._tag === "failed",
+    rowId: pending && rowIndex >= 0 ? rows[rowIndex]?.id : undefined,
+  };
+}
+
+export function useVisibleMentionReadsFork(
+  viewport: HTMLElement | null,
+  ref: ScopedThreadRef | null,
+) {
+  const canRead = useEnvironmentScope(ref?.environmentId ?? null, AuthOrchestrationReadScope);
+  const byEnvironment = useMentionsFork();
+  const unread = ref
+    ? (byEnvironment.get(ref.environmentId) ?? []).filter((row) => row.threadId === ref.threadId)
+    : [];
+  const read = useStableCallback(useAtomCommand(readMentionFork));
+  // A chat kept mounted under Settings reads nothing; showing it again re-observes rows in view.
+  const hidden = use(HiddenThreadContext);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes visible human messages and records only the current recipient's mention receipts
+  useEffect(() => {
+    if (hidden || !canRead || !viewport || !ref || unread.length === 0) return;
+    return observeVisibleMentionsFork({
+      viewport,
+      messageIds: unread.map((mention) => mention.messageId),
+      onRead: (id) => {
+        void read({
+          environmentId: ref.environmentId,
+          input: { threadId: ref.threadId, messageId: MessageId.make(id) },
+        });
+      },
+    });
+  }, [hidden, canRead, viewport, ref, unread, read]);
+}
+
+export function MentionOpenFailedFork({ failed }: { failed: boolean }) {
+  return failed ? (
+    <Alert variant="error" role="status" className="absolute inset-x-2 top-2 z-20">
+      <AlertDescription>
+        <T>Could not open the mentioned message.</T>
+      </AlertDescription>
+    </Alert>
+  ) : null;
+}

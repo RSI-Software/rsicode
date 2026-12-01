@@ -24,6 +24,7 @@ import {
 } from "@t3tools/contracts";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 import { CollaboratorSentByHostFork } from "../collaborator/CollaboratorMessageOutcome.fork"; // fork-hook: colleague-collab/queued-sent-by-host-import
+import { useQueuedMentionRevealFork } from "../collaborator/mentionNavigation.fork"; // fork-hook: colleague-collab/queued-mention-target
 import { useCollaboratorQueueFork } from "../collaborator/CollaboratorQueuedRuns.fork"; // fork-hook: colleague-collab/queued-read-only-import
 import { queuedLineLockedFork } from "../collaborator/collaboratorQueue.logic.fork"; // fork-hook: colleague-collab/queued-not-editable-import
 import { Link } from "@tanstack/react-router";
@@ -117,6 +118,7 @@ export function QueuedRunsControl({
   const resume = useAtomCommand(threadEnvironment.resumeThreadQueue);
   const cancel = useAtomCommand(threadEnvironment.cancelQueuedRun);
   const [showAll, setShowAll] = useState(false);
+  const revealMentionFork = useQueuedMentionRevealFork(props.environmentId, props.threadId); // fork-hook: colleague-collab/queued-mention-target
   const queueListId = useId();
   const [busyRunId, setBusyRunId] = useState<RunId | null>(null);
   const steerInFlightRef = useRef(false);
@@ -269,6 +271,7 @@ export function QueuedRunsControl({
   };
 
   const collapsible = items.length > QUEUE_VISIBLE_ROWS;
+  revealMentionFork(items, () => setShowAll(true)); // fork-hook: colleague-collab/queued-mention-target
   const visibleItems = collapsible && !showAll ? items.slice(0, QUEUE_VISIBLE_ROWS - 1) : items;
 
   return (
@@ -300,6 +303,9 @@ export function QueuedRunsControl({
           return (
             <li
               key={item.key}
+              data-message-id={
+                item.messageId ?? undefined
+              } /* fork-hook: colleague-collab/queued-mention-target */
               aria-label={gt("Queued message {position} of {total}, not sent", {
                 position: position + 1,
                 total: items.length,
