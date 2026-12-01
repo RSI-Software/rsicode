@@ -141,7 +141,7 @@ const mentionHistory = Atom.family((request: MentionRequest) => {
           threadEnvironment.loadEarlierHistory,
           {
             environmentId: request.environmentId,
-            input: { threadId: request.threadId, throughEntryId: request.messageId },
+            input: { threadId: request.threadId, throughEntryId: request.messageId, detach: true },
           },
           { label: "load mentioned message", reportFailure: false },
         );
