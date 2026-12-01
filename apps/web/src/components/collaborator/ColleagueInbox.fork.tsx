@@ -123,7 +123,7 @@ export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueI
         >
           <SelectValue>{(value: string) => label(value)}</SelectValue>
         </SelectTrigger>
-        <SelectPopup>
+        <SelectPopup alignItemWithTrigger={false}>
           {option("mine")}
           {option("team")}
           {inbox.colleagues.length > 0 ? (
