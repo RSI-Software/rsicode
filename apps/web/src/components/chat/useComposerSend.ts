@@ -605,6 +605,7 @@ export function useComposerSend(input: ComposerSendInput) {
           reviewComments: draftAfterHold.reviewComments,
           threadContexts: draftAfterHold.threadContexts,
           environmentContexts: draftAfterHold.environmentContexts,
+          personMentionsFork: draftAfterHold.personMentionsFork ?? [], // fork-hook: colleague-collab/person-mentions
         };
       }
     }
@@ -828,6 +829,7 @@ export function useComposerSend(input: ComposerSendInput) {
       reviewComments: composerReviewComments,
       threadContexts: composerThreadContexts,
       environmentContexts: composerEnvironmentContexts,
+      personMentionsFork, // fork-hook: colleague-collab/person-mentions
       selectedProvider: ctxSelectedProvider,
       selectedModel: ctxSelectedModel,
       selectedProviderModels: ctxSelectedProviderModels,
@@ -879,6 +881,7 @@ export function useComposerSend(input: ComposerSendInput) {
           previewAnnotations: composerPreviewAnnotations,
           threadContexts: composerThreadContexts,
           environmentContexts: composerEnvironmentContexts,
+          personMentionsFork: personMentionsFork ?? [], // fork-hook: colleague-collab/person-mentions
           replyTo,
         },
         setThreadError,
@@ -1022,6 +1025,7 @@ export function useComposerSend(input: ComposerSendInput) {
       reviewComments: composerReviewComments,
       threadContexts: composerThreadContexts,
       environmentContexts: composerEnvironmentContexts,
+      personMentionsFork: personMentionsFork ?? [], // fork-hook: colleague-collab/person-mentions
       replyTo,
     });
     const {
@@ -1153,6 +1157,8 @@ export function useComposerSend(input: ComposerSendInput) {
         previewAnnotations: composerPreviewAnnotationsSnapshot,
         threadContexts: composerThreadContextsSnapshot,
         environmentContexts: composerEnvironmentContextsSnapshot,
+        personMentionsFork: sendSnapshot.personMentionsFork, // fork-hook: colleague-collab/person-mentions
+        messageText: messageTextForSend, // fork-hook: colleague-collab/person-mentions
         replyTo,
         attachments: composerAttachmentsSnapshot.map((attachment, index) => ({
           attachment,

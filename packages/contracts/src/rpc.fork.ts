@@ -119,6 +119,9 @@ export const threadGroupsRpcFork = {
 // Collaborators (colleague-collab): share one thread through a pairing link.
 import {
   CollaboratorAccessErrorFork,
+  CollaboratorMentionFork,
+  CollaboratorMentionErrorFork,
+  CollaboratorReadMentionInputFork,
   CollaboratorMessageErrorFork,
   CollaboratorMessageFork,
   CollaboratorResolveMessageInputFork,
@@ -159,6 +162,8 @@ import {
 
 export const collaboratorRpcFork = {
   methodNames: {
+    collaboratorSubscribeMentionsFork: "collaborator.subscribeMentionsFork",
+    collaboratorReadMentionFork: "collaborator.readMentionFork",
     collaboratorShareThreadFork: "collaborator.shareThreadFork",
     collaboratorThreadSharesFork: "collaborator.subscribeThreadSharesFork",
     collaboratorSubscribeSharesFork: "collaborator.subscribeSharesFork",
@@ -185,6 +190,16 @@ export const collaboratorRpcFork = {
     colleagueForkThreadFork: "colleague.forkThreadFork",
   } as const,
   rpcs: [
+    Rpc.make("collaborator.subscribeMentionsFork", {
+      payload: Schema.Struct({}),
+      success: Schema.Array(CollaboratorMentionFork),
+      error: Schema.Union([CollaboratorMentionErrorFork, EnvironmentAuthorizationError]),
+      stream: true,
+    }),
+    Rpc.make("collaborator.readMentionFork", {
+      payload: CollaboratorReadMentionInputFork,
+      error: Schema.Union([CollaboratorMentionErrorFork, EnvironmentAuthorizationError]),
+    }),
     Rpc.make("collaborator.shareThreadFork", {
       payload: CollaboratorShareThreadInputFork,
       success: CollaboratorShareThreadResultFork,
