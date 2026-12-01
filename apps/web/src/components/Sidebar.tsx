@@ -454,6 +454,7 @@ interface SidebarThreadPartitionInput {
   readonly optimisticDrop: SidebarOptimisticDrop | null;
   readonly workingShelfEnabled: boolean;
   readonly threadGroups: readonly SidebarThreadGroup[]; // fork-hook: thread-ordering/group-working-input
+  readonly inboxListsFork?: ((thread: EnvironmentThreadShell) => boolean) | undefined; // fork-hook: colleague-collab/inbox-lists
   /** Boring mode: folders list active threads by the user's latest message. */
   readonly sortActiveBySend: boolean;
   // Snooze wakes, the queued-turn grace and the Working shelf's exit grace depend
@@ -523,6 +524,7 @@ function useSidebarThreads(input: {
   readonly routeRowThreadKey: string | null;
   readonly departingThreadKey: string | null;
   readonly threadGroups: readonly SidebarThreadGroup[]; // fork-hook: thread-ordering/group-working-input
+  readonly inboxListsFork?: ((thread: EnvironmentThreadShell) => boolean) | undefined; // fork-hook: colleague-collab/inbox-lists
   // Set in boring mode: the project groups to fold active threads into, in order.
   readonly folderGroups: readonly SidebarProjectSnapshot[] | null;
   // Keeps folders with no active threads, so a project the user filtered to or pinned can start one.
@@ -591,6 +593,7 @@ function useSidebarThreads(input: {
     workingShelfEnabled,
     sortActiveBySend: folderGroups !== null,
     threadGroups: input.threadGroups, // fork-hook: thread-ordering/group-working-input
+    inboxListsFork: input.inboxListsFork, // fork-hook: colleague-collab/inbox-lists
     clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
@@ -762,6 +765,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     connectedEnvironmentIds: input.connectedEnvironmentIds,
   });
   for (const thread of visible) {
+    if (input.inboxListsFork?.(thread) === false) continue; // fork-hook: colleague-collab/inbox-lists
     const configLoaded = serverConfigs.has(thread.environmentId);
     const threadKey = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
     if (optimisticDrop?.key === threadKey) {
@@ -1381,6 +1385,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ) {
         continue;
       }
+      if (colleagueInboxFork.view === "shared") continue; // fork-hook: colleague-collab/inbox-drafts-count
       count += 1;
     }
     return count;
