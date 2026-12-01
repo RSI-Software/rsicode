@@ -1,5 +1,6 @@
 // Fork-only (colleague-collab): share a thread with a saved colleague in one click, with no link,
 // and stop again. The thread menus, the share dialog, and the command palette share these.
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   createEnvironmentRpcCommand,
   isAtomCommandInterrupted,
@@ -7,25 +8,25 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  AuthAccessReadScope,
   AuthAccessWriteScope,
   type ColleagueFork,
-  EnvironmentId,
+  type EnvironmentId,
   type ScopedThreadRef,
   WS_METHODS,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import type * as Atom from "effect/reactivity/Atom";
+import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { msg } from "gt-react";
-import { useEffect } from "react";
 
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { m } from "~/i18n/messages";
 import { useServerConfigs } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
-import { readEnvironmentScope } from "~/state/session";
+import { environmentSession, readEnvironmentScope, sessionHasScope } from "~/state/session";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentServerConfigsAtom } from "~/state/server";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -60,6 +61,41 @@ const colleagueSharingAllowed = (environmentId: EnvironmentId) =>
   colleaguesServedFork(appAtomRegistry.get(environmentServerConfigsAtom), environmentId) &&
   appAtomRegistry.get(colleagueShareThreadCommand.permissionAtom(environmentId));
 
+type SharedWith = ReadonlyMap<string, readonly string[]>;
+
+/**
+ * Who each of my threads is shared with live, by scoped thread key: saved colleagues' names, on
+ * every machine whose colleagues I can read. Kept stable while the lists hold. Reading it holds
+ * those lists open, so sidebar menus read them without waiting.
+ */
+export const sharedWithAtomFork = Atom.make((get): SharedWith => {
+  const configs = get(environmentServerConfigsAtom);
+  const byThread = new Map<string, string[]>();
+  for (const environmentId of configs.keys()) {
+    if (
+      !colleaguesServedFork(configs, environmentId) ||
+      !sessionHasScope(get(environmentSession.sessionStateAtom(environmentId)), AuthAccessReadScope)
+    ) {
+      continue;
+    }
+    for (const { name, threadIds } of AsyncResult.getOrElse(
+      get(colleaguesAtom(environmentId)),
+      () => [],
+    )) {
+      for (const threadId of threadIds) {
+        const key = scopedThreadKey(scopeThreadRef(environmentId, threadId));
+        byThread.set(key, [...(byThread.get(key) ?? []), name]);
+      }
+    }
+  }
+  const previous = Option.getOrNull(get.self<SharedWith>());
+  const same =
+    previous !== null &&
+    previous.size === byThread.size &&
+    [...byThread].every(([key, names]) => previous.get(key)?.join("\n") === names.join("\n"));
+  return same ? previous : byThread;
+});
+
 // Reads a value only if something already holds the atom, so a menu never starts a request.
 const loadedValue = <A, E>(atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>): A | undefined =>
   Option.getOrUndefined(
@@ -68,7 +104,7 @@ const loadedValue = <A, E>(atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>): A | 
     ),
   );
 
-// `useColleagueListsWarmFork` keeps these loaded.
+// The sidebar's `sharedWithAtomFork` read keeps these loaded.
 const loadedColleagues = (environmentId: EnvironmentId): ReadonlyArray<ColleagueFork> =>
   colleagueSharingAllowed(environmentId) ? (loadedValue(colleaguesAtom(environmentId)) ?? []) : [];
 
@@ -92,22 +128,6 @@ export function useColleagueShareTargetsWarmFork(threadRef: ScopedThreadRef | nu
     readEnvironmentScope(environmentId, AuthAccessWriteScope);
   const colleagues = useEnvironmentQuery(served ? colleaguesAtom(environmentId) : null).data ?? [];
   useEnvironmentQuery(threadRef !== null && colleagues.length > 0 ? sharesAtom(threadRef) : null);
-}
-
-/** Keeps each shareable environment's colleague list loaded while the sidebar shows; one each. */
-export function useColleagueListsWarmFork() {
-  const configs = useServerConfigs();
-  const environmentIds = [...configs.keys()].filter(colleagueSharingAllowed).join(" ");
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the registry's colleague subscriptions open, so sidebar menus on any environment read them without waiting.
-  useEffect(() => {
-    const unmounts = environmentIds
-      .split(" ")
-      .filter((id) => id !== "")
-      .map((id) => appAtomRegistry.mount(colleaguesAtom(EnvironmentId.make(id))));
-    return () => {
-      for (const unmount of unmounts) unmount();
-    };
-  }, [environmentIds]);
 }
 
 /**
