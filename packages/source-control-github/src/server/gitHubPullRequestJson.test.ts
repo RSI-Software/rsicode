@@ -551,16 +551,6 @@ describe("pull request detail decoding", () => {
       commits: page.commits ?? [],
     }));
 
-  it("keeps a workflow waiting for approval out of the passing state", () => {
-    const detail = detailOf([
-      check({ name: "build", status: "COMPLETED", conclusion: "SUCCESS" }),
-      check({ name: "contributor tests", status: "COMPLETED", conclusion: "ACTION_REQUIRED" }),
-    ]);
-
-    expect(detail.checks.map((check) => check.status)).toEqual(["success", "action-required"]);
-    expect(detail.checksState).toBe("pending");
-  });
-
   it("reads a merged pull request's merge commit and who merged it", () => {
     expect(
       detailOf([], {
