@@ -19,7 +19,9 @@ import {
 import { useLocation } from "@tanstack/react-router";
 import { T, msg } from "gt-react";
 import { m } from "~/i18n/messages";
-import { Atom } from "effect/reactivity";
+import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
+import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import {
   use,
   useEffect,
@@ -40,11 +42,12 @@ import {
   loadCitedHistory,
   waitForSettledThread,
   type CitedHistory,
+  type CitedThreadSnapshot,
 } from "../chat/citationProcedure";
 import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
 import type { TimelineEntry } from "../../session-logic";
 import { observeVisibleMentionsFork } from "./mentionVisibility.fork";
-import { readMentionFork, useMentionsFork } from "./MentionAttention.fork";
+import { mentions, readMentionFork, useMentionsFork } from "./MentionAttention.fork";
 
 function mentionFromHashFork(hash: string): { messageId: MessageId } | null {
   const message = new URLSearchParams(hash.replace(/^#/, "")).get("message");
@@ -107,6 +110,56 @@ export function useQueuedMentionRevealFork(environmentId: EnvironmentId, threadI
   };
 }
 type MentionRequest = MentionRequestFork;
+
+const MENTION_ARRIVAL_GRACE_MS = 5_000;
+type LoadThrough = Parameters<typeof loadCitedHistory>[0]["loadThrough"];
+
+/**
+ * A reopened thread shows its retained snapshot as live until the stream replays what it missed,
+ * so a fresh mention first reads as missing. It gets one grace to arrive before it counts as gone,
+ * taken before paging when newer than the thread: paging toward it would read all older history.
+ */
+export function mentionHistoryReadersFork(
+  registry: AtomRegistry.AtomRegistry,
+  snapshot: Atom.Atom<CitedThreadSnapshot | null>,
+  signal: AbortSignal,
+  loadThrough: LoadThrough,
+  fresh: () => boolean,
+) {
+  const arrived = Atom.make((get) => {
+    const value = get(snapshot);
+    return value?.message ? value : null;
+  });
+  let waited = false;
+  const awaitArrival = async () => {
+    if (waited || signal.aborted) return false;
+    waited = true;
+    const grace = new AbortController();
+    const timer = setTimeout(() => grace.abort(), MENTION_ARRIVAL_GRACE_MS);
+    const value = await waitForSettledThread(
+      registry,
+      arrived,
+      AbortSignal.any([signal, grace.signal]),
+    );
+    clearTimeout(timer);
+    return value !== null;
+  };
+  return {
+    readThread: async () => {
+      const value = await waitForSettledThread(registry, snapshot, signal);
+      if (value?.message !== null || value.loadFailed) return value;
+      if (value.hasMoreHistory && (waited || !fresh())) return value;
+      await awaitArrival();
+      return signal.aborted ? null : waitForSettledThread(registry, snapshot, signal);
+    },
+    loadThrough: async (): ReturnType<LoadThrough> => {
+      const result = await loadThrough();
+      if (result._tag !== "noop" && result._tag !== "error") return result;
+      return (await awaitArrival()) ? { _tag: "loaded" } : result;
+    },
+  };
+}
+
 const mentionHistory = Atom.family((request: MentionRequest) => {
   const ref = { environmentId: request.environmentId, threadId: request.threadId };
   const snapshot = Atom.make((get) => {
@@ -129,26 +182,49 @@ const mentionHistory = Atom.family((request: MentionRequest) => {
     // The shared paging procedure accepts assistant messages; mentions target human messages.
     return value?.message === "other" ? { ...value, message: "assistant" as const } : value;
   });
+  const fresh = (registry: AtomRegistry.AtomRegistry) => {
+    const rows = AsyncResult.value(
+      registry.get(mentions({ environmentId: request.environmentId, input: {} })),
+    );
+    const createdAt = Option.getOrNull(rows)?.find(
+      (row) => row.threadId === request.threadId && row.messageId === request.messageId,
+    )?.createdAt;
+    const updatedAt = registry.get(environmentThreadDetails.updatedAtAtom(ref));
+    return (
+      createdAt !== undefined &&
+      updatedAt !== null &&
+      Date.parse(createdAt) > DateTime.toEpochMillis(updatedAt)
+    );
+  };
   return Atom.make((get): CitedHistory => {
     const controller = new AbortController();
     get.addFinalizer(() => controller.abort());
     void loadCitedHistory({
       signal: controller.signal,
-      readThread: () => waitForSettledThread(get.registry, snapshot, controller.signal),
-      loadThrough: async () => {
-        const result = await runAtomCommand(
-          get.registry,
-          threadEnvironment.loadEarlierHistory,
-          {
-            environmentId: request.environmentId,
-            input: { threadId: request.threadId, throughEntryId: request.messageId, detach: true },
-          },
-          { label: "load mentioned message", reportFailure: false },
-        );
-        return result._tag === "Success"
-          ? result.value
-          : { _tag: "error", message: m(msg("Could not load message.")) };
-      },
+      ...mentionHistoryReadersFork(
+        get.registry,
+        snapshot,
+        controller.signal,
+        async () => {
+          const result = await runAtomCommand(
+            get.registry,
+            threadEnvironment.loadEarlierHistory,
+            {
+              environmentId: request.environmentId,
+              input: {
+                threadId: request.threadId,
+                throughEntryId: request.messageId,
+                detach: true,
+              },
+            },
+            { label: "load mentioned message", reportFailure: false },
+          );
+          return result._tag === "Success"
+            ? result.value
+            : { _tag: "error", message: m(msg("Could not load message.")) };
+        },
+        () => fresh(get.registry),
+      ),
     }).then((result) => {
       if (result._tag !== "aborted") get.setSelf({ _tag: result._tag });
     });
