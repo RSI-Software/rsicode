@@ -419,7 +419,7 @@ function ColleagueRow(props: {
   const remove = async () => {
     const confirmed = await requestConfirmDialog(
       gt(
-        "Remove {name}?\nThey lose every thread shared with them, and their machine forgets yours.",
+        "Remove {name}?\nThey lose every thread shared with them, on every machine of theirs, and each one is asked to forget yours.",
         { name: colleague.name },
       ),
       { variant: "destructive" },
@@ -434,12 +434,13 @@ function ColleagueRow(props: {
       result.value.endedThere
         ? {
             type: "success",
-            title: gt("Removed {name} on both machines", { name: colleague.name }),
+            title: gt("Removed {name}", { name: colleague.name }),
+            description: gt("Their machines that answered forgot you too."),
           }
         : {
             type: "warning",
-            title: gt("Removed here; {name}'s machine was unreachable", { name: colleague.name }),
-            description: gt("Their access here has ended. Their machine still lists you."),
+            title: gt("Removed here; {name}'s machines were unreachable", { name: colleague.name }),
+            description: gt("Their access here has ended. Their machines still list you."),
           },
     );
   };
