@@ -56,6 +56,8 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { toastManager } from "../ui/toast";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
+import { GitHubAccountRowFork } from "./GitHubAccountRow.fork";
+import { PersonAvatarFork } from "./PersonAvatar.fork";
 import {
   colleagueAttachFailuresAtomFork,
   colleaguesAtom,
@@ -425,7 +427,10 @@ function ColleagueRow(props: {
     <div className={ITEM_ROW_CLASSNAME}>
       <div className={ITEM_ROW_INNER_CLASSNAME}>
         <div className="min-w-0 flex-1 space-y-1">
-          <h3 className="text-sm font-medium text-foreground wrap-anywhere">{colleague.name}</h3>
+          <h3 className="flex items-center gap-2 text-sm font-medium text-foreground wrap-anywhere">
+            <PersonAvatarFork name={colleague.name} githubLogin={colleague.githubLogin} size={20} />
+            {colleague.name}
+          </h3>
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             {inbound === null ? null : (
               <LinkStatusItem
@@ -499,6 +504,7 @@ export function ColleaguesSettingsFork(props: {
   return (
     <SettingsSection {...searchableSetting("colleagues")}>
       <DisplayNameRow environmentId={props.environmentId} />
+      <GitHubAccountRowFork environmentId={props.environmentId} />
       <InviteColleagueRow environmentId={props.environmentId} />
       {colleagues.length === 0 ? (
         <div className={ITEM_ROW_CLASSNAME}>

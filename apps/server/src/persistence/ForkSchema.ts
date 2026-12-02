@@ -34,6 +34,8 @@ const FORK_COLUMNS: ReadonlyArray<{
   { table: "fork_colleague_outbox", column: "attachments_json", definition: "TEXT" },
   // Until when one sender holds a queued message to deliver it; null while no one does.
   { table: "fork_colleague_outbox", column: "claimed_until", definition: "TEXT" },
+  // The GitHub login a saved colleague linked, for their picture; null when they linked none.
+  { table: "fork_colleagues", column: "github_login", definition: "TEXT" },
 ];
 
 /**

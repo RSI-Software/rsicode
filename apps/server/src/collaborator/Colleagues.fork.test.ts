@@ -120,6 +120,8 @@ interface Server {
   readonly appConnects: (subject: string) => Effect.Effect<void>;
   /** Saves a display name in Settings → Sharing & access. */
   readonly goBy: (name: string) => Effect.Effect<void>;
+  /** Links a GitHub login in Settings → Sharing & access; an empty one unlinks it. */
+  readonly linkGitHub: (login: string) => Effect.Effect<void>;
   /** Takes one per colleague's name this server has heard and answered. */
   readonly heardNames: Queue.Queue<void>;
   readonly colleagues: Colleagues.ColleaguesFork["Service"];
@@ -264,9 +266,15 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     getThreadShell: (threadId) => Effect.succeed(threadShell(threadId)),
   });
   const displayName = yield* Ref.make<string | undefined>(undefined);
+  const githubLogin = yield* Ref.make<string | undefined>(undefined);
   const settingsChanged = yield* PubSub.unbounded<ServerSettings>();
-  const currentSettings = Ref.get(displayName).pipe(
-    Effect.map((name) => ({ displayNameFork: name }) as ServerSettings),
+  const currentSettings = Effect.all([Ref.get(displayName), Ref.get(githubLogin)]).pipe(
+    Effect.map(
+      ([name, login]) => ({ displayNameFork: name, githubLoginFork: login }) as ServerSettings,
+    ),
+  );
+  const publishSettings = currentSettings.pipe(
+    Effect.flatMap((value) => PubSub.publish(settingsChanged, value)),
   );
   const settings = Layer.mock(ServerSettingsService)({
     getSettings: currentSettings,
@@ -316,11 +324,8 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
         type: "clientUpserted",
         clientSession: { subject, connected: true } as never,
       }),
-    goBy: (name) =>
-      Ref.set(displayName, name).pipe(
-        Effect.andThen(currentSettings),
-        Effect.flatMap((value) => PubSub.publish(settingsChanged, value)),
-      ),
+    goBy: (name) => Ref.set(displayName, name).pipe(Effect.andThen(publishSettings)),
+    linkGitHub: (login) => Ref.set(githubLogin, login).pipe(Effect.andThen(publishSettings)),
     heardNames: yield* Queue.unbounded<void>(),
     colleagues: Context.get(context, Colleagues.ColleaguesFork),
     shares: Context.get(context, CollaboratorShares.CollaboratorSharesFork),
@@ -664,6 +669,22 @@ it.effect("a display name reaches the other side, shares included, even one miss
       yield* host.appConnects("colleague:sam");
       yield* Queue.take(sam.heardNames);
       assert.strictEqual((yield* sam.colleagues.list)[0]?.name, "Jo Lee");
+    }),
+  ),
+);
+
+it.effect("a linked GitHub login reaches the other side, and unlinking clears it there", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+
+      yield* sam.linkGitHub("sam-lee");
+      yield* Queue.take(host.heardNames);
+      assert.strictEqual((yield* host.colleagues.list)[0]?.githubLogin, "sam-lee");
+
+      yield* sam.linkGitHub("");
+      yield* Queue.take(host.heardNames);
+      assert.isUndefined((yield* host.colleagues.list)[0]?.githubLogin);
     }),
   ),
 );

@@ -1,6 +1,6 @@
 // Fork-only (colleague-collab): the name this server's owner goes by with colleagues and in shared
 // threads. Settings → Sharing & access sets it; unset, it is git's user.name.
-import { CollaboratorNameFork } from "@t3tools/contracts";
+import { CollaboratorNameFork, GitHubLoginFork } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -46,6 +46,30 @@ export const makeOwnNameFork = Effect.gen(function* () {
       Effect.map((stream) =>
         stream.pipe(
           Stream.mapEffect((value) => pick(value.displayNameFork)),
+          Stream.changes,
+        ),
+      ),
+    ),
+  };
+});
+
+const isLogin = Schema.is(GitHubLoginFork);
+const linked = (login: string | undefined) =>
+  login !== undefined && isLogin(login) ? login : undefined;
+
+/** The GitHub login this server's owner linked in Settings for their picture; none unless set. */
+export const makeOwnGitHubLoginFork = Effect.gen(function* () {
+  const settings = yield* ServerSettings.ServerSettingsService;
+  return {
+    current: settings.getSettings.pipe(
+      Effect.map((value) => linked(value.githubLoginFork)),
+      Effect.orElseSucceed(() => undefined),
+    ),
+    /** The login after each later settings change, only when it changed. */
+    changes: settings.subscribeChanges.pipe(
+      Effect.map((stream) =>
+        stream.pipe(
+          Stream.map((value) => linked(value.githubLoginFork)),
           Stream.changes,
         ),
       ),

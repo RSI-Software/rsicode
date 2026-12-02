@@ -1,6 +1,6 @@
 // Fork-only (colleague-collab): saved colleagues on a server, and the names they go by here.
 import { createEnvironmentRpcSubscriptionAtomFamily } from "@t3tools/client-runtime/state/runtime";
-import { type EnvironmentId, WS_METHODS } from "@t3tools/contracts";
+import { type ColleagueFork, type EnvironmentId, WS_METHODS } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -39,24 +39,38 @@ export const colleagueAttachFailuresAtomFork = Atom.make<ReadonlyMap<Environment
   new Map(),
 ).pipe(Atom.keepAlive);
 
-type Names = ReadonlyMap<EnvironmentId, string>;
-const sameNames = (a: Names, b: Names) =>
-  a.size === b.size && [...a].every(([environmentId, name]) => b.get(environmentId) === name);
+const sameEntries = <K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>) =>
+  a.size === b.size && [...a].every(([key, value]) => b.get(key) === value);
+
+/** The colleagues saved on this app's own server, as a map kept stable while its entries hold. */
+const primaryColleaguesMap = <K, V>(entry: (colleague: ColleagueFork) => readonly [K, V] | null) =>
+  Atom.make((get): ReadonlyMap<K, V> => {
+    const primary = get(primaryEnvironmentIdAtom);
+    const colleagues =
+      primary !== null && colleaguesServedFork(get(environmentServerConfigsAtom), primary)
+        ? AsyncResult.getOrElse(get(colleaguesAtom(primary)), () => [])
+        : [];
+    const next = new Map<K, V>();
+    for (const colleague of colleagues) {
+      const found = entry(colleague);
+      if (found !== null) next.set(...found);
+    }
+    const previous = Option.getOrNull(get.self<ReadonlyMap<K, V>>());
+    return previous !== null && sameEntries(next, previous) ? previous : next;
+  });
 
 /**
  * The name each colleague saved on this app's own server goes by, by their environment. It names
  * them wherever their environment shows. Kept stable while the names hold, as server configs churn.
  */
-export const colleagueNamesAtomFork = Atom.make((get): Names => {
-  const primary = get(primaryEnvironmentIdAtom);
-  const colleagues =
-    primary !== null && colleaguesServedFork(get(environmentServerConfigsAtom), primary)
-      ? AsyncResult.getOrElse(get(colleaguesAtom(primary)), () => [])
-      : [];
-  const names: Names = new Map(colleagues.map(({ environmentId, name }) => [environmentId, name]));
-  const previous = Option.getOrNull(get.self<Names>());
-  return previous !== null && sameNames(names, previous) ? previous : names;
-});
+export const colleagueNamesAtomFork = primaryColleaguesMap<EnvironmentId, string>(
+  ({ environmentId, name }) => [environmentId, name],
+);
+
+/** @public The GitHub login each colleague on this app's own server linked, by their subject. */
+export const colleagueGitHubLoginsAtomFork = primaryColleaguesMap<string, string>(
+  ({ subject, githubLogin }) => (githubLogin === undefined ? null : [subject, githubLogin]),
+);
 
 /** The catalog's environment identities, each colleague's labelled with their name. */
 export const namedIdentitiesAtomFork = Atom.make((get) => {
