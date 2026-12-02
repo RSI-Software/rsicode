@@ -913,7 +913,7 @@ it.effect("an agent reads a colleague it names, refused plainly where their serv
         sam.colleagues.queueFromAgent({ colleague: "jo", threadId, text: "hello" }),
       );
       threadReadsMissing.delete(host.origin);
-      assert.include(outdated.message, "update");
+      assert.deepInclude(outdated, { _tag: "ColleagueRemoteErrorFork", routeMissing: true });
       // Where the user may not read, their agent may not send: nothing waits to go.
       yield* Effect.flip(
         sam.colleagues.queueFromAgent({ colleague: "jo", threadId, text: "hello" }),

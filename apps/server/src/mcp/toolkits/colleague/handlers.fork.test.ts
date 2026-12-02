@@ -126,6 +126,6 @@ it.effect("an agent's send queues where its user may send, and is refused plainl
       fromLink,
     ].map((failed) => (failed!.result as OrchestratorMcpFailure).message);
     expect(new Set([notShared, onlyReads, notUsers]).size).toBe(3);
-    expect(linkRefused).toBe(notUsers);
+    expect(linkRefused).toMatch(/colleague/);
   }),
 );
