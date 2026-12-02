@@ -1,12 +1,12 @@
 import { translatableError } from "@t3tools/client-runtime/errors";
 import { CollaboratorMessageBusyErrorFork, ThreadId } from "@t3tools/contracts";
-import { decodeMsg, msg } from "gt-react";
+import { mFallback, msg, type Msg } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { MessageResolver } from "~/i18n/messages";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
 
-const german = ((message: string) => `de:${decodeMsg(message)}`) as MessageResolver;
+const german = ((message: string | Msg) => `de:${mFallback(message)}`) as MessageResolver;
 
 describe("collaboratorErrorTextFork", () => {
   it("shows a collaborator failure in the viewer's language, not its English message", () => {

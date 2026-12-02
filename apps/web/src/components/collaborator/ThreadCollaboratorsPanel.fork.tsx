@@ -41,7 +41,7 @@ export function ColleagueThreadArtifactsFork({
   return show && artifacts?.length ? (
     <ThreadDetailsSection
       headingId="thread-details-artifacts-heading"
-      title={gt("Artifacts")}
+      title={gt`Artifacts`}
       showHeading={false}
     >
       <div className="flex flex-col">
@@ -107,7 +107,7 @@ function ThreadCollaboratorsList({
   return (
     <ThreadDetailsSection
       headingId="thread-details-collaborators-heading"
-      title={gt("Collaborators")}
+      title={gt`Collaborators`}
       actions={
         readOnly ? undefined : (
           <Tooltip>
@@ -117,20 +117,20 @@ function ThreadCollaboratorsList({
                   size="icon-xs"
                   variant="ghost"
                   part="icon"
-                  aria-label={gt("Share with collaborator")}
+                  aria-label={gt`Share with collaborator`}
                   onClick={() => openCollaboratorShareDialog({ environmentId, threadId })}
                 >
                   <UserPlusIcon className="size-3.5" />
                 </ThreadDetailsControl>
               }
             />
-            <TooltipPopup>{gt("Share with collaborator")}</TooltipPopup>
+            <TooltipPopup>{gt`Share with collaborator`}</TooltipPopup>
           </Tooltip>
         )
       }
     >
       <ul className="m-0 list-none p-0">
-        {host === undefined ? null : person("host", host, gt("Host"))}
+        {host === undefined ? null : person("host", host, gt`Host`)}
         {sharedWith.map((collaborator) =>
           person(
             collaborator.subject,
@@ -143,9 +143,7 @@ function ThreadCollaboratorsList({
                     <Switch
                       checked={collaborator.access === "send"}
                       disabled={busySubject !== null}
-                      aria-label={gt("Let {name} send without approval", {
-                        name: collaborator.name,
-                      })}
+                      aria-label={gt`Let ${{ name: collaborator.name }} send without approval`}
                       onCheckedChange={(send) =>
                         void changeAccess(collaborator.subject, send ? "send" : "approve")
                       }
@@ -154,8 +152,8 @@ function ThreadCollaboratorsList({
                 />
                 <TooltipPopup side="left">
                   {collaborator.access === "send"
-                    ? gt("Turn off to approve each message first")
-                    : gt("Turn on to let messages reach the agent at once")}
+                    ? gt`Turn off to approve each message first`
+                    : gt`Turn on to let messages reach the agent at once`}
                 </TooltipPopup>
               </Tooltip>
             ),

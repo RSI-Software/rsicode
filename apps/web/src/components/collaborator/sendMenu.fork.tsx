@@ -63,7 +63,7 @@ export function ComposerSendMenuFork({
             size="icon-xs"
             variant="ghost-muted"
             disabled={disabled}
-            aria-label={gt("More ways to send")}
+            aria-label={gt`More ways to send`}
           />
         }
       >
@@ -72,7 +72,7 @@ export function ComposerSendMenuFork({
       <MenuPopup side="top" align="end">
         <MenuItem disabled={disabled} onClick={() => sendForcedFork(targetKey, submit)}>
           <MessageCircleQuestionIcon />
-          {gt("Ask the agent")}
+          {gt`Ask the agent`}
         </MenuItem>
       </MenuPopup>
     </Menu>

@@ -16,7 +16,7 @@ import {
   sanitizeComposerContextLabel,
 } from "@t3tools/shared/composerContextReferences";
 
-import { decodeMsg, msg } from "gt-react";
+import { msg } from "gt-react";
 
 import type { ComposerThreadDraftState } from "~/composerDraftStore";
 import type { MessageResolver } from "~/i18n/messages";
@@ -70,7 +70,7 @@ export function draftChipLabelFork(
   { kind, label }: { readonly kind: string; readonly label: string },
   resolve: MessageResolver,
 ): string {
-  if (kind === "preview-annotation" && label === decodeMsg(PREVIEW_ANNOTATION)) {
+  if (kind === "preview-annotation" && label === PREVIEW_ANNOTATION) {
     return resolve(PREVIEW_ANNOTATION);
   }
   const range = kind === "review-comment" ? ENGLISH_DIFF_RANGE.exec(label) : null;
@@ -80,20 +80,16 @@ export function draftChipLabelFork(
     return before === undefined
       ? label
       : file +
-          resolve(
-            msg("L{start} (before)", { $context: "line in the old version of a diff", start }),
-          );
+          resolve(msg({ context: "line in the old version of a diff" })`L${{ start }} (before)`);
   }
   return (
     file +
     (before === undefined
-      ? resolve(msg("L{start} to L{end}", { $context: "line range in a diff", start, end }))
+      ? resolve(msg({ context: "line range in a diff" })`L${{ start }} to L${{ end }}`)
       : resolve(
-          msg("L{start} to L{end} (before)", {
-            $context: "line range in the old version of a diff",
-            start,
-            end,
-          }),
+          msg({
+            context: "line range in the old version of a diff",
+          })`L${{ start }} to L${{ end }} (before)`,
         ))
   );
 }

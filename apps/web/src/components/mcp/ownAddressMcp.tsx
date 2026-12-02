@@ -34,10 +34,7 @@ export function OwnAddressNote({ environment }: { readonly environment: Environm
   if (url === null || new URL(url).protocol === "https:") return null;
   return (
     <p className="mt-3 text-xs text-muted-foreground">
-      {gt(
-        "T3 Connect is off in this build. Cloud apps like Claude and Poke cannot reach {url}. Use an app on this computer, or an https route such as Tailscale HTTPS.",
-        { url },
-      )}
+      {gt`T3 Connect is off in this build. Cloud apps like Claude and Poke cannot reach ${{ url }}. Use an app on this computer, or an https route such as Tailscale HTTPS.`}
     </p>
   );
 }

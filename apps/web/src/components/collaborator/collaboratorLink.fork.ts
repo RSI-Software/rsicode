@@ -66,8 +66,8 @@ export function useCollaboratorLinkPairingFork() {
     toastManager.add(
       stackedThreadToast({
         type: "error",
-        title: gt("Could not open the shared thread"),
-        description: collaboratorErrorTextFork(error) ?? gt("Failed to reach the host."),
+        title: gt`Could not open the shared thread`,
+        description: collaboratorErrorTextFork(error) ?? gt`Failed to reach the host.`,
       }),
     );
   const router = useRouter();
@@ -89,17 +89,10 @@ export function useCollaboratorLinkPairingFork() {
     // The link names its host unverified, so the real origin always shows beside it.
     const origin = hostName === undefined ? where : `${hostName} (${where})`;
     const question = !threadId
-      ? gt("Save {origin} as a colleague? You then share threads with each other without a link.", {
-          origin,
-        })
+      ? gt`Save ${{ origin }} as a colleague? You then share threads with each other without a link.`
       : invite
-        ? gt(
-            "Open the thread shared with you from {origin}, and save them as a colleague? Your messages run on their machine.",
-            { origin },
-          )
-        : gt("Open the thread shared with you from {origin}? Your messages run on their machine.", {
-            origin,
-          });
+        ? gt`Open the thread shared with you from ${{ origin }}, and save them as a colleague? Your messages run on their machine.`
+        : gt`Open the thread shared with you from ${{ origin }}? Your messages run on their machine.`;
     // An invite that names nobody would save its host under their machine's label.
     const askName = invite !== undefined && hostName === undefined;
     const sharerName = askName ? await requestColleagueNameFork(question) : hostName;
@@ -117,8 +110,8 @@ export function useCollaboratorLinkPairingFork() {
     if (!threadId) return true;
     toastManager.add({
       type: "success",
-      title: gt("Shared thread added"),
-      description: gt("It sits in your sidebar beside your own threads."),
+      title: gt`Shared thread added`,
+      description: gt`It sits in your sidebar beside your own threads.`,
     });
     await router.navigate({
       to: "/$environmentId/$threadId",

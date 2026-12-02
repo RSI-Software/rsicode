@@ -112,7 +112,7 @@ function MentionAttentionFork({
         variant="ghost"
         size="icon-xs"
         disabled={!canRead}
-        aria-label={gt("Dismiss mention")}
+        aria-label={gt`Dismiss mention`}
         onClick={() => {
           void read({
             environmentId,

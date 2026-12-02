@@ -214,8 +214,8 @@ async function toggleColleagueShareFork(
         ? {
             type: "success",
             title: target.shared
-              ? m(msg("Stopped sharing with {name}", { name }))
-              : m(msg("Shared with {name}", { name })),
+              ? m(msg`Stopped sharing with ${{ name }}`)
+              : m(msg`Shared with ${{ name }}`),
             description: target.shared
               ? m(msg("Their copy freezes, marked Disconnected from host."))
               : m(msg("It shows in their sidebar now. No link needed.")),
@@ -223,8 +223,8 @@ async function toggleColleagueShareFork(
         : {
             type: "error",
             title: target.shared
-              ? m(msg("Could not stop sharing with {name}", { name }))
-              : m(msg("Could not share with {name}", { name })),
+              ? m(msg`Could not stop sharing with ${{ name }}`)
+              : m(msg`Could not share with ${{ name }}`),
             description:
               collaboratorErrorTextFork(squashAtomCommandFailure(result)) ??
               m(msg("An error occurred.")),

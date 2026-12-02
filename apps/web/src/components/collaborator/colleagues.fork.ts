@@ -118,12 +118,12 @@ export function useSaveColleagueFork() {
       const toastId = toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: gt("Could not save {name} as a colleague", { name }),
+          title: gt`Could not save ${{ name }} as a colleague`,
           description,
           ...(canRetry && {
             timeout: 0,
             actionProps: {
-              children: gt("Retry"),
+              children: gt`Retry`,
               onClick: () => {
                 toastManager.close(toastId);
                 void saveColleague(sharer, colleagueInvite, name);
@@ -133,12 +133,9 @@ export function useSaveColleagueFork() {
         }),
       );
     };
-    if (!sharerKnown) return fail(gt("{name} did not answer in time.", { name }));
+    if (!sharerKnown) return fail(gt`${{ name }} did not answer in time.`);
     if (!colleaguesServedFork(configs, sharer)) {
-      return fail(
-        gt("{name} runs a T3 Code version that cannot save colleagues.", { name }),
-        false,
-      );
+      return fail(gt`${{ name }} runs a T3 Code version that cannot save colleagues.`, false);
     }
     const invited = await invite({
       environmentId: own,
@@ -146,7 +143,7 @@ export function useSaveColleagueFork() {
     });
     // A link to a sharer already in the catalog reconnects them; their old config is already known.
     if (invited._tag === "Success" && !(await sharerConnected(sharer))) {
-      return fail(gt("{name} did not answer in time.", { name }));
+      return fail(gt`${{ name }} did not answer in time.`);
     }
     const saved =
       invited._tag === "Success"
@@ -175,14 +172,11 @@ export function useSaveColleagueFork() {
       const toastId = toastManager.add(
         stackedThreadToast({
           type: "warning",
-          title: gt("Saved {name}, but they can't reach you", { name: savedName }),
-          description: gt(
-            "{name}'s machine can't open {url}, so threads you share won't reach them.",
-            { name: savedName, url: returnUrl },
-          ),
+          title: gt`Saved ${{ name: savedName }}, but they can't reach you`,
+          description: gt`${{ name: savedName }}'s machine can't open ${{ url: returnUrl }}, so threads you share won't reach them.`,
           timeout: 0,
           actionProps: {
-            children: gt("Retry"),
+            children: gt`Retry`,
             onClick: () => {
               toastManager.close(toastId);
               void saveColleague(sharer, colleagueInvite, name);
@@ -286,8 +280,8 @@ function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
       if (warnedSaves.delete(colleague.environmentId)) continue;
       toastManager.add({
         type: "success",
-        title: gt("Saved {name} as a colleague", { name: colleague.name }),
-        description: gt("Threads you share with each other now appear without a new link."),
+        title: gt`Saved ${{ name: colleague.name }} as a colleague`,
+        description: gt`Threads you share with each other now appear without a new link.`,
       });
     }
     seen.current = new Set(saves);
@@ -302,8 +296,8 @@ function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
         closeColleagueInboxFork(colleague.environmentId);
         toastManager.add({
           type: "info",
-          title: gt("{name} is no longer a colleague", { name: colleague.name }),
-          description: gt("Threads shared between you are gone from this app."),
+          title: gt`${{ name: colleague.name }} is no longer a colleague`,
+          description: gt`Threads shared between you are gone from this app.`,
         });
       },
     });

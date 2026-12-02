@@ -123,16 +123,14 @@ function useShareLabelFork() {
   return (share: SharedCardFork) => {
     if ("sharedWith" in share) {
       const { colleagues, guests } = share.sharedWith;
-      const names = [...colleagues, ...guests.map((name) => gt("{name} (guest)", { name }))].join(
-        ", ",
-      );
+      const names = [...colleagues, ...guests.map((name) => gt`${{ name }} (guest)`)].join(", ");
       return share.team
-        ? gt("Shared with {names} and all colleagues", { names })
-        : gt("Shared with {names}", { names });
+        ? gt`Shared with ${{ names }} and all colleagues`
+        : gt`Shared with ${{ names }}`;
     }
-    if (share.viaTeam) return gt("Team project");
+    if (share.viaTeam) return gt`Team project`;
     const from = share.from ?? share.host;
-    return from === null ? gt("Shared with you") : gt("Shared by {name}", { name: from });
+    return from === null ? gt`Shared with you` : gt`Shared by ${{ name: from }}`;
   };
 }
 
@@ -186,7 +184,7 @@ export function ThreadHoverCardSharingFork({
           </span>
         ) : (
           <span className="min-w-0 truncate text-muted-foreground">
-            {share.viaTeam ? gt("Team project") : gt("Shared with you")}
+            {share.viaTeam ? gt`Team project` : gt`Shared with you`}
           </span>
         )}
       </div>
@@ -205,7 +203,7 @@ export function ThreadHoverCardSharingFork({
         guests={guests.length > 0}
       />
       <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-        {share.team ? <span className="text-muted-foreground">{gt("All colleagues")}</span> : null}
+        {share.team ? <span className="text-muted-foreground">{gt`All colleagues`}</span> : null}
         {people.map(({ name, guest }, index) => (
           <span
             // oxlint-disable-next-line react/no-array-index-key -- two people can share a name

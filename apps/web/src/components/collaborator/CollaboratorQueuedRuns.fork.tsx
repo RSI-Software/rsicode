@@ -9,7 +9,7 @@ import {
   replaceComposerContextReferences,
 } from "@t3tools/shared/composerContextReferences";
 import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
-import { T, useGT } from "gt-react";
+import { part, plural, T, useGT } from "gt-react";
 import { Clock3Icon, PencilIcon, XIcon } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
@@ -106,17 +106,12 @@ function CollaboratorQueuedRuns<
   };
   return (
     <section
-      aria-label={gt(
-        "{count, plural, one {{count} queued message} other {{count} queued messages}}",
-        { count: items.length },
-      )}
+      aria-label={gt`${plural({ count: items.length }, { one: part`${{ count: items.length }} queued message`, other: part`${{ count: items.length }} queued messages` })}`}
       data-thread-queue="true"
       className="relative mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-2 pb-4"
     >
       <span className="sr-only" aria-live="polite">
-        {gt("{count, plural, one {{count} queued} other {{count} queued}}", {
-          count: items.length,
-        })}
+        {gt`${plural({ count: items.length }, { one: part`${{ count: items.length }} queued`, other: part`${{ count: items.length }} queued` })}`}
       </span>
       <ol className="flex flex-col items-end gap-3">
         {items.map((item, position) => {
@@ -147,10 +142,7 @@ function CollaboratorQueuedRuns<
             <li
               key={item.key}
               data-message-id={item.messageId ?? undefined}
-              aria-label={gt("Queued message {position} of {total}, not sent", {
-                position: position + 1,
-                total: items.length,
-              })}
+              aria-label={gt`Queued message ${{ position: position + 1 }} of ${{ total: items.length }}, not sent`}
               aria-current={isEditing ? "true" : undefined}
               className="group/queued flex w-full flex-col items-end gap-1"
             >
@@ -180,7 +172,7 @@ function CollaboratorQueuedRuns<
                     <Button
                       size="xs"
                       variant="ghost"
-                      aria-label={gt("Cancel editing queued message")}
+                      aria-label={gt`Cancel editing queued message`}
                       onClick={rowProps.onCancelEdit}
                     >
                       <T>Cancel</T>
@@ -194,7 +186,7 @@ function CollaboratorQueuedRuns<
                         <Button
                           size="icon-xs"
                           variant="ghost-muted"
-                          aria-label={gt("Edit queued message")}
+                          aria-label={gt`Edit queued message`}
                           disabled={busyRunId !== null || rowProps.editBlockedReason !== null}
                           onClick={() => rowProps.onEditQueuedRun(ownRun)}
                         >
@@ -202,7 +194,7 @@ function CollaboratorQueuedRuns<
                         </Button>
                       </TooltipTrigger>
                       <TooltipPopup>
-                        {rowProps.editBlockedReason ?? gt("Edit in the composer")}
+                        {rowProps.editBlockedReason ?? gt`Edit in the composer`}
                       </TooltipPopup>
                     </Tooltip>
                     <Tooltip>
@@ -211,7 +203,7 @@ function CollaboratorQueuedRuns<
                           <Button
                             size="icon-xs"
                             variant="ghost-muted"
-                            aria-label={gt("Remove queued message")}
+                            aria-label={gt`Remove queued message`}
                             disabled={busyRunId !== null}
                             onClick={() => void remove(ownRun.runId)}
                           />

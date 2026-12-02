@@ -231,11 +231,11 @@ function DraftPreview({ typist }: { readonly typist: CollaboratorTypistFork }) {
   const caption =
     draft === undefined
       ? name === undefined
-        ? gt("The host is typing…")
-        : gt("{name} is typing…", { name })
+        ? gt`The host is typing…`
+        : gt`${{ name }} is typing…`
       : name === undefined
-        ? gt("The host is writing")
-        : gt("{name} is writing", { name });
+        ? gt`The host is writing`
+        : gt`${{ name }} is writing`;
   return (
     <figure className="flex min-w-0 flex-col gap-1 rounded-xl border border-dashed border-border bg-background px-3 py-2">
       <figcaption className="text-muted-foreground text-xs">{caption}</figcaption>
@@ -254,10 +254,7 @@ function DraftPreview({ typist }: { readonly typist: CollaboratorTypistFork }) {
             <li key={index} className="flex min-w-0">
               <Badge variant="secondary" size="sm" className="max-w-56">
                 <span className="min-w-0 truncate">
-                  {gt("{kind}: {label}", {
-                    kind: kindName(chip.kind, messages),
-                    label: draftChipLabelFork(chip, messages),
-                  })}
+                  {gt`${{ kind: kindName(chip.kind, messages) }}: ${{ label: draftChipLabelFork(chip, messages) }}`}
                 </span>
               </Badge>
             </li>

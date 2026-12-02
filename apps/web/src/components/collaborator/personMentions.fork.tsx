@@ -70,14 +70,14 @@ export function usePersonMentionItemsFork(
   ).data;
   if (!shares || query === null) return [];
   const needle = query.trim().toLocaleLowerCase();
-  return mentionPeopleFork(thread, shares, gt("Owner"))
+  return mentionPeopleFork(thread, shares, gt`Owner`)
     .filter((person) => person.name.toLocaleLowerCase().includes(needle))
     .map((person) => ({
       id: `person:${person.subject}`,
       type: "person-fork",
       subject: person.subject,
       label: person.name,
-      description: gt("People"),
+      description: gt`People`,
     }));
 }
 

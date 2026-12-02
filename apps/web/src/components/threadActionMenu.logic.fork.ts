@@ -63,7 +63,7 @@ export function collaboratorShareMenuItems(
   return [
     {
       id: "share-with",
-      label: resolve(msg("Share with", { $context: "submenu of people to share the thread with" })),
+      label: resolve(msg({ context: "submenu of people to share the thread with" })`Share with`),
       icon: "user-plus",
       children: [
         ...colleagues.map((colleague) => ({
@@ -73,7 +73,7 @@ export function collaboratorShareMenuItems(
         })),
         {
           id: "share-collaborator",
-          label: resolve(msg("Someone new…", { $context: "share the thread with a new person" })),
+          label: resolve(msg({ context: "share the thread with a new person" })`Someone new…`),
           separatorBefore: true,
         },
       ],

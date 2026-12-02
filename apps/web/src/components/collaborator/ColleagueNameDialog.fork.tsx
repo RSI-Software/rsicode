@@ -77,24 +77,24 @@ function ColleagueNameDialog({ request }: { readonly request: NameRequest }) {
           }}
         >
           <DialogHeader>
-            <DialogTitle>{gt("Name this colleague")}</DialogTitle>
+            <DialogTitle>{gt`Name this colleague`}</DialogTitle>
             <DialogDescription>{request.question}</DialogDescription>
           </DialogHeader>
           <DialogPanel>
             <Input
               autoFocus
-              aria-label={gt("Colleague name")}
-              placeholder={gt("Name")}
+              aria-label={gt`Colleague name`}
+              placeholder={gt`Name`}
               value={name}
               onChange={(event) => setName(event.currentTarget.value)}
             />
           </DialogPanel>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => close()}>
-              {gt("Cancel")}
+              {gt`Cancel`}
             </Button>
             <Button type="submit" disabled={!isName(trimmed)}>
-              {gt("Save")}
+              {gt`Save`}
             </Button>
           </DialogFooter>
         </form>

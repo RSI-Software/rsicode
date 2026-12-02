@@ -9,7 +9,7 @@ import {
   type OrchestrationMessageContext,
 } from "@t3tools/contracts";
 import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
-import { T, useGT, Var } from "gt-react";
+import { part, plural, T, useGT, Var } from "gt-react";
 import { CheckIcon, CircleSlashIcon, ReplyIcon, XIcon } from "lucide-react";
 
 import { environmentSession } from "~/state/session";
@@ -37,7 +37,7 @@ export function AnsweredMessageFork({
       <div className="flex min-w-0 max-w-[80%] flex-col rounded-2xl border border-dashed border-border px-3 py-2 text-muted-foreground/70 text-sm">
         <p className="whitespace-pre-wrap wrap-anywhere">
           {message.asksAccessFork
-            ? gt("You asked for Can send")
+            ? gt`You asked for Can send`
             : assistantCitationsToPlainText(message.text)}
         </p>
       </div>
@@ -56,9 +56,9 @@ export function AnsweredMessageFork({
             <CircleSlashIcon aria-hidden className="size-3" />
           )}
           {granted ? (
-            gt("Granted by the host")
+            gt`Granted by the host`
           ) : message.asksAccessFork ? (
-            gt("Declined by the host")
+            gt`Declined by the host`
           ) : (
             <T>Dismissed by the host</T>
           )}
@@ -70,9 +70,7 @@ export function AnsweredMessageFork({
                 size="icon-xs"
                 variant="ghost-muted"
                 disabled={busy}
-                aria-label={
-                  message.asksAccessFork ? gt("Clear answer") : gt("Clear dismissed message")
-                }
+                aria-label={message.asksAccessFork ? gt`Clear answer` : gt`Clear dismissed message`}
                 onClick={onClear}
               />
             }
@@ -93,11 +91,8 @@ export function useWaitingListLabelFork(messages: ReadonlyArray<CollaboratorMess
   const gt = useGT();
   const count = messages.filter((message) => message.outcome === undefined).length;
   return count === 0
-    ? gt("Answered by the host")
-    : gt(
-        "{count, plural, one {{count} message waiting for the host} other {{count} messages waiting for the host}}",
-        { count },
-      );
+    ? gt`Answered by the host`
+    : gt`${plural({ count }, { one: part`${{ count }} message waiting for the host`, other: part`${{ count }} messages waiting for the host` })}`;
 }
 
 /** Beside a collaborator's message the host sent from the waiting list, on collaborators' screens. */

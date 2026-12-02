@@ -161,7 +161,7 @@ function CollaboratorShareDialog({
   // An older server lacks the live list and answers it with an unknown-request failure.
   const sharesUnserved = useEnvironmentQuerySelector(sharesAtom, AsyncResult.isFailure);
   const { copyToClipboard, isCopied } = useCopyToClipboard({
-    target: namedClipboardTarget(gt("collaborator link")),
+    target: namedClipboardTarget(gt`collaborator link`),
   });
   const [name, setName] = useState("");
   const [asColleague, setAsColleague] = useState(false);
@@ -192,7 +192,7 @@ function CollaboratorShareDialog({
     }
     if (isAtomCommandInterrupted(result)) return setState({ status: "idle" });
     fail(
-      m(msg("Could not share with {name}", { name: colleague.name })),
+      m(msg`Could not share with ${{ name: colleague.name }}`),
       squashAtomCommandFailure(result),
     );
   };
@@ -219,7 +219,7 @@ function CollaboratorShareDialog({
       setState({ status: "idle" });
       return;
     }
-    fail(gt("Could not create a collaborator link."), squashAtomCommandFailure(result));
+    fail(gt`Could not create a collaborator link.`, squashAtomCommandFailure(result));
   };
 
   const stopSharing = async (subject: string) => {
@@ -248,9 +248,9 @@ function CollaboratorShareDialog({
     >
       <DialogPopup className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{gt("Share with collaborator")}</DialogTitle>
+          <DialogTitle>{gt`Share with collaborator`}</DialogTitle>
           <DialogDescription>
-            {gt("Collaborators follow this thread live and message the agent under their name.")}
+            {gt`Collaborators follow this thread live and message the agent under their name.`}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -264,13 +264,13 @@ function CollaboratorShareDialog({
             >
               <Input
                 autoFocus
-                aria-label={gt("Collaborator name")}
-                placeholder={gt("Name")}
+                aria-label={gt`Collaborator name`}
+                placeholder={gt`Name`}
                 value={name}
                 onChange={(event) => setName(event.currentTarget.value)}
               />
               <Button type="submit" size="sm" disabled={!canShare || !validName || busy}>
-                {busy ? gt("Sharing...") : gt("Share")}
+                {busy ? gt`Sharing...` : gt`Share`}
               </Button>
             </form>
             <label className="-mt-2 flex items-center gap-2 text-sm">
@@ -279,7 +279,7 @@ function CollaboratorShareDialog({
                 disabled={busy}
                 onCheckedChange={(checked) => setAsColleague(checked === true)}
               />
-              {gt("Also save as colleague")}
+              {gt`Also save as colleague`}
             </label>
             {suggestions.colleagues.length > 0 ? (
               <div className="-mt-2 flex flex-wrap items-center gap-1.5 text-muted-foreground text-xs">
@@ -300,7 +300,7 @@ function CollaboratorShareDialog({
             ) : null}
             {suggestions.sharedBefore.length > 0 ? (
               <div className="-mt-2 flex flex-wrap items-center gap-1.5 text-muted-foreground text-xs">
-                <span>{gt("Shared before:")}</span>
+                <span>{gt`Shared before:`}</span>
                 {suggestions.sharedBefore.map((collaborator) => (
                   <Button
                     key={collaborator.subject}
@@ -317,32 +317,22 @@ function CollaboratorShareDialog({
             ) : null}
             {state.status === "shared" ? (
               <p role="status" className="text-sm">
-                {m(
-                  msg("{name} sees it in their sidebar now. No link needed.", { name: state.name }),
-                )}
+                {m(msg`${{ name: state.name }} sees it in their sidebar now. No link needed.`)}
               </p>
             ) : null}
             {state.status === "created" ? (
               <div className="flex flex-col gap-2">
                 <p className="text-sm">
                   {state.colleague
-                    ? gt(
-                        "Send {name} this link. Opening it in T3 Code opens the thread and saves you as each other's colleagues.",
-                        { name: state.collaboratorName },
-                      )
+                    ? gt`Send ${{ name: state.collaboratorName }} this link. Opening it in T3 Code opens the thread and saves you as each other's colleagues.`
                     : state.knownCollaborator
-                      ? gt(
-                          "{name} already sees it in their sidebar. For another device, send this link.",
-                          { name: state.collaboratorName },
-                        )
-                      : gt("Send {name} this link to open the thread in T3 Code.", {
-                          name: state.collaboratorName,
-                        })}
+                      ? gt`${{ name: state.collaboratorName }} already sees it in their sidebar. For another device, send this link.`
+                      : gt`Send ${{ name: state.collaboratorName }} this link to open the thread in T3 Code.`}
                 </p>
                 <div className="flex items-center gap-2">
                   <Input
                     readOnly
-                    aria-label={gt("Collaborator link")}
+                    aria-label={gt`Collaborator link`}
                     value={state.pairingUrl}
                     onFocus={(event) => event.currentTarget.select()}
                   />
@@ -352,12 +342,12 @@ function CollaboratorShareDialog({
                     onClick={() => copyToClipboard(state.pairingUrl)}
                   >
                     {isCopied ? <CheckIcon /> : <CopyIcon />}
-                    {isCopied ? gt("Copied") : gt("Copy")}
+                    {isCopied ? gt`Copied` : gt`Copy`}
                   </Button>
                 </div>
                 {state.localOnly ? (
                   <p role="status" className="text-warning text-xs">
-                    {gt("No public address found, so this link works only on your network.")}
+                    {gt`No public address found, so this link works only on your network.`}
                   </p>
                 ) : null}
               </div>
@@ -369,7 +359,7 @@ function CollaboratorShareDialog({
             ) : null}
             {sharesUnserved ? (
               <p role="status" className="text-muted-foreground text-xs">
-                {gt("Update T3 Code on this server to see who has access.")}
+                {gt`Update T3 Code on this server to see who has access.`}
               </p>
             ) : null}
             {sharedWith.length > 0 ? (
@@ -381,7 +371,7 @@ function CollaboratorShareDialog({
                   id="collaborator-access-heading"
                   className="font-medium text-muted-foreground text-xs"
                 >
-                  {gt("People with access")}
+                  {gt`People with access`}
                 </h3>
                 <ul className="flex flex-col">
                   {sharedWith.map((collaborator) => (
@@ -390,7 +380,7 @@ function CollaboratorShareDialog({
                       <span className="min-w-0 flex-1 truncate text-sm">{collaborator.name}</span>
                       <AccessSelect
                         value={collaborator.access}
-                        label={gt("{name}'s access", { name: collaborator.name })}
+                        label={gt`${{ name: collaborator.name }}'s access`}
                         disabled={!canShare}
                         onChange={(next) => void changeAccess(collaborator.subject, next)}
                       />
@@ -401,16 +391,14 @@ function CollaboratorShareDialog({
                               size="icon-xs"
                               variant="ghost-muted"
                               disabled={!canShare}
-                              aria-label={gt("Stop sharing with {name}", {
-                                name: collaborator.name,
-                              })}
+                              aria-label={gt`Stop sharing with ${{ name: collaborator.name }}`}
                               onClick={() => void stopSharing(collaborator.subject)}
                             />
                           }
                         >
                           <XIcon />
                         </TooltipTrigger>
-                        <TooltipPopup>{gt("Stop sharing")}</TooltipPopup>
+                        <TooltipPopup>{gt`Stop sharing`}</TooltipPopup>
                       </Tooltip>
                     </li>
                   ))}
@@ -421,7 +409,7 @@ function CollaboratorShareDialog({
         </DialogPanel>
         <DialogFooter>
           <Button size="sm" variant="outline" onClick={onClose} disabled={busy}>
-            {gt("Done")}
+            {gt`Done`}
           </Button>
         </DialogFooter>
       </DialogPopup>

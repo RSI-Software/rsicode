@@ -6171,15 +6171,6 @@
     },
     " e traga os arquivos locais que o git não rastreia."
   ],
-  "8cc15a6f70507c21": "Compartilhado com você",
-  "3b725f8fc56f81e0": [
-    "Compartilhado por ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "77494a56d6315a2e": "Clonar via",
   "1c7a3992dd8e38af": "Copiar arquivos ignorados",
   "7d4bb884e519b298": "Os arquivos são copiados depois que o clone termina. Pastas que o git ignora por inteiro, como node_modules, ficam de fora.",
@@ -6204,7 +6195,6 @@
   "c9b52596d9e065c0": "Pular",
   "3156e97be5954f86": "Worktree atual",
   "cd3933c4d1740135": "Worktree",
-  "beb2286a4d9c291d": "Checkout local",
   "b1c1e5a7e24221a9": ["Worktree anterior (", ["branch"], ")"],
   "f21a2cf51b1d4f5b": "Worktree anterior",
   "08313078e159e90b": "Selecionar ref",
@@ -7664,7 +7654,6 @@
   "5e26a7ec14a66804": ["Excluir a thread \"", ["title"], "\"?"],
   "58be89b53188dea6": "Isso apaga permanentemente o histórico de conversa desta thread.",
   "2713f967f437f01d": "Falha ao excluir a thread",
-  "2a75a0477e58f02c": ["Projetos: ", ["projects"]],
   "985e9f1dac7c604e": "Pesquisar projetos",
   "c5411f9b4e5753a8": "Pesquisar projetos...",
   "a39800db88f2d5c6": ["Configurações do projeto ", ["project"]],
@@ -11076,36 +11065,6 @@
   "d68b45e475008816": [["text"], " Mais na thread."],
   "463fcb12d9b63828": "Não foi possível aplicar a seleção de modelo",
   "7e29ccd5cb6fa639": ["A escolha de modelo não foi salva. ", ["detail"]],
-  "47290c89be393cdb": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Atualizando ", ["count"], " máquina"],
-        "other": ["Atualizando ", ["count"], " máquinas"]
-      }
-    ]
-  ],
-  "347da191c68aa9ea": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Não foi possível atualizar ", ["count"], " máquina"],
-        "other": ["Não foi possível atualizar ", ["count"], " máquinas"]
-      }
-    ]
-  ],
-  "445a26f24b421c06": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Atualização disponível para ", ["count"], " máquina"],
-        "other": ["Atualização disponível para ", ["count"], " máquinas"]
-      }
-    ]
-  ],
   "661ddbd3ed65717d": [["title"], ". Ver máquinas"],
   "e7c6cc381ebae7f4": ["Pronto para atualizar para ", ["version"]],
   "0a3e1d8a05d8e7be": "Reconecte esta máquina para atualizar",
@@ -11386,10 +11345,6 @@
   "03f60bfa49fac05f": [["environment"], " está offline"],
   "231ebd12f91c2ba1": "Tentar agora",
   "79be67c8885af022": "Reconectar",
-  "48ce6c77a1a4c1a7": ["Não foi possível atualizar o servidor ", ["environment"]],
-  "58c3051c49053aca": ["Atualizando o servidor ", ["environment"]],
-  "4ed36b1c42bbf339": "Não foi possível atualizar o servidor",
-  "8ebd39a6456ca0d9": "Atualizando o servidor",
   "56f4a07d3a111330": "Tentar novamente",
   "9d743826a077a1dd": "Desconectar servidor",
   "ae38902a1e844e8a": "Falha ao trocar o checkout",
@@ -11460,13 +11415,10 @@
     },
     "."
   ],
-  "bc1ebf16b72c9ce5": "Limpar mensagem descartada",
   "60b68a9c401acc81": "Descartada pelo anfitrião",
   "1e358d7eaaf622b5": "O agente ficou em silêncio",
-  "f117327416f9e171": "Não foi possível perguntar ao agente",
   "4f113bb0bc732b3d": "Limpar",
   "0bbf2aafc8237b02": "Enviada pelo anfitrião",
-  "24c8dfc068a42d78": "Mensagens descartadas pelo anfitrião",
   "3bd17825c03a079e": "Remover deste dispositivo",
   "16a86ee8ddca9ea4": [
     "Vincule uma conta paga do T3 Chat para ter mais túneis do T3 Connect: até ",
@@ -13116,32 +13068,6 @@
     "."
   ],
   "f9048e2ce643daba": "Tente:",
-  "d43b4cb93152ec22": "Compartilhar com",
-  "a3de37a9e34b6692": "Outra pessoa…",
-  "0da38806c68e1f16": "Não foi possível compartilhar com {name}",
-  "1769c79bc7874e0d": "Uma resposta só aceita texto",
-  "0e4bda2d2988268b": "A mensagem de {name} não está mais aguardando",
-  "6287dd07811b8a57": "Remova os anexos para enviar esta resposta.",
-  "464a49aad5d86598": "Não foi possível enviar a resposta",
-  "1b8a86f46f4a4d2f": "Respondendo a {name}",
-  "e58c5d7f64cf9542": "Responder a {name}",
-  "58796398a662498a": "Responder",
-  "97e33748c177bbb4": "Responder a {name} na conversa",
-  "1128ba70b2c59c51": [
-    "Respondeu a ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "d85dfc66abf19ee9": "Colegas, sem link:",
-  "13c57da4b01e00a2": "{name} já vê na barra lateral. Não precisa de link.",
-  "1afac27d8e35bb95": "Parou de compartilhar com {name}",
-  "4bab0b65fb678f6a": "Compartilhado com {name}",
-  "d94eb3883bdcc496": "A cópia da pessoa congela, marcada como Desconectado do host.",
-  "c901713eea9b05a6": "Aparece na barra lateral agora. Não precisa de link.",
-  "78fe178eaf25d514": "Não foi possível parar de compartilhar com {name}",
   "8b47fb7d2c864432": "Verificar sua conexão",
   "6ed1357c34d130ae": "Confirmar que o servidor de desenvolvimento está rodando",
   "8dde65fb15633837": "Abrir no navegador do ambiente, que acessa a rede dele",
@@ -17458,8 +17384,6 @@
   "3ce0179b0a9e5c69": "Nenhum provedor disponível",
   "aee9e20e0eff89be": "Onde as novas threads deste projeto começam.",
   "fe36b9c792852ca1": "Onde as novas threads começam. Os projetos e o t3.json deles podem substituir isso.",
-  "7e8a1d4610743a59": "Redefinir o workspace padrão para o padrão",
-  "8a0d63098b57730b": "Workspace padrão",
   "8c7ad7f810c97e18": "Indisponível",
   "8ee7d7ae0ae8d019": "Usado em novas threads quando o provedor do modelo padrão atinge o limite de uso.",
   "63e5ae80405f2664": "Redefinir o modelo alternativo para o padrão",
@@ -22281,5 +22205,312 @@
   "9ed416604a3e6a5f": "O histórico da conversa é mantido. Os arquivos ficam na pasta atual.",
   "6837963e9a802a65": "Pasta atual",
   "cf13d3cec58613fb": "Nenhum projeto",
-  "dbdefddd97dbdbac": "Mover thread"
+  "dbdefddd97dbdbac": "Mover thread",
+  "956a7b6b6f235643": "Compartilhar com um colaborador…",
+  "9a59103507140549": "Compartilhar com",
+  "e639b6c372b4dfaf": "Outra pessoa…",
+  "d25604b5a71479ca": "Bifurcar para minha máquina…",
+  "7a94b9df115fc804": "Anfitrião",
+  "698cac328896b425": ["Citado por ", ["name"]],
+  "e109559ab8ad8cf9": "Colaboradores",
+  "bbb056dfb2f5537f": "Artefatos",
+  "5894c3be3dfba510": "O anfitrião",
+  "b37c698d34bea86f": [["name"], " (anfitrião)"],
+  "e58bff28ba693234": "Desconectado do anfitrião",
+  "dc15a73df59b4017": "O anfitrião parou de compartilhar esta thread. Você ainda pode lê-la e copiá-la.",
+  "8a7ed6725b05d1bb": "Esta thread está em um projeto de equipe. Você pode lê-la e copiá-la.",
+  "2488bcb3485a155c": "Você pode enviar aqui",
+  "2dfa31f5940a35d4": "Suas mensagens vão direto para o agente.",
+  "15c0645b7dc911ac": "O anfitrião envia suas mensagens",
+  "806ae1bc3db3cd19": "Cada mensagem aguarda o anfitrião enviá-la ao agente.",
+  "4618a27ff5782bed": "Sair",
+  "7ed257a17b4f0f13": "Entrar",
+  "7cd47ad5cecc14b4": [["name"], " envia suas solicitações"],
+  "6959aa4b87dfe026": ["Cada solicitação aguarda ", ["name"], " enviá-la ao agente."],
+  "39244b291fbfa3c1": ["Sua solicitação será enviada quando ", ["name"], " voltar."],
+  "5dbe109959bf436c": "Não foi possível entregar a mensagem.",
+  "05cb595547b057e0": "Pedir “Pode enviar”",
+  "c7b7ca24797cd800": "Não foi possível pedir “Pode enviar”",
+  "d11f4996a8cc2e2d": "Os anexos não foram enviados",
+  "8bb9bf4ed84c6d01": "Tente de novo ou remova os envios com falha e envie novamente.",
+  "9196f789f0a5d74f": "Não foi possível enviar para aprovação",
+  "3f5b1c51030d82e7": "Não foi possível colocar a mensagem na fila",
+  "bf5181ce71943d7f": "Não foi possível enviar a resposta",
+  "831c35efb630719a": "O anfitrião parou de compartilhar esta thread.",
+  "b6361c5acfa37311": "As threads de projetos de equipe são somente leitura.",
+  "e341a17eb34ed09b": ["A mensagem de ", ["name"], " não está mais aguardando"],
+  "844f581f32518746": ["Respondendo a ", ["name"]],
+  "5364b7b35600458d": "Somente leitura aqui. Mude para Minha caixa de entrada para responder.",
+  "b8d9b8b0dda27a31": ["Caixa de entrada de ", ["name"]],
+  "b3eed3ed45bd61d2": "Você pediu “Pode enviar”",
+  "87147b71f8547069": "Pede “Pode enviar”",
+  "6b0273043c36bdce": "Pergunta ao agente",
+  "6bcf6692e0565d08": "Aguardando o anfitrião",
+  "2e7c33cb9bcfe65d": ["Dar “Pode enviar” a ", ["name"]],
+  "aeb01164f1817aea": "Conceder",
+  "ef990227c2c409e3": "As mensagens chegam ao agente na hora; acesso total a esta conversa",
+  "947bf68b5d2456f8": ["Enviar a mensagem de ", ["name"]],
+  "3c1b66a2c683daa3": "Enviar",
+  "b7c775a76ddf1d23": "Enviar ao agente",
+  "f67e3bc321c6dc1f": ["Responder a ", ["name"]],
+  "be686d11478d2fec": "Responder",
+  "865a85d0b8bd1a35": ["Responder a ", ["name"], " na conversa"],
+  "9177f9699606dbaf": "Retirar mensagem",
+  "28f20a31015701f1": ["Recusar o pedido de ", ["name"]],
+  "b0a04389a281bed2": ["Dispensar a mensagem de ", ["name"]],
+  "de4977dbf0ee93d5": "Retirar",
+  "b3b64259d6648e1d": "Recusar",
+  "92532e1cb41bed87": [["name"], " pede “Pode enviar”"],
+  "ac3985f72cc782a3": [["name"], " enviou uma mensagem para aprovação"],
+  "80eea8bf570080ab": "Revisar",
+  "7b8b60c658a5d352": "Você foi convidado como colega",
+  "dced3546288ff96b": "Abra este link no seu próprio app T3 Code. Vocês salvam um ao outro e depois compartilham threads sem link.",
+  "485c9aa968ec657c": "Uma thread foi compartilhada com você",
+  "0a44d8c253a7e005": "Abra no T3 Code ou continue neste navegador. Suas mensagens rodam na máquina de quem compartilhou.",
+  "c534366b9556edb7": "Continuar neste navegador",
+  "c75d5e2ffe2accb1": "Concedido pelo anfitrião",
+  "508239637bd832ef": "Recusado pelo anfitrião",
+  "44d34e643dcafdd5": "Limpar resposta",
+  "0dbdeeb088d6458f": "Limpar mensagem descartada",
+  "9c6da85cd4e708b7": "Respondido pelo anfitrião",
+  "7a0ec299c64018a7": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " mensagem aguardando o anfitrião"],
+        "other": [["count"], " mensagens aguardando o anfitrião"]
+      }
+    ]
+  ],
+  "5b3421cf56f71b2c": [
+    "Respondeu a ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "6afd6466ed91a990": ["Não foi possível compartilhar com ", ["name"]],
+  "b06e64ba2db68a45": "Colegas, sem link:",
+  "e3d2fd30dc37ab00": [["name"], " já vê na barra lateral. Não precisa de link."],
+  "a9dba25056e7809c": "link de colaborador",
+  "43cb34a7de57012e": "Não foi possível criar um link de colaborador.",
+  "1438b6596a43bbf8": "Compartilhar com um colaborador",
+  "21ec1bb662631f3c": "Colaboradores acompanham esta thread ao vivo e enviam mensagens ao agente com o próprio nome.",
+  "61f395f346ea79ae": "Nome do colaborador",
+  "c5a080fccddc6e2f": "Compartilhando...",
+  "6a46665bf291e113": "Compartilhar",
+  "8ef5d5e6b5c7ecd2": "Também salvar como colega",
+  "130c1befa6c79ff5": "Já compartilhado com:",
+  "f43d8c055a884871": [
+    "Envie este link para ",
+    ["name"],
+    ". Ao abri-lo no T3 Code, a thread abre e vocês se salvam como colegas."
+  ],
+  "397051f63f3ed5a4": [
+    ["name"],
+    " já vê a thread na barra lateral. Para outro dispositivo, envie este link."
+  ],
+  "1106fcecbfefc912": ["Envie este link para ", ["name"], " abrir a thread no T3 Code."],
+  "0e19635239f19b0a": "Link de colaborador",
+  "3b2edba07a8dc475": "Nenhum endereço público encontrado, então este link só funciona na sua rede.",
+  "2ad8bd93c0b0aa64": "Atualize o T3 Code neste servidor para ver quem tem acesso.",
+  "a2c51b539ee428c8": "Pessoas com acesso",
+  "4fb60d1f79908334": ["Acesso de ", ["name"]],
+  "41ec5d61088ba242": ["Parar de compartilhar com ", ["name"]],
+  "cf022fee5e77cd2f": "Parar de compartilhar",
+  "a2abf7c762846f68": "Imagem",
+  "191d679d77d4fa30": "Arquivo",
+  "751fae71bb196603": "Resposta",
+  "7f1425c500b77520": "Citação",
+  "128bb15a07de464b": "O anfitrião está digitando…",
+  "285f9d500fe29eaf": [["name"], " está digitando…"],
+  "adda6f17231e9671": "O anfitrião está escrevendo",
+  "b676b538ce71f172": [["name"], " está escrevendo"],
+  "291961412e568628": [["kind"], ": ", ["label"]],
+  "8abf9cef36446068": "o host",
+  "39ade15116a4560f": "Não foi possível bifurcar a conversa para esta máquina.",
+  "ebe87c5009684835": "Lendo a conversa…",
+  "48c77d0a828e9960": [
+    "Este dispositivo não tem uma cópia e ",
+    ["host"],
+    " está offline, então a nova conversa começa vazia e aponta para a original."
+  ],
+  "78005bbcc7abaa8b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["host"],
+          " está offline, então isto copia a ",
+          0,
+          " mensagem que seu dispositivo guardou."
+        ],
+        "other": [
+          ["host"],
+          " está offline, então isto copia as ",
+          0,
+          " mensagens que seu dispositivo guardou."
+        ]
+      }
+    ]
+  ],
+  "c2b800d779d88d32": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Isto copia a ", 0, " mensagem de ", ["host"], "."],
+        "other": ["Isto copia todas as ", 0, " mensagens de ", ["host"], "."]
+      }
+    ]
+  ],
+  "338474145f05a3cb": "Bifurcar para minha máquina",
+  "ed097676e2e545ee": [
+    "Uma nova conversa no seu projeto continua a conversa de ",
+    ["host"],
+    ". Seu agente começa do zero, com as mensagens como contexto."
+  ],
+  "0cd559634f6c8b7a": "Primeiro adicione um projeto nesta máquina.",
+  "36261c64e6828f28": "As mensagens mais antigas não estão incluídas.",
+  "f262018e2a3d15ee": "Imagens e arquivos não são copiados.",
+  "e13bad2621512451": "Bifurcando…",
+  "9d1aac49527a2227": "Bifurcar",
+  "b9a66af9a0c2c78d": "Minha caixa de entrada",
+  "cc059f86f0920d11": "Compartilhados",
+  "cc61c0e08d01bcfe": "Todos",
+  "aaae00a58a23ebc4": "Trocar caixa de entrada",
+  "dc793c7b8cba8092": "Colegas",
+  "33375d7faf57ac9c": "Nomear este colega",
+  "927cb92cad327f12": "Nome do colega",
+  "3e23ada1ea0b2fc3": "Como seus colegas veem você. Vazio, usa seu git user.name.",
+  "66ac6138671a861f": "Seus colegas veem o nome da sua máquina até você definir um.",
+  "72382a7497df1fe3": "link de convite de colega",
+  "3270dc9549b9a71e": "Não foi possível criar um convite de colega.",
+  "7af75ab4bcbbe94b": "Convidar colega",
+  "0ebccc7a0bbf6493": "Um link que salva vocês como colegas. Ele não compartilha nenhuma thread.",
+  "955e87ad6103efbc": "Link de convite de colega",
+  "98535236393edd3b": "A máquina da pessoa não respondeu.",
+  "92f6264d039a8b69": [
+    "Remover ",
+    ["name"],
+    "?\nA pessoa perde todas as threads compartilhadas, e a máquina dela esquece a sua."
+  ],
+  "79e226c7681cf2c9": ["Removido nas duas máquinas: ", ["name"]],
+  "5bb4fc9e8e840958": ["Removido aqui; a máquina de ", ["name"], " não respondeu"],
+  "239162b3a55504ff": "O acesso aqui terminou. A outra máquina ainda lista você.",
+  "aa5f8fedf4019675": [["name"], " → você"],
+  "f731bef72ca95d99": ["Você → ", ["name"]],
+  "33536faf24cfae41": "Nada compartilhado",
+  "586c5d81aa0f9329": ["Lê todas as conversas dos projetos de equipe: ", ["projects"]],
+  "b5cc93367b16a722": ["Threads compartilhadas com ", ["name"]],
+  "46295e23baa3af8a": "Remover",
+  "5f31184c44519403": "Os colegas aparecem aqui quando alguém aceita seu convite de colega.",
+  "d53647871c8ac6cf": "Nenhuma cópia neste dispositivo",
+  "68b337fca949d7de": "O anfitrião parou de compartilhar esta thread. Uma cópia fica só nos dispositivos que a abriram antes.",
+  "f365571c5adddbaa": "Dispensar menção",
+  "e542f93a3fe868c1": "Marcar menção como lida",
+  "3b996df4f5da7f69": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " mencionou você"
+  ],
+  "9a74f17387a6bcbf": "Não foi possível perguntar ao agente",
+  "c11f30de6787dae8": "Perguntar ao agente",
+  "447442165985cd76": ["Compartilhado com ", ["names"], " e todos os colegas"],
+  "fe55836f8099fab6": ["Compartilhado com ", ["names"]],
+  "dc3d3bd918a0f002": "Projeto de equipe",
+  "9c953cea1df257ee": "Compartilhado com você",
+  "aa373fd743c1c022": ["Compartilhado por ", ["name"]],
+  "fb02034b02d0bbbf": "Todos os colegas",
+  "bf1eaad21319e24e": "Equipe",
+  "9e188adb2d88c5ef": "Colegas salvos leem todas as conversas, inclusive as antigas e arquivadas. As mensagens deles aguardam sua aprovação.",
+  "de51abe2c46e6a9c": "Não foi possível marcar o projeto de equipe",
+  "afed0cc3b17d0a70": "Não foi possível desmarcar o projeto de equipe",
+  "9601e39b26ac432c": "Desmarcar projeto de equipe",
+  "8c61a28899909a40": "Marcar como projeto de equipe",
+  "41c15a1810da15dd": ["Permitir que ", ["name"], " envie sem aprovação"],
+  "3c4842a44164197e": "Desative para aprovar cada mensagem antes",
+  "5c8c90e66038b9a8": "Ative para que as mensagens cheguem ao agente na hora",
+  "777af47e2e999b6b": "Cada mensagem aguarda você enviá-la",
+  "f930fb861cb0a137": "Pode enviar",
+  "392073f126f663c8": "As mensagens vão direto ao agente",
+  "7fbfaf0f431908c0": "Esta thread não existe mais.",
+  "1e5d1fd552ca6231": "Não foi possível compartilhar a thread.",
+  "5040d4c513091966": "Essa mensagem já foi enviada ou descartada.",
+  "f9ed023a5dc0f36f": "Aguarde o anfitrião responder às suas mensagens anteriores.",
+  "1f241763836b1c38": "Essa mensagem já está sendo enviada.",
+  "928f5ff0ec09bc04": "Não foi possível abrir a thread compartilhada",
+  "8b2bacff7d58c46d": "Não foi possível alcançar o anfitrião.",
+  "963c193705d368ca": [
+    "Salvar ",
+    ["origin"],
+    " como colega? Depois vocês compartilham threads sem link."
+  ],
+  "397c442dfb647015": [
+    "Abrir a thread compartilhada com você por ",
+    ["origin"],
+    " e salvá-los como colega? Suas mensagens rodam na máquina deles."
+  ],
+  "7f8c59d980cbef54": [
+    "Abrir a thread compartilhada com você a partir de ",
+    ["origin"],
+    "? Suas mensagens rodam na máquina de quem compartilhou."
+  ],
+  "abf63d2753c195bd": "Thread compartilhada adicionada",
+  "ee8f21df28b7f8b1": "Ela aparece na sua barra lateral ao lado das suas threads.",
+  "9d86a140b014e4ad": "Você está lendo sua cópia desta thread.",
+  "029a5e8e862314fa": ["Você está lendo sua cópia, sincronizada pela última vez ", ["time"], "."],
+  "5f121b77c1546f93": ["Anexe ", ["name"], " novamente para colocá-lo na fila."],
+  "4bcfd9e5cbcba7b7": ["Não foi possível copiar ", ["name"], "."],
+  "897af967925ec570": "Não foi possível retirar a mensagem",
+  "d87189f4efe88d9a": "Tente novamente em instantes.",
+  "fb497cd1db794eb2": ["Envia quando ", ["name"], " voltar"],
+  "3a7f91da7f92baec": "Não enviado: não está mais compartilhado",
+  "cc1c37eeca5b05e9": "Não foi possível enviar, tentando novamente",
+  "be53fcb88a74fd09": "Editar",
+  "f730fb0960cde8e7": "Remover mensagem",
+  "ada6bdee195caf09": "Remover",
+  "0df81d451d435c3a": ["Não foi possível enviar sua mensagem na fila para ", ["name"]],
+  "0c300484c8bb6edb": ["Parou de compartilhar com ", ["name"]],
+  "619a7c0fe738f8cc": ["Compartilhado com ", ["name"]],
+  "f80eff4b8a85a831": "A cópia da pessoa congela, marcada como Desconectado do host.",
+  "d4650e1f6bdff5ec": "Aparece na barra lateral agora. Não precisa de link.",
+  "7718ad6e99798c10": ["Não foi possível parar de compartilhar com ", ["name"]],
+  "8426aee5a9d2ad4b": ["Não foi possível salvar ", ["name"], " como colega"],
+  "16dc3cb09afb9295": [["name"], " não respondeu a tempo."],
+  "22eca2997cd739e7": [["name"], " usa uma versão do T3 Code que não consegue salvar colegas."],
+  "9ab4050f79328337": [["name"], " salvo, mas não consegue acessar você"],
+  "cd3c20e4f70563d3": [
+    "A máquina de ",
+    ["name"],
+    " não consegue abrir ",
+    ["url"],
+    ", então as conversas que você compartilha não chegam até essa pessoa."
+  ],
+  "012aa06a3b5054cc": [["name"], " salvo como colega"],
+  "228d04d184ee99a0": "Os threads que vocês compartilham agora aparecem sem um novo link.",
+  "35ecace0c6663ca3": [["name"], " não é mais colega"],
+  "6bd15ef01db6cccd": "As threads compartilhadas entre vocês saíram deste app.",
+  "8d6cd588836ab111": "Não foi possível carregar a mensagem.",
+  "214a1321e5392f42": "Não foi possível abrir a mensagem mencionada.",
+  "82e51b23022c7c0d": "Proprietário",
+  "9322350663ff1535": "Pessoas",
+  "86729bc15c0095cc": "Mais formas de enviar",
+  "92aba548183b6674": [
+    "O T3 Connect está desativado nesta versão. Apps na nuvem como Claude e Poke não conseguem acessar ",
+    ["url"],
+    ". Use um app neste computador ou uma rota https como o Tailscale HTTPS."
+  ],
+  "7d84cd9ce9fd253c": "Terminal: Focus",
+  "61e83e3746d221bf": "Window: New",
+  "c945f293e60c6e93": "Window: Open Project",
+  "f3545c165fed88f1": "Project Filter: Choose",
+  "e837dc30703d4a7b": "Chat: Focus Composer",
+  "1cf8e98bf433a2ab": "colegas salvos pessoas threads compartilhadas remover colaborador nome de exibição",
+  "155f7678d0995d73": "Excluído",
+  "4bb3d77eb970e76e": ["Pedido de ", ["name"]]
 }
