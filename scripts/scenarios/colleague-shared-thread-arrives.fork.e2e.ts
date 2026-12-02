@@ -39,6 +39,13 @@ test("A thread a colleague shares arrives in my sidebar", WEB, async ({ t3, app,
     } finally {
       await colleagues.remove();
     }
+    // Every scenario shares this server: Bob's name must not outlive this one.
+    const settings = await runPromise(
+      Effect.flatMap(rpcClient(T3_HOME, origin), (client) => client["server.getSettings"]({})).pipe(
+        Effect.scoped,
+      ),
+    );
+    expect(settings.displayNameFork ?? "").toBe("");
   } finally {
     await stop();
   }

@@ -111,11 +111,14 @@ const replayListedFork = Effect.fn("scenario.serverFork.replayListed")(function*
   );
 }, Effect.scoped);
 
+/** Parent of the extra servers' homes: a name never picks a path another fixture owns. */
+export const COLLEAGUE_HOMES_FORK = `${T3_HOME}-colleagues`;
+
 /** Starts one server per name, each on its own T3 home, for the web app at `devUrl`. */
 export async function startServersFork(devUrl: string, names: ReadonlyArray<string>) {
-  const started = names.map((name) => ({
+  const started = names.map((name, index) => ({
     name,
-    home: `${T3_HOME}-${name.toLowerCase()}`,
+    home: `${COLLEAGUE_HOMES_FORK}/${index}`,
     pairing: Promise.withResolvers<string>(),
   }));
   const fiber = Effect.runFork(
@@ -143,14 +146,39 @@ export async function startServersFork(devUrl: string, names: ReadonlyArray<stri
 }
 
 /**
- * `accepter` accepts `sharer`'s colleague invite link: the accepter's app pairs with the sharer as
- * the invited collaborator, then runs invite, save, and connect. Each side's subject for the other
- * is what `colleague.shareThreadFork` there takes. `remove` drops both sides again.
+ * `accepter` accepts `sharer`'s colleague invite link: the accepter's app pairs with the server the
+ * link names, as the invited collaborator, then runs invite, save, and connect. Each side's subject
+ * for the other is what `colleague.shareThreadFork` there takes. `remove` drops both sides again
+ * and gives each server back its display name.
  */
 export async function makeColleaguesFork(
   sharer: ColleagueServerFork,
   accepter: ColleagueServerFork,
 ) {
+  const sides = [sharer, accepter];
+  const priorNames = await runPromise(
+    Effect.forEach(sides, (side) =>
+      Effect.gen(function* () {
+        const client = yield* rpcClient(side.home, side.origin);
+        return (yield* client["server.getSettings"]({})).displayNameFork;
+      }).pipe(Effect.scoped),
+    ),
+  );
+  // The web app's server holds every scenario's state: a name left set leaks into the next one.
+  const restoreNames = () =>
+    runPromise(
+      Effect.forEach(
+        sides,
+        (side, index) =>
+          Effect.gen(function* () {
+            const client = yield* rpcClient(side.home, side.origin);
+            yield* client["server.updateSettings"]({
+              patch: { displayNameFork: priorNames[index] ?? "" },
+            });
+          }).pipe(Effect.scoped),
+        { discard: true },
+      ),
+    );
   const subjects = await runPromise(
     Effect.gen(function* () {
       const host = yield* rpcClient(sharer.home, sharer.origin);
@@ -164,8 +192,10 @@ export async function makeColleaguesFork(
       });
       const invite = new URL(pairingUrl).searchParams.get(COLLEAGUE_INVITE_LINK_PARAM);
       if (!invite) return yield* new ScenarioError({ message: `No invite in ${pairingUrl}` });
-      const { credential } = resolveRemotePairingTarget({ pairingUrl });
-      const auth = yield* HttpApiClient.make(EnvironmentHttpApi, { baseUrl: sharer.origin });
+      // As the app does, pair with the server the link names, not the one that made it.
+      const { credential, httpBaseUrl } = resolveRemotePairingTarget({ pairingUrl });
+      const target = new URL(httpBaseUrl).origin;
+      const auth = yield* HttpApiClient.make(EnvironmentHttpApi, { baseUrl: target });
       const session = yield* auth.auth.token({
         headers: {},
         payload: {
@@ -175,16 +205,16 @@ export async function makeColleaguesFork(
           requested_token_type: AuthAccessTokenType,
         },
       });
-      const asInvited = yield* rpcClientAsFork(sharer.origin, session.access_token);
+      const asInvited = yield* rpcClientAsFork(target, session.access_token);
       const grant = yield* own["colleague.inviteFork"]({
-        environmentId: EnvironmentId.make(yield* environmentId(sharer.origin)),
+        environmentId: EnvironmentId.make(yield* environmentId(target)),
         name: sharer.name,
         linkBaseUrl: accepter.origin,
       });
       const saved = yield* asInvited["colleague.saveFork"]({
         grant,
         invite,
-        linkBaseUrl: sharer.origin,
+        linkBaseUrl: target,
       });
       if (saved.returnReachable === false) {
         return yield* new ScenarioError({
@@ -198,7 +228,10 @@ export async function makeColleaguesFork(
       });
       return { atSharer: saved.subject, atAccepter: grant.subject };
     }).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer)),
-  );
+  ).catch(async (error: unknown) => {
+    await restoreNames();
+    throw error;
+  });
   return {
     ...subjects,
     remove: () =>
@@ -207,6 +240,6 @@ export async function makeColleaguesFork(
           const own = yield* rpcClient(accepter.home, accepter.origin);
           yield* own["colleague.removeFork"]({ subject: subjects.atAccepter });
         }).pipe(Effect.scoped),
-      ),
+      ).finally(restoreNames),
   };
 }
