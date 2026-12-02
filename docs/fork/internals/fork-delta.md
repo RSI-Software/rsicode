@@ -825,6 +825,7 @@ The grant `colleague.saveFork` issues is **never wider than the calling session*
 A colleague's server **mints one-time pairing codes** for its own subject over `/api/fork/colleague/pair-client`: the same subject and scopes, so it **never widens** the grant, though it lacks `access:write`.
 Removing **revokes the subject's sessions** and links, unshares, and asks the other server to do the same over `/api/fork/colleague/forget`.
 A client **forgets a colleague's environment** once they leave its own server's list, live or on its next load, so removal on either side clears their threads.
+An optional **GitHub login** rides the name exchange beside the name: a label for the picture only, which loads from `github.com/<login>.png` and is **never stored**; an answer without one unlinks it.
 Each row records the grant this server issued, so **saving again revokes** the one it replaces; a new colleague's subject takes an **environment suffix** when a guest or colleague already uses the name's.
 An environment saved under one subject **refuses a save** under another, so no collaborator evicts another colleague.
 A colleague **lapses**, removed here as above, once the grant this server issued or the collaborator session that saved them is revoked; `SessionStore` removals trigger the check, and pair-client runs it again.
