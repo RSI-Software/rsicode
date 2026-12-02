@@ -8468,7 +8468,6 @@
   "4c1d398ba00992a9": "Partagés",
   "045741aa62df51f8": "Tous",
   "214a1321e5392f42": "Impossible d’ouvrir le message mentionné.",
-  "eb0fc58d80ca71b4": "Ignorer la mention",
   "dc6aae9d584c14d4": "Marquer la mention comme lue",
   "3efe7ba9aedaa5c6": [{ "i": 1, "k": "_gt_value_1", "v": "v" }, " vous a mentionné"],
   "654c00adeee35b2c": "Impossible de charger le message.",
@@ -13517,5 +13516,7 @@
   "987dc6b9898eff50": "Exécution du workflow",
   "cc33fdbe7deb587e": "Sélectionnez d’abord une exécution",
   "e3588d60727537d6": "Impossible de déplacer le message en file d’attente vers le stash",
-  "4cc9772e657ae667": "Le message est toujours en file d’attente."
+  "4cc9772e657ae667": "Le message est toujours en file d’attente.",
+  "f4a74612e25a59b9": "Hébergé par {name}",
+  "b680707a6b0ba4ce": "sur la machine {machine} de {name}"
 }

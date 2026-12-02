@@ -72,6 +72,14 @@ export const colleagueGitHubLoginsAtomFork = primaryColleaguesMap<string, string
   ({ subject, githubLogin }) => (githubLogin === undefined ? null : [subject, githubLogin]),
 );
 
+/** The GitHub login each colleague on this app's own server linked, by their environment. */
+export const colleagueGitHubLoginByEnvironmentAtomFork = primaryColleaguesMap<
+  EnvironmentId,
+  string
+>(({ environmentId, githubLogin }) =>
+  githubLogin === undefined ? null : [environmentId, githubLogin],
+);
+
 /** The catalog's environment identities, each colleague's labelled with their name. */
 export const namedIdentitiesAtomFork = Atom.make((get) => {
   const identities = get(environmentSummaries.identitiesAtom);
