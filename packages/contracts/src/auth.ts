@@ -539,6 +539,7 @@ export const AuthSessionState = Schema.Struct({
   /** This client's own session, so it can tell what it did from what another client did. */
   sessionId: Schema.optionalKey(AuthSessionId),
   expiresAt: Schema.optionalKey(Schema.DateTimeUtc),
+  collaboratorFork: Schema.optionalKey(Schema.Literal(true)), // fork-hook: colleague-collab/session-kind
 });
 export type AuthSessionState = typeof AuthSessionState.Type;
 

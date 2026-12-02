@@ -17,17 +17,18 @@ import { SettingsRow } from "../settings/settingsLayout";
 import { Switch } from "../ui/switch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { PROJECT_CHOOSER_MARK_CLASS_FORK } from "../sidebar/SidebarProjectChooser.fork";
+import { ownMembersFork } from "../../projectOwnCheckouts.fork";
 import { collaboratorsServedFork } from "./collaboratorShareDialogState.fork";
 
 type TeamMember = Pick<
   SidebarProjectGroupMember,
-  "environmentId" | "id" | "environmentLabel" | "teamFork"
+  "environmentId" | "id" | "environmentLabel" | "teamFork" | "colleagueFork"
 >;
 type TeamGroup = { readonly memberProjects: ReadonlyArray<TeamMember> };
 
-/** A project is team once any of its checkouts is marked, as a pin is. */
+/** A project is team once any of my checkouts is marked, as a pin is; a colleague's mark is theirs. */
 const isTeamProject = (members: ReadonlyArray<TeamMember>) =>
-  members.some((member) => member.teamFork === true);
+  ownMembersFork(members).some((member) => member.teamFork === true);
 
 /**
  * A team mark shows every thread to colleagues, so the server asks for sharing rights on each
@@ -40,9 +41,13 @@ function useCanMarkTeamFork() {
     (environmentId) => ({ environmentId }),
   );
   const sharing = useEnvironmentsWithScope(environments, AuthAccessWriteScope);
-  return (members: ReadonlyArray<TeamMember>) =>
-    members.some((member) => collaboratorsServedFork(configs, member.environmentId)) &&
-    members.every((member) => sharing.has(member.environmentId));
+  return (members: ReadonlyArray<TeamMember>) => {
+    const own = ownMembersFork(members);
+    return (
+      own.some((member) => collaboratorsServedFork(configs, member.environmentId)) &&
+      own.every((member) => sharing.has(member.environmentId))
+    );
+  };
 }
 
 export function TeamProjectSettingsRowFork(props: {

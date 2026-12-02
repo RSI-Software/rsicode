@@ -93,6 +93,33 @@ it.effect("keeps a collaborator's browser and desktop sessions past 30 days", ()
   }).pipe(Effect.provide(layer)),
 );
 
+it.effect("tells a share link's session from a pairing with the same scopes", () =>
+  Effect.gen(function* () {
+    const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
+    const collaborator = (subject: string | undefined) =>
+      serverAuth
+        .createPairingLink({ ...(subject ? { subject } : {}), scopes: COLLABORATOR_SCOPES })
+        .pipe(
+          Effect.flatMap((link) =>
+            serverAuth.exchangeBootstrapCredentialForAccessToken(
+              link.credential,
+              undefined,
+              requestMetadata,
+            ),
+          ),
+          Effect.flatMap((token) =>
+            serverAuth.getSessionState({
+              cookies: {},
+              headers: { authorization: `Bearer ${token.access_token}` },
+            } as never),
+          ),
+          Effect.map((state) => state.collaboratorFork),
+        );
+    assert.strictEqual(yield* collaborator("colleague:sam"), true);
+    assert.strictEqual(yield* collaborator(undefined), undefined);
+  }).pipe(Effect.provide(layer)),
+);
+
 class CollaboratorHttpTestApi extends HttpApi.make("environment")
   .add(EnvironmentHttpApi.groups.auth)
   .add(EnvironmentHttpApi.groups.projects) {}
