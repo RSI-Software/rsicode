@@ -2,29 +2,61 @@
 import type { ColleagueFork, EnvironmentId } from "@t3tools/contracts";
 
 /**
- * Attaches each colleague the catalog lacks, one attach in flight per colleague. A failed attach
- * is tried again with the next list (a change, or a resubscribe after a reconnect) or the next
+ * Whether this app holds no working pairing to the colleague: none in the catalog, or one their
+ * host refused after a merge there moved this server to another subject (`theirSubject` differs
+ * from the one this device last paired under). A refusal with the same subject is a revoke, so it
+ * stays; a server that sends no `theirSubject` never merges, so its refusals stay too.
+ */
+export const colleagueUnattachedFork = (
+  colleague: ColleagueFork,
+  known: ReadonlySet<EnvironmentId>,
+  refused: ReadonlySet<EnvironmentId>,
+  pairedUnder: ReadonlyMap<EnvironmentId, string>,
+) =>
+  !known.has(colleague.environmentId) ||
+  (refused.has(colleague.environmentId) &&
+    colleague.theirSubject !== undefined &&
+    colleague.theirSubject !== pairedUnder.get(colleague.environmentId));
+
+/**
+ * Attaches each unattached colleague, one attach in flight per colleague. A failed attach is
+ * tried again with the next list (a change, or a resubscribe after a reconnect) or the next
  * `retry`, since a colleague's server gives no sign it is back. A re-save (new savedAt) is a new
  * attach.
  */
-export function createColleagueAttacherFork() {
+export function createColleagueAttacherFork(
+  pairedUnder: Map<EnvironmentId, string>,
+  save: (environmentId: EnvironmentId, theirSubject: string) => void,
+) {
   const tried = new Map<string, { list: ReadonlyArray<ColleagueFork>; retry: number }>();
   const inFlight = new Set<string>();
   return (input: {
     readonly colleagues: ReadonlyArray<ColleagueFork>;
     readonly known: ReadonlySet<EnvironmentId>;
+    readonly refused: ReadonlySet<EnvironmentId>;
     readonly retry: number;
-    readonly attach: (colleague: ColleagueFork) => Promise<unknown>;
+    /** Resolves `true` once paired. */
+    readonly attach: (colleague: ColleagueFork) => Promise<boolean>;
   }) => {
     const started: Promise<unknown>[] = [];
     for (const colleague of input.colleagues) {
       const key = `${colleague.subject}:${colleague.savedAt}`;
       const last = tried.get(key);
-      if (input.known.has(colleague.environmentId) || inFlight.has(key)) continue;
+      if (
+        !colleagueUnattachedFork(colleague, input.known, input.refused, pairedUnder) ||
+        inFlight.has(key)
+      ) {
+        continue;
+      }
       if (last?.list === input.colleagues && last.retry === input.retry) continue;
       tried.set(key, { list: input.colleagues, retry: input.retry });
       inFlight.add(key);
-      started.push(input.attach(colleague).finally(() => inFlight.delete(key)));
+      const paired = async () => {
+        if (!(await input.attach(colleague)) || colleague.theirSubject === undefined) return;
+        pairedUnder.set(colleague.environmentId, colleague.theirSubject);
+        save(colleague.environmentId, colleague.theirSubject);
+      };
+      started.push(paired().finally(() => inFlight.delete(key)));
     }
     return Promise.all(started);
   };

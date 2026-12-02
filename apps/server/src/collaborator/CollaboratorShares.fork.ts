@@ -116,6 +116,8 @@ const sharesFromRows = (rows: ReadonlyArray<ShareRow>) => {
   return shares;
 };
 
+const isStorageError = Schema.is(ColleagueStorageErrorFork);
+
 /** Accepts a share's link base only as a non-loopback http(s) origin. */
 const publicOrigin = (url: string | undefined) => {
   if (url === undefined || !URL.canParse(url)) return undefined;
@@ -156,6 +158,15 @@ export class CollaboratorSharesFork extends Context.Service<
       readonly name: string;
       readonly access?: CollaboratorAccessFork | undefined;
     }) => Effect.Effect<void, CollaboratorShareErrorFork | CollaboratorThreadMissingErrorFork>;
+    /**
+     * A duplicate subject of one colleague merged into `to`: its live shares and waiting messages
+     * move there, each thread keeping the broader access of the two.
+     */
+    readonly mergeSubject: (
+      from: string,
+      to: string,
+      name: string,
+    ) => Effect.Effect<void, ColleagueStorageErrorFork>;
     /** Stops every live share with the subject, as `unshare` does one. */
     readonly unshareAll: (subject: string) => Effect.Effect<void, CollaboratorUnshareErrorFork>;
     /** The collaborator's name, from their first share; undefined when nothing was shared. */
@@ -553,6 +564,48 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const mergeSubject = Effect.fn("CollaboratorSharesFork.mergeSubject")(function* (
+    from: string,
+    to: string,
+    name: string,
+  ) {
+    const failed = (operation?: "merge-shares" | "move-messages") =>
+      Effect.mapError((cause) =>
+        isStorageError(cause)
+          ? cause
+          : new ColleagueStorageErrorFork({ operation, subject: from, cause }),
+      );
+    yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          // A stopped share on `to` keeps no Can send, as on a rejoin.
+          yield* sql`
+            INSERT INTO fork_colleague_shares (subject, thread_id, colleague_name, created_at, access)
+            SELECT ${to}, thread_id, ${name}, created_at, access FROM fork_colleague_shares
+            WHERE subject = ${from} AND frozen_shell_json IS NULL
+            ON CONFLICT (subject, thread_id) DO UPDATE SET
+              frozen_shell_json = NULL,
+              access = CASE
+                WHEN fork_colleague_shares.frozen_shell_json IS NULL
+                  AND fork_colleague_shares.access = 'send' THEN 'send'
+                ELSE excluded.access
+              END
+          `.pipe(failed("merge-shares"));
+          yield* sql`
+            DELETE FROM fork_colleague_shares WHERE subject = ${from} AND frozen_shell_json IS NULL
+          `.pipe(failed("merge-shares"));
+          yield* session.moveMessages(from, to).pipe(failed("move-messages"));
+        }),
+      )
+      .pipe(failed());
+    yield* reload.pipe(
+      Effect.mapError(
+        (cause) =>
+          new ColleagueStorageErrorFork({ operation: "read-shares", subject: from, cause }),
+      ),
+    );
+  });
+
   const unshareAll = Effect.fn("CollaboratorSharesFork.unshareAll")(function* (subject: string) {
     for (const threadId of current.get(subject)?.threadIds.keys() ?? []) {
       yield* unshare({ subject, threadId: ThreadId.make(threadId) });
@@ -579,6 +632,7 @@ const make = Effect.gen(function* () {
     colleagueInvite,
     bindColleagueInvite,
     shareWith,
+    mergeSubject,
     unshareAll,
     nameOf: (subject) => current.get(subject)?.name,
     publicBaseUrl: pairingBaseUrl,

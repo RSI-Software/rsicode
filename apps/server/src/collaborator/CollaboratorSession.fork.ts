@@ -1185,5 +1185,6 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
       hostNameChanges: ownName.changes,
     },
     endShare,
+    moveMessages: messages.move,
   };
 });

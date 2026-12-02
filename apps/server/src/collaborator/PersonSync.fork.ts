@@ -1,0 +1,269 @@
+// Fork-only (colleague-collab): my machines share one person id, and each colleague of one reaches
+// all. Two machines join only over full-access peer links both ways, Labs on at both ends, each
+// marked "this is my machine" on the other. Each side pulls from the other; a sync only adds.
+import {
+  type ColleagueErrorFork,
+  ColleagueGrantFork,
+  type ColleagueMarkMineInputFork,
+  ColleagueStorageErrorFork,
+  EnvironmentId,
+  PERSON_SYNC_ROUTE_FORK,
+  PERSON_VOUCH_ROUTE_FORK,
+  PersonSyncAnswerFork,
+  type PersonSyncInputFork,
+  type PersonVouchInputFork,
+} from "@t3tools/contracts";
+import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+
+import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as PeerLinks from "../peer/PeerLinks.ts";
+import * as Colleagues from "./Colleagues.fork.ts";
+
+/** `PeerLinks` has no change stream, so new links show up on this slow re-list. */
+const RELIST_INTERVAL = Duration.minutes(10);
+const REMOTE_TIMEOUT = Duration.seconds(10);
+
+export class PersonSyncRefusedErrorFork extends Schema.TaggedError<PersonSyncRefusedErrorFork>()(
+  "PersonSyncRefusedErrorFork",
+  { environmentId: EnvironmentId },
+) {
+  override get message(): string {
+    return "Only a machine marked as mine, linked full-access both ways, syncs here.";
+  }
+}
+
+const encodeGrant = Schema.encodeSync(ColleagueGrantFork);
+
+export class PersonSyncFork extends Context.Service<
+  PersonSyncFork,
+  {
+    /** Marks a linked environment as mine, or takes it back; marking syncs at once. */
+    readonly markMine: (
+      input: ColleagueMarkMineInputFork,
+    ) => Effect.Effect<void, ColleagueStorageErrorFork>;
+    /** The linked environments marked as mine here. */
+    readonly myMachines: Effect.Effect<ReadonlyArray<EnvironmentId>, ColleagueStorageErrorFork>;
+    /** Pulls from each of my proven machines, one at a time. */
+    readonly syncNow: Effect.Effect<void>;
+    /** For one of my machines: this one's person and colleague machines. */
+    readonly answer: (
+      caller: EnvironmentAuth.McpClientSession,
+      input: typeof PersonSyncInputFork.Type,
+    ) => Effect.Effect<
+      typeof PersonSyncAnswerFork.Type,
+      PersonSyncRefusedErrorFork | ColleagueErrorFork
+    >;
+    /** For one of my machines: carries its grant to a colleague machine saved here. */
+    readonly carry: (
+      caller: EnvironmentAuth.McpClientSession,
+      input: typeof PersonVouchInputFork.Type,
+    ) => Effect.Effect<ColleagueGrantFork, PersonSyncRefusedErrorFork | ColleagueErrorFork>;
+  }
+>()("t3/collaborator/PersonSync.fork/PersonSyncFork") {}
+
+const make = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const peerLinks = yield* PeerLinks.PeerLinks;
+  const colleagues = yield* Colleagues.ColleaguesFork;
+  const environment = yield* ServerEnvironment.ServerEnvironment;
+  // Only the origin resolved may receive the link's token: a redirect could forward it anywhere.
+  const httpClient = HttpClient.transform(yield* HttpClient.HttpClient, (response) =>
+    Effect.provideService(response, FetchHttpClient.RequestInit, { redirect: "manual" }),
+  );
+  const selfId = environment.getDescriptor.pipe(Effect.map((self) => self.environmentId));
+  const serviceScope = yield* Effect.scope;
+
+  const marked = Effect.fn("PersonSyncFork.marked")(function* (environmentId: string) {
+    const rows =
+      yield* sql`SELECT 1 FROM fork_my_machines WHERE environment_id = ${environmentId}`.pipe(
+        Effect.mapError((cause) => new ColleagueStorageErrorFork({ environmentId, cause })),
+      );
+    return rows.length > 0;
+  });
+
+  /** Labs on here, my mark on that machine, and my own full-access link to it, if all hold. */
+  const provenHere = Effect.fn("PersonSyncFork.provenHere")(function* (
+    environmentId: EnvironmentId,
+  ) {
+    if (!(yield* peerLinks.enabled) || !(yield* marked(environmentId))) return Option.none();
+    const link = yield* peerLinks
+      .get(environmentId)
+      .pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ environmentId, cause })));
+    return Option.filter(link, (proven) => proven.access === "full-access");
+  });
+
+  // A full-access link already runs as this user, so trusting the id its body names adds no power;
+  // the link back and the mark on that id are what make it mine.
+  const refuseUnlessMine = Effect.fn("PersonSyncFork.refuseUnlessMine")(function* (
+    caller: EnvironmentAuth.McpClientSession,
+    environmentId: EnvironmentId,
+  ) {
+    const link =
+      caller.peerLink && caller.access === "full-access"
+        ? yield* provenHere(environmentId)
+        : Option.none();
+    if (Option.isNone(link)) return yield* new PersonSyncRefusedErrorFork({ environmentId });
+    return link.value;
+  });
+
+  const answer: PersonSyncFork["Service"]["answer"] = Effect.fn("PersonSyncFork.answer")(
+    function* (caller, input) {
+      const link = yield* refuseUnlessMine(caller, input.environmentId);
+      // An address that answers as the caller now, so a colleague probes one that works.
+      const url = yield* peerLinks.resolve(input.environmentId).pipe(
+        Effect.map((resolved) => resolved.url),
+        Effect.orElseSucceed(() => link.urls[0] ?? null),
+      );
+      return {
+        environmentId: yield* selfId,
+        person: yield* colleagues.person,
+        machines: yield* colleagues.machines,
+        url,
+      };
+    },
+  );
+
+  const carry: PersonSyncFork["Service"]["carry"] = Effect.fn("PersonSyncFork.carry")(
+    function* (caller, input) {
+      yield* refuseUnlessMine(caller, input.environmentId);
+      return yield* colleagues.vouch(input.colleague, input.grant);
+    },
+  );
+
+  const post = Effect.fn("PersonSyncFork.post")(function* <A>(
+    url: string,
+    token: string,
+    body: object,
+    schema: Schema.Codec<A, unknown>,
+  ) {
+    return yield* httpClient
+      .execute(
+        HttpClientRequest.post(url).pipe(
+          HttpClientRequest.bearerToken(token),
+          HttpClientRequest.bodyJsonUnsafe(body),
+        ),
+      )
+      .pipe(
+        Effect.flatMap(HttpClientResponse.filterStatusOk),
+        Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)),
+        Effect.timeout(REMOTE_TIMEOUT),
+      );
+  });
+
+  const syncWith = Effect.fn("PersonSyncFork.syncWith")(function* (environmentId: EnvironmentId) {
+    if (Option.isNone(yield* provenHere(environmentId))) return;
+    const self = yield* selfId;
+    const { url, token } = yield* peerLinks.resolve(environmentId);
+    const theirs = yield* post(
+      `${url}${PERSON_SYNC_ROUTE_FORK}`,
+      token,
+      { environmentId: self },
+      PersonSyncAnswerFork,
+    );
+    if (theirs.environmentId !== environmentId) return;
+    yield* colleagues.adoptPerson(theirs.person);
+    // Each colleague machine it holds and this one lacks, or holds under a larger subject.
+    yield* Effect.forEach(
+      theirs.machines,
+      (seen) =>
+        colleagues
+          .join(
+            seen,
+            theirs.machines,
+            (grant) =>
+              post(
+                `${url}${PERSON_VOUCH_ROUTE_FORK}`,
+                token,
+                { environmentId: self, colleague: seen.environmentId, grant: encodeGrant(grant) },
+                ColleagueGrantFork,
+              ),
+            theirs.url ?? undefined,
+          )
+          .pipe(
+            Effect.catch((error) =>
+              Effect.logWarning("Could not join a colleague machine of mine").pipe(
+                Effect.annotateLogs({ environmentId: seen.environmentId, error: error._tag }),
+              ),
+            ),
+          ),
+      { discard: true },
+    );
+  });
+
+  const one = (yield* Semaphore.make(1)).withPermits(1);
+  const syncNow = one(
+    Effect.gen(function* () {
+      if (!(yield* peerLinks.enabled)) return;
+      const names = yield* peerLinks.names;
+      yield* Effect.forEach(
+        names,
+        ({ environmentId }) =>
+          syncWith(environmentId).pipe(
+            Effect.catch((error) =>
+              Effect.logWarning("Person sync with a machine of mine failed").pipe(
+                Effect.annotateLogs({ environmentId, error: error._tag }),
+              ),
+            ),
+          ),
+        { discard: true },
+      );
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("Could not list machines to sync").pipe(
+          Effect.annotateLogs({ error: error._tag }),
+        ),
+      ),
+    ),
+  ).pipe(Effect.withSpan("PersonSyncFork.syncNow"));
+
+  const markMine: PersonSyncFork["Service"]["markMine"] = Effect.fn("PersonSyncFork.markMine")(
+    function* ({ environmentId, mine }) {
+      yield* (
+        mine
+          ? sql`INSERT OR IGNORE INTO fork_my_machines (environment_id) VALUES (${environmentId})`
+          : sql`DELETE FROM fork_my_machines WHERE environment_id = ${environmentId}`
+      ).pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ environmentId, cause })));
+      if (mine) yield* Effect.forkIn(syncNow, serviceScope);
+    },
+  );
+
+  const myMachines = sql<{ readonly environment_id: string }>`
+    SELECT environment_id FROM fork_my_machines ORDER BY environment_id
+  `.pipe(
+    Effect.map((rows) => rows.map((row) => EnvironmentId.make(row.environment_id))),
+    Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })),
+    Effect.withSpan("PersonSyncFork.myMachines"),
+  );
+
+  // On start, on each slow re-list, and whenever a colleague machine is saved or moves here.
+  yield* Stream.merge(
+    Stream.tick(RELIST_INTERVAL),
+    colleagues.changes.pipe(
+      Stream.map((list) => list.map((c) => `${c.environmentId}:${c.subject}`).join()),
+      Stream.changes,
+    ),
+  ).pipe(
+    Stream.runForEach(() => syncNow),
+    Effect.forkScoped({ startImmediately: true }),
+  );
+
+  return PersonSyncFork.of({ markMine, myMachines, syncNow, answer, carry });
+});
+
+export const layer = Layer.effect(PersonSyncFork, make);
+
+/** For the server: layers memoize by reference, so both services are the server's own. */
+export const layerFork = layer.pipe(Layer.provide(Layer.merge(Colleagues.layer, PeerLinks.layer)));
