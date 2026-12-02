@@ -765,10 +765,17 @@ export class ColleagueRevokedErrorFork extends Schema.TaggedError<ColleagueRevok
 
 export class ColleagueRemoteErrorFork extends Schema.TaggedError<ColleagueRemoteErrorFork>()(
   "ColleagueRemoteErrorFork",
-  { colleague: Schema.String, status: Schema.Number },
+  {
+    colleague: Schema.String,
+    status: Schema.Number,
+    /** An empty 404: their T3 Code predates the route, as every colleague route explains its 404. */
+    routeMissing: Schema.optional(Schema.Literal(true)),
+  },
 ) {
   override get message(): string {
-    return `${this.colleague}'s server answered ${this.status}.`;
+    return this.routeMissing
+      ? `${this.colleague}'s T3 Code is too old for this. Ask ${this.colleague} to update it.`
+      : `${this.colleague}'s server answered ${this.status}.`;
   }
 }
 

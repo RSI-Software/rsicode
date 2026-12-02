@@ -114,6 +114,28 @@ const SWEEP_INTERVAL = Duration.minutes(5);
 const isServerGrant = ({ client }: AuthClientSession) =>
   client.deviceType === "bot" && /^Colleague .*'s server$/su.test(client.label ?? "");
 
+const answered = Effect.fnUntraced(function* (
+  colleague: string,
+  response: HttpClientResponse.HttpClientResponse,
+) {
+  if (response.status < 300) return response;
+  if (response.status === 401 || response.status === 403) {
+    return yield* new ColleagueRevokedErrorFork({ colleague });
+  }
+  // Every colleague route explains its 404; an empty one is a server without the route.
+  const routeMissing =
+    response.status === 404 &&
+    (yield* response.text.pipe(
+      Effect.timeout(REMOTE_TIMEOUT),
+      Effect.match({ onFailure: () => false, onSuccess: (text) => text === "" }),
+    ));
+  return yield* new ColleagueRemoteErrorFork({
+    colleague,
+    status: response.status,
+    ...(routeMissing ? { routeMissing } : {}),
+  });
+});
+
 /** One machine of a colleague; a subject repeats for each machine of one person. */
 interface ColleagueRow {
   readonly subject: string;
@@ -815,13 +837,7 @@ const make = Effect.gen(function* () {
       .pipe(
         Effect.timeout(REMOTE_TIMEOUT),
         Effect.mapError((cause) => new ColleagueSilentErrorFork({ colleague: row.name, cause })),
-        Effect.filterOrFail(
-          (response) => response.status < 300,
-          ({ status }) =>
-            status === 401 || status === 403
-              ? new ColleagueRevokedErrorFork({ colleague: row.name })
-              : new ColleagueRemoteErrorFork({ colleague: row.name, status }),
-        ),
+        Effect.flatMap((response) => answered(row.name, response)),
       );
   });
 
@@ -1333,7 +1349,7 @@ const make = Effect.gen(function* () {
         Effect.catchTags({
           ColleagueRemoteErrorFork: (error) =>
             Effect.fail(
-              error.status === 404
+              error.status === 404 && error.routeMissing === undefined
                 ? new ColleagueThreadRefusedErrorFork({ colleague: row.name, threadId })
                 : error,
             ),
