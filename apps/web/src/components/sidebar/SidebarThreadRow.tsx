@@ -147,6 +147,7 @@ import {
   type SharedCardFork,
 } from "../collaborator/SharedThreadCard.fork"; // fork-hook: colleague-collab/shared-card-import
 import * as hostFork from "../collaborator/HostPerson.fork"; // fork-hook: colleague-collab/host-person-import
+import { leaveRowActionFork } from "../collaborator/LeaveRowAction.fork"; // fork-hook: colleague-collab/row-leave-import
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
@@ -2024,6 +2025,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     ) : null}
                   </span>
                 )}
+                {leaveRowActionFork(thread, "slim") /* fork-hook: colleague-collab/row-leave */}
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
               </span>
             )}
@@ -2195,6 +2197,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     ) : null}
                   </span>
                 ) : null}
+                {leaveRowActionFork(thread, "card") /* fork-hook: colleague-collab/row-leave */}
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
               </span>
             )}

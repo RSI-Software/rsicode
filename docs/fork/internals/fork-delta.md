@@ -843,7 +843,8 @@ A **saved colleague reads every thread** of a team project, with no share rows: 
 A hand share **wins over team access**; a team thread is `approve`: a direct write is refused, and a request waits for the host under the name in `fork_colleagues`.
 Team access shows **who types, never the draft**: drafts pass only between the host and hand-shared people, stripped per viewer, so a team viewer gets no frame per keystroke.
 `collaborator.subscribePresenceFork` sends **who views or types** in every thread a session reads: hand shares from the live share list, any other thread only if `canRead` passes; it carries **no drafts** and re-sends only on a state change.
-**Joining is a hand share**: `collaborator.setJoinedFork`, or a first request, records an `approve` row the host sees and raises; leaving **deletes the row**, never freezes it, and works only on a team thread.
+**Joining is a hand share**: `collaborator.setJoinedFork`, or a first request, records an `approve` row the host sees and raises; leaving **deletes the row**, never freezes it; a saved colleague leaves a hand share too, which only the host shares again; a one-time guest cannot, as the host could never share with them again.
+Leave is the guest's own act, checked by the host's server, so browsing the host's inbox never disables it.
 `collaborator.subscribeThreadSharesFork` **streams the share list**, so the host's Collaborators panel shows a join live.
 A joined colleague **keeps the thread** after **Team** turns off, as any hand share does.
 The archive RPC lists the **same threads as the shell**, archived; their rows carry no unarchive or delete.
