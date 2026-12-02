@@ -8,7 +8,10 @@ import { AtSignIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { cn } from "~/lib/utils";
-import { colleagueGitHubLoginsAtomFork } from "~/state/colleagues.fork";
+import {
+  colleagueGitHubLoginByEnvironmentAtomFork,
+  colleagueGitHubLoginsAtomFork,
+} from "~/state/colleagues.fork";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { clusterOfFork, type ClusterPersonFork, MAX_SHOWN } from "./cardCluster.logic.fork";
 import { useThreadPresenceFork } from "./CollaboratorPresence.fork";
@@ -29,6 +32,7 @@ export function useCardClusterFork(environmentId: EnvironmentId, threadId: Threa
   const participants = useThreadPresenceFork(environmentId, threadId);
   const hostName = useAtomValue(hostNamesAtomFork).get(environmentId) ?? gt("Host");
   const logins = useAtomValue(colleagueGitHubLoginsAtomFork);
+  const hostLogin = useAtomValue(colleagueGitHubLoginByEnvironmentAtomFork).get(environmentId);
   const cluster = clusterOfFork({ participants, mentions, hostName });
   const shown = cluster.people.length > 0 || cluster.agentMention !== null;
   const id = `sidebar-cluster-${environmentId}-${threadId}`;
@@ -38,7 +42,7 @@ export function useCardClusterFork(environmentId: EnvironmentId, threadId: Threa
     /** The card's accessible name stays the title; this says who is there when it has focus. */
     describedBy: shown ? { "aria-describedby": id } : {},
     render: (agents: ReactNode) => (
-      <CardClusterFork id={id} {...cluster} logins={logins} agents={agents} />
+      <CardClusterFork id={id} {...cluster} logins={logins} hostLogin={hostLogin} agents={agents} />
     ),
   };
 }
@@ -68,6 +72,7 @@ function CardClusterFork(props: {
   readonly people: readonly ClusterPersonFork[];
   readonly agentMention: CollaboratorMentionFork | null;
   readonly logins: ReadonlyMap<string, string>;
+  readonly hostLogin: string | undefined;
   readonly agents: ReactNode;
 }) {
   const shown = props.people.slice(0, MAX_SHOWN);
@@ -107,7 +112,13 @@ function CardClusterFork(props: {
             <ClusterAvatarFork
               key={person.key}
               person={person}
-              login={person.subject === null ? undefined : props.logins.get(person.subject)}
+              login={
+                person.subject === "host"
+                  ? props.hostLogin
+                  : person.subject === null
+                    ? undefined
+                    : props.logins.get(person.subject)
+              }
               z={shown.length - index}
             />
           ))}
