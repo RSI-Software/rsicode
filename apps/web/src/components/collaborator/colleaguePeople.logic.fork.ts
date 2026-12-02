@@ -6,6 +6,8 @@ import type { ColleagueFork, EnvironmentId } from "@t3tools/contracts";
 export interface ColleagueListingFork {
   readonly server: EnvironmentId;
   readonly subject: string;
+  /** The subject their machine holds me by when this machine of mine pairs it. */
+  readonly theirSubject?: string | undefined;
 }
 
 /** One colleague machine, as `server` (a machine of mine) saved it. */
@@ -66,7 +68,7 @@ export function colleaguePeopleFork(
   const machines = new Map<EnvironmentId, ColleagueMachineFork>();
   for (const { server, colleagues } of lists) {
     for (const colleague of colleagues) {
-      const listing = { server, subject: colleague.subject };
+      const listing = { server, subject: colleague.subject, theirSubject: colleague.theirSubject };
       const known = machines.get(colleague.environmentId);
       machines.set(
         colleague.environmentId,
@@ -119,3 +121,13 @@ export function keptColleagueListsFork(
 /** Where a colleague's GitHub login is found: their subject on the machine of mine showing them. */
 export const colleagueLoginKeyFork = (server: EnvironmentId, subject: string) =>
   `${server}\n${subject}`;
+
+/**
+ * A colleague machine's label: their name, then the machine's own, so two machines of one person
+ * read differently. A machine label that already starts with their name, as a rename that kept
+ * the shown label saves, is not named twice.
+ */
+export function colleagueMachineLabelFork(name: string, machine: string | undefined) {
+  const own = machine?.startsWith(`${name} · `) ? machine.slice(name.length + 3) : machine;
+  return own && own !== name ? `${name} · ${own}` : name;
+}

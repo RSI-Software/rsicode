@@ -27,7 +27,7 @@ import { ContextChip, ContextChipLabel } from "../ContextChip";
 import { ContextChipShell } from "../contextChipParts";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { SkillChipIcon } from "./SkillInlineText";
-import { PersonMentionChipFork } from "../collaborator/personMentions.fork"; // fork-hook: colleague-collab/person-pictures-import
+import { MachineMentionChipFork, PersonMentionChipFork } from "../collaborator/personMentions.fork"; // fork-hook: colleague-collab/person-pictures-import
 
 type Theme = "light" | "dark";
 
@@ -108,6 +108,14 @@ export function CollapsedComposerPromptPreview(props: {
               record={entry.record}
             />
           ); // fork-hook: colleague-collab/person-mentions
+        if (entry?.kind === "environment")
+          return (
+            <MachineMentionChipFork
+              key={key}
+              label={segment.label}
+              environmentId={entry.record.environmentId}
+            />
+          ); // fork-hook: colleague-collab/person-pictures
         return entry ? (
           <ContextChipShell
             key={key}

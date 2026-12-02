@@ -147,8 +147,8 @@ export function ThreadHoverCardSharingFork({
   }
   const { colleagues, guests } = share.sharedWith;
   const people = [
-    ...colleagues.map((name) => ({ name, guest: false })),
-    ...guests.map((name) => ({ name, guest: true })),
+    ...colleagues.map((person) => ({ ...person, guest: false })),
+    ...guests.map((name) => ({ name, githubLogin: undefined, guest: true })),
   ];
   return (
     <div className="flex min-w-0 items-start gap-2">
@@ -158,7 +158,7 @@ export function ThreadHoverCardSharingFork({
       />
       <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
         {share.team ? <span className="text-muted-foreground">{gt`All colleagues`}</span> : null}
-        {people.map(({ name, guest }, index) => (
+        {people.map(({ name, githubLogin, guest }, index) => (
           <span
             // oxlint-disable-next-line react/no-array-index-key -- two people can share a name
             key={`${index}:${name}`}
@@ -169,7 +169,7 @@ export function ThreadHoverCardSharingFork({
                 <PersonAvatarFork name={name} />
               </BadgedFork>
             ) : (
-              <PersonAvatarFork name={name} />
+              <PersonAvatarFork name={name} githubLogin={githubLogin} />
             )}
             <span className="min-w-0 truncate">{name}</span>
           </span>

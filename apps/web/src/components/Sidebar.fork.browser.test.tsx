@@ -43,7 +43,10 @@ vi.mock(import("./collaborator/colleagueShare.fork"), async (original) => ({
   ...(await original()),
   sharedWithAtomFork: Atom.make(
     new Map([
-      ["mine:thread-mine-shared", { colleagues: ["Alex", "Kai"], guests: ["Sam"] }],
+      [
+        "mine:thread-mine-shared",
+        { colleagues: [{ name: "Alex" }, { name: "Kai" }], guests: ["Sam"] },
+      ],
       ["mine:thread-mine-guest", { colleagues: [], guests: ["Sam"] }],
     ]) as ReadonlyMap<string, SharedWithFork>,
   ),

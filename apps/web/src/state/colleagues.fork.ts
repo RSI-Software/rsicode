@@ -23,8 +23,8 @@ import {
 import { provideColleaguePeopleFork } from "../components/collaborator/colleagueInboxState.fork";
 import {
   type ColleagueListFork,
-  type ColleaguePersonFork,
   colleagueLoginKeyFork,
+  colleagueMachineLabelFork,
   colleaguePeopleFork,
   keptColleagueListsFork,
 } from "../components/collaborator/colleaguePeople.logic.fork";
@@ -207,54 +207,53 @@ export const colleagueMachinesAtomFork = Atom.make((get) =>
   get(colleaguePeopleAtomFork).flatMap((person) => person.machines),
 ).pipe(Atom.withLabel("colleague-machines"));
 
-/** Each colleague machine mapped to an entry, as a map kept stable while its entries hold. */
-const peopleMap = <K, V>(
-  entries: (person: ColleaguePersonFork) => ReadonlyArray<readonly [K, V]>,
-) =>
-  Atom.make((get): ReadonlyMap<K, V> => {
-    const next = new Map(get(colleaguePeopleAtomFork).flatMap(entries));
-    const previous = Option.getOrNull(get.self<ReadonlyMap<K, V>>());
-    return previous !== null && sameMap(next, previous) ? previous : next;
-  });
-
 /**
  * The name each colleague goes by, by each of their machines. It names them wherever their
  * environment shows. Kept stable while the names hold, as server configs churn.
  */
-export const colleagueNamesAtomFork = peopleMap<EnvironmentId, string>((person) =>
-  person.machines.map((machine) => [machine.environmentId, person.name]),
-);
+export const colleagueNamesAtomFork = Atom.make((get): ReadonlyMap<EnvironmentId, string> => {
+  const next = new Map(
+    get(colleaguePeopleAtomFork).flatMap((person) =>
+      person.machines.map((machine) => [machine.environmentId, person.name] as const),
+    ),
+  );
+  const previous = Option.getOrNull(get.self<ReadonlyMap<EnvironmentId, string>>());
+  return previous !== null && sameMap(next, previous) ? previous : next;
+});
 
 /**
  * The GitHub login of each person a machine shows, by `colleagueLoginKeyFork(machine, subject)`:
- * a colleague under each subject my machines list them by, as "host" on their own machines, and
- * me under the subject their machines hold me by. Stable while the logins hold.
+ * a colleague under each subject my machines list them by, as "host" on any machine whose server
+ * says, else on their saved machines, and me under the subject their machines hold me by. Stable
+ * while the logins hold.
  */
 export const personGitHubLoginsAtomFork = Atom.make((get): ReadonlyMap<string, string> => {
   const configs = get(environmentServerConfigsAtom);
   const next = new Map<string, string>();
   for (const { githubLogin, machines } of get(colleaguePeopleAtomFork)) {
     for (const machine of machines) {
-      if (githubLogin !== undefined) {
-        next.set(colleagueLoginKeyFork(machine.environmentId, "host"), githubLogin);
-        for (const { server, subject } of machine.listings) {
+      for (const { server, subject, theirSubject } of machine.listings) {
+        if (githubLogin !== undefined)
           next.set(colleagueLoginKeyFork(server, subject), githubLogin);
+        const mine = configs.get(server)?.settings.githubLoginFork;
+        if (theirSubject !== undefined && mine) {
+          next.set(colleagueLoginKeyFork(machine.environmentId, theirSubject), mine);
         }
       }
-      const mine = configs.get(machine.server)?.settings.githubLoginFork;
-      if (machine.theirSubject !== undefined && mine) {
-        next.set(colleagueLoginKeyFork(machine.environmentId, machine.theirSubject), mine);
+      if (githubLogin !== undefined) {
+        next.set(colleagueLoginKeyFork(machine.environmentId, "host"), githubLogin);
       }
     }
+  }
+  for (const [environmentId, config] of configs) {
+    const host = config.settings.githubLoginFork;
+    if (host) next.set(colleagueLoginKeyFork(environmentId, "host"), host);
   }
   const previous = Option.getOrNull(get.self<ReadonlyMap<string, string>>());
   return previous !== null && sameMap(next, previous) ? previous : next;
 }).pipe(Atom.withLabel("person-github-logins"));
 
-/**
- * Each colleague machine's label: their name, then the machine's own, so two machines of one
- * person read differently. Just their name until the catalog knows the machine.
- */
+/** Each colleague machine's label (`colleagueMachineLabelFork`); their name until the catalog knows it. */
 export const colleagueMachineLabelsAtomFork = Atom.make(
   (get): ReadonlyMap<EnvironmentId, string> => {
     const machines = new Map(
@@ -264,13 +263,10 @@ export const colleagueMachineLabelsAtomFork = Atom.make(
       ]),
     );
     const next = new Map(
-      [...get(colleagueNamesAtomFork)].map(([environmentId, name]) => {
-        const machine = machines.get(environmentId);
-        return [
-          environmentId,
-          machine && machine !== name ? `${name} · ${machine}` : name,
-        ] as const;
-      }),
+      [...get(colleagueNamesAtomFork)].map(
+        ([environmentId, name]) =>
+          [environmentId, colleagueMachineLabelFork(name, machines.get(environmentId))] as const,
+      ),
     );
     const previous = Option.getOrNull(get.self<ReadonlyMap<EnvironmentId, string>>());
     return previous !== null && sameMap(next, previous) ? previous : next;

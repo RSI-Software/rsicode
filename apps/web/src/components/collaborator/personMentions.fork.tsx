@@ -18,7 +18,8 @@ import { useEnvironmentQuery } from "~/state/query";
 import { ContextChipShell } from "../contextChipParts";
 import { threadSharesSubscription } from "./collaboratorAccess.fork";
 import { loadedValue, sharedWithAtomFork } from "./colleagueShare.fork";
-import { PersonAvatarFork, usePersonGitHubLoginFork } from "./PersonAvatar.fork";
+import { MonitorIcon } from "lucide-react";
+import { ChipAvatarFork, MachineAvatarFork, usePersonGitHubLoginFork } from "./PersonAvatar.fork";
 import type { ComposerCommandItem } from "../chat/ComposerCommandMenu";
 import { extendReplacementRangeForTrailingSpace, type ComposerTrigger } from "~/composer-logic";
 import { useComposerDraftStore, type ComposerThreadTarget } from "~/composerDraftStore";
@@ -94,15 +95,25 @@ export function PersonMentionChipFork(props: {
   return (
     <ContextChipShell
       kind="mention"
+      icon={<ChipAvatarFork name={props.label.replace(/^@/, "")} githubLogin={githubLogin} />}
+      label={props.label}
+    />
+  );
+}
+
+/** A mentioned machine's chip in the collapsed composer row: its owner's face on a colleague's. */
+export function MachineMentionChipFork(props: {
+  readonly label: string;
+  readonly environmentId: EnvironmentId;
+}) {
+  return (
+    <ContextChipShell
+      kind="environment"
       icon={
-        // The box takes the chip's 1em, as its svg icons do; the initial inside stays small.
-        <span className="flex size-[1em] shrink-0 self-center">
-          <PersonAvatarFork
-            name={props.label}
-            githubLogin={githubLogin}
-            className="size-full text-4xs"
-          />
-        </span>
+        <>
+          <MachineAvatarFork environmentId={props.environmentId} chip />
+          <MonitorIcon />
+        </>
       }
       label={props.label}
     />

@@ -74,17 +74,38 @@ export function usePersonGitHubLoginFork(environmentId: EnvironmentId | null) {
       : logins.get(colleagueLoginKeyFork(environmentId, subject));
 }
 
+/** A face in a context chip's 1em icon box, as its svg icons sit; the initial inside stays small. */
+export function ChipAvatarFork(props: {
+  readonly name: string;
+  readonly githubLogin: string | undefined;
+  readonly className?: string;
+}) {
+  return (
+    <span className={cn("flex size-[1em] shrink-0 self-center", props.className)}>
+      <PersonAvatarFork
+        name={props.name}
+        githubLogin={props.githubLogin}
+        className="size-full text-4xs"
+      />
+    </span>
+  );
+}
+
 /**
  * A colleague machine's owner, by face, placed just before the machine's icon, which it hides:
- * nothing for a machine of mine, so its icon shows.
+ * nothing for a machine of mine, so its icon shows. `chip` sizes it to a context chip.
  */
 export function MachineAvatarFork(props: {
   readonly environmentId: EnvironmentId;
   readonly size?: keyof typeof SIZE_CLASS;
+  readonly chip?: boolean;
 }) {
   const name = useAtomValue(colleagueNamesAtomFork).get(props.environmentId);
   const githubLogin = usePersonGitHubLoginFork(props.environmentId)("host");
-  return name === undefined ? null : (
+  if (name === undefined) return null;
+  return props.chip ? (
+    <ChipAvatarFork name={name} githubLogin={githubLogin} className="[&+svg]:hidden" />
+  ) : (
     <PersonAvatarFork
       name={name}
       githubLogin={githubLogin}
