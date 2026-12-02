@@ -1598,6 +1598,7 @@ export const ServerSettings = Schema.Struct({
   /** Beta: guest links for this machine's threads. Off refuses new links and pauses existing ones. */
   guestSharingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   displayNameFork: Schema.optionalKey(TrimmedString.check(Schema.isMaxLength(64))), // fork-hook: colleague-collab/display-name
+  githubLoginFork: Schema.optionalKey(TrimmedString.check(Schema.isMaxLength(39))), // fork-hook: colleague-collab/github-login
   /**
    * Beta: links to the user's other machines, both ways. Off refuses new links, calls over links
    * and tasks on another machine; tasks already running there finish.
@@ -2078,6 +2079,7 @@ export const ServerSettingsPatch = Schema.Struct({
   hideTaggedThreads: Schema.optionalKey(Schema.Boolean),
   guestSharingEnabled: Schema.optionalKey(Schema.Boolean),
   displayNameFork: Schema.optionalKey(TrimmedString.check(Schema.isMaxLength(64))), // fork-hook: colleague-collab/display-name
+  githubLoginFork: Schema.optionalKey(TrimmedString.check(Schema.isMaxLength(39))), // fork-hook: colleague-collab/github-login
   linkedEnvironmentsEnabled: Schema.optionalKey(Schema.Boolean),
   workflowsEnabled: Schema.optionalKey(Schema.Boolean),
   workflowSkippedRunsKept: Schema.optionalKey(WorkflowSkippedRunsKept),
