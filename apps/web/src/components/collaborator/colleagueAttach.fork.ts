@@ -18,19 +18,19 @@ export const colleagueUnattachedFork = (
  * `retry`, since a colleague's server gives no sign it is back. A re-save (new savedAt) is a new
  * attach.
  */
-export function createColleagueAttacherFork() {
-  const tried = new Map<string, { list: ReadonlyArray<ColleagueFork>; retry: number }>();
+export function createColleagueAttacherFork<T extends ColleagueFork = ColleagueFork>() {
+  const tried = new Map<string, { list: ReadonlyArray<T>; retry: number }>();
   const inFlight = new Set<string>();
   return (input: {
-    readonly colleagues: ReadonlyArray<ColleagueFork>;
+    readonly colleagues: ReadonlyArray<T>;
     readonly known: ReadonlySet<EnvironmentId>;
     readonly refused: ReadonlySet<EnvironmentId>;
     readonly retry: number;
-    readonly attach: (colleague: ColleagueFork) => Promise<unknown>;
+    readonly attach: (colleague: T) => Promise<unknown>;
   }) => {
     const started: Promise<unknown>[] = [];
     for (const colleague of input.colleagues) {
-      const key = `${colleague.subject}:${colleague.savedAt}`;
+      const key = `${colleague.environmentId}:${colleague.savedAt}`;
       const last = tried.get(key);
       if (!colleagueUnattachedFork(colleague, input.known, input.refused) || inFlight.has(key)) {
         continue;

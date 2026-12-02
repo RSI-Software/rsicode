@@ -5491,6 +5491,7 @@
   "bfdcbbacadf35247": "Ouvrir le fil partagé avec vous depuis {origin} et l’enregistrer comme collègue ? Vos messages s’exécutent sur sa machine.",
   "9402c5b36d1d961c": "Lit tous les fils des projets d’équipe : {projects}",
   "5f8030f6ac48f642": "{name} → vous",
+  "08b7cb1e9515e3ad": "Vous → {name} ({machine})",
   "3d9eaf4c57c87f0e": "Vous → {name}",
   "d3dbe06f2b0c83bf": "Sa machine n'a pas répondu.",
   "d0a431ef79102e63": "Les collègues enregistrés lisent tous ses fils, y compris les anciens et les archivés. Leurs messages attendent ton approbation.",

@@ -5492,6 +5492,7 @@
   "bfdcbbacadf35247": "Open the thread shared with you from {origin}, and save them as a colleague? Your messages run on their machine.",
   "9402c5b36d1d961c": "Reads all threads in team projects: {projects}",
   "5f8030f6ac48f642": "{name} → you",
+  "08b7cb1e9515e3ad": "You → {name} ({machine})",
   "3d9eaf4c57c87f0e": "You → {name}",
   "d3dbe06f2b0c83bf": "Their machine did not answer.",
   "d0a431ef79102e63": "Saved colleagues read all its threads, past and archived ones too. Their messages wait for your approval.",

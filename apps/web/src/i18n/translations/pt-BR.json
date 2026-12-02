@@ -5490,6 +5490,7 @@
   "bfdcbbacadf35247": "Abrir a thread compartilhada com você por {origin} e salvá-los como colega? Suas mensagens rodam na máquina deles.",
   "9402c5b36d1d961c": "Lê todas as conversas dos projetos de equipe: {projects}",
   "5f8030f6ac48f642": "{name} → você",
+  "08b7cb1e9515e3ad": "Você → {name} ({machine})",
   "3d9eaf4c57c87f0e": "Você → {name}",
   "d3dbe06f2b0c83bf": "A máquina da pessoa não respondeu.",
   "d0a431ef79102e63": "Colegas salvos leem todas as conversas, inclusive as antigas e arquivadas. As mensagens deles aguardam sua aprovação.",

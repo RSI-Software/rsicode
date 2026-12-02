@@ -14,7 +14,6 @@ import {
   AuthAccessReadScope,
   type AuthClientSession,
   AuthSettingsWriteScope,
-  type ColleagueFork,
   type ColleagueInviteLinkResultFork,
   CollaboratorNameFork,
   type EnvironmentId,
@@ -69,6 +68,11 @@ import {
   colleaguesServedFork,
 } from "~/state/colleagues.fork";
 import type { ColleagueHomeFork } from "./colleagueHome.logic.fork";
+import {
+  type ColleagueMachineFork,
+  type ColleaguePersonFork,
+  colleaguePeopleFork,
+} from "./colleaguePeople.logic.fork";
 import { colleagueListStatusFork } from "./colleaguesSettings.logic.fork";
 
 const removeColleagueCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
@@ -391,9 +395,33 @@ function useOutboundStatus(
   };
 }
 
+/** This app to one machine of theirs, named by its machine once they have more than one. */
+function MachineStatus(props: {
+  readonly machine: ColleagueMachineFork;
+  readonly name: string;
+  readonly named: boolean;
+  readonly notAttached: LinkStatus | null;
+}) {
+  const gt = useGT();
+  const status = useOutboundStatus(props.machine.environmentId, props.notAttached);
+  const label = useEnvironment(props.machine.environmentId)?.label ?? hostOf(props.machine.url);
+  const direction = props.named
+    ? gt("You → {name} ({machine})", { name: props.name, machine: label })
+    : gt("You → {name}", { name: props.name });
+  return <LinkStatusItem direction={direction} status={status} />;
+}
+
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+};
+
 function ColleagueRow(props: {
   readonly environmentId: EnvironmentId;
-  readonly colleague: ColleagueFork;
+  readonly person: ColleaguePersonFork;
   readonly teamProjects: ReadonlyArray<string>;
   readonly sessions: ReadonlyArray<AuthClientSession> | null;
   readonly canRemove: boolean;
@@ -401,9 +429,15 @@ function ColleagueRow(props: {
   readonly reachable: boolean;
 }) {
   const gt = useGT();
-  const { colleague } = props;
+  const { person } = props;
+  // Shares and removal key on the subject; one server lists every machine of a person under it.
+  const colleague = {
+    subject: person.machines[0]!.subject,
+    name: person.name,
+    githubLogin: person.githubLogin,
+    threadIds: [...new Set(person.machines.flatMap((machine) => machine.threadIds))],
+  };
   const inbound = useInboundStatus(props.sessions, colleague.subject);
-  const outbound = useOutboundStatus(colleague.environmentId, props.notAttached);
   const removeColleague = useAtomCommand(removeColleagueCommand);
   const titles = useEnvironmentQuery(
     colleague.threadIds.length === 0
@@ -457,10 +491,15 @@ function ColleagueRow(props: {
                   status={inbound}
                 />
               )}
-              <LinkStatusItem
-                direction={gt("You → {name}", { name: colleague.name })}
-                status={outbound}
-              />
+              {person.machines.map((machine) => (
+                <MachineStatus
+                  key={machine.environmentId}
+                  machine={machine}
+                  name={person.name}
+                  named={person.machines.length > 1}
+                  notAttached={props.notAttached}
+                />
+              ))}
             </p>
           ) : null}
           <div className="text-xs text-muted-foreground">
@@ -628,11 +667,11 @@ export function ColleaguesSettingsFork(props: {
           </p>
         </div>
       ) : (
-        colleagues.map((colleague) => (
+        colleaguePeopleFork([{ server: props.environmentId, colleagues }]).map((person) => (
           <ColleagueRow
-            key={colleague.subject}
+            key={person.key}
             environmentId={props.environmentId}
-            colleague={colleague}
+            person={person}
             teamProjects={teamProjects}
             sessions={sessions}
             canRemove={props.canRemove}

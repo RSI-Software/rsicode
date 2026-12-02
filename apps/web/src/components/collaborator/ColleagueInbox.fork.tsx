@@ -2,13 +2,11 @@
 // view is the normal sidebar list; a colleague's threads opened from theirs only ask the host.
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ArrowLeftRightIcon, InboxIcon, LayersIcon } from "lucide-react";
 
 import { useProjects } from "~/state/entities";
-import { useEnvironmentQuerySelector } from "~/state/query";
 import {
   Select,
   SelectGroup,
@@ -20,6 +18,7 @@ import {
 } from "../ui/select";
 import { Separator } from "../ui/separator";
 import {
+  browsedMachinesAtomFork,
   colleagueInboxAtom,
   inboxProjectKeysFork,
   type InboxThreadFork,
@@ -28,7 +27,7 @@ import {
   sharedInboxAvailableFork,
 } from "./colleagueInboxState.fork";
 import type { CollaboratorRequestShellFork } from "./collaboratorRequests.logic.fork";
-import { colleagueHomeIdAtomFork, colleaguesAtom } from "~/state/colleagues.fork";
+import { colleaguePeopleAtomFork } from "~/state/colleagues.fork";
 import { useMentionedFamiliesFork } from "./MentionAttention.fork";
 import { sharedWithAtomFork } from "./colleagueShare.fork";
 import {
@@ -37,14 +36,10 @@ import {
 } from "./useCollaboratorRequests.fork";
 import { PersonAvatarFork } from "./PersonAvatar.fork";
 
-/** The saved colleagues and the view the sidebar shows; a removed colleague's, or an unavailable Shared, falls back to mine. */
+/** Each colleague once and the view the sidebar shows; a removed colleague's, or an unavailable Shared, falls back to mine. */
 export function useColleagueInboxFork() {
-  const home = useAtomValue(colleagueHomeIdAtomFork);
-  const colleagues =
-    useEnvironmentQuerySelector(
-      home === null ? null : colleaguesAtom(home),
-      selectEnvironmentQueryData,
-    ) ?? [];
+  const colleagues = useAtomValue(colleaguePeopleAtomFork);
+  const browsed = useAtomValue(browsedMachinesAtomFork);
   const sharedOutCount = useAtomValue(sharedWithAtomFork).size;
   const sharedAvailable = sharedInboxAvailableFork(
     colleagues.length,
@@ -52,11 +47,11 @@ export function useColleagueInboxFork() {
     useProjects(),
   );
   const stored = useAtomValue(colleagueInboxAtom);
-  const browsing = colleagues.find((colleague) => colleague.environmentId === stored) ?? null;
+  const browsing = colleagues.find((person) => browsed.has(person.key)) ?? null;
   const view: InboxViewFork =
-    browsing?.environmentId ??
+    browsing?.key ??
     ((stored === "shared" || stored === "all") && sharedAvailable ? stored : "mine");
-  return { colleagues, browsing, view, sharedAvailable };
+  return { colleagues, browsing, browsed, view, sharedAvailable };
 }
 
 type ColleagueInboxFork = ReturnType<typeof useColleagueInboxFork>;
@@ -67,6 +62,7 @@ interface InboxSidebarThreadFork extends InboxThreadFork {
 }
 
 const NOT_SHARED: ReadonlyMap<string, unknown> = new Map();
+const NO_MACHINES: ReadonlySet<EnvironmentId> = new Set();
 
 /**
  * The sidebar list's `threads` with their waiting requests, and which of them the inbox view lists.
@@ -94,9 +90,14 @@ export function useInboxSidebarThreadsFork<
 
 /** The sidebar's project scope as the inbox view narrows it, so drafts and Settled follow it. */
 export const useInboxProjectKeysFork = (
-  inbox: { readonly view: InboxViewFork },
+  inbox: { readonly browsing: unknown; readonly browsed: ReadonlySet<EnvironmentId> },
   scopedProjectKeys: ReadonlySet<string> | null,
-) => inboxProjectKeysFork(inbox.view, scopedProjectKeys, useProjects());
+) =>
+  inboxProjectKeysFork(
+    inbox.browsing === null ? NO_MACHINES : inbox.browsed,
+    scopedProjectKeys,
+    useProjects(),
+  );
 
 /**
  * The Settled shelf's scopes in Shared: none, so it pages no settled history the view would hide.
@@ -127,18 +128,14 @@ export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueI
     mine: gt("My inbox"),
     shared: gt("Shared"),
     all: gt("All"),
-    ...Object.fromEntries(
-      inbox.colleagues.map((colleague) => [colleague.environmentId, colleague.name]),
-    ),
+    ...Object.fromEntries(inbox.colleagues.map((person) => [person.key, person.name])),
   };
   const label = (value: string) => (
     <span className="flex min-w-0 items-center gap-2">
       <InboxViewIconFork
         view={value}
         name={items[value] ?? ""}
-        githubLogin={
-          inbox.colleagues.find((colleague) => colleague.environmentId === value)?.githubLogin
-        }
+        githubLogin={inbox.colleagues.find((person) => person.key === value)?.githubLogin}
       />
       <span className="truncate">{items[value]}</span>
     </span>
@@ -172,7 +169,7 @@ export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueI
               <Separator className="my-1" />
               <SelectGroup>
                 <SelectGroupLabel>{gt("Colleagues")}</SelectGroupLabel>
-                {inbox.colleagues.map((colleague) => option(colleague.environmentId))}
+                {inbox.colleagues.map((person) => option(person.key))}
               </SelectGroup>
             </>
           ) : null}
