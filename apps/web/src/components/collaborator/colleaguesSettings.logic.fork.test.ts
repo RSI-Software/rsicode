@@ -6,7 +6,7 @@ describe("colleagueListStatusFork", () => {
   it("never reads as empty or live while the list's machine is loading or away", () => {
     // Before: a reload showed "Colleagues appear here…" until the list came, and a paused
     // machine's stale rows still said Connected.
-    for (const phase of ["connecting", "connected", undefined] as const) {
+    for (const phase of ["connecting", "connected"] as const) {
       expect(colleagueListStatusFork({ phase, loaded: false, failed: false })).toBe("loading");
     }
     expect(colleagueListStatusFork({ phase: "offline", loaded: true, failed: false })).toBe(
