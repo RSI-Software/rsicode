@@ -11,6 +11,7 @@ import {
   WS_METHODS,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 
@@ -21,11 +22,10 @@ import {
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
 import {
-  getLocalStorageItem,
-  setLocalStorageItem,
+  readLocalStorageValue,
   subscribeLocalStorageKey,
+  writeLocalStorageValue,
 } from "../hooks/useLocalStorage";
-import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentPresentations, environmentSummaries } from "./presentation";
 import { localEnvironmentIdAtom } from "./primaryEnvironment";
 import { environmentSession, sessionHasScope } from "./session";
@@ -60,14 +60,9 @@ export const colleagueAttachFailuresAtomFork = Atom.make<ReadonlyMap<Environment
 ).pipe(Atom.keepAlive);
 
 const CHOSEN_HOME_KEY = "t3code:colleague-home-fork";
-const readChosenHome = () => {
-  try {
-    return getLocalStorageItem(CHOSEN_HOME_KEY, EnvironmentId) ?? null;
-  } catch {
-    return null;
-  }
-};
-// Follows writes from this window's handler and other windows' `storage` events alike.
+const ChosenHome = Schema.NullOr(EnvironmentId);
+const readChosenHome = () => readLocalStorageValue(CHOSEN_HOME_KEY, null, ChosenHome);
+// Follows writes from this window and other windows alike.
 const chosenHomeAtom = Atom.make((get) => {
   if (typeof window !== "undefined") {
     get.addFinalizer(
@@ -78,14 +73,8 @@ const chosenHomeAtom = Atom.make((get) => {
 }).pipe(Atom.keepAlive, Atom.withLabel("colleague-home:chosen"));
 
 /** Keeps my colleagues on `environmentId` from now on, on this device. */
-export const chooseColleagueHomeFork = (environmentId: EnvironmentId) => {
-  try {
-    setLocalStorageItem(CHOSEN_HOME_KEY, environmentId, EnvironmentId);
-  } catch {
-    // Storage off: nothing is kept, so the next save asks again.
-  }
-  appAtomRegistry.refresh(chosenHomeAtom);
-};
+export const chooseColleagueHomeFork = (environmentId: EnvironmentId) =>
+  writeLocalStorageValue(CHOSEN_HOME_KEY, environmentId, null, ChosenHome);
 
 // Listing colleagues needs `access:read`; attaching them needs `access:write`.
 const KEEPER_SCOPES = [AuthAccessReadScope, AuthAccessWriteScope];
