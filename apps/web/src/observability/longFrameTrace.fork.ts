@@ -61,6 +61,13 @@ export interface StallSpan {
 const cap = (text: string) =>
   text.length > MAX_TEXT_LENGTH ? text.slice(0, MAX_TEXT_LENGTH) : text;
 
+/** A URL keeps only protocol, host, and path: no credentials, query, or fragment. */
+const safeText = (text: string) => {
+  // Invokers such as "TimerHandler:setTimeout" also parse as URLs.
+  const url = /^(https?|file):/i.test(text) ? URL.parse(text) : null;
+  return cap(url === null ? text : `${url.protocol}//${url.host}${url.pathname}`);
+};
+
 /** Adds a frame to the open stall, or closes it and opens a new one after a gap. */
 export function addFrame(
   open: Stall | undefined,
@@ -113,9 +120,9 @@ export function toStallSpan(stall: Stall): StallSpan | undefined {
       attributes: {
         "script.duration_ms": Math.round(total.durationMs),
         "script.count": total.count,
-        "script.invoker": cap(total.first.invoker),
+        "script.invoker": safeText(total.first.invoker),
         "script.invoker_type": total.first.invokerType,
-        "script.source_url": cap(total.first.sourceURL),
+        "script.source_url": safeText(total.first.sourceURL),
         "script.function": cap(total.first.sourceFunctionName),
         "script.char_position": total.first.sourceCharPosition,
         "script.forced_layout_ms": Math.round(total.forcedLayoutMs),

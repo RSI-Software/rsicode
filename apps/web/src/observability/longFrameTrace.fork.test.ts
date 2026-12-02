@@ -61,6 +61,15 @@ describe("main-thread stalls", () => {
     ]);
   });
 
+  it("drops credentials, query, and fragment from script URLs", () => {
+    const signed = script(0, 1_200, "https://user:pw@host.test/assets/app.js?token=x#frag");
+    const span = toStallSpan(stallOf([frame(0, 1_200, [signed])]).open)!;
+    expect(span.scripts[0]?.attributes["script.source_url"]).toBe(
+      "https://host.test/assets/app.js",
+    );
+    expect(span.scripts[0]?.attributes["script.invoker"]).toBe("TimerHandler:setTimeout");
+  });
+
   it("splits frames after a gap and skips stalls under one second", () => {
     const { open, closed } = stallOf([frame(0, 600), frame(1_000, 600)]);
     expect(closed).toHaveLength(1);
