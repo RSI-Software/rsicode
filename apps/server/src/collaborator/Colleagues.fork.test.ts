@@ -416,6 +416,8 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
   );
   const context = yield* build;
   const peerLinks: Server["peerLinks"] = new Map();
+  // The sync loop starts while the layer builds, before `server` below exists.
+  let labs = false;
   const personContext = yield* Layer.build(
     PersonSync.layer.pipe(
       Layer.provide(
@@ -425,7 +427,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
           environment,
           Layer.succeed(HttpClient.HttpClient, networkClient),
           Layer.mock(PeerLinks.PeerLinks)({
-            enabled: Effect.sync(() => server.labs),
+            enabled: Effect.sync(() => labs),
             names: Effect.sync(() =>
               [...peerLinks.keys()].map((id) => ({
                 environmentId: EnvironmentId.make(id),
@@ -469,7 +471,12 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     heardNames: yield* Queue.unbounded<void>(),
     colleagues: Context.get(context, Colleagues.ColleaguesFork),
     personSync: Context.get(personContext, PersonSync.PersonSyncFork),
-    labs: false,
+    get labs() {
+      return labs;
+    },
+    set labs(on) {
+      labs = on;
+    },
     peerLinks,
     linkSessions: new Map(),
     shares: Context.get(context, CollaboratorShares.CollaboratorSharesFork),
@@ -1884,11 +1891,36 @@ it.effect("only marked full-access links both ways, Labs on, join my machines as
       host.labs = false;
       yield* joinsNothing; // Labs off at one end.
 
+      // Kim is saved on the laptop only. Named "sam…" so, as Sam, they gave git no name.
+      const kim = yield* makeServer("samkim", 3804);
+      const { pairingUrl } = yield* laptop.shares.inviteColleague({ name: "Kim" });
+      const { subject: kimSubject } = laptop.links.at(-1)!;
+      laptop.sessions.set("kim-app", { sessionId: "kim-app", subject: kimSubject });
+      yield* accept(laptop, kim, inviteOf(pairingUrl), {
+        subject: kimSubject,
+        sessionId: AuthSessionId.make("kim-app"),
+        scopes: COLLABORATOR_SCOPES,
+      });
+
+      // No pull by hand: the next re-list carries each colleague both ways.
       host.labs = true;
-      yield* pull;
+      yield* TestClock.adjust("10 minutes");
+      const holds = (server: Server, ...others: ReadonlyArray<Server>) =>
+        server.colleagues.changes.pipe(
+          Stream.filter((list) =>
+            others.every((other) => list.some((c) => c.environmentId === other.environmentId)),
+          ),
+          Stream.runHead,
+        );
+      yield* holds(host, sam, kim);
+      yield* holds(laptop, sam, kim);
       const smaller = hostPerson < laptopPerson ? hostPerson : laptopPerson;
       assert.deepStrictEqual(yield* people, [smaller, smaller]);
-      assert.deepStrictEqual(yield* environmentsOf(laptop), [["colleague:sam", sam.environmentId]]);
+      assert.sameDeepMembers(yield* environmentsOf(laptop), [
+        ["colleague:sam", sam.environmentId],
+        [kimSubject, kim.environmentId],
+      ]);
+      assert.lengthOf(yield* kim.colleagues.list, 2);
       // The grant Sam gave the laptop works there, as the laptop's own.
       const pairing = yield* laptop.colleagues.pairClient({ subject: "colleague:sam" });
       assert.strictEqual(pairing.environmentId, sam.environmentId);
@@ -1900,42 +1932,6 @@ it.effect("only marked full-access links both ways, Labs on, join my machines as
       const secrets = [...laptop.secrets.keys()];
       yield* pull;
       assert.deepStrictEqual([...laptop.secrets.keys()], secrets);
-    }),
-  ),
-);
-
-it.effect("a colleague added on one machine of mine reaches the others", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const { host, sam } = yield* acceptedInvite;
-      const laptop = yield* makeServer("laptop", 3803);
-      // Named "sam…" so, as Sam, they gave git no name.
-      const kim = yield* makeServer("samkim", 3804);
-      for (const [a, b] of [
-        [host, laptop],
-        [laptop, host],
-      ] as const) {
-        a.labs = true;
-        peerLink(a, b);
-        yield* markMine(a, b);
-      }
-      // Kim is saved on the laptop only.
-      const { pairingUrl } = yield* laptop.shares.inviteColleague({ name: "Kim" });
-      const { subject } = laptop.links.at(-1)!;
-      laptop.sessions.set("kim-app", { sessionId: "kim-app", subject });
-      yield* accept(laptop, kim, inviteOf(pairingUrl), {
-        subject,
-        sessionId: AuthSessionId.make("kim-app"),
-        scopes: COLLABORATOR_SCOPES,
-      });
-
-      yield* host.personSync.syncNow;
-      yield* laptop.personSync.syncNow;
-      const onHost = (yield* environmentsOf(host)).map(([, environmentId]) => environmentId);
-      assert.sameMembers(onHost, [sam.environmentId, kim.environmentId]);
-      const onLaptop = (yield* environmentsOf(laptop)).map(([, environmentId]) => environmentId);
-      assert.sameMembers(onLaptop, [sam.environmentId, kim.environmentId]);
-      assert.lengthOf(yield* kim.colleagues.list, 2);
     }),
   ),
 );
