@@ -19,7 +19,7 @@ import {
 import { useLocation } from "@tanstack/react-router";
 import { T, msg } from "gt-react";
 import { m } from "~/i18n/messages";
-import { Atom } from "effect/reactivity";
+import { Atom, type AtomRegistry } from "effect/reactivity";
 import {
   use,
   useEffect,
@@ -40,6 +40,7 @@ import {
   loadCitedHistory,
   waitForSettledThread,
   type CitedHistory,
+  type CitedThreadSnapshot,
 } from "../chat/citationProcedure";
 import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
 import type { TimelineEntry } from "../../session-logic";
@@ -107,6 +108,36 @@ export function useQueuedMentionRevealFork(environmentId: EnvironmentId, threadI
   };
 }
 type MentionRequest = MentionRequestFork;
+
+const MENTION_ARRIVAL_GRACE_MS = 5_000;
+
+/**
+ * Reads the mentioned thread for `loadCitedHistory`. A thread reopened within its retention
+ * window shows its retained snapshot as live until the stream replays what it missed, so a
+ * fresh mention first reads as missing. It gets a short grace to arrive before it counts as gone.
+ */
+export function readMentionedThreadFork(
+  registry: AtomRegistry.AtomRegistry,
+  snapshot: Atom.Atom<CitedThreadSnapshot | null>,
+  signal: AbortSignal,
+) {
+  const arrived = Atom.make((get) => {
+    const value = get(snapshot);
+    return value?.message ? value : null;
+  });
+  let waited = false;
+  return async () => {
+    const value = await waitForSettledThread(registry, snapshot, signal);
+    if (waited || value?.message !== null || value.hasMoreHistory) return value;
+    waited = true;
+    const grace = new AbortController();
+    const timer = setTimeout(() => grace.abort(), MENTION_ARRIVAL_GRACE_MS);
+    await waitForSettledThread(registry, arrived, AbortSignal.any([signal, grace.signal]));
+    clearTimeout(timer);
+    return waitForSettledThread(registry, snapshot, signal);
+  };
+}
+
 const mentionHistory = Atom.family((request: MentionRequest) => {
   const ref = { environmentId: request.environmentId, threadId: request.threadId };
   const snapshot = Atom.make((get) => {
@@ -134,7 +165,7 @@ const mentionHistory = Atom.family((request: MentionRequest) => {
     get.addFinalizer(() => controller.abort());
     void loadCitedHistory({
       signal: controller.signal,
-      readThread: () => waitForSettledThread(get.registry, snapshot, controller.signal),
+      readThread: readMentionedThreadFork(get.registry, snapshot, controller.signal),
       loadThrough: async () => {
         const result = await runAtomCommand(
           get.registry,
