@@ -4,10 +4,15 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { use } from "react";
 
+import { useThreadRouteRef } from "~/hooks/useThreadRouteTarget";
+import { useServerConfigs } from "~/state/entities";
+import { useEnvironmentQuery } from "~/state/query";
 import { MessageAuthorHeading } from "../chat/TimelineRowParts";
-import { TimelineRowCtx } from "../chat/timelineRowContext";
+import { TimelineRowCtx, type TimelineRowSharedState } from "../chat/timelineRowContext";
 import type { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
-import { useCollaboratorSessionFork } from "./collaboratorAccess.fork";
+import { threadSharesSubscription, useCollaboratorSessionFork } from "./collaboratorAccess.fork";
+import { collaboratorsServedFork } from "./collaboratorShareDialogState.fork";
+import { PersonAvatarFork, usePersonGitHubLoginFork } from "./PersonAvatar.fork";
 import { useSharerNamesFork } from "./SharedThreadCard.fork";
 
 type Attribution = ReturnType<typeof resolveUserMessagePresentation>["attribution"];
@@ -42,8 +47,15 @@ function HostName({
   readonly announce: boolean;
 }) {
   const { name, label } = useHostLabel(environmentId);
+  const githubLogin = usePersonGitHubLoginFork(environmentId)("host");
   return (
     <p className="me-1 text-2xs text-muted-foreground" aria-hidden={announce ? undefined : true}>
+      <PersonAvatarFork
+        name={name ?? label}
+        githubLogin={githubLogin}
+        size={14}
+        className={INLINE_AVATAR_CLASS}
+      />
       <span aria-hidden>{name ?? label}</span>
       <span className="sr-only">{label}</span>
     </p>
@@ -62,4 +74,39 @@ export function useHostHeadingFork(heading: string) {
 
 function HostHeading({ environmentId }: { readonly environmentId: EnvironmentId }) {
   return <MessageAuthorHeading>{useHostLabel(environmentId).label}</MessageAuthorHeading>;
+}
+
+const INLINE_AVATAR_CLASS = "me-1 inline-grid align-middle";
+
+/**
+ * The face beside a guest's or collaborator's name above their message. The message carries only
+ * their name, so it is matched among the thread's people for their subject; none on a page with no
+ * thread, as a guest's own.
+ */
+export function GuestPictureFork({ name }: { readonly name: string }) {
+  const row = use(TimelineRowCtx) as TimelineRowSharedState | null;
+  const routeThread = useThreadRouteRef();
+  const thread = row?.threadRef ?? routeThread;
+  const environmentId = thread?.environmentId ?? null;
+  const configs = useServerConfigs();
+  const served = environmentId !== null && collaboratorsServedFork(configs, environmentId);
+  const shares = useEnvironmentQuery(
+    thread !== null && served
+      ? threadSharesSubscription({
+          environmentId: thread.environmentId,
+          input: { threadId: thread.threadId },
+        })
+      : null,
+  ).data;
+  const loginOf = usePersonGitHubLoginFork(environmentId);
+  if (thread === null) return null;
+  const matches = shares?.sharedWith.filter((person) => person.name === name) ?? [];
+  return (
+    <PersonAvatarFork
+      name={name}
+      githubLogin={matches.length === 1 ? loginOf(matches[0]!.subject) : undefined}
+      size={14}
+      className={INLINE_AVATAR_CLASS}
+    />
+  );
 }
