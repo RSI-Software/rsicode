@@ -28,6 +28,7 @@ import {
   colleagueKeepersAtomFork,
   colleaguesAtom,
   colleaguesServedFork,
+  refusedEnvironmentsAtomFork,
 } from "~/state/colleagues.fork";
 import { useEnvironments } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
@@ -36,7 +37,7 @@ import { environmentSession, readPreparedConnection } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { waitForAtomValue } from "~/state/waitForAtomValue";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { createColleagueAttacherFork } from "./colleagueAttach.fork";
+import { colleagueUnattachedFork, createColleagueAttacherFork } from "./colleagueAttach.fork";
 import {
   ColleagueMachineDialogHostFork,
   requestColleagueMachineFork,
@@ -297,9 +298,10 @@ function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
   const { environments, isReady } = useEnvironments();
   const pairClient = useAtomCommand(pairClientCommand, { reportFailure: false });
   const connect = useAtomCommand(connectPairing, { reportFailure: false });
+  const refused = useAtomValue(refusedEnvironmentsAtomFork);
   const known = new Set(environments.map((environment) => environment.environmentId));
   const unattached =
-    isReady && (data ?? []).some((colleague) => !known.has(colleague.environmentId));
+    isReady && (data ?? []).some((colleague) => colleagueUnattachedFork(colleague, known, refused));
   const [retry, setRetry] = useState(0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a colleague's server gives no sign it is back, so an unattached one is tried again on a slow timer.
   useEffect(() => {
@@ -339,7 +341,7 @@ function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
       });
     }
     seen.current = new Set(saves);
-    void attachColleagues({ colleagues: data, known, retry, attach });
+    void attachColleagues({ colleagues: data, known, refused, retry, attach });
     if (reconciled.current === data) return;
     reconciled.current = data;
     void reconcile({
