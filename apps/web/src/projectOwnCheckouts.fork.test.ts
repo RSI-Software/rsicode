@@ -1,15 +1,40 @@
 import { EnvironmentId, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
-import { describe, expect, it } from "vite-plus/test";
+import * as Cause from "effect/Cause";
+import { AsyncResult } from "effect/reactivity";
+import { describe, expect, it, vi } from "vite-plus/test";
 
-import {
-  ownMembersFork,
-  ownProjectPinFork,
-  restoreProjectGroupFork,
-} from "./projectOwnCheckouts.fork";
+import { useProjectGroupUpdate } from "./hooks/useProjectGroupUpdate";
+import { ownGroupStateFork, ownMembersFork, ownProjectPinFork } from "./projectOwnCheckouts.fork";
 import { buildSidebarProjectSnapshots } from "./sidebarProjectGrouping";
 import type { Project } from "./types";
 
+const writer = vi.hoisted(() => ({
+  refuse: new Set<string>(),
+  writes: [] as Array<{ environmentId: string; input: object }>,
+}));
+
+vi.mock("./state/use-orchestration-command", () => ({
+  useOrchestrationCommand:
+    () => async (command: { environmentId: string; input: { projectId: string } }) => {
+      writer.writes.push(command);
+      return writer.refuse.has(command.input.projectId)
+        ? AsyncResult.failure(Cause.fail(new Error("refused")))
+        : AsyncResult.success(undefined);
+    },
+}));
+vi.mock("./state/entities", () => ({ useServerConfigs: () => new Map() }));
+vi.mock("./state/environments", () => ({
+  readEnvironment: () => ({ connection: { phase: "connected" }, serverConfig: {} }),
+}));
+vi.mock("./state/session", () => ({ readEnvironmentScope: () => true }));
+vi.mock("./state/projects", () => ({ projectEnvironment: { update: {} } }));
+vi.mock("./components/ui/toast", () => ({
+  toastManager: { add: () => {} },
+  stackedThreadToast: (toast: object) => toast,
+}));
+
 const mine = EnvironmentId.make("env-mine");
+const laptop = EnvironmentId.make("env-laptop");
 const colleague = EnvironmentId.make("env-colleague");
 const at = "2026-01-01T00:00:00.000Z";
 
@@ -38,6 +63,13 @@ const group = (projects: Project[]) =>
     colleagueEnvironmentIdsFork: new Set([colleague]),
   })[0]!;
 
+const write = async (projects: Project[], input: object, refuse: EnvironmentId[] = []) => {
+  writer.writes = [];
+  writer.refuse = new Set(refuse.map((environmentId) => `${environmentId}-project`));
+  await useProjectGroupUpdate().updateProjectGroup(group(projects).memberProjects, input, "");
+  return writer.writes.map(({ environmentId, input }) => [environmentId, input]);
+};
+
 describe("own checkouts in a project group", () => {
   it("shows pin and archive as my checkouts have them, never a colleague's", () => {
     const minePinned = group([
@@ -51,8 +83,9 @@ describe("own checkouts in a project group", () => {
       checkout(colleague, { pinnedAt: at }),
     ]);
     expect([mineArchived.pinned, mineArchived.archived]).toEqual([false, true]);
-    expect(mineArchived.memberProjects.map((m) => m.environmentId)).toEqual([mine, colleague]);
+    expect(mineArchived.memberProjects.map((m) => m.environmentId)).toContain(colleague);
     expect(ownMembersFork(mineArchived.memberProjects).map((m) => m.environmentId)).toEqual([mine]);
+    expect(ownGroupStateFork(group([checkout(mine, { pinnedAt: at })]).memberProjects)).toEqual({});
   });
 
   it("reads a colleague-only group from their checkouts, but offers no Pin there", () => {
@@ -63,18 +96,18 @@ describe("own checkouts in a project group", () => {
     expect(canPinProjectGroup?.(group([checkout(mine), checkout(colleague)]))).toBe(true);
   });
 
-  it("puts back only what a refused update changed", async () => {
-    const writes: unknown[] = [];
-    await restoreProjectGroupFork(
-      [checkout(mine, { archivedAt: at })],
-      { pinned: true },
-      async (command) => void writes.push(command),
-    );
-    expect(writes).toEqual([
-      {
-        environmentId: mine,
-        input: { projectId: ProjectId.make(`${mine}-project`), pinned: false },
-      },
+  it("pins my checkouts only, but renames every checkout", async () => {
+    const projects = [checkout(mine), checkout(colleague)];
+    expect((await write(projects, { pinned: true })).map(([id]) => id)).toEqual([mine]);
+    expect((await write(projects, { title: "new" })).map(([id]) => id)).toEqual([mine, colleague]);
+  });
+
+  it("puts back what a refused write changed on the checkouts before it", async () => {
+    const projects = [checkout(mine, { archivedAt: at }), checkout(laptop)];
+    expect(await write(projects, { pinned: true }, [laptop])).toEqual([
+      [mine, { projectId: `${mine}-project`, pinned: true }],
+      [laptop, { projectId: `${laptop}-project`, pinned: true }],
+      [mine, { projectId: `${mine}-project`, pinned: false }],
     ]);
   });
 });

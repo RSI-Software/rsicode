@@ -19,7 +19,7 @@ import { projectEnvironment } from "../state/projects";
 import { readEnvironmentScope, useEnvironmentsWithScope } from "../state/session";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import {
-  ownMembersFork,
+  organizedMembersFork,
   ownProjectPinFork,
   restoreProjectGroupFork,
 } from "../projectOwnCheckouts.fork"; // fork-hook: colleague-collab/own-checkouts
@@ -53,7 +53,7 @@ export function useProjectGroupUpdate() {
     input: ProjectGroupUpdate | ((member: TMember) => ProjectGroupUpdate),
     failureTitle: string,
   ): Promise<AtomCommandResult<void, unknown>> => {
-    members = ownMembersFork(members); // fork-hook: colleague-collab/own-checkouts
+    members = organizedMembersFork(members, input); // fork-hook: colleague-collab/own-checkouts
     const denied = checkProjectAccess(members, failureTitle);
     if (denied) return denied;
     const unavailable = members.find((member) => {
