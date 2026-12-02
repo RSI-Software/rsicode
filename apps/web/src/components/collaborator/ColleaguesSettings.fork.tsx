@@ -11,6 +11,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  AuthAccessReadScope,
   AuthAccessWriteScope,
   type AuthClientSession,
   AuthSettingsWriteScope,
@@ -41,7 +42,11 @@ import { type EnvironmentPresentation, useEnvironment } from "~/state/environmen
 import { useProjects, useQuietThreadShell, useServerConfigs } from "~/state/entities";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentQuery } from "~/state/query";
-import { readPreparedConnection, useEnvironmentScope } from "~/state/session";
+import {
+  readPreparedConnection,
+  useEnvironmentScope,
+  useEnvironmentScopeDenied,
+} from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { formatElapsedDurationLabel } from "~/timestampFormat";
 import { ConnectionStatusDot } from "../ConnectionStatusDot";
@@ -64,6 +69,7 @@ import {
   colleaguesServedFork,
 } from "~/state/colleagues.fork";
 import type { ColleagueHomeFork } from "./colleagueHome.logic.fork";
+import { colleagueListStatusFork } from "./colleaguesSettings.logic.fork";
 
 const removeColleagueCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "remove colleague",
@@ -392,6 +398,7 @@ function ColleagueRow(props: {
   readonly sessions: ReadonlyArray<AuthClientSession> | null;
   readonly canRemove: boolean;
   readonly notAttached: LinkStatus | null;
+  readonly reachable: boolean;
 }) {
   const gt = useGT();
   const { colleague } = props;
@@ -441,18 +448,20 @@ function ColleagueRow(props: {
             <PersonAvatarFork name={colleague.name} githubLogin={colleague.githubLogin} size={20} />
             {colleague.name}
           </h3>
-          <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-            {inbound === null ? null : (
+          {props.reachable ? (
+            <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              {inbound === null ? null : (
+                <LinkStatusItem
+                  direction={gt("{name} → you", { name: colleague.name })}
+                  status={inbound}
+                />
+              )}
               <LinkStatusItem
-                direction={gt("{name} → you", { name: colleague.name })}
-                status={inbound}
+                direction={gt("You → {name}", { name: colleague.name })}
+                status={outbound}
               />
-            )}
-            <LinkStatusItem
-              direction={gt("You → {name}", { name: colleague.name })}
-              status={outbound}
-            />
-          </p>
+            </p>
+          ) : null}
           <div className="text-xs text-muted-foreground">
             {colleague.threadIds.length === 0 && props.teamProjects.length === 0 ? (
               <p>{gt("Nothing shared with them")}</p>
@@ -496,6 +505,22 @@ const canKeepHere = (home: ColleagueHomeFork, environmentId: EnvironmentId) =>
     ? home.options.includes(environmentId)
     : home.kind === "home" && home.environmentId !== environmentId;
 
+/** Why the list cannot show now: its machine is off or unreachable, or its read failed. */
+function ColleagueListNotice(props: { readonly role: "status" | "alert"; readonly text: string }) {
+  return (
+    <div className={ITEM_ROW_CLASSNAME}>
+      <p
+        role={props.role}
+        className={
+          props.role === "alert" ? "text-destructive text-xs" : "text-muted-foreground text-xs"
+        }
+      >
+        {props.text}
+      </p>
+    </div>
+  );
+}
+
 /** Saves new colleagues on this machine from now on; the reverse is the same row elsewhere. */
 function ColleagueHomeRow(props: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
@@ -524,21 +549,34 @@ export function ColleaguesSettingsFork(props: {
   readonly canRemove: boolean;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const searchableSetting = useSearchableSetting();
-  const served = colleaguesServedFork(useServerConfigs(), props.environmentId);
-  const { data } = useEnvironmentQuery(served ? colleaguesAtom(props.environmentId) : null);
+  const configs = useServerConfigs();
+  const served = colleaguesServedFork(configs, props.environmentId);
+  const environment = useEnvironment(props.environmentId);
+  const canRead = useEnvironmentScope(props.environmentId, AuthAccessReadScope);
+  const readDenied = useEnvironmentScopeDenied(props.environmentId, AuthAccessReadScope);
+  const reads = served && canRead;
+  const list = useEnvironmentQuery(reads ? colleaguesAtom(props.environmentId) : null);
   // Every saved colleague reads every thread of a team project here, archived ones included.
   const teamProjects = useProjects()
     .filter((project) => project.environmentId === props.environmentId && project.teamFork)
     .map((project) => project.title);
   const access = useEnvironmentQuery(
-    served
+    reads
       ? authEnvironment.accessChanges({ environmentId: props.environmentId, input: null })
       : null,
   );
   const notAttached = useNotAttachedReason(props.environmentId);
-  if (!served) return null;
-  const colleagues = data ?? [];
+  const status = colleagueListStatusFork({
+    phase: environment?.connection.phase,
+    loaded: list.data !== null,
+    failed: list.error !== null,
+  });
+  // A machine never reached this run has no config yet: say why only if it is not reachable.
+  const unknown = !configs.has(props.environmentId) && status === "unreachable";
+  if (readDenied || !(served || unknown) || environment === null) return null;
+  const colleagues = list.data ?? [];
   const sessions = access.data?.type === "snapshot" ? access.data.payload.clientSessions : null;
   return (
     <SettingsSection {...searchableSetting("colleagues")}>
@@ -546,7 +584,29 @@ export function ColleaguesSettingsFork(props: {
       <GitHubAccountRowFork environmentId={props.environmentId} />
       <InviteColleagueRow environmentId={props.environmentId} />
       <ColleagueHomeRow environmentId={props.environmentId} />
-      {colleagues.length === 0 ? (
+      {status === "unreachable" ? (
+        <ColleagueListNotice
+          role="status"
+          text={
+            environment.entry.enabled
+              ? gt("Cannot reach {machine} ({status}). Colleague links show once it connects.", {
+                  machine: environment.label,
+                  status: connectionStatusText(environment.connection, m),
+                })
+              : gt("{machine} is off in Environments. Colleague links show once you turn it on.", {
+                  machine: environment.label,
+                })
+          }
+        />
+      ) : status === "failed" ? (
+        <ColleagueListNotice
+          role="alert"
+          text={gt("Could not load your colleagues: {error}", { error: list.error ?? "" })}
+        />
+      ) : null}
+      {status === "loading" ? (
+        <ColleagueListNotice role="status" text={gt("Loading colleagues…")} />
+      ) : status === "ready" && colleagues.length === 0 ? (
         <div className={ITEM_ROW_CLASSNAME}>
           <p className="text-xs text-muted-foreground/60">
             {gt("Colleagues appear here once someone accepts your colleague invite.")}
@@ -562,6 +622,7 @@ export function ColleaguesSettingsFork(props: {
             sessions={sessions}
             canRemove={props.canRemove}
             notAttached={notAttached}
+            reachable={status === "ready"}
           />
         ))
       )}

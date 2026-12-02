@@ -13527,5 +13527,9 @@
   "1be833ea6b8df5a1": "Salvar novos colegas aqui",
   "25ebf0716dc8c02d": "Novos colegas e sua caixa de colegas usam uma das suas máquinas.",
   "edabc85969e825bb": "Salvar colegas exige acesso total à sua máquina.",
-  "862541ac2e3ee1c2": "Várias das suas máquinas podem guardar colegas. Os novos são salvos na que você escolher."
+  "862541ac2e3ee1c2": "Várias das suas máquinas podem guardar colegas. Os novos são salvos na que você escolher.",
+  "14e720c87bf3b519": "Não foi possível acessar {machine} ({status}). Os vínculos com colegas aparecem quando ela se conectar.",
+  "48cd7113d223e32a": "{machine} está desligada em Ambientes. Os vínculos com colegas aparecem quando você a ligar.",
+  "b7391e4b4027d62d": "Não foi possível carregar seus colegas: {error}",
+  "8fac4316d8f7808a": "Carregando colegas…"
 }
