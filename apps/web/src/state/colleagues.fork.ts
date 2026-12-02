@@ -1,4 +1,5 @@
 // Fork-only (colleague-collab): saved colleagues on a server, and the names they go by here.
+import { isHostCredentialRefusal } from "@t3tools/client-runtime/connection";
 import { createEnvironmentRpcSubscriptionAtomFamily } from "@t3tools/client-runtime/state/runtime";
 import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import {
@@ -99,6 +100,23 @@ const sameMap = <K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>) =>
   a.size === b.size && [...a].every(([key, value]) => b.get(key) === value);
 
 type Keepers = ReadonlyMap<EnvironmentId, ColleagueKeeperFork>;
+
+/** Environments whose host refused this device's credential, which pairing again fixes. */
+export const refusedEnvironmentsAtomFork = Atom.make((get): ReadonlySet<EnvironmentId> => {
+  const refused = new Set<EnvironmentId>();
+  for (const environmentId of get(environmentCatalog.catalogValueAtom).entries.keys()) {
+    const state = get(environmentCatalog.stateAtom(environmentId));
+    if (!AsyncResult.isSuccess(state) || state.value.phase !== "blocked") continue;
+    const failure = state.value.lastFailure;
+    if (failure !== null && isHostCredentialRefusal(failure)) refused.add(environmentId);
+  }
+  const previous = Option.getOrNull(get.self<ReadonlySet<EnvironmentId>>());
+  return previous !== null &&
+    previous.size === refused.size &&
+    [...refused].every((id) => previous.has(id))
+    ? previous
+    : refused;
+}).pipe(Atom.withLabel("colleague-refused-environments"));
 
 /** Whether each machine keeps colleagues this app attaches; see `pickColleagueHomeFork`. */
 export const colleagueKeepersAtomFork = Atom.make((get): Keepers => {

@@ -15,6 +15,26 @@ const list = [jordan];
 const none = new Set<EnvironmentId>();
 
 describe("createColleagueAttacherFork", () => {
+  it("pairs a known colleague again once their host refused this device's credential", async () => {
+    const attachColleagues = createColleagueAttacherFork();
+    const attempts: string[] = [];
+    const jordanHere = new Set([jordan.environmentId]);
+    const run = (refused: ReadonlySet<EnvironmentId>) =>
+      attachColleagues({
+        colleagues: list,
+        known: jordanHere,
+        refused,
+        retry: 0,
+        attach: async (colleague) => attempts.push(colleague.name),
+      });
+
+    await run(none);
+    expect(attempts).toEqual([]);
+
+    await run(jordanHere);
+    expect(attempts).toEqual(["Jordan"]);
+  });
+
   it("tries an unattached colleague again on the next retry, with the same list", async () => {
     const attachColleagues = createColleagueAttacherFork();
     const attempts: string[] = [];
@@ -22,6 +42,7 @@ describe("createColleagueAttacherFork", () => {
       attachColleagues({
         colleagues: list,
         known: none,
+        refused: none,
         retry,
         attach: async (colleague) => attempts.push(colleague.name),
       });
@@ -41,6 +62,7 @@ describe("createColleagueAttacherFork", () => {
       attachColleagues({
         colleagues,
         known: none,
+        refused: none,
         retry,
         attach: () => new Promise<void>((resolve) => attempts.push(resolve)),
       });
