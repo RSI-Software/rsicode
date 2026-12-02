@@ -2,7 +2,7 @@
 // the save asks which one instead of guessing.
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react";
 import { useEffect } from "react";
 
