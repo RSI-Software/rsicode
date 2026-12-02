@@ -304,7 +304,6 @@ import {
   resolveProvidersForCwd,
 } from "@t3tools/client-runtime/providerSkills";
 import { chatGitStatusAtom, NO_CHAT_GIT_STATUS_ATOM, vcsEnvironment } from "../state/vcs";
-import { useEnvironmentQuery } from "../state/query"; // fork-hook: upstream-fixes/recovery-project-git-query-import
 import { useWorktrunkStatusFork } from "../state/vcs.fork"; // fork-hook: worktrunk-hooks/chat-status-import
 import {
   type EnvironmentPresentation,
