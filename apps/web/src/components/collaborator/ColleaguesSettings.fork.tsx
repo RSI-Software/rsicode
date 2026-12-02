@@ -436,8 +436,8 @@ function ColleagueRow(props: {
           }
         : {
             type: "warning",
-            title: gt("Removed here; {name}'s machines were unreachable", { name: colleague.name }),
-            description: gt("Their access here has ended. Their machines still list you."),
+            title: gt("Removed here; no machine of {name}'s confirmed", { name: colleague.name }),
+            description: gt("Their access here has ended. Their machines may still list you."),
           },
     );
   };
