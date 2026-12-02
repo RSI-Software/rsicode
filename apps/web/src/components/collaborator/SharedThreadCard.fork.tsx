@@ -7,7 +7,11 @@ import { useGT } from "gt-react";
 import { ArrowDownLeftIcon, LinkIcon, UserRoundIcon, UsersIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { colleagueNamesAtomFork } from "~/state/colleagues.fork";
+import {
+  colleagueGitHubLoginByEnvironmentAtomFork,
+  colleagueNamesAtomFork,
+} from "~/state/colleagues.fork";
+import { environmentSummaries } from "~/state/presentation";
 import { PersonAvatarFork } from "./PersonAvatar.fork";
 import { hostNamesAtomFork, sharedWithAtomFork, type SharedWithFork } from "./colleagueShare.fork";
 
@@ -18,11 +22,18 @@ export function useSharerNamesFork() {
 
 /**
  * Shared with me: the saved colleague on its environment (null for a one-time guest copy), the
- * host's own name when known, and whether I read it only through their team project. Mine: who I
- * shared it with, colleagues and guests, and whether its project is a team project.
+ * host's own name when known, their machine's own label and GitHub login, and whether I read it only
+ * through their team project. Mine: who I shared it with, colleagues and guests, and whether its
+ * project is a team project.
  */
 export type SharedCardFork =
-  | { readonly from: string | null; readonly host: string | null; readonly viaTeam: boolean }
+  | {
+      readonly from: string | null;
+      readonly host: string | null;
+      readonly machine: string | null;
+      readonly githubLogin: string | undefined;
+      readonly viaTeam: boolean;
+    }
   | { readonly sharedWith: SharedWithFork; readonly team: boolean };
 
 const TEAM_ONLY: SharedCardFork = { sharedWith: { colleagues: [], guests: [] }, team: true };
@@ -34,6 +45,13 @@ const TEAM_ONLY: SharedCardFork = { sharedWith: { colleagues: [], guests: [] }, 
 export function useSharedCardPropsFork() {
   const nameByEnvironment = useSharerNamesFork();
   const hostByEnvironment = useAtomValue(hostNamesAtomFork);
+  const githubLoginByEnvironment = useAtomValue(colleagueGitHubLoginByEnvironmentAtomFork);
+  // The catalog's own labels: the sidebar's labels name a colleague's machine after them.
+  const machineByEnvironment = new Map(
+    useAtomValue(environmentSummaries.identitiesAtom).map(
+      ({ environmentId, label }) => [environmentId, label] as const,
+    ),
+  );
   const sharedWithByThread = useAtomValue(sharedWithAtomFork);
   return (
     thread: {
@@ -51,6 +69,8 @@ export function useSharedCardPropsFork() {
         sharedByFork: {
           from: nameByEnvironment.get(thread.environmentId) ?? null,
           host: hostByEnvironment.get(thread.environmentId) ?? null,
+          machine: machineByEnvironment.get(thread.environmentId) ?? null,
+          githubLogin: githubLoginByEnvironment.get(thread.environmentId),
           viaTeam: thread.collaboratorViaTeamFork === true,
         },
       };
@@ -116,21 +136,14 @@ export function ThreadHoverCardSharingFork({
 }) {
   const gt = useGT();
   if (share === undefined) return null;
-  // Shared with me: a colleague's machine row above already names them; a guest copy's names no one.
+  // Shared with me: the host row above names who has it (`ThreadHoverCardHostFork`).
   if (!("sharedWith" in share)) {
     return (
       <div className="flex min-w-0 items-center gap-2">
         <ReceivedIconFork className="size-3 shrink-0 text-muted-foreground" />
-        {!share.viaTeam && share.from === null && share.host !== null ? (
-          <span className="inline-flex min-w-0 items-center gap-1.5 text-foreground/75">
-            <PersonAvatarFork name={share.host} />
-            <span className="truncate">{share.host}</span>
-          </span>
-        ) : (
-          <span className="min-w-0 truncate text-muted-foreground">
-            {share.viaTeam ? gt("Team project") : gt("Shared with you")}
-          </span>
-        )}
+        <span className="min-w-0 truncate text-muted-foreground">
+          {share.viaTeam ? gt("Team project") : gt("Shared with you")}
+        </span>
       </div>
     );
   }

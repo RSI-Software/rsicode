@@ -146,6 +146,7 @@ import {
   ThreadHoverCardSharingFork,
   type SharedCardFork,
 } from "../collaborator/SharedThreadCard.fork"; // fork-hook: colleague-collab/shared-card-import
+import * as hostFork from "../collaborator/HostPerson.fork"; // fork-hook: colleague-collab/host-person-import
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
@@ -375,6 +376,9 @@ function SidebarThreadTooltip({
             <div className="min-w-0 truncate text-foreground/75">{projectDisplayName}</div>
           </div>
         ) : null}
+        {/* fork-hook: colleague-collab/host-person-hover */}
+        <hostFork.ThreadHoverCardHostFork share={sharedFork} machineKind={environmentMachine} />
+        {/* fork-hook-end */}
         {environmentLabel ? (
           <div className="flex min-w-0 items-center gap-2">
             <EnvironmentMachineIcon
@@ -1027,6 +1031,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       project={props.project}
       projectDisplayName={props.projectDisplayName}
       environmentLabel={props.environmentLabel}
+      {...hostFork.hoverFork(props.sharedByFork)} /* fork-hook: colleague-collab/host-machine */
       environmentMachine={props.environmentMachine}
       providerEntry={providerEntry}
       providerEntryByInstanceId={props.providerEntryByInstanceId}
@@ -1453,6 +1458,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const projectFavicon = props.project ? (
     <ProjectFavicon project={props.project} className="size-4 shrink-0" />
   ) : null;
+  const hostPersonFork = hostFork.hostOfFork(props.sharedByFork); // fork-hook: colleague-collab/host-person-card
   const compactEnvironment =
     props.environmentLabel === null ? null : (
       <SharedTooltipTrigger
@@ -1590,6 +1596,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           </span>
         ) : null;
       case "environment":
+        if (hostPersonFork) return hostFork.hostCardFork(hostPersonFork, token, titleStretches); // fork-hook: colleague-collab/host-person-card-slot
         if (props.environmentLabel === null) return null;
         return token.form === "compact" ? (
           compactEnvironment

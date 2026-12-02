@@ -13523,5 +13523,7 @@
   "987dc6b9898eff50": "Uruchomienie przepływu pracy",
   "cc33fdbe7deb587e": "Najpierw wybierz uruchomienie",
   "e3588d60727537d6": "Nie udało się przenieść wiadomości z kolejki do schowka",
-  "4cc9772e657ae667": "Wiadomość nadal jest w kolejce."
+  "4cc9772e657ae667": "Wiadomość nadal jest w kolejce.",
+  "f4a74612e25a59b9": "Hostuje {name}",
+  "b680707a6b0ba4ce": "na maszynie {machine} użytkownika {name}"
 }
