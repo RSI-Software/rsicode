@@ -6,7 +6,7 @@ import {
 } from "@t3tools/contracts";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
-import { decodeMsg } from "gt-react";
+import { mFallback, type Msg } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 
 import { reviewCommentContextId, reviewCommentContextLabel } from "~/lib/composerContextRecords";
@@ -113,7 +113,7 @@ describe("collaboratorDraftFork", () => {
     ).toBeNull();
   });
 
-  const german = ((message: string) => `de:${decodeMsg(message)}`) as MessageResolver;
+  const german = ((message: string | Msg) => `de:${mFallback(message)}`) as MessageResolver;
   const range = { ...comment, id: "c2", rangeLabel: "+12 to +15" };
   const inline = formatComposerContextReference({
     kind: "review-comment",

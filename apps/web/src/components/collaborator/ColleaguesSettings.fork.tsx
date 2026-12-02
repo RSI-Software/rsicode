@@ -98,13 +98,13 @@ function DisplayNameRow(props: { readonly environmentId: EnvironmentId }) {
   };
   return (
     <SettingsRow
-      title={gt("Display name")}
-      description={gt("What colleagues see you as. Empty, it is your git user.name.")}
+      title={gt`Display name`}
+      description={gt`What colleagues see you as. Empty, it is your git user.name.`}
       control={
         <Input
           className="w-48"
-          aria-label={gt("Display name")}
-          placeholder={fallback ?? gt("Your name")}
+          aria-label={gt`Display name`}
+          placeholder={fallback ?? gt`Your name`}
           disabled={!canEdit}
           aria-invalid={!valid}
           value={value}
@@ -118,7 +118,7 @@ function DisplayNameRow(props: { readonly environmentId: EnvironmentId }) {
     >
       {trimmed === "" && fallback === undefined ? (
         <p role="status" className="pt-2 text-warning text-xs">
-          {gt("Colleagues see your machine's name until you set one.")}
+          {gt`Colleagues see your machine's name until you set one.`}
         </p>
       ) : null}
     </SettingsRow>
@@ -131,7 +131,7 @@ function InviteColleagueRow(props: { readonly environmentId: EnvironmentId }) {
   const canInvite = useAtomValue(inviteLinkCommand.permissionAtom(props.environmentId));
   const createLink = useAtomCommand(inviteLinkCommand, { reportFailure: false });
   const { copyToClipboard, isCopied } = useCopyToClipboard({
-    target: namedClipboardTarget(gt("colleague invite link")),
+    target: namedClipboardTarget(gt`colleague invite link`),
   });
   const [name, setName] = useState("");
   const [state, setState] = useState<InviteState>({ status: "closed" });
@@ -153,18 +153,18 @@ function InviteColleagueRow(props: { readonly environmentId: EnvironmentId }) {
       status: "open",
       error:
         collaboratorErrorTextFork(squashAtomCommandFailure(result)) ??
-        gt("Could not create a colleague invite."),
+        gt`Could not create a colleague invite.`,
     });
   };
   return (
     <SettingsRow
-      title={gt("Invite colleague")}
-      description={gt("A link that saves you as each other's colleagues. It shares no thread.")}
+      title={gt`Invite colleague`}
+      description={gt`A link that saves you as each other's colleagues. It shares no thread.`}
       control={
         // After a link is made, the same button starts the next invite.
         state.status === "closed" || state.status === "created" ? (
           <Button size="sm" variant="outline" onClick={() => setState({ status: "open" })}>
-            {gt("Invite colleague")}
+            {gt`Invite colleague`}
           </Button>
         ) : undefined
       }
@@ -174,18 +174,18 @@ function InviteColleagueRow(props: { readonly environmentId: EnvironmentId }) {
           <div className="flex items-center gap-2">
             <Input
               readOnly
-              aria-label={gt("Colleague invite link")}
+              aria-label={gt`Colleague invite link`}
               value={state.pairingUrl}
               onFocus={(event) => event.currentTarget.select()}
             />
             <Button size="sm" variant="outline" onClick={() => copyToClipboard(state.pairingUrl)}>
               {isCopied ? <CheckIcon /> : <CopyIcon />}
-              {isCopied ? gt("Copied") : gt("Copy")}
+              {isCopied ? gt`Copied` : gt`Copy`}
             </Button>
           </div>
           {state.localOnly ? (
             <p role="status" className="text-warning text-xs">
-              {gt("No public address found, so this link works only on your network.")}
+              {gt`No public address found, so this link works only on your network.`}
             </p>
           ) : null}
         </div>
@@ -200,8 +200,8 @@ function InviteColleagueRow(props: { readonly environmentId: EnvironmentId }) {
           <div className="flex items-center gap-2">
             <Input
               autoFocus
-              aria-label={gt("Colleague name")}
-              placeholder={gt("Name")}
+              aria-label={gt`Colleague name`}
+              placeholder={gt`Name`}
               value={name}
               onChange={(event) => setName(event.currentTarget.value)}
             />
@@ -210,7 +210,7 @@ function InviteColleagueRow(props: { readonly environmentId: EnvironmentId }) {
               size="sm"
               disabled={!isCollaboratorName(trimmedName) || state.status === "creating"}
             >
-              {gt("Create link")}
+              {gt`Create link`}
             </Button>
           </div>
           {state.status === "open" && state.error ? (
@@ -234,7 +234,7 @@ function SharedThreadTitle(props: {
   const gt = useGT();
   const shell = useQuietThreadShell(scopeThreadRef(props.environmentId, props.threadId));
   const title = shell?.title ?? props.title;
-  return <li className="truncate">{title ?? (props.settled ? gt("Untitled thread") : null)}</li>;
+  return <li className="truncate">{title ?? (props.settled ? gt`Untitled thread` : null)}</li>;
 }
 
 type LinkTone = "live" | "pending" | "down" | "idle";
@@ -282,17 +282,17 @@ function useInboundStatus(
   if (live !== undefined)
     return {
       tone: "live",
-      label: gt("Connected"),
+      label: gt`Connected`,
       tooltip:
         live.lastConnectedAt === null
           ? undefined
-          : gt("Connected for {duration}", {
+          : gt`Connected for ${{
               duration: formatElapsedDurationLabel(
                 DateTime.formatIso(live.lastConnectedAt),
                 nowMs,
                 m,
               ),
-            }),
+            }}`,
     };
   const last = theirs
     .map((session) => session.lastConnectedAt)
@@ -302,11 +302,11 @@ function useInboundStatus(
     .at(-1);
   return {
     tone: "idle",
-    label: gt("Not connected"),
+    label: gt`Not connected`,
     tooltip:
       last === undefined
         ? undefined
-        : gt("Last connected at {time}", { time: formatAccessTimestamp(last, timestampFormat) }),
+        : gt`Last connected at ${{ time: formatAccessTimestamp(last, timestampFormat) }}`,
   };
 }
 
@@ -316,24 +316,24 @@ function outboundLink(
   gt: ReturnType<typeof useGT>,
 ): Pick<LinkStatus, "tone" | "label"> {
   if (!entry.enabled && connection.phase !== "unsupported")
-    return { tone: "idle", label: gt("Off", { $context: "environment switched off" }) };
+    return { tone: "idle", label: gt({ context: "environment switched off" })`Off` };
   switch (connection.phase) {
     case "connected":
-      return { tone: "live", label: gt("Connected") };
+      return { tone: "live", label: gt`Connected` };
     case "connecting":
-      return { tone: "pending", label: gt("Connecting") };
+      return { tone: "pending", label: gt`Connecting` };
     case "reconnecting":
       return connection.awaitingApproval === true
-        ? { tone: "pending", label: gt("Waiting for approval") }
-        : { tone: connection.error === null ? "pending" : "down", label: gt("Reconnecting") };
+        ? { tone: "pending", label: gt`Waiting for approval` }
+        : { tone: connection.error === null ? "pending" : "down", label: gt`Reconnecting` };
     case "error":
-      return { tone: "down", label: gt("Connection failed") };
+      return { tone: "down", label: gt`Connection failed` };
     case "unsupported":
-      return { tone: "down", label: gt("Client not supported") };
+      return { tone: "down", label: gt`Client not supported` };
     case "offline":
-      return { tone: "idle", label: gt("Offline") };
+      return { tone: "idle", label: gt`Offline` };
     case "available":
-      return { tone: "idle", label: gt("Not connected") };
+      return { tone: "idle", label: gt`Not connected` };
   }
 }
 
@@ -350,14 +350,14 @@ function useOutboundStatus(environmentId: EnvironmentId, attaches: boolean): Lin
     if (failures.has(environmentId))
       return {
         tone: "down",
-        label: gt("Connection failed"),
+        label: gt`Connection failed`,
         tooltip:
           collaboratorErrorTextFork(failures.get(environmentId), m) ??
-          gt("Their machine did not answer."),
+          gt`Their machine did not answer.`,
       };
     return attaches
-      ? { tone: "pending", label: gt("Connecting") }
-      : { tone: "idle", label: gt("Not connected") };
+      ? { tone: "pending", label: gt`Connecting` }
+      : { tone: "idle", label: gt`Not connected` };
   }
   const { connection } = environment;
   return {
@@ -396,10 +396,7 @@ function ColleagueRow(props: {
   );
   const remove = async () => {
     const confirmed = await requestConfirmDialog(
-      gt(
-        "Remove {name}?\nThey lose every thread shared with them, and their machine forgets yours.",
-        { name: colleague.name },
-      ),
+      gt`Remove ${{ name: colleague.name }}?\nThey lose every thread shared with them, and their machine forgets yours.`,
       { variant: "destructive" },
     );
     if (confirmed !== true) return;
@@ -412,12 +409,12 @@ function ColleagueRow(props: {
       result.value.endedThere
         ? {
             type: "success",
-            title: gt("Removed {name} on both machines", { name: colleague.name }),
+            title: gt`Removed ${{ name: colleague.name }} on both machines`,
           }
         : {
             type: "warning",
-            title: gt("Removed here; {name}'s machine was unreachable", { name: colleague.name }),
-            description: gt("Their access here has ended. Their machine still lists you."),
+            title: gt`Removed here; ${{ name: colleague.name }}'s machine was unreachable`,
+            description: gt`Their access here has ended. Their machine still lists you.`,
           },
     );
   };
@@ -428,29 +425,21 @@ function ColleagueRow(props: {
           <h3 className="text-sm font-medium text-foreground wrap-anywhere">{colleague.name}</h3>
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             {inbound === null ? null : (
-              <LinkStatusItem
-                direction={gt("{name} → you", { name: colleague.name })}
-                status={inbound}
-              />
+              <LinkStatusItem direction={gt`${{ name: colleague.name }} → you`} status={inbound} />
             )}
-            <LinkStatusItem
-              direction={gt("You → {name}", { name: colleague.name })}
-              status={outbound}
-            />
+            <LinkStatusItem direction={gt`You → ${{ name: colleague.name }}`} status={outbound} />
           </p>
           <div className="text-xs text-muted-foreground">
             {colleague.threadIds.length === 0 && props.teamProjects.length === 0 ? (
-              <p>{gt("Nothing shared with them")}</p>
+              <p>{gt`Nothing shared with them`}</p>
             ) : null}
             {props.teamProjects.length === 0 ? null : (
               <p>
-                {gt("Reads all threads in team projects: {projects}", {
-                  projects: props.teamProjects.join(", "),
-                })}
+                {gt`Reads all threads in team projects: ${{ projects: props.teamProjects.join(", ") }}`}
               </p>
             )}
             {colleague.threadIds.length === 0 ? null : (
-              <ul aria-label={gt("Threads shared with {name}", { name: colleague.name })}>
+              <ul aria-label={gt`Threads shared with ${{ name: colleague.name }}`}>
                 {colleague.threadIds.map((threadId) => (
                   <SharedThreadTitle
                     key={threadId}
@@ -467,7 +456,7 @@ function ColleagueRow(props: {
         {props.canRemove ? (
           <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">
             <Button size="xs" variant="destructive-outline" onClick={() => void remove()}>
-              {gt("Remove", { $context: "verb, removes a saved colleague" })}
+              {gt({ context: "verb, removes a saved colleague" })`Remove`}
             </Button>
           </div>
         ) : null}
@@ -503,7 +492,7 @@ export function ColleaguesSettingsFork(props: {
       {colleagues.length === 0 ? (
         <div className={ITEM_ROW_CLASSNAME}>
           <p className="text-xs text-muted-foreground/60">
-            {gt("Colleagues appear here once someone accepts your colleague invite.")}
+            {gt`Colleagues appear here once someone accepts your colleague invite.`}
           </p>
         </div>
       ) : (

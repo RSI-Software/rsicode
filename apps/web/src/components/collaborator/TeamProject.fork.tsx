@@ -56,10 +56,8 @@ export function TeamProjectSettingsRowFork(props: {
   if (!canMarkTeam(props.members)) return null;
   return (
     <SettingsRow
-      title={gt("Team")}
-      description={gt(
-        "Saved colleagues read all its threads, past and archived ones too. Their messages wait for your approval.",
-      )}
+      title={gt`Team`}
+      description={gt`Saved colleagues read all its threads, past and archived ones too. Their messages wait for your approval.`}
       control={
         <Switch
           checked={isTeamProject(props.members)}
@@ -67,10 +65,10 @@ export function TeamProjectSettingsRowFork(props: {
           onCheckedChange={(checked) =>
             void props.organize(
               { teamFork: Boolean(checked) },
-              checked ? gt("Failed to mark team project") : gt("Failed to unmark team project"),
+              checked ? gt`Failed to mark team project` : gt`Failed to unmark team project`,
             )
           }
-          aria-label={gt("Team project")}
+          aria-label={gt`Team project`}
         />
       }
     />
@@ -80,7 +78,7 @@ export function TeamProjectSettingsRowFork(props: {
 export function TeamProjectMarkFork({ project }: { readonly project: TeamGroup | null }) {
   const gt = useGT();
   if (project === null || !isTeamProject(project.memberProjects)) return null;
-  const label = gt("Team project");
+  const label = gt`Team project`;
   return (
     <Tooltip>
       <TooltipTrigger render={<span className={PROJECT_CHOOSER_MARK_CLASS_FORK} />}>
@@ -107,14 +105,14 @@ export function useTeamProjectPaletteFork() {
       kind: "action",
       value: "action:project-team",
       searchTerms: ["team", "colleague", "teammate", "share", "project"],
-      title: team ? gt("Unmark team project") : gt("Mark as team project"),
+      title: team ? gt`Unmark team project` : gt`Mark as team project`,
       description: group.displayName,
       icon: <UsersIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await updateProjectGroup(
           group.memberProjects,
           { teamFork: !team },
-          team ? gt("Failed to unmark team project") : gt("Failed to mark team project"),
+          team ? gt`Failed to unmark team project` : gt`Failed to mark team project`,
         );
       },
     });

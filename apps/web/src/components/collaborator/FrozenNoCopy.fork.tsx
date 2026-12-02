@@ -37,11 +37,9 @@ export function FrozenNoCopyFork() {
         <UnplugIcon />
       </EmptyMedia>
       <EmptyHeader>
-        <EmptyTitle>{gt("No copy on this device")}</EmptyTitle>
+        <EmptyTitle>{gt`No copy on this device`}</EmptyTitle>
         <EmptyDescription>
-          {gt(
-            "The host stopped sharing this thread. A copy is kept only on devices that opened it before.",
-          )}
+          {gt`The host stopped sharing this thread. A copy is kept only on devices that opened it before.`}
         </EmptyDescription>
       </EmptyHeader>
     </Empty>
