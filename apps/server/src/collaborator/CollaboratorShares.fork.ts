@@ -558,9 +558,13 @@ const make = Effect.gen(function* () {
     );
   });
 
-  const mergeSubject = Effect.fn("CollaboratorSharesFork.mergeSubject")(
-    function* (from: string, to: string, name: string) {
-      yield* sql.withTransaction(
+  const mergeSubject = Effect.fn("CollaboratorSharesFork.mergeSubject")(function* (
+    from: string,
+    to: string,
+    name: string,
+  ) {
+    yield* sql
+      .withTransaction(
         Effect.gen(function* () {
           // A stopped share on `to` keeps no Can send, as on a rejoin.
           yield* sql`
@@ -580,12 +584,15 @@ const make = Effect.gen(function* () {
           `;
           yield* session.moveMessages(from, to);
         }),
-      );
-      yield* reload;
-    },
-    (effect, from) =>
-      Effect.mapError(effect, (cause) => new ColleagueStorageErrorFork({ subject: from, cause })),
-  );
+      )
+      .pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ subject: from, cause })));
+    yield* reload.pipe(
+      Effect.mapError(
+        (cause) =>
+          new ColleagueStorageErrorFork({ operation: "read-shares", subject: from, cause }),
+      ),
+    );
+  });
 
   const unshareAll = Effect.fn("CollaboratorSharesFork.unshareAll")(function* (subject: string) {
     for (const threadId of current.get(subject)?.threadIds.keys() ?? []) {
