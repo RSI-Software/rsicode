@@ -31,6 +31,7 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
+import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 
 import * as CollaboratorShares from "./CollaboratorShares.fork.ts";
@@ -231,9 +232,20 @@ const events = Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({
     projectEvents.queue ? (Stream.fromQueue(projectEvents.queue) as never) : Stream.never,
 });
 
+// The threads' one provider instance, which names an agent's mentions.
+const providers = Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
+  getInstance: (id) =>
+    Effect.succeed(
+      id === instanceId
+        ? ({ instanceId, driverKind: "codex", displayName: "Codex" } as never)
+        : undefined,
+    ),
+});
+
 export const database = it.layer(
   Layer.mergeAll(
     NodeSqliteClient.layer({ filename: ":memory:" }),
+    providers,
     NodeCrypto.layer,
     threads,
     receipts,

@@ -35,6 +35,7 @@ import {
   type OrchestrationV2ThreadShell,
   type OrchestrationV2ThreadStreamItem,
   OrchestrationV2DispatchCommandError,
+  type ProviderInstanceId,
   RpcScopeAuthorization,
   type ThreadId,
   WS_METHODS,
@@ -45,6 +46,7 @@ import * as Stream from "effect/Stream";
 
 import { attachmentIsPendingUpload } from "../orchestration-v2/AttachmentClaims.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import type { CollaboratorShare, CollaboratorSharesFork } from "./CollaboratorShares.fork.ts";
 import {
   collaboratorAttribution,
@@ -60,7 +62,12 @@ import {
   personMentionRecordsFromTransportFork,
   personMentionTransportFork,
 } from "@t3tools/shared/personMentions.fork";
-import { makeCollaboratorMentions } from "./CollaboratorMentions.fork.ts";
+import {
+  AgentMentionUnavailableErrorFork,
+  AgentMentionProviderMissingErrorFork,
+  AgentMentionUnknownPersonErrorFork,
+  makeCollaboratorMentions,
+} from "./CollaboratorMentions.fork.ts";
 import { makeTeamThreads } from "./TeamThreads.fork.ts";
 
 // Every host session is one person, so a host never sees their own other device.
@@ -510,18 +517,56 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
   const ownName = yield* makeOwnNameFork;
   const hostName = ownName.current;
   const mentions = yield* makeCollaboratorMentions;
+  const providers = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
+  /** Who may be mentioned in a thread: the host and each live share, by subject. */
+  const participants = Effect.fn("CollaboratorSharesFork.participants")(function* (
+    threadId: string,
+  ) {
+    const names = new Map(
+      [...current()].flatMap(([subject, share]) =>
+        share.threadIds.has(threadId) ? [[subject, share.name] as const] : [],
+      ),
+    );
+    return names.set("host", (yield* hostName) ?? "Owner");
+  });
+  const mentionAsAgent = Effect.fn("CollaboratorSharesFork.mentionAsAgent")(function* (input: {
+    readonly threadId: string;
+    readonly providerInstanceId: ProviderInstanceId;
+    readonly person: string;
+  }) {
+    const names = yield* participants(input.threadId);
+    if (names.size === 1) return yield* new AgentMentionUnavailableErrorFork();
+    const fold = (name: string) => name.normalize("NFKC").trim().toLocaleLowerCase();
+    const matches = [...names].filter(([, name]) => fold(name) === fold(input.person));
+    const [match] = matches;
+    if (match === undefined || matches.length > 1) {
+      return yield* AgentMentionUnknownPersonErrorFork.bounded(input.person, [...names.values()]);
+    }
+    const instance = yield* providers.getInstance(input.providerInstanceId);
+    if (instance === undefined) {
+      return yield* new AgentMentionProviderMissingErrorFork({
+        providerInstanceId: input.providerInstanceId,
+      });
+    }
+    const messageId = yield* mentions.mentionAsAgent({
+      threadId: input.threadId,
+      recipient: match[0],
+      providerInstanceId: instance.instanceId,
+      driver: instance.driverKind,
+      senderName:
+        instance.displayName ??
+        (yield* instance.snapshot.getSnapshot).displayName ??
+        instance.driverKind,
+    });
+    return { mentioned: match[1], messageId };
+  });
   const validateMentions = Effect.fn("CollaboratorSharesFork.validateMentions")(function* (
     threadId: string,
     sender: string,
     selected: readonly PersonMentionFork[] | undefined,
   ) {
     if (selected === undefined || selected.length === 0) return [];
-    const names = new Map(
-      [...current()].flatMap(([subject, share]) =>
-        share.threadIds.has(threadId) ? [[subject, share.name] as const] : [],
-      ),
-    );
-    names.set("host", (yield* hostName) ?? "Owner");
+    const names = yield* participants(threadId);
     const result: PersonMentionFork[] = [];
     for (const mention of selected) {
       if (mention.subject === sender) continue;
@@ -1133,6 +1178,7 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
       guardRpc,
       wrapHandlers,
       canRead,
+      mentionAsAgent,
       colleaguesChanged: teamThreads.touch,
       hostName,
       hostNameDefault: ownName.fallback,
