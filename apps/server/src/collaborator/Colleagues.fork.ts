@@ -777,14 +777,9 @@ const make = Effect.gen(function* () {
    * machine. Callers hold `exclusive`.
    */
   const forgetLapsed = Effect.fn("ColleaguesFork.forgetLapsed")(function* () {
-    const sessions = yield* auth
-      .listSessions()
-      .pipe(storage({}), Effect.withSpan("ColleaguesFork.forgetLapsed.sessions"));
+    const sessions = yield* auth.listSessions().pipe(storage({}));
     const live = new Set<string>(sessions.map((session) => session.sessionId));
-    const rows = yield* readRows.pipe(
-      storage({}),
-      Effect.withSpan("ColleaguesFork.forgetLapsed.rows"),
-    );
+    const rows = yield* readRows.pipe(storage({}));
     const lapsed = rows.filter((row) =>
       [row.grant_session_id, row.saved_by_session_id].some((id) => id !== null && !live.has(id)),
     );

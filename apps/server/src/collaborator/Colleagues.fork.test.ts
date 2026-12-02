@@ -640,6 +640,23 @@ it.effect("removing a colleague ends their access on both sides", () =>
       assert.isFalse(sam.shares.isShared("colleague:jo", "sam-1"));
       assert.deepStrictEqual(yield* sam.colleagues.list, []);
       assert.strictEqual(sam.secrets.size, 0);
+
+      // Sharing again with the removed Sam invites a new person, who saves as a colleague.
+      const { pairingUrl } = yield* host.shares.share({
+        threadId: ThreadId.make("host-thread"),
+        collaboratorName: "Sam",
+        subject: samApp.subject,
+        colleague: true,
+      });
+      const subject = host.links.at(-1)!.subject;
+      assert.notStrictEqual(subject, samApp.subject);
+      host.sessions.set("sam-app-2", { sessionId: "sam-app-2", subject });
+      const app = { ...samApp, subject, sessionId: AuthSessionId.make("sam-app-2") };
+      yield* accept(host, sam, inviteOf(pairingUrl), app);
+      assert.deepStrictEqual(
+        (yield* host.colleagues.list).map((colleague) => colleague.subject),
+        [subject],
+      );
     }),
   ),
 );
@@ -838,7 +855,15 @@ it.effect("accepting again replaces each side's grant instead of adding one", ()
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam } = yield* acceptedInvite;
-      yield* accept(host, sam);
+      const samGrant = yield* sam.colleagues.invite({
+        environmentId: host.environmentId,
+        name: "Jo",
+      });
+      const hostGrant = yield* host.colleagues.save(samApp, { grant: samGrant });
+      // A call Sam's server sent with the host's replaced grant answers 401 before the last step.
+      const stale = yield* Effect.flip(sam.colleagues.pairClient({ subject: samGrant.subject }));
+      assert.strictEqual(stale._tag, "ColleagueRevokedErrorFork");
+      yield* sam.colleagues.connect({ subject: samGrant.subject, name: "Jo", grant: hostGrant });
 
       // The host keeps Sam's app session and one grant; Sam keeps one grant for the host.
       assert.deepStrictEqual(
