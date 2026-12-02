@@ -79,6 +79,13 @@ Your agents read **what a saved colleague lets you read**: their team project th
 Ask, for example: "What is Alex working on?" or "Has Alex already fixed the login timeout?"
 These reads **never send, run, or change** anything on their machine.
 
+Your agent also **sends** where you may send: "Tell Alex in the login thread that the fix is merged."
+It sends **as you**, marked as your agent:
+
+- It **waits** until **your app** is open and reaches theirs
+- Under **Needs approval**, it waits for **Alex** too
+- A thread you may **only read** refuses it
+
 ## Switch inbox
 
 **Switch inbox** at the top of the sidebar picks what the list shows:
