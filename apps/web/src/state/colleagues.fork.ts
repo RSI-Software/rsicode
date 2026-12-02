@@ -125,19 +125,25 @@ export const colleagueKeepersAtomFork = Atom.make((get): Keepers => {
   return previous !== null && sameMap(keepers, previous) ? previous : keepers;
 }).pipe(Atom.withLabel("colleague-keepers"));
 
-/** The machine that saves new colleagues and holds the inbox; every keeper is attached. */
-export const colleagueHomeAtomFork = Atom.make((get) => {
+/** Keepers where this client may also save colleagues: "yes" only with the share grant. */
+export const colleagueSaversAtomFork = Atom.make((get) => {
   const savers = new Map<EnvironmentId, ColleagueKeeperFork>();
   for (const [environmentId, keeps] of get(colleagueKeepersAtomFork)) {
     const session = get(environmentSession.sessionStateAtom(environmentId));
     savers.set(environmentId, keeps === "yes" && !canSaveColleaguesFork(session) ? "no" : keeps);
   }
-  return pickColleagueHomeFork({
+  const previous = Option.getOrNull(get.self<Keepers>());
+  return previous !== null && sameMap(savers, previous) ? previous : savers;
+}).pipe(Atom.withLabel("colleague-savers"));
+
+/** The machine that saves new colleagues and holds the inbox; every keeper is attached. */
+export const colleagueHomeAtomFork = Atom.make((get) =>
+  pickColleagueHomeFork({
     chosen: get(chosenHomeAtom),
     local: get(localEnvironmentIdAtom),
-    keepers: savers,
-  });
-}).pipe(Atom.withLabel("colleague-home"));
+    keepers: get(colleagueSaversAtomFork),
+  }),
+).pipe(Atom.withLabel("colleague-home"));
 
 /** The machine keeping my colleagues, or null while loading or undecided. */
 export const colleagueHomeIdAtomFork = Atom.make((get) => {
@@ -174,11 +180,9 @@ export const colleagueGitHubLoginsAtomFork = homeColleaguesMap<string, string>(
 );
 
 /** The GitHub login each colleague on my colleague machine linked, by their environment. */
-export const colleagueGitHubLoginByEnvironmentAtomFork = homeColleaguesMap<
-  EnvironmentId,
-  string
->(({ environmentId, githubLogin }) =>
-  githubLogin === undefined ? null : [environmentId, githubLogin],
+export const colleagueGitHubLoginByEnvironmentAtomFork = homeColleaguesMap<EnvironmentId, string>(
+  ({ environmentId, githubLogin }) =>
+    githubLogin === undefined ? null : [environmentId, githubLogin],
 );
 
 /** The catalog's environment identities, each colleague's labelled with their name. */
