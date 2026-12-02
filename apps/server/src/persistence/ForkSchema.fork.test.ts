@@ -122,14 +122,15 @@ layer("ForkSchema columns", (it) => {
         CREATE TABLE fork_colleagues (
           subject TEXT PRIMARY KEY, name TEXT NOT NULL, environment_id TEXT NOT NULL,
           url TEXT NOT NULL, secret_name TEXT NOT NULL, saved_at TEXT NOT NULL,
-          grant_session_id TEXT, saved_by_session_id TEXT
+          grant_session_id TEXT, saved_by_session_id TEXT, github_login TEXT
         )
       `;
       yield* sql`
         INSERT INTO fork_colleagues
           (subject, name, environment_id, url, secret_name, saved_at, grant_session_id,
-            saved_by_session_id)
-        VALUES ('colleague:sam', 'Sam', 'env-sam', 'http://sam', 'colleague-1', 'a', 'g', NULL)
+            saved_by_session_id, github_login)
+        VALUES ('colleague:sam', 'Sam', 'env-sam', 'http://sam', 'colleague-1', 'a', 'g', NULL,
+          'sam-gh')
       `;
       assert.isTrue(yield* hasPendingForkSchema());
       yield* ensureForkSchema();
@@ -146,6 +147,7 @@ layer("ForkSchema columns", (it) => {
           saved_at: "a",
           grant_session_id: "g",
           saved_by_session_id: null,
+          github_login: "sam-gh",
         },
       ]);
       // Keyed by machine now: a second machine of Sam's saves beside the first.
