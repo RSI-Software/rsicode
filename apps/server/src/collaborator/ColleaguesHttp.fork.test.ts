@@ -40,7 +40,7 @@ const statusWhenAuth = (
     ),
   );
 
-// A 401 makes the calling server drop this machine, so only a refused credential may answer one.
+// A 401 tells the calling server its grant is refused here; a fault here must not say so.
 it.effect("a colleague route answers 401 only for a refused credential", () =>
   Effect.scoped(
     Effect.gen(function* () {

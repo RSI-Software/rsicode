@@ -146,7 +146,6 @@ layer("ForkSchema columns", (it) => {
           secret_name: "colleague-1",
           saved_at: "a",
           grant_session_id: "g",
-          saved_by_session_id: null,
           github_login: "sam-gh",
         },
       ]);
