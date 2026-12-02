@@ -810,16 +810,24 @@ it.effect("a name and GitHub login reach each side, even one missed offline", ()
       yield* Queue.take(sam.heardNames);
       assert.strictEqual((yield* sam.colleagues.list)[0]?.name, "Jo Lee");
 
-      // A machine saved before the subject Sam holds it by was kept learns it on the next start.
-      yield* host.sql`UPDATE fork_colleagues SET their_subject = NULL`;
+      // A machine saved before the subject Sam holds it by was kept learns it on the next start,
+      // with the person ID a missed push left stale, from the one answer.
+      yield* host.sql`UPDATE fork_colleagues SET their_subject = NULL, person_id = 'stale'`;
       const restarted = yield* host.restarted;
       const learned = yield* restarted.changes.pipe(
-        Stream.mapEffect(() => restarted.machines),
-        Stream.map((machines) => machines.map(({ theirSubject }) => theirSubject)),
-        Stream.filter((subjects) => !subjects.includes(undefined)),
+        Stream.mapEffect((list) =>
+          restarted.machines.pipe(
+            Effect.map((machines) =>
+              machines.map(({ theirSubject }, index) => [theirSubject, list[index]?.personId]),
+            ),
+          ),
+        ),
+        Stream.filter((rows) => rows.every(([subject]) => subject !== undefined)),
         Stream.runHead,
       );
-      assert.deepStrictEqual(Option.getOrThrow(learned), ["colleague:jo"]);
+      assert.deepStrictEqual(Option.getOrThrow(learned), [
+        ["colleague:jo", yield* sam.colleagues.person],
+      ]);
     }),
   ),
 );
