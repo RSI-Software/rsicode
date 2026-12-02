@@ -768,9 +768,14 @@ const make = Effect.gen(function* () {
    * machine. Callers hold `exclusive`.
    */
   const forgetLapsed = Effect.fn("ColleaguesFork.forgetLapsed")(function* () {
-    const sessions = yield* auth.listSessions().pipe(storage({}));
+    const sessions = yield* auth
+      .listSessions()
+      .pipe(storage({}), Effect.withSpan("ColleaguesFork.forgetLapsed.sessions"));
     const live = new Set<string>(sessions.map((session) => session.sessionId));
-    const rows = yield* readRows.pipe(storage({}));
+    const rows = yield* readRows.pipe(
+      storage({}),
+      Effect.withSpan("ColleaguesFork.forgetLapsed.rows"),
+    );
     const lapsed = rows.filter((row) =>
       [row.grant_session_id, row.saved_by_session_id].some((id) => id !== null && !live.has(id)),
     );
@@ -917,7 +922,9 @@ const make = Effect.gen(function* () {
     SELECT DISTINCT subject FROM fork_colleagues
     WHERE subject IN (SELECT subject FROM fork_colleague_removals)
   `.pipe(Effect.orDie);
-  yield* Effect.forEach(unfinished, ({ subject }) => forgetPerson(subject).pipe(Effect.ignore));
+  yield* Effect.forEach(unfinished, ({ subject }) =>
+    forgetPerson(subject).pipe(Effect.ignore({ log: true })),
+  );
   const ownChanges = Stream.merge(yield* shares.hostNameChanges, yield* ownLogin.changes);
   yield* Stream.concat(Stream.make(undefined), ownChanges).pipe(
     Stream.runForEach(() => tellOwnName()),
