@@ -115,6 +115,8 @@ interface Server {
   readonly secrets: Map<string, Uint8Array>;
   /** Runs before each pairing code is recorded; a test holds it to interleave another call. */
   pairingGate: Effect.Effect<void>;
+  /** Runs before this server refuses a call with 401; a test holds it to deliver the 401 late. */
+  refusalGate: Effect.Effect<void>;
   /** Runs before each session revoke; a test fails it to break the auth store. */
   revokeGate: Effect.Effect<void, EnvironmentAuth.ServerAuthSessionRevocationError>;
   /** Revokes a session as Settings → Connections does, announcing it. */
@@ -164,7 +166,11 @@ const networkClient = HttpClient.make((request) => {
   }
   const token = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
   const session = server.sessions.get(token);
-  if (session === undefined) return json(request, new Response(null, { status: 401 }));
+  if (session === undefined) {
+    return Effect.suspend(() => server.refusalGate).pipe(
+      Effect.andThen(json(request, new Response(null, { status: 401 }))),
+    );
+  }
   const answer: Effect.Effect<object | undefined, ColleagueErrorFork> =
     url.pathname === COLLEAGUE_PAIR_CLIENT_ROUTE_FORK
       ? server.colleagues.issueClientPairing({
@@ -327,6 +333,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     links,
     secrets,
     pairingGate: Effect.void,
+    refusalGate: Effect.void,
     revokeGate: Effect.void,
     revoke: (sessionId) => dropSession(sessionId),
     appConnects: (subject) =>
@@ -860,10 +867,20 @@ it.effect("accepting again replaces each side's grant instead of adding one", ()
         name: "Jo",
       });
       const hostGrant = yield* host.colleagues.save(samApp, { grant: samGrant });
-      // A call Sam's server sent with the host's replaced grant answers 401 before the last step.
-      const stale = yield* Effect.flip(sam.colleagues.pairClient({ subject: samGrant.subject }));
-      assert.strictEqual(stale._tag, "ColleagueRevokedErrorFork");
+      // Calls Sam's server sent with the host's replaced grant answer 401: one before the last
+      // step, one only after it.
+      const stale = Effect.flip(sam.colleagues.pairClient({ subject: samGrant.subject }));
+      assert.strictEqual((yield* stale)._tag, "ColleagueRevokedErrorFork");
+      const refusing = yield* Deferred.make<void>();
+      const late = yield* Deferred.make<void>();
+      host.refusalGate = Deferred.succeed(refusing, undefined).pipe(
+        Effect.andThen(Deferred.await(late)),
+      );
+      const held = yield* Effect.forkScoped(stale);
+      yield* Deferred.await(refusing);
       yield* sam.colleagues.connect({ subject: samGrant.subject, name: "Jo", grant: hostGrant });
+      yield* Deferred.succeed(late, undefined);
+      assert.strictEqual((yield* Fiber.join(held))._tag, "ColleagueRevokedErrorFork");
 
       // The host keeps Sam's app session and one grant; Sam keeps one grant for the host.
       assert.deepStrictEqual(
@@ -874,6 +891,61 @@ it.effect("accepting again replaces each side's grant instead of adding one", ()
       assert.deepStrictEqual(subjectsOf(sam), ["colleague:jo"]);
       assert.strictEqual(host.secrets.size, 1);
       assert.strictEqual(sam.secrets.size, 1);
+    }),
+  ),
+);
+
+it.effect("a re-accept left unfinished still drops a machine that refused its grant", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const forgotten = yield* sam.colleagues.changes.pipe(
+        Stream.filter((rows) => rows.length === 0),
+        Stream.runHead,
+        Effect.forkScoped,
+      );
+      // Sam's app started accepting again and never finished; the host had dropped Sam meanwhile.
+      yield* sam.colleagues.invite({ environmentId: host.environmentId, name: "Jo" });
+      host.sessions.clear();
+      yield* Effect.flip(sam.colleagues.pairClient({ subject: "colleague:jo" }));
+      assert.lengthOf(yield* sam.colleagues.list, 1);
+
+      yield* TestClock.adjust("1 minute");
+      yield* Fiber.join(forgotten);
+      assert.deepStrictEqual(subjectsOf(sam), []);
+    }),
+  ),
+);
+
+it.effect("a drop a restart cut short after its grant went finishes on startup", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      // The host's app attached to Sam's server, listed before the grant Sam's server gave the host,
+      // so ending the host's subject alone would revoke that grant last.
+      const [token, grant] = [...sam.sessions].find(
+        ([, { subject }]) => subject === "colleague:jo",
+      )!;
+      sam.sessions.delete(token);
+      sam.sessions.set("jo-app", { sessionId: "jo-app", subject: "colleague:jo" });
+      sam.sessions.set(token, grant);
+      // Sam's server stops at its second revoke while dropping the host, who answered 401.
+      let revokes = 0;
+      const stopped = yield* Deferred.make<void>();
+      sam.revokeGate = Effect.suspend(() =>
+        ++revokes === 2
+          ? Deferred.succeed(stopped, undefined).pipe(Effect.andThen(Effect.never))
+          : Effect.void,
+      );
+      host.sessions.clear();
+      yield* Effect.forkScoped(sam.colleagues.pairClient({ subject: "colleague:jo" }));
+      yield* Deferred.await(stopped);
+
+      // The host is offline by then, so no new 401 retries the drop.
+      network.delete(host.origin);
+      const restarted = yield* sam.restarted;
+      assert.deepStrictEqual(yield* restarted.list, []);
+      assert.deepStrictEqual(subjectsOf(sam), []);
     }),
   ),
 );

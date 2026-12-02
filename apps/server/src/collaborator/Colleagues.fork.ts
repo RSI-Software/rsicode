@@ -59,6 +59,7 @@ import {
   isPrivateNetworkHost,
   isTailnetHost,
 } from "@t3tools/shared/hostClassification";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -96,6 +97,8 @@ import {
 
 const CLIENT_PAIRING_TTL = Duration.minutes(5);
 const REMOTE_TIMEOUT = Duration.seconds(10);
+// How long a re-invite may take to save before a 401 it held back drops the machine.
+const REINVITE_WINDOW = Duration.minutes(1);
 
 /** One machine of a colleague; a subject repeats for each machine of one person. */
 interface ColleagueRow {
@@ -381,7 +384,12 @@ const make = Effect.gen(function* () {
   // The grant `invite` issued per sharer environment, until `connect` saves the row recording it.
   const invited = new Map<
     string,
-    { readonly subject: string; readonly name: string; readonly sessionId: string }
+    {
+      readonly subject: string;
+      readonly name: string;
+      readonly sessionId: string;
+      readonly at: number;
+    }
   >();
   const revoke = Effect.fn("ColleaguesFork.revoke")(function* (
     sessionId: string | null | undefined,
@@ -492,7 +500,8 @@ const make = Effect.gen(function* () {
       saved?.subject ?? pending?.subject ?? (yield* freshSubject(input.name, input.environmentId));
     const { grant, sessionId } = yield* issueGrant(subject, input.name, input.linkBaseUrl);
     yield* revoke(pending?.sessionId);
-    invited.set(input.environmentId, { subject, name: input.name, sessionId });
+    const at = yield* Clock.currentTimeMillis;
+    invited.set(input.environmentId, { subject, name: input.name, sessionId, at });
     return grant;
   }, exclusive);
 
@@ -614,6 +623,22 @@ const make = Effect.gen(function* () {
       );
 
   /**
+   * A 401 drops the machine. A fresh re-invite of it may have replaced the grant it refused, so the
+   * drop waits until that re-invite saves, which replaces the row, or goes stale.
+   */
+  const lapse: (row: ColleagueRow) => Effect.Effect<void> = Effect.fn("ColleaguesFork.lapse")(
+    function* (row: ColleagueRow) {
+      const pending = invited.get(row.environment_id);
+      const left =
+        pending === undefined
+          ? 0
+          : pending.at + Duration.toMillis(REINVITE_WINDOW) - (yield* Clock.currentTimeMillis);
+      if (left <= 0) return yield* exclusive(dropMachine(row)).pipe(Effect.ignore);
+      yield* Effect.forkIn(Effect.delay(lapse(row), Duration.millis(left)), scope);
+    },
+  );
+
+  /**
    * Posts to the colleague's server with its grant; their refusal and silence fail apart. A 401
    * means that machine no longer knows this grant: it drops here, never the person.
    * Never call under `exclusive`.
@@ -632,12 +657,7 @@ const make = Effect.gen(function* () {
       .pipe(
         Effect.timeout(REMOTE_TIMEOUT),
         Effect.mapError((cause) => new ColleagueSilentErrorFork({ colleague: row.name, cause })),
-        // A re-invite in flight replaces this grant, so its 401 is no lapse.
-        Effect.tap((response) =>
-          response.status === 401 && !invited.has(row.environment_id)
-            ? exclusive(dropMachine(row)).pipe(Effect.ignore)
-            : Effect.void,
-        ),
+        Effect.tap((response) => (response.status === 401 ? lapse(row) : Effect.void)),
         Effect.filterOrFail(
           (response) => response.status < 300,
           ({ status }) =>
@@ -678,16 +698,12 @@ const make = Effect.gen(function* () {
   });
 
   /**
-   * Deletes one machine's row with its grant and secret; false when a save replaced the row since it
-   * was read, which already cleaned up after it. The grant goes first: a row left by a failed revoke
-   * is dropped again on its next 401, but a grant left by a deleted row is never found. Callers drop
-   * its queued messages after reloading, so an outbox fault never leaves the grant live.
+   * Deletes one machine's row and secret, once its grant is gone; false when a save replaced the row
+   * since it was read, which already cleaned up after it. Callers drop its queued messages after
+   * reloading, so an outbox fault never leaves the grant live.
    */
   const deleteMachine = Effect.fn("ColleaguesFork.deleteMachine")(function* (row: ColleagueRow) {
     const failed = storage({ environmentId: row.environment_id });
-    if (row.grant_session_id !== null) {
-      yield* auth.revokeSession(AuthSessionId.make(row.grant_session_id)).pipe(failed);
-    }
     const deleted = yield* sql`DELETE FROM fork_colleagues
         WHERE environment_id = ${row.environment_id} AND secret_name = ${row.secret_name}
         RETURNING environment_id`.pipe(failed);
@@ -698,16 +714,25 @@ const make = Effect.gen(function* () {
 
   /**
    * A lapse: one machine goes, with the grant this server gave it. The person stays while another
-   * machine of theirs does; the last one ends their subject, but records no removal.
+   * machine of theirs does; the last one ends their subject, but records no removal. A row a save
+   * replaced since it was read stays, with the new grant: that save cleaned up after the old one.
    * Callers hold `exclusive`.
    */
   const dropMachine = Effect.fn("ColleaguesFork.dropMachine")(function* (row: ColleagueRow) {
-    const last = !(yield* SubscriptionRef.get(ref)).some(
+    const rows = yield* SubscriptionRef.get(ref);
+    if (!rows.some((other) => other.secret_name === row.secret_name)) return;
+    // The grant goes first, then the subject, then the row: a drop cut short at any step leaves a
+    // row whose grant is gone, which the next sweep, at the latest on startup, finishes.
+    if (row.grant_session_id !== null) {
+      yield* auth
+        .revokeSession(AuthSessionId.make(row.grant_session_id))
+        .pipe(storage({ environmentId: row.environment_id }));
+    }
+    const last = !rows.some(
       (other) => other.subject === row.subject && other.environment_id !== row.environment_id,
     );
-    // The subject ends before its last row goes, so a drop cut short keeps a row to retry.
     if (last) yield* endSubject(row.subject);
-    if (!(yield* deleteMachine(last ? { ...row, grant_session_id: null } : row))) return;
+    if (!(yield* deleteMachine(row))) return;
     yield* reload();
     yield* outbox.drop(row.environment_id);
   });
@@ -737,9 +762,7 @@ const make = Effect.gen(function* () {
     yield* endSubject(subject);
     const rows = (yield* SubscriptionRef.get(ref)).filter((row) => row.subject === subject);
     // endSubject already revoked each machine's grant.
-    const deleted = yield* Effect.forEach(rows, (row) =>
-      deleteMachine({ ...row, grant_session_id: null }),
-    );
+    const deleted = yield* Effect.forEach(rows, deleteMachine);
     yield* reload();
     yield* Effect.forEach(
       rows.filter((_, index) => deleted[index]),
@@ -921,7 +944,8 @@ const make = Effect.gen(function* () {
       // Telling nothing beats telling no login, which unlinks their picture of this owner.
       Effect.ignore({ log: true }),
     );
-  // A removal recorded before a restart cut it short still ends here, before anyone is served.
+  // A removal recorded, or a drop begun, before a restart cut it short ends here, before anyone is
+  // served.
   const unfinished = yield* sql<{ readonly subject: string }>`
     SELECT DISTINCT subject FROM fork_colleagues
     WHERE subject IN (SELECT subject FROM fork_colleague_removals)
@@ -929,6 +953,7 @@ const make = Effect.gen(function* () {
   yield* Effect.forEach(unfinished, ({ subject }) =>
     forgetPerson(subject).pipe(Effect.ignore({ log: true })),
   );
+  yield* forgetLapsed().pipe(Effect.ignore({ log: true }));
   const ownChanges = Stream.merge(yield* shares.hostNameChanges, yield* ownLogin.changes);
   yield* Stream.concat(Stream.make(undefined), ownChanges).pipe(
     Stream.runForEach(() => tellOwnName()),
