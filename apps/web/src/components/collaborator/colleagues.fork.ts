@@ -303,7 +303,7 @@ function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
     };
     const pairing = await pairClient({
       environmentId: props.environmentId,
-      input: { subject: colleague.subject },
+      input: { subject: colleague.subject, environmentId: colleague.environmentId },
     });
     if (pairing._tag === "Failure") return noteFailure(pairing);
     const connected = await connect({

@@ -5,7 +5,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
-import { ensureForkSchema } from "./ForkSchema.ts";
+import { ensureForkSchema, hasPendingForkSchema } from "./ForkSchema.ts";
 import { hasPendingMigrations, runMigrations } from "./Migrations.ts";
 
 const layer = it.layer(Layer.mergeAll(NodeSqliteClient.layer({ filename: ":memory:" })));
@@ -110,6 +110,49 @@ layer("ForkSchema columns", (it) => {
         SELECT text, force_reply AS "force" FROM fork_collaborator_messages
       `;
       assert.deepStrictEqual(requests, [{ text: "hi", force: null }]);
+    }),
+  );
+
+  it.effect("rebuilds colleagues one row per machine, copying each saved one over", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations();
+      yield* sql`DROP TABLE fork_colleagues`;
+      yield* sql`
+        CREATE TABLE fork_colleagues (
+          subject TEXT PRIMARY KEY, name TEXT NOT NULL, environment_id TEXT NOT NULL,
+          url TEXT NOT NULL, secret_name TEXT NOT NULL, saved_at TEXT NOT NULL,
+          grant_session_id TEXT, saved_by_session_id TEXT
+        )
+      `;
+      yield* sql`
+        INSERT INTO fork_colleagues
+          (subject, name, environment_id, url, secret_name, saved_at, grant_session_id,
+            saved_by_session_id)
+        VALUES ('colleague:sam', 'Sam', 'env-sam', 'http://sam', 'colleague-1', 'a', 'g', NULL)
+      `;
+      assert.isTrue(yield* hasPendingForkSchema());
+      yield* ensureForkSchema();
+      assert.isFalse(yield* hasPendingForkSchema());
+      const rows = yield* sql`SELECT * FROM fork_colleagues`;
+      assert.deepStrictEqual(rows, [
+        {
+          environment_id: "env-sam",
+          subject: "colleague:sam",
+          person_id: null,
+          name: "Sam",
+          url: "http://sam",
+          secret_name: "colleague-1",
+          saved_at: "a",
+          grant_session_id: "g",
+          saved_by_session_id: null,
+        },
+      ]);
+      // Keyed by machine now: a second machine of Sam's saves beside the first.
+      yield* sql`
+        INSERT INTO fork_colleagues (environment_id, subject, name, url, secret_name, saved_at)
+        VALUES ('env-sam-2', 'colleague:sam', 'Sam', 'http://sam-2', 'colleague-2', 'b')
+      `;
     }),
   );
 });
