@@ -591,19 +591,26 @@ const make = Effect.gen(function* () {
       if (!isCollaboratorSubject(input.subject)) {
         return yield* new ColleagueNotCollaboratorErrorFork();
       }
-      // Step 1's grant: still live, under this subject, and no other machine's.
+      // Step 1's grant: still live, under this subject, and recorded by step 1 or already kept by
+      // this machine's row; another live session of the subject is no grant.
       const { grantId } = input;
-      const sessions = yield* auth
-        .listSessions()
-        .pipe(storage({ subject: input.subject, environmentId: input.grant.environmentId }));
+      if (grantId === undefined) return yield* new ColleagueNotInvitedErrorFork();
+      const context = { subject: input.subject, environmentId: input.grant.environmentId };
+      const sessions = yield* auth.listSessions().pipe(storage(context));
       const live = sessions.some(
         (session) => session.sessionId === grantId && session.subject === input.subject,
       );
-      const taken = (yield* SubscriptionRef.get(ref)).some(
-        (row) =>
-          row.grant_session_id === grantId && row.environment_id !== input.grant.environmentId,
+      const holder = (yield* SubscriptionRef.get(ref)).find(
+        (row) => row.grant_session_id === grantId,
       );
-      if (grantId === undefined || !live || taken) return yield* new ColleagueNotInvitedErrorFork();
+      const issued =
+        holder !== undefined ||
+        (yield* sql`SELECT 1 FROM fork_colleague_grants WHERE session_id = ${grantId}`.pipe(
+          storage(context),
+        )).length > 0;
+      if (!live || !issued || (holder && holder.environment_id !== input.grant.environmentId)) {
+        return yield* new ColleagueNotInvitedErrorFork();
+      }
       const colleague = yield* store(input.subject, input.name, input.grant, grantId);
       // Their app may have connected before this row existed; one exchange brings both logins.
       yield* Effect.forkIn(tellOwnName(input.subject), scope);

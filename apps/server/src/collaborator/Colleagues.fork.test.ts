@@ -1169,12 +1169,15 @@ it.effect("accepting again replaces each side's grant instead of adding one", ()
           grant: hostGrant,
           ...(grantId === undefined ? {} : { grantId }),
         });
-      for (const grantId of [undefined, "sam-session-unknown"]) {
+      // A live app session of the subject is no grant step 1 issued.
+      sam.sessions.set("jo-app", { sessionId: "jo-app", subject: samGrant.subject });
+      for (const grantId of [undefined, "sam-session-unknown", "jo-app"]) {
         assert.strictEqual(
           (yield* Effect.flip(connect(grantId)))._tag,
           "ColleagueNotInvitedErrorFork",
         );
       }
+      sam.sessions.delete("jo-app");
       // A grant it cannot check says whose.
       sam.listGate.current = Effect.fail(
         new EnvironmentAuth.ServerAuthSessionsListError({ cause: "disk" }),
