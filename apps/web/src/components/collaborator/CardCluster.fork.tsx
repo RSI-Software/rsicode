@@ -44,7 +44,9 @@ export function useCardClusterFork(environmentId: EnvironmentId, threadId: Threa
     (mention) => mention.threadId === threadId,
   );
   const participants = useThreadPresenceFork(environmentId, threadId);
-  const hostName = useAtomValue(hostNamesAtomFork).get(environmentId) ?? gt("Host");
+  const hostName =
+    useAtomValue(hostNamesAtomFork).get(environmentId) ??
+    gt({ context: "noun, person hosting a shared thread" })`Host`;
   // Each server allocates its own subjects, so only this app's own server's colleagues match.
   const ownLogins = useAtomValue(colleagueGitHubLoginsAtomFork);
   const primary = usePrimaryEnvironmentId();
@@ -95,11 +97,11 @@ function PersonLineFork({ person }: { readonly person: ClusterPersonFork }) {
           <Var>{name}</Var> mentioned you
         </T>
       ) : person.state === "typing" ? (
-        gt("{name} is typing…", { name })
+        gt`${{ name }} is typing…`
       ) : person.state === "viewing" ? (
-        gt("{name} is viewing", { name })
+        gt`${{ name }} is viewing`
       ) : (
-        gt("{name} is away", { name })
+        gt`${{ name }} is away`
       )}
     </span>
   );

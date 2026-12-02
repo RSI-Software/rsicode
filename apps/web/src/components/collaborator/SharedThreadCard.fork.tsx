@@ -142,7 +142,7 @@ export function ThreadHoverCardSharingFork({
       <div className="flex min-w-0 items-center gap-2">
         <ReceivedIconFork className="size-3 shrink-0 text-muted-foreground" />
         <span className="min-w-0 truncate text-muted-foreground">
-          {share.viaTeam ? gt("Team project") : gt("Shared with you")}
+          {share.viaTeam ? gt`Team project` : gt`Shared with you`}
         </span>
       </div>
     );
@@ -159,7 +159,7 @@ export function ThreadHoverCardSharingFork({
         guests={guests.length > 0}
       />
       <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-        {share.team ? <span className="text-muted-foreground">{gt("All colleagues")}</span> : null}
+        {share.team ? <span className="text-muted-foreground">{gt`All colleagues`}</span> : null}
         {people.map(({ name, guest }, index) => (
           <span
             // oxlint-disable-next-line react/no-array-index-key -- two people can share a name

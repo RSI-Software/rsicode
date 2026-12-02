@@ -69,7 +69,7 @@ export function ThreadHoverCardHostFork(props: {
       <div className="flex min-w-0 items-center gap-2">
         <PersonAvatarFork name={host.name} githubLogin={host.githubLogin} size={14} />
         <div className="min-w-0 truncate text-foreground/75">
-          {gt("{name} hosts", { name: host.name })}
+          {gt`${{ name: host.name }} hosts`}
         </div>
       </div>
       {host.machine === null ? null : (
@@ -79,7 +79,7 @@ export function ThreadHoverCardHostFork(props: {
             className="size-3 shrink-0 stroke-muted-foreground"
           />
           <div className="min-w-0 truncate text-foreground/75">
-            {gt("on {name}'s {machine}", { name: host.name, machine: host.machine })}
+            {gt`on ${{ name: host.name }}'s ${{ machine: host.machine }}`}
           </div>
         </div>
       )}
