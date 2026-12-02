@@ -130,7 +130,9 @@ Their waiting messages are dropped, and their copy **freezes**, marked **Disconn
 That copy stays **only where they opened the thread before**; any other device or browser shows **No copy on this device**.
 Sharing again brings it back to live.
 
-To **cut all access**, revoke their session in **Settings → Connections**; a saved colleague is forgotten too.
+To **cut all access**, revoke their session in **Settings → Connections**.
+For a saved colleague, **Remove** them under **Colleagues** instead: **every machine** of theirs goes, for good.
+Revoking one colleague machine's session drops **only that machine**; their others keep access.
 
 ## What they can reach
 

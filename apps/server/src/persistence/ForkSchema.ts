@@ -36,7 +36,24 @@ const FORK_COLUMNS: ReadonlyArray<{
   { table: "fork_colleague_outbox", column: "claimed_until", definition: "TEXT" },
   // The GitHub login a saved colleague linked, for their picture; null when they linked none.
   { table: "fork_colleagues", column: "github_login", definition: "TEXT" },
+  // The machine a colleague invite saved first; only it saves with the invite again.
+  { table: "fork_colleague_invites", column: "environment_id", definition: "TEXT" },
 ];
+
+// Saved colleagues (colleague-collab), one row per machine: a subject repeats for each machine of
+// one person. Each machine's grant for this server lives in the secret store under `secret_name`;
+// shares stay in `fork_colleague_shares` under `subject`.
+const colleaguesTable = (name: string) => `CREATE TABLE IF NOT EXISTS ${name} (
+    environment_id TEXT PRIMARY KEY,
+    subject TEXT NOT NULL,
+    person_id TEXT,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    secret_name TEXT NOT NULL,
+    saved_at TEXT NOT NULL,
+    grant_session_id TEXT,
+    github_login TEXT
+  )`;
 
 /**
  * Fork-owned tables, created idempotently after the upstream migrations for
@@ -119,24 +136,24 @@ const FORK_TABLES = [
     created_at TEXT NOT NULL,
     PRIMARY KEY (subject, thread_id)
   )`,
-  // Saved colleagues (colleague-collab): their server's grant for this one lives in the secret
-  // store under `secret_name`; their shares stay in `fork_colleague_shares` under `subject`.
-  `CREATE TABLE IF NOT EXISTS fork_colleagues (
+  colleaguesTable("fork_colleagues"),
+  // Colleagues removed as a person (colleague-collab): nothing saves under the subject again.
+  `CREATE TABLE IF NOT EXISTS fork_colleague_removals (
     subject TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    environment_id TEXT NOT NULL,
-    url TEXT NOT NULL,
-    secret_name TEXT NOT NULL,
-    saved_at TEXT NOT NULL,
-    grant_session_id TEXT,
-    saved_by_session_id TEXT
+    removed_at TEXT NOT NULL
   )`,
-  // Colleague invites a link carries (colleague-collab), by token digest; a save spends one.
+  // Colleague invites a link carries (colleague-collab), by token digest; a save binds one.
   `CREATE TABLE IF NOT EXISTS fork_colleague_invites (
     token_hash TEXT PRIMARY KEY,
     subject TEXT NOT NULL,
     name TEXT NOT NULL,
     expires_at TEXT NOT NULL
+  )`,
+  // Grants a colleague invite gave (colleague-collab), until the sweep settles the accept.
+  `CREATE TABLE IF NOT EXISTS fork_colleague_grants (
+    session_id TEXT PRIMARY KEY,
+    environment_id TEXT NOT NULL,
+    issued_at TEXT NOT NULL
   )`,
   // Collaborator messages waiting for the host to send or dismiss them (colleague-collab).
   `CREATE TABLE IF NOT EXISTS fork_collaborator_messages (
@@ -234,6 +251,36 @@ const LEGACY_ISSUE_LINK_FILTER = (column: string) => `${column} IS NOT NULL
     WHERE json_extract(value, '$.tracker') IS NULL
   )`;
 
+/** `fork_colleagues` was keyed by subject, one machine each, so its rows copy over 1:1. */
+const colleaguesKeyedBySubject = Effect.fn("colleaguesKeyedBySubject")(function* (
+  sql: SqlClient.SqlClient,
+) {
+  const columns = yield* sql<{ readonly name: string; readonly pk: number }>`
+    PRAGMA table_info(fork_colleagues)
+  `;
+  return columns.some((column) => column.name === "subject" && column.pk > 0);
+});
+
+const rebuildColleaguesByMachine = Effect.fn("rebuildColleaguesByMachine")(function* (
+  sql: SqlClient.SqlClient,
+) {
+  yield* sql.withTransaction(
+    Effect.gen(function* () {
+      yield* sql.unsafe(colleaguesTable("fork_colleagues_by_machine"));
+      yield* sql`
+        INSERT OR IGNORE INTO fork_colleagues_by_machine
+          (environment_id, subject, name, url, secret_name, saved_at, grant_session_id,
+            github_login)
+        SELECT environment_id, subject, name, url, secret_name, saved_at, grant_session_id,
+          github_login
+        FROM fork_colleagues ORDER BY saved_at DESC
+      `;
+      yield* sql`DROP TABLE fork_colleagues`;
+      yield* sql`ALTER TABLE fork_colleagues_by_machine RENAME TO fork_colleagues`;
+    }),
+  );
+});
+
 const tableExists = (sql: SqlClient.SqlClient, table: string) =>
   sql`SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ${table}`.pipe(
     Effect.map((rows) => rows.length > 0),
@@ -280,6 +327,7 @@ const hasLegacyIssueLinks = Effect.fn("hasLegacyIssueLinks")(function* () {
 export const hasPendingForkSchema = Effect.fn("hasPendingForkSchema")(function* () {
   const sql = yield* SqlClient.SqlClient;
   if (yield* hasLegacyIssueLinks()) return true;
+  if (yield* colleaguesKeyedBySubject(sql)) return true;
   for (const { table, column } of FORK_COLUMNS) {
     const columns = yield* sql<{ readonly name: string }>`PRAGMA table_info(${sql.literal(table)})`;
     if (!columns.some((existing) => existing.name === column)) return true;
@@ -311,6 +359,12 @@ export const ensureForkSchema = Effect.fn("ensureForkSchema")(function* () {
     if (columns.some((existing) => existing.name === column)) continue;
     yield* sql`ALTER TABLE ${sql.literal(table)} ADD COLUMN ${sql.literal(column)} ${sql.literal(definition)}`;
     added.push(`${table}.${column}`);
+  }
+
+  // After the columns, so the rebuild copies `github_login` from a table saved before it.
+  if (yield* colleaguesKeyedBySubject(sql)) {
+    yield* rebuildColleaguesByMachine(sql);
+    added.push("fork_colleagues.person_id");
   }
 
   yield* repairForkIssueLinks();
