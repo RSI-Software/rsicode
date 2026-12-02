@@ -4,6 +4,8 @@ import type { EnvironmentId } from "@t3tools/contracts";
 export interface KnownColleagueFork {
   readonly environmentId: EnvironmentId;
   readonly name: string;
+  /** Absent on lists stored before machines shared a subject. */
+  readonly subject?: string | undefined;
 }
 
 /**
@@ -22,19 +24,29 @@ export function createColleagueReconcilerFork(
     readonly current: ReadonlyArray<KnownColleagueFork>;
     readonly known: ReadonlySet<EnvironmentId>;
     readonly remove: (environmentId: EnvironmentId) => Promise<boolean>;
-    readonly forgotten: (colleague: KnownColleagueFork) => void;
+    /** `stays`: the server still lists another machine of theirs, so only this one went. */
+    readonly forgotten: (colleague: KnownColleagueFork, stays: boolean) => void;
   }) =>
     (queue = queue.then(async () => {
       const kept = new Set(input.current.map((colleague) => colleague.environmentId));
+      const people = new Set(input.current.map((colleague) => colleague.subject));
       const failed: KnownColleagueFork[] = [];
       for (const colleague of last) {
         if (kept.has(colleague.environmentId) || !input.known.has(colleague.environmentId))
           continue;
-        if (await input.remove(colleague.environmentId)) input.forgotten(colleague);
-        else failed.push(colleague);
+        if (await input.remove(colleague.environmentId)) {
+          input.forgotten(
+            colleague,
+            colleague.subject !== undefined && people.has(colleague.subject),
+          );
+        } else failed.push(colleague);
       }
       last = [
-        ...input.current.map(({ environmentId, name }) => ({ environmentId, name })),
+        ...input.current.map(({ environmentId, name, subject }) => ({
+          environmentId,
+          name,
+          subject,
+        })),
         ...failed,
       ];
       write(last);

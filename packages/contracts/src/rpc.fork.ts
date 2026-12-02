@@ -158,6 +158,7 @@ import {
   ColleagueSaveResultFork,
   ColleagueShareThreadInputFork,
   ColleagueSubjectInputFork,
+  ColleagueMachineInputFork,
   ColleagueUnqueueMessageInputFork,
 } from "./collaborator.fork.ts";
 
@@ -305,7 +306,7 @@ export const collaboratorRpcFork = {
       error: Schema.Union([ColleagueErrorFork, EnvironmentAuthorizationError]),
     }),
     Rpc.make("colleague.pairClientFork", {
-      payload: ColleagueSubjectInputFork,
+      payload: ColleagueMachineInputFork,
       success: ColleagueClientPairingFork,
       error: Schema.Union([ColleagueErrorFork, EnvironmentAuthorizationError]),
     }),
