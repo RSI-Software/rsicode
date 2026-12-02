@@ -279,15 +279,39 @@ export const CollaboratorTypingStateFork = Schema.Struct({
 });
 export type CollaboratorTypingStateFork = typeof CollaboratorTypingStateFork.Type;
 
-/** A heartbeat while a draft is open; the server forgets a typist it stops hearing from. */
+/**
+ * A presence heartbeat: while a draft is open (`typing`), or while the thread is open in a
+ * focused window its user recently used (`viewing`). Neither leaves; the server also forgets a
+ * person it stops hearing from.
+ */
 export const CollaboratorSetTypingInputFork = Schema.Struct({
   threadId: ThreadId,
   typing: Schema.Boolean,
+  /** Absent from an older client, which reports only typing. */
+  viewing: Schema.optional(Schema.Boolean),
   draft: Schema.optional(CollaboratorDraftFork),
   /** One per open composer, so a person's devices never replace or stop each other's draft. */
   device: Schema.optional(Schema.String.check(Schema.isMaxLength(64))),
 });
 export type CollaboratorSetTypingInputFork = typeof CollaboratorSetTypingInputFork.Type;
+
+/** `typing` implies viewing; `away` is a participant not looking now. */
+export const CollaboratorPresenceStateFork = Schema.Literals(["typing", "viewing", "away"]);
+export type CollaboratorPresenceStateFork = typeof CollaboratorPresenceStateFork.Type;
+
+/** One other person in a thread: the host's subject is `host`, and may carry no name. */
+export const CollaboratorParticipantFork = Schema.Struct({
+  subject: Schema.String,
+  name: Schema.optional(Schema.String),
+  state: CollaboratorPresenceStateFork,
+});
+export type CollaboratorParticipantFork = typeof CollaboratorParticipantFork.Type;
+
+/** Every thread this session reads that has another participant; never a draft. */
+export const CollaboratorPresenceFeedFork = Schema.Array(
+  Schema.Struct({ threadId: ThreadId, people: Schema.Array(CollaboratorParticipantFork) }),
+);
+export type CollaboratorPresenceFeedFork = typeof CollaboratorPresenceFeedFork.Type;
 
 /** Who wrote a user message the host's agent got in a shared thread. Only the server sets it. */
 export const CollaboratorAttributionFork = Schema.Struct({
