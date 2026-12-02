@@ -30,18 +30,19 @@ interface FixtureThread {
    * `scheduled` a scheduled task's, `edited` a queued edit's, `wake` a provider wake's, `client`
    * a threadless MCP client's.
    */
-  readonly messages: ReadonlyArray<
-    | OrchestrationMessageContext
-    | undefined
-    | { readonly sender: ThreadId }
-    | { readonly scheduled: true }
-    | { readonly edited: true }
-    | { readonly wake: true }
-    | { readonly client: true }
-  >;
+  readonly messages: ReadonlyArray<FixtureMessage>;
   /** User messages of an earlier run, read only when every run is. */
-  readonly earlier?: ReadonlyArray<OrchestrationMessageContext>;
+  readonly earlier?: ReadonlyArray<FixtureMessage>;
 }
+
+type FixtureMessage =
+  | OrchestrationMessageContext
+  | undefined
+  | { readonly sender: ThreadId }
+  | { readonly scheduled: true }
+  | { readonly edited: true }
+  | { readonly wake: true }
+  | { readonly client: true };
 
 const attributed = (
   attribution: Partial<OrchestrationMessageContext>,
@@ -62,10 +63,10 @@ const threadsOf = (fixtures: Record<ThreadId, FixtureThread>) => {
       rootThreadId: parentId,
     },
   });
-  const messages = (id: ThreadId) =>
-    (fixtures[id]?.messages ?? []).map((message, index) => ({
-      id: MessageId.make(`${id}-message-${index}`),
-      runId,
+  const records = (id: ThreadId, run: "earlier" | "messages") =>
+    (fixtures[id]?.[run] ?? []).map((message, index) => ({
+      id: MessageId.make(`${id}-${run}-${index}`),
+      runId: run === "earlier" ? RunId.make("run-0") : runId,
       role: "user",
       createdAt: sent,
       updatedAt: message !== undefined && "edited" in message ? edited : sent,
@@ -82,23 +83,17 @@ const threadsOf = (fixtures: Record<ThreadId, FixtureThread>) => {
                   ...(message !== undefined && "edited" in message ? {} : { context: message }),
                 }),
     }));
-  const earlier = (id: ThreadId) =>
-    (fixtures[id]?.earlier ?? []).map((context, index) => ({
-      id: MessageId.make(`${id}-earlier-${index}`),
-      runId: RunId.make("run-0"),
-      role: "user",
-      createdAt: sent,
-      updatedAt: sent,
-      createdBy: "user",
-      context,
-    }));
+  const messages = (id: ThreadId) => records(id, "messages");
   return Layer.succeed(ThreadManagement.ThreadManagementService, {
     getThreadShell: (id: ThreadId) => Effect.succeed(shell(id)),
     getThreadRecords: (id: ThreadId, _: unknown, options?: { messageRunIds?: unknown }) =>
       Effect.succeed({
         thread: shell(id),
         runs: [{ id: runId, userMessageId: messages(id)[0]?.id }],
-        messages: [...(options?.messageRunIds === undefined ? earlier(id) : []), ...messages(id)],
+        messages: [
+          ...(options?.messageRunIds === undefined ? records(id, "earlier") : []),
+          ...messages(id),
+        ],
         subagents: Object.entries(fixtures)
           .filter(([, child]) => child.parent === id)
           .map(([child]) => ({ id: NodeId.make("task-1"), runId, childThreadId: child })),
@@ -183,16 +178,23 @@ it.effect("a delegated agent holds the rights of the run that delegated it", () 
     expect(yield* delegated([undefined])).toBe("allowed");
     expect(yield* delegated([collaborator])).toBe("capability_denied");
     // A follow-up names no run, so the delegating thread's every run must be the host's.
-    const followedUp = (childMessages: FixtureThread["messages"]) =>
+    const followedUp = (
+      childMessages: FixtureThread["messages"],
+      childEarlier: FixtureThread["earlier"] = [],
+    ) =>
       markAs(
         { threadId: childId },
         {
           [parentId]: { messages: [undefined], earlier: [collaborator] },
-          [childId]: { parent: parentId, messages: childMessages },
+          [childId]: { parent: parentId, messages: childMessages, earlier: childEarlier },
         },
       );
     expect(yield* followedUp([{ sender: parentId }])).toBe("allowed");
     expect(yield* followedUp([{ sender: parentId }, { sender: parentId }])).toBe(
+      "capability_denied",
+    );
+    // The spawn started an earlier child run; this run's first message is still a follow-up.
+    expect(yield* followedUp([{ sender: parentId }], [{ sender: parentId }])).toBe(
       "capability_denied",
     );
   }),
