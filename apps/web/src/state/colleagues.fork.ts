@@ -22,7 +22,6 @@ import { getLocalStorageItem, setLocalStorageItem } from "../hooks/useLocalStora
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentPresentations, environmentSummaries } from "./presentation";
 import { localEnvironmentIdAtom } from "./primaryEnvironment";
-import { environmentServerConfigsAtom } from "./server";
 import { environmentSession, sessionHasScope } from "./session";
 
 const colleaguesFamily = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
@@ -83,18 +82,18 @@ const sameEntries = <K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>) =>
 
 /** Whether each machine keeps colleagues this app attaches; see `pickColleagueHomeFork`. */
 export const colleagueKeepersAtomFork = Atom.make((get): Keepers => {
-  const configs = get(environmentServerConfigsAtom);
   const keepers = new Map<EnvironmentId, ColleagueKeeperFork>();
   for (const environmentId of get(environmentCatalog.catalogValueAtom).entries.keys()) {
     const session = get(environmentSession.sessionStateAtom(environmentId));
-    const config = configs.get(environmentId);
+    const presentation = get(environmentPresentations.presentationAtom(environmentId));
+    const config = presentation?.serverConfig ?? undefined;
     // Only a first connect is worth waiting for; a machine that never answers keeps nothing now.
-    const phase = get(environmentPresentations.presentationAtom(environmentId))?.connection.phase;
+    const phase = presentation?.connection.phase;
     const reaching = phase === undefined || phase === "connecting" || phase === "connected";
     keepers.set(
       environmentId,
       !reaching ||
-        (config !== undefined && !colleaguesServedFork(configs, environmentId)) ||
+        (config !== undefined && config.environment.capabilities.colleaguesFork !== true) ||
         sessionDeniesScope(session, AuthAccessWriteScope)
         ? "no"
         : config !== undefined && sessionHasScope(session, AuthAccessWriteScope)
