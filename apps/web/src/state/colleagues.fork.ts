@@ -87,6 +87,8 @@ export const canSaveColleaguesFork = (
 
 const sameMap = <K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>) =>
   a.size === b.size && [...a].every(([key, value]) => b.get(key) === value);
+const sameSet = <T>(a: ReadonlySet<T>, b: ReadonlySet<T>) =>
+  a.size === b.size && [...a].every((item) => b.has(item));
 
 type Keepers = ReadonlyMap<EnvironmentId, ColleagueKeeperFork>;
 
@@ -100,11 +102,7 @@ export const refusedEnvironmentsAtomFork = Atom.make((get): ReadonlySet<Environm
     if (failure !== null && isHostCredentialRefusal(failure)) refused.add(environmentId);
   }
   const previous = Option.getOrNull(get.self<ReadonlySet<EnvironmentId>>());
-  return previous !== null &&
-    previous.size === refused.size &&
-    [...refused].every((id) => previous.has(id))
-    ? previous
-    : refused;
+  return previous !== null && sameSet(refused, previous) ? previous : refused;
 }).pipe(Atom.withLabel("colleague-refused-environments"));
 
 /** Whether each machine keeps colleagues and grants this client `scopes`; see `pickColleagueHomeFork`. */
@@ -225,7 +223,5 @@ export const colleagueEnvironmentIdsAtomFork = Atom.make((get): ReadonlySet<Envi
     if (session !== null && isCollaboratorGrantFork(session.permissions)) ids.add(environmentId);
   }
   const previous = Option.getOrNull(get.self<ReadonlySet<EnvironmentId>>());
-  return previous !== null && previous.size === ids.size && [...ids].every((id) => previous.has(id))
-    ? previous
-    : ids;
+  return previous !== null && sameSet(ids, previous) ? previous : ids;
 });

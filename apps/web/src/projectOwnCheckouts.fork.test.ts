@@ -51,6 +51,7 @@ describe("own checkouts in a project group", () => {
       checkout(colleague, { pinnedAt: at }),
     ]);
     expect([mineArchived.pinned, mineArchived.archived]).toEqual([false, true]);
+    expect(mineArchived.memberProjects.map((m) => m.environmentId)).toEqual([mine, colleague]);
     expect(ownMembersFork(mineArchived.memberProjects).map((m) => m.environmentId)).toEqual([mine]);
   });
 
