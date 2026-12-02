@@ -69,7 +69,10 @@ import {
   colleaguesServedFork,
 } from "~/state/colleagues.fork";
 import type { ColleagueHomeFork } from "./colleagueHome.logic.fork";
-import { colleagueListStatusFork } from "./colleaguesSettings.logic.fork";
+import {
+  colleagueListStatusFork,
+  colleagueSectionHiddenFork,
+} from "./colleaguesSettings.logic.fork";
 
 const removeColleagueCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "remove colleague",
@@ -574,9 +577,12 @@ export function ColleaguesSettingsFork(props: {
     loaded: list.data !== null,
     failed: list.error !== null,
   });
-  // A machine never reached this run has no config yet: say why only if it is not reachable.
-  const unknown = !configs.has(props.environmentId) && status === "unreachable";
-  const hidden = readDenied || !(served || unknown);
+  // A machine with no config yet shows why: still loading, or not reachable.
+  const hidden = colleagueSectionHiddenFork({
+    readDenied,
+    configKnown: configs.has(props.environmentId),
+    served,
+  });
   // With Local off, access can default to a colleague's or stock machine; still say why none shows.
   if (hidden && home.kind === "none")
     return (

@@ -18,3 +18,10 @@ export function colleagueListStatusFork(input: {
   if (input.loaded) return "ready";
   return input.failed ? "failed" : "loading";
 }
+
+/** Settings hides colleagues only on a definite no: read denied, or a config without them. */
+export const colleagueSectionHiddenFork = (input: {
+  readonly readDenied: boolean;
+  readonly configKnown: boolean;
+  readonly served: boolean;
+}) => input.readDenied || (input.configKnown && !input.served);
