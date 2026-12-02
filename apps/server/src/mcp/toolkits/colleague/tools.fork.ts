@@ -1,9 +1,12 @@
 // Fork-owned MCP tools (colleague-collab): an agent reads its user's saved colleagues' threads, as
-// that user's colleague grant on each colleague's server, and mentions a person in its thread. `McpHttpServer.ts` registers them through
+// that user's colleague grant on each colleague's server, leaves messages there for the user's
+// app to send, and mentions a person in its thread. `McpHttpServer.ts` registers them through
 // the marked `colleague-collab/mcp-colleague-toolkit` hook.
 import {
   ColleagueThreadOfInputFork,
   ColleagueThreadResultFork,
+  ColleagueThreadSendInputFork,
+  ColleagueThreadSendResultFork,
   ColleaguesThreadsInputFork,
   ColleaguesThreadsResultFork,
   OrchestratorMcpFailure,
@@ -70,8 +73,24 @@ const MentionPersonTool = Tool.make("t3_mention_person", {
   .annotate(Tool.OpenWorld, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
+const ColleagueThreadSendTool = Tool.make("t3_colleague_thread_send", {
+  description:
+    'Send to a thread `t3_colleague_threads` listed, as "<user>\'s agent", where the user may send; their open T3 Code app delivers it. Not `t3_thread_send`.',
+  parameters: ColleagueThreadSendInputFork,
+  success: ColleagueThreadSendResultFork,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [...dependencies, ThreadManagement.ThreadManagementService],
+})
+  .annotate(Tool.Title, "Send to a colleague's thread")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, true);
+
 export const ColleagueToolkitFork = Toolkit.make(
   ColleagueThreadsTool,
   ColleagueThreadReadTool,
   MentionPersonTool,
+  ColleagueThreadSendTool,
 );

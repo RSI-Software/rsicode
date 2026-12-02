@@ -81,7 +81,11 @@ import { ThemeToolkit } from "../../apps/server/src/mcp/toolkits/theme/tools.ts"
 import { ThreadToolkit } from "../../apps/server/src/mcp/toolkits/thread/tools.ts";
 import { WorktreeToolkit } from "../../apps/server/src/mcp/toolkits/worktree/tools.ts";
 import { ColleagueToolkitFork } from "../../apps/server/src/mcp/toolkits/colleague/tools.fork.ts"; // fork-hook: colleague-collab/eval-colleague-toolkit-import
-import { SharedThreadFork, sharedThreadSampleFork } from "./sharedThread.fork.ts"; // fork-hook: colleague-collab/eval-shared-thread-import
+import {
+  colleagueSendCaseFork,
+  SharedThreadFork,
+  sharedThreadSampleFork,
+} from "./sharedThread.fork.ts"; // fork-hook: colleague-collab/eval-shared-thread-import
 import {
   CLAUDE_PROVIDER,
   makeClaudeQueryOptions,
@@ -1041,6 +1045,7 @@ type Sample = {
 const SHELL_TOOLS = new Set(["Bash", "Read", "Edit", "Write", "WebFetch"]);
 
 export const makeSample = (testCase: McpToolUseCase, base: Base): Sample => {
+  testCase = colleagueSendCaseFork(testCase); // fork-hook: colleague-collab/eval-colleague-send-status
   const prior = testCase.setup.priorTurns ?? [];
   const priorCalls = prior.flatMap((turn) => turn.toolCalls ?? []);
   const repo = testCase.setup.world?.repo ?? "acme/app";
