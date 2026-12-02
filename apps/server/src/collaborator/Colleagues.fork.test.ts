@@ -1179,11 +1179,11 @@ it.effect("accepting again replaces each side's grant instead of adding one", ()
       });
       const hostGrant = yield* host.colleagues.save(samApp, { grant: samGrant, invite });
       // The last step needs step 1's live grant, under step 1's subject.
-      const connect = (grantId?: string) =>
+      const connect = (grantId?: string, grant = hostGrant) =>
         sam.colleagues.connect({
           subject: samGrant.subject,
           name: "Jo",
-          grant: hostGrant,
+          grant,
           ...(grantId === undefined ? {} : { grantId }),
         });
       // A live app session of the subject is no grant step 1 issued.
@@ -1195,6 +1195,12 @@ it.effect("accepting again replaces each side's grant instead of adding one", ()
         );
       }
       sam.sessions.delete("jo-app");
+      // Step 1 issued the grant for the host's machine, not another.
+      const elsewhere = { ...hostGrant, environmentId: EnvironmentId.make("another-machine") };
+      assert.strictEqual(
+        (yield* Effect.flip(connect(samGrant.grantId, elsewhere)))._tag,
+        "ColleagueNotInvitedErrorFork",
+      );
       // A grant it cannot check says whose.
       sam.listGate.current = Effect.fail(
         new EnvironmentAuth.ServerAuthSessionsListError({ cause: "disk" }),

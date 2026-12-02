@@ -505,8 +505,8 @@ const make = Effect.gen(function* () {
     // The accepting client hands the grant id back to `connect`. A grant it abandons binds to no
     // row, so it pairs and forgets nothing; the sweep ends it from this record, not its label.
     const { grant, sessionId } = yield* issueGrant(subject, input.name, input.linkBaseUrl);
-    yield* sql`INSERT INTO fork_colleague_grants (session_id, issued_at)
-      VALUES (${sessionId}, ${DateTime.formatIso(yield* DateTime.now)})`.pipe(
+    yield* sql`INSERT INTO fork_colleague_grants (session_id, environment_id, issued_at)
+      VALUES (${sessionId}, ${input.environmentId}, ${DateTime.formatIso(yield* DateTime.now)})`.pipe(
       storage({ subject }),
       Effect.onError(() => revoke(sessionId)),
     );
@@ -593,8 +593,8 @@ const make = Effect.gen(function* () {
       if (!isCollaboratorSubject(input.subject)) {
         return yield* new ColleagueNotCollaboratorErrorFork();
       }
-      // Step 1's grant: still live, under this subject, and recorded by step 1 or already kept by
-      // this machine's row; another live session of the subject is no grant.
+      // Step 1's grant: still live, under this subject, and recorded by step 1 for this machine or
+      // already kept by its row; another live session of the subject is no grant.
       const { grantId } = input;
       if (grantId === undefined) return yield* new ColleagueNotInvitedErrorFork();
       const context = { subject: input.subject, environmentId: input.grant.environmentId };
@@ -607,7 +607,8 @@ const make = Effect.gen(function* () {
       );
       const issued =
         holder !== undefined ||
-        (yield* sql`SELECT 1 FROM fork_colleague_grants WHERE session_id = ${grantId}`.pipe(
+        (yield* sql`SELECT 1 FROM fork_colleague_grants
+          WHERE session_id = ${grantId} AND environment_id = ${input.grant.environmentId}`.pipe(
           storage(context),
         )).length > 0;
       if (!live || !issued || (holder && holder.environment_id !== input.grant.environmentId)) {
