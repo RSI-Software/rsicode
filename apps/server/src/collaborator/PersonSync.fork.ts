@@ -56,7 +56,7 @@ export class PersonSyncFork extends Context.Service<
       input: ColleagueMarkMineInputFork,
     ) => Effect.Effect<void, ColleagueStorageErrorFork>;
     /** The linked environments marked as mine here. */
-    readonly myMachines: Effect.Effect<ReadonlyArray<EnvironmentId>>;
+    readonly myMachines: Effect.Effect<ReadonlyArray<EnvironmentId>, ColleagueStorageErrorFork>;
     /** Pulls from each of my proven machines, one at a time. */
     readonly syncNow: Effect.Effect<void>;
     /** For one of my machines: this one's person and colleague machines. */
@@ -242,8 +242,8 @@ const make = Effect.gen(function* () {
     SELECT environment_id FROM fork_my_machines ORDER BY environment_id
   `.pipe(
     Effect.map((rows) => rows.map((row) => EnvironmentId.make(row.environment_id))),
-    // Its RPC carries no storage error an older client could decode; a fault is no empty list.
-    Effect.orDie,
+    Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })),
+    Effect.withSpan("PersonSyncFork.myMachines"),
   );
 
   // On start, on each slow re-list, and whenever a colleague machine is saved or moves here.

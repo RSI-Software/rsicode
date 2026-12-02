@@ -353,7 +353,7 @@ export const collaboratorRpcFork = {
     Rpc.make("colleague.myMachinesFork", {
       payload: Schema.Struct({}),
       success: Schema.Array(EnvironmentId),
-      error: EnvironmentAuthorizationError,
+      error: Schema.Union([ColleagueErrorFork, EnvironmentAuthorizationError]),
     }),
     // Forks a colleague's thread, from this client's copy of it, into a project on this server.
     Rpc.make("colleague.forkThreadFork", {
