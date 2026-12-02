@@ -13,12 +13,13 @@ import {
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
-import { UserRoundIcon } from "lucide-react";
 import { readThreadShell, useQuietThreadShell, useServerConfigs } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
 import { ContextChipShell } from "../contextChipParts";
 import { threadSharesSubscription } from "./collaboratorAccess.fork";
 import { loadedValue, sharedWithAtomFork } from "./colleagueShare.fork";
+import type { ReactNode } from "react";
+import { ChipAvatarFork, MachineAvatarFork, usePersonGitHubLoginFork } from "./PersonAvatar.fork";
 import type { ComposerCommandItem } from "../chat/ComposerCommandMenu";
 import { extendReplacementRangeForTrailingSpace, type ComposerTrigger } from "~/composer-logic";
 import { useComposerDraftStore, type ComposerThreadTarget } from "~/composerDraftStore";
@@ -54,6 +55,7 @@ export function usePersonMentionItemsFork(
     threadId === null ? null : scopeThreadRef(environmentId, threadId),
   );
   const configs = useServerConfigs();
+  const loginOf = usePersonGitHubLoginFork(environmentId);
   const served = configs.get(environmentId)?.environment.capabilities.mentionsFork === true;
   const sharedWith = useAtomValue(sharedWithAtomFork);
   const sharedOut =
@@ -76,13 +78,47 @@ export function usePersonMentionItemsFork(
       id: `person:${person.subject}`,
       type: "person-fork",
       subject: person.subject,
+      githubLogin: loginOf(person.subject),
       label: person.name,
       description: gt`People`,
     }));
 }
 
-export function PersonMentionChipFork({ label }: { label: string }) {
-  return <ContextChipShell kind="mention" icon={<UserRoundIcon aria-hidden />} label={label} />;
+/** A mentioned person's chip, with their face; `subject` is theirs on `environmentId`. */
+export function PersonMentionChipFork(props: {
+  readonly label: string;
+  readonly environmentId: EnvironmentId | null;
+  readonly record: unknown;
+}) {
+  const subject = isPersonMentionRecordFork(props.record) ? props.record.payload.subject : null;
+  const githubLogin = usePersonGitHubLoginFork(props.environmentId)(subject);
+  return (
+    <ContextChipShell
+      kind="mention"
+      icon={<ChipAvatarFork name={props.label.replace(/^@/, "")} githubLogin={githubLogin} />}
+      label={props.label}
+    />
+  );
+}
+
+/** A mentioned machine's chip in the collapsed composer row: its owner's face on a colleague's. */
+export function MachineMentionChipFork(props: {
+  readonly label: string;
+  readonly environmentId: EnvironmentId;
+  readonly icon: ReactNode;
+}) {
+  return (
+    <ContextChipShell
+      kind="environment"
+      icon={
+        <>
+          <MachineAvatarFork environmentId={props.environmentId} chip />
+          {props.icon}
+        </>
+      }
+      label={props.label}
+    />
+  );
 }
 
 /** Inserts a picked person as a mention chip. Returns false for any other menu item. */
