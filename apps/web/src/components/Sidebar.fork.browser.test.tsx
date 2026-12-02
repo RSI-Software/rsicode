@@ -240,9 +240,9 @@ it("a card's cluster shows three faces then +N, and marks each mention on its se
   await expect.element(badges[1]!.previousElementSibling!.querySelector("svg")!).toBeVisible();
   // Focus reads who is there, everyone included; a card with no one else keeps the provider icon.
   await expect.element(screen.card("Alex's thread")).toHaveAccessibleDescription(/Bo Back is away/);
-  await expect
-    .element(screen.card("Alex's frozen copy").getByTestId("card-cluster"))
-    .not.toBeInTheDocument();
+  const frozen = screen.card("Alex's frozen copy");
+  await expect.element(frozen).toBeVisible();
+  expect(frozen.getByTestId("card-cluster").query()).toBeNull();
 });
 
 it("shared cards carry no mark; the hover card says who has it", async () => {
