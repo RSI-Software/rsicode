@@ -61,10 +61,14 @@ export class ColleagueThreadReadsFork extends Context.Service<
       subject: string,
       input: ColleagueThreadsInputFork,
     ) => Effect.Effect<ColleagueThreadsResultFork, ColleagueThreadReadErrorFork>;
-    /** One thread `subject` may read: its newest messages, or the page before `beforePosition`. */
+    /**
+     * One thread `subject` may read: its newest messages, or the page before `beforePosition`,
+     * and its send access when the grant `operates`.
+     */
     readonly read: (
       subject: string,
       input: ColleagueThreadInputFork,
+      operates?: boolean,
     ) => Effect.Effect<
       ColleagueThreadResultFork,
       ColleagueThreadUnreadableErrorFork | ColleagueThreadReadErrorFork
@@ -151,9 +155,10 @@ const make = Effect.gen(function* () {
 
   const read: ColleagueThreadReadsFork["Service"]["read"] = Effect.fn(
     "ColleagueThreadReadsFork.read",
-  )(function* (subject, input) {
+  )(function* (subject, input, operates = false) {
     const { threadId } = input;
-    if (!(yield* shares.canRead(subject, threadId))) {
+    const access = yield* shares.sendAccess(subject, threadId);
+    if (access === undefined) {
       return yield* new ColleagueThreadUnreadableErrorFork({ threadId });
     }
     const shell = yield* threads
@@ -214,6 +219,7 @@ const make = Effect.gen(function* () {
       thread: item(shell),
       items,
       earlierPosition: timeline.hasEarlier ? (items[0]?.position ?? null) : null,
+      access: operates ? access : null,
     };
   });
 

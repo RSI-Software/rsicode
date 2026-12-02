@@ -331,16 +331,27 @@ const commandThreadId = (command: OrchestrationV2Command) =>
 const forcedReply = (command: { readonly context?: OrchestrationMessageContext | undefined }) =>
   command.context?.forceReplyFork === true;
 
+/** An agent's line names it as the collaborator's; claiming that only lowers the author. */
+const agentName = (name: string, agent: boolean | undefined) =>
+  agent === true ? `${name}'s agent` : name;
+
 /** Names the collaborator in the text the agent reads; their own words ride the context. */
 const attributed = <Command extends Extract<OrchestrationV2Command, { readonly text: string }>>(
-  author: { readonly name: string; readonly subject: string },
+  author: { readonly name: string; readonly subject: string; readonly agent?: true | undefined },
   command: Command,
 ): Command => {
-  const attribution = collaboratorAttribution(author, command.text, forcedReply(command));
+  const agent = author.agent ?? command.context?.collaboratorFork?.agent;
+  const attribution = collaboratorAttribution(
+    { subject: author.subject, name: agentName(author.name, agent) },
+    command.text,
+    forcedReply(command),
+  );
+  // Kept on the line, so an edit of the agent's queued message stays the agent's.
+  const collaboratorFork = { ...attribution.context.collaboratorFork, ...(agent && { agent }) };
   return {
     ...command,
     text: attribution.text,
-    context: { version: 1, records: [], ...command.context, ...attribution.context },
+    context: { version: 1, records: [], ...command.context, collaboratorFork },
   };
 };
 
@@ -658,9 +669,13 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
   };
 
   // Untraced: it gates every command output frame.
-  const canRead: Service["canRead"] = Effect.fnUntraced(function* (subject, threadId) {
-    return isShared(subject, threadId) || (yield* teamThreads.readable(subject, threadId));
+  const sendAccess: Service["sendAccess"] = Effect.fnUntraced(function* (subject, threadId) {
+    const shared = current().get(subject)?.threadIds.get(threadId);
+    if (shared !== undefined) return shared;
+    return (yield* teamThreads.readable(subject, threadId)) ? ("approve" as const) : undefined;
   });
+  const canRead: Service["canRead"] = (subject, threadId) =>
+    Effect.map(sendAccess(subject, threadId), (access) => access !== undefined);
 
   // A share or team mark changing hides or reveals waiting requests with no message changing.
   const accessTouched = Stream.zipLatest(changes, teamThreads.changes);
@@ -763,12 +778,18 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
     subject: string,
     input: CollaboratorSubmitMessageInputFork,
   ) {
+    const agentFork = "agentFork" in input ? input.agentFork : undefined;
+    if ((yield* sendAccess(subject, input.threadId)) !== "approve") {
+      return yield* notShared(AuthOrchestrationOperateScope);
+    }
     const share = current().get(subject);
-    const access = share?.threadIds.get(input.threadId);
-    if (access === undefined) {
-      const name = yield* teamThreads.colleagueName(subject, input.threadId);
-      if (name === undefined) return yield* notShared(AuthOrchestrationOperateScope);
-      // Sending in a team thread joins it, so the host sees who asked.
+    const handShared = share?.threadIds.has(input.threadId) === true;
+    const name = handShared
+      ? share.name
+      : yield* teamThreads.colleagueName(subject, input.threadId);
+    if (name === undefined) return yield* notShared(AuthOrchestrationOperateScope);
+    // Sending in a team thread joins it, so the host sees who asked.
+    if (!handShared) {
       yield* state
         .join(subject, input.threadId, name)
         .pipe(
@@ -777,12 +798,8 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
               new CollaboratorMessageDeliveryErrorFork({ threadId: input.threadId, cause }),
           ),
         );
-      return yield* messages.submit({ subject, name, ...input });
     }
-    if (access !== "approve" || share === undefined) {
-      return yield* notShared(AuthOrchestrationOperateScope);
-    }
-    yield* messages.submit({ subject, name: share.name, ...input });
+    yield* messages.submit({ ...input, subject, name: agentName(name, agentFork) });
   });
 
   // Only a team thread: a hand share outside the team is the host's to stop.
@@ -1059,49 +1076,54 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
       ...typingHandlers(subject),
       // Outside the collaborator's closed RPC set, so `guardRpc` refuses it first.
       [LAUNCH]: launch,
-      [DISPATCH]: (command, options) => {
-        const share = current().get(subject);
-        const access = share?.threadIds.get(commandThreadId(command));
-        if (share === undefined || access === undefined) {
-          return canRead(subject, commandThreadId(command)).pipe(
-            Effect.flatMap((read) =>
-              Effect.fail(read ? needsApproval : notShared(AuthOrchestrationOperateScope)),
-            ),
-          );
-        }
-        if (access === "approve") return Effect.fail(needsApproval);
-        if (command.type === "queued-run.edit" || command.type === "queued-run.cancel") {
-          return queuedAttribution(command).pipe(
-            Effect.flatMap((author) =>
-              // A line with no subject predates it; its author is unknown, so it stays the host's.
-              author?.subject === subject ? Effect.void : Effect.fail(hostOnly),
-            ),
-            Effect.andThen(() =>
-              command.type === "queued-run.edit"
-                ? validateCommandMentions(command, subject).pipe(
-                    Effect.flatMap((validated) =>
-                      dispatch(attributed({ name: share.name, subject }, validated), options),
-                    ),
-                  )
-                : dispatch(command, options),
-            ),
-          );
-        }
-        if (!COLLABORATOR_COMMANDS.has(command.type)) return Effect.fail(hostOnly);
-        if (referencedThreadIds(command).some((id) => share.threadIds.get(id) !== "send")) {
-          return Effect.fail(notShared(AuthOrchestrationOperateScope));
-        }
-        if (command.type !== "message.dispatch") return dispatch(command, options);
-        // A stored attachment id would hand the agent, and so them, another thread's file.
-        if (!(command.attachments ?? []).every(attachmentIsPendingUpload)) {
-          return Effect.fail(hostOnly);
-        }
-        return validateCommandMentions(command, subject).pipe(
-          Effect.flatMap((validated) =>
-            dispatch(attributed({ name: share.name, subject }, validated), options),
-          ),
-        );
-      },
+      [DISPATCH]: (command, options) =>
+        sendAccess(subject, commandThreadId(command)).pipe(
+          Effect.flatMap((access) => {
+            const share = current().get(subject);
+            if (access === "approve") return Effect.fail(needsApproval);
+            if (access === undefined || share === undefined) {
+              return Effect.fail(notShared(AuthOrchestrationOperateScope));
+            }
+            if (command.type === "queued-run.edit" || command.type === "queued-run.cancel") {
+              return queuedAttribution(command).pipe(
+                // A line with no subject predates it; its author is unknown, so it stays the host's.
+                Effect.filterOrFail(
+                  (author) => author?.subject === subject,
+                  () => hostOnly,
+                ),
+                Effect.flatMap((author) =>
+                  command.type === "queued-run.edit"
+                    ? validateCommandMentions(command, subject).pipe(
+                        Effect.flatMap((validated) =>
+                          dispatch(
+                            attributed(
+                              { name: share.name, subject, agent: author?.agent },
+                              validated,
+                            ),
+                            options,
+                          ),
+                        ),
+                      )
+                    : dispatch(command, options),
+                ),
+              );
+            }
+            if (!COLLABORATOR_COMMANDS.has(command.type)) return Effect.fail(hostOnly);
+            if (referencedThreadIds(command).some((id) => share.threadIds.get(id) !== "send")) {
+              return Effect.fail(notShared(AuthOrchestrationOperateScope));
+            }
+            if (command.type !== "message.dispatch") return dispatch(command, options);
+            // A stored attachment id would hand the agent, and so them, another thread's file.
+            if (!(command.attachments ?? []).every(attachmentIsPendingUpload)) {
+              return Effect.fail(hostOnly);
+            }
+            return validateCommandMentions(command, subject).pipe(
+              Effect.flatMap((validated) =>
+                dispatch(attributed({ name: share.name, subject }, validated), options),
+              ),
+            );
+          }),
+        ),
       [SHELL]: (input, options) => shell(subject, input, (fresh) => subscribeShell(fresh, options)),
       // The archive lists the archived threads the shell would show, and only their projects.
       [ARCHIVE]: (input, options) =>
@@ -1179,6 +1201,7 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
       wrapHandlers,
       canRead,
       mentionAsAgent,
+      sendAccess,
       colleaguesChanged: teamThreads.touch,
       hostName,
       hostNameDefault: ownName.fallback,
