@@ -15,28 +15,51 @@ const list = [jordan];
 const none = new Set<EnvironmentId>();
 
 describe("createColleagueAttacherFork", () => {
-  it("pairs a known colleague again once their host refused this device's credential", async () => {
-    const attachColleagues = createColleagueAttacherFork();
+  it("pairs a refused colleague again only after a merge there changed my subject", async () => {
+    const saved: string[] = [];
+    const attachColleagues = createColleagueAttacherFork(new Map(), (_, subject) =>
+      saved.push(subject),
+    );
     const attempts: string[] = [];
     const jordanHere = new Set([jordan.environmentId]);
-    const run = (refused: ReadonlySet<EnvironmentId>) =>
+    const run = (theirSubject: string, known: ReadonlySet<EnvironmentId>, retry: number) =>
       attachColleagues({
-        colleagues: list,
-        known: jordanHere,
-        refused,
-        retry: 0,
-        attach: async (colleague) => attempts.push(colleague.name),
+        colleagues: [{ ...jordan, theirSubject }],
+        known,
+        refused: known,
+        retry,
+        attach: async (colleague) => attempts.push(colleague.theirSubject!) > 0,
       });
 
-    await run(none);
-    expect(attempts).toEqual([]);
+    await run("me:laptop", none, 0);
+    expect(attempts).toEqual(["me:laptop"]);
 
-    await run(jordanHere);
-    expect(attempts).toEqual(["Jordan"]);
+    // Jordan revoked this device: the same subject, so it stays revoked.
+    await run("me:laptop", jordanHere, 1);
+    expect(attempts).toEqual(["me:laptop"]);
+
+    // A merge at Jordan's moved me to another subject and ended this pairing.
+    await run("me:desk", jordanHere, 2);
+    expect(attempts).toEqual(["me:laptop", "me:desk"]);
+    expect(saved).toEqual(["me:laptop", "me:desk"]);
+  });
+
+  it("leaves a refused colleague alone when the server sends no subject", async () => {
+    const attachColleagues = createColleagueAttacherFork(new Map(), () => {});
+    const attempts: string[] = [];
+    const jordanHere = new Set([jordan.environmentId]);
+    await attachColleagues({
+      colleagues: list,
+      known: jordanHere,
+      refused: jordanHere,
+      retry: 0,
+      attach: async (colleague) => attempts.push(colleague.name) > 0,
+    });
+    expect(attempts).toEqual([]);
   });
 
   it("tries an unattached colleague again on the next retry, with the same list", async () => {
-    const attachColleagues = createColleagueAttacherFork();
+    const attachColleagues = createColleagueAttacherFork(new Map(), () => {});
     const attempts: string[] = [];
     const run = (retry: number) =>
       attachColleagues({
@@ -44,7 +67,7 @@ describe("createColleagueAttacherFork", () => {
         known: none,
         refused: none,
         retry,
-        attach: async (colleague) => attempts.push(colleague.name),
+        attach: async (colleague) => attempts.push(colleague.name) > 0,
       });
 
     await run(0);
@@ -56,7 +79,7 @@ describe("createColleagueAttacherFork", () => {
   });
 
   it("keeps one attach in flight per colleague", async () => {
-    const attachColleagues = createColleagueAttacherFork();
+    const attachColleagues = createColleagueAttacherFork(new Map(), () => {});
     const attempts: Array<() => void> = [];
     const run = (colleagues: ReadonlyArray<ColleagueFork>, retry: number) =>
       attachColleagues({
@@ -64,7 +87,7 @@ describe("createColleagueAttacherFork", () => {
         known: none,
         refused: none,
         retry,
-        attach: () => new Promise<void>((resolve) => attempts.push(resolve)),
+        attach: () => new Promise<boolean>((resolve) => attempts.push(() => resolve(true))),
       });
 
     const first = run(list, 0);

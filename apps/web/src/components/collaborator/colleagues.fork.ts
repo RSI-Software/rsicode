@@ -239,7 +239,30 @@ export function useSaveColleagueFork() {
   return saveColleague;
 }
 
-const attachColleagues = createColleagueAttacherFork();
+// The subject each colleague's host held this server under when this device last paired there. It
+// must outlive a reload: a merge while the app is closed ends this pairing, and only the stored
+// subject tells that refusal apart from a manual revoke.
+const PairedUnder = Schema.Record(EnvironmentId, Schema.String);
+const PAIRED_UNDER_KEY = "t3code:colleagues-paired-fork";
+const readPairedUnder = () => {
+  try {
+    return getLocalStorageItem(PAIRED_UNDER_KEY, PairedUnder) ?? {};
+  } catch {
+    return {};
+  }
+};
+const pairedUnder = new Map(Object.entries(readPairedUnder()) as Array<[EnvironmentId, string]>);
+const attachColleagues = createColleagueAttacherFork(pairedUnder, (environmentId, theirSubject) => {
+  try {
+    setLocalStorageItem(
+      PAIRED_UNDER_KEY,
+      { ...readPairedUnder(), [environmentId]: theirSubject },
+      PairedUnder,
+    );
+  } catch {
+    // Storage off: a merge still re-pairs live, only not across a reload.
+  }
+});
 
 // The device's last colleague list, so an app closed during a removal still forgets them.
 const LastColleagues = Schema.Array(
@@ -301,7 +324,10 @@ function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
   const refused = useAtomValue(refusedEnvironmentsAtomFork);
   const known = new Set(environments.map((environment) => environment.environmentId));
   const unattached =
-    isReady && (data ?? []).some((colleague) => colleagueUnattachedFork(colleague, known, refused));
+    isReady &&
+    (data ?? []).some((colleague) =>
+      colleagueUnattachedFork(colleague, known, refused, pairedUnder),
+    );
   const [retry, setRetry] = useState(0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a colleague's server gives no sign it is back, so an unattached one is tried again on a slow timer.
   useEffect(() => {
@@ -318,14 +344,21 @@ function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
       environmentId: props.environmentId,
       input: { subject: colleague.subject, environmentId: colleague.environmentId },
     });
-    if (pairing._tag === "Failure") return noteFailure(pairing);
+    if (pairing._tag === "Failure") {
+      noteFailure(pairing);
+      return false;
+    }
     const connected = await connect({
       host: pairing.value.url,
       pairingCode: pairing.value.credential,
       expectedEnvironmentId: pairing.value.environmentId,
     });
-    if (connected._tag === "Failure") return noteFailure(connected);
+    if (connected._tag === "Failure") {
+      noteFailure(connected);
+      return false;
+    }
     setAttachFailure(colleague.environmentId, null);
+    return true;
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pairs the external environment catalog with saved colleagues: adds new ones, forgets removed ones.
   useEffect(() => {
