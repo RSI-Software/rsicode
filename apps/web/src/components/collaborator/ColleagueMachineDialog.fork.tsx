@@ -7,7 +7,8 @@ import { useGT } from "gt-react";
 import { useEffect } from "react";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { useEnvironment } from "~/state/environments";
+import { useEnvironments } from "~/state/environments";
+import { settingsScopeEnvironmentLabel } from "../settings/settingsScopeAxis";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -43,11 +44,18 @@ export const requestColleagueMachineFork = (options: ReadonlyArray<EnvironmentId
   });
 
 export function ColleagueMachineDialogHostFork() {
-  const gt = useGT();
   const request = useAtomValue(requestAtom);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a host leaving answers its open request, so the save waiting on it moves on.
   useEffect(() => () => answer(), []);
-  if (request === null) return null;
+  return request === null ? null : <MachineDialog request={request} />;
+}
+
+function MachineDialog({ request }: { readonly request: MachineRequest }) {
+  const gt = useGT();
+  const { environments } = useEnvironments();
+  const options = environments.filter((environment) =>
+    request.options.includes(environment.environmentId),
+  );
   return (
     <Dialog
       open
@@ -66,8 +74,14 @@ export function ColleagueMachineDialogHostFork() {
         </DialogHeader>
         <DialogPanel>
           <div className="flex flex-col gap-2">
-            {request.options.map((machine) => (
-              <MachineButton key={machine} machine={machine} />
+            {options.map((machine) => (
+              <Button
+                key={machine.environmentId}
+                variant="outline"
+                onClick={() => answer(machine.environmentId)}
+              >
+                {settingsScopeEnvironmentLabel(machine, options)}
+              </Button>
             ))}
           </div>
         </DialogPanel>
@@ -78,14 +92,5 @@ export function ColleagueMachineDialogHostFork() {
         </DialogFooter>
       </DialogPopup>
     </Dialog>
-  );
-}
-
-function MachineButton({ machine }: { readonly machine: EnvironmentId }) {
-  const label = useEnvironment(machine)?.label ?? machine;
-  return (
-    <Button variant="outline" onClick={() => answer(machine)}>
-      {label}
-    </Button>
   );
 }

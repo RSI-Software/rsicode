@@ -2,8 +2,9 @@
 import { createEnvironmentRpcSubscriptionAtomFamily } from "@t3tools/client-runtime/state/runtime";
 import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import {
-  AuthAccessWriteScope,
+  AuthAccessReadScope,
   type ColleagueFork,
+  COLLABORATOR_SHARE_SCOPES,
   EnvironmentId,
   WS_METHODS,
 } from "@t3tools/contracts";
@@ -13,12 +14,15 @@ import * as Atom from "effect/reactivity/Atom";
 
 import {
   type ColleagueKeeperFork,
-  colleagueHomeIdFork,
   pickColleagueHomeFork,
 } from "../components/collaborator/colleagueHome.logic.fork";
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
-import { getLocalStorageItem, setLocalStorageItem } from "../hooks/useLocalStorage";
+import {
+  getLocalStorageItem,
+  setLocalStorageItem,
+  subscribeLocalStorageKey,
+} from "../hooks/useLocalStorage";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentPresentations, environmentSummaries } from "./presentation";
 import { localEnvironmentIdAtom } from "./primaryEnvironment";
@@ -61,20 +65,24 @@ const readChosenHome = () => {
     return null;
   }
 };
-const chosenHomeAtom = Atom.make<EnvironmentId | null>(readChosenHome()).pipe(
-  Atom.keepAlive,
-  Atom.withLabel("colleague-home:chosen"),
-);
+// Follows writes from this window's handler and other windows' `storage` events alike.
+const chosenHomeAtom = Atom.make((get) => {
+  get.addFinalizer(subscribeLocalStorageKey(CHOSEN_HOME_KEY, () => get.setSelf(readChosenHome())));
+  return readChosenHome();
+}).pipe(Atom.keepAlive, Atom.withLabel("colleague-home:chosen"));
 
 /** Keeps my colleagues on `environmentId` from now on, on this device. */
 export const chooseColleagueHomeFork = (environmentId: EnvironmentId) => {
-  appAtomRegistry.set(chosenHomeAtom, environmentId);
   try {
     setLocalStorageItem(CHOSEN_HOME_KEY, environmentId, EnvironmentId);
   } catch {
-    // Storage off: the choice holds until reload.
+    // Storage off: nothing is kept, so the next save asks again.
   }
+  appAtomRegistry.refresh(chosenHomeAtom);
 };
+
+// Listing colleagues needs `access:read`; attaching and saving them need the share grant.
+const KEEPER_SCOPES = [AuthAccessReadScope, ...COLLABORATOR_SHARE_SCOPES];
 
 type Keepers = ReadonlyMap<EnvironmentId, ColleagueKeeperFork>;
 const sameEntries = <K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>) =>
@@ -94,9 +102,9 @@ export const colleagueKeepersAtomFork = Atom.make((get): Keepers => {
       environmentId,
       !reaching ||
         (config !== undefined && config.environment.capabilities.colleaguesFork !== true) ||
-        sessionDeniesScope(session, AuthAccessWriteScope)
+        KEEPER_SCOPES.some((scope) => sessionDeniesScope(session, scope))
         ? "no"
-        : config !== undefined && sessionHasScope(session, AuthAccessWriteScope)
+        : config !== undefined && KEEPER_SCOPES.every((scope) => sessionHasScope(session, scope))
           ? "yes"
           : "pending",
     );
@@ -115,9 +123,10 @@ export const colleagueHomeAtomFork = Atom.make((get) =>
 ).pipe(Atom.withLabel("colleague-home"));
 
 /** The machine keeping my colleagues, or null while loading or undecided. */
-export const colleagueHomeIdAtomFork = Atom.make((get) =>
-  colleagueHomeIdFork(get(colleagueHomeAtomFork)),
-).pipe(Atom.withLabel("colleague-home-id"));
+export const colleagueHomeIdAtomFork = Atom.make((get) => {
+  const home = get(colleagueHomeAtomFork);
+  return home.kind === "home" ? home.environmentId : null;
+}).pipe(Atom.withLabel("colleague-home-id"));
 
 /** The colleagues saved on my colleague machine, as a map kept stable while its entries hold. */
 const homeColleaguesMap = <K, V>(entry: (colleague: ColleagueFork) => readonly [K, V] | null) =>
