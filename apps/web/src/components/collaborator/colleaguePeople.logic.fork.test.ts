@@ -1,7 +1,11 @@
 import { type ColleagueFork, EnvironmentId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { colleaguePeopleFork, keptColleagueListsFork } from "./colleaguePeople.logic.fork";
+import {
+  colleagueMachineLabelFork,
+  colleaguePeopleFork,
+  keptColleagueListsFork,
+} from "./colleaguePeople.logic.fork";
 
 const mine = { a: EnvironmentId.make("my-a"), c: EnvironmentId.make("my-c") };
 const row = (
@@ -34,18 +38,21 @@ describe("colleaguePeopleFork", () => {
       },
       {
         server: mine.c,
-        colleagues: [row("logan-1", "Logan", "logan-2nd"), row("logan-3", "Logan", "logan-2nd")],
+        colleagues: [
+          row("logan-1", "Logan", "logan-2nd", { theirSubject: "me-c" }),
+          row("logan-3", "Logan", "logan-2nd"),
+        ],
       },
     ]);
     expect(shape(people)).toEqual([
       ["Alex", ["alex-1"]],
       ["Logan", ["logan-1", "logan-2", "logan-3"]],
     ]);
-    // Either machine of mine can pair it, each by its own subject for them.
+    // Either machine of mine can pair it, each by its own subject for them and theirs for me.
     const shared = people[1]!.machines.find((machine) => machine.environmentId === "logan-1");
     expect(shared?.listings).toEqual([
       { server: mine.a, subject: "logan" },
-      { server: mine.c, subject: "logan-2nd" },
+      { server: mine.c, subject: "logan-2nd", theirSubject: "me-c" },
     ]);
   });
 
@@ -77,5 +84,16 @@ describe("colleaguePeopleFork", () => {
       ["Sam", ["sam-1"]],
       ["Sam", ["sam-2"]],
     ]);
+  });
+});
+
+describe("colleagueMachineLabelFork", () => {
+  it("names the person, then the machine, from the machine's own label", () => {
+    expect(colleagueMachineLabelFork("Alex", "alex-laptop")).toBe("Alex · alex-laptop");
+    expect(colleagueMachineLabelFork("Alex Rivera", "alex-laptop")).toBe(
+      "Alex Rivera · alex-laptop",
+    );
+    expect(colleagueMachineLabelFork("Alex", "Alex")).toBe("Alex");
+    expect(colleagueMachineLabelFork("Alex", undefined)).toBe("Alex");
   });
 });

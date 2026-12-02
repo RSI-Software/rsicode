@@ -4053,6 +4053,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       skills={selectedProviderSkills}
                       contextRecords={composerContextRecords}
                       theme={resolvedTheme}
+                      environmentIdFork={environmentId} // fork-hook: colleague-collab/person-pictures
                     />
                   ) : showProviderUnavailable ? (
                     gt`Enable a provider in Settings`

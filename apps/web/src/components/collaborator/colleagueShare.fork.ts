@@ -31,6 +31,7 @@ import { useEnvironmentQuery } from "~/state/query";
 import { environmentSession, readEnvironmentScope, sessionHasScope } from "~/state/session";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentServerConfigsAtom } from "~/state/server";
+import { colleagueLoginKeyFork } from "./colleaguePeople.logic.fork";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { threadSharesSubscription } from "./collaboratorAccess.fork";
 import { canShareWithCollaboratorFork } from "./collaboratorShareDialogState.fork";
@@ -40,7 +41,11 @@ import {
   colleagueShareTargets,
   type ColleagueShareTargetFork,
 } from "./colleagueShare.logic.fork";
-import { colleaguesAtom, colleaguesServedFork } from "~/state/colleagues.fork";
+import {
+  colleaguesAtom,
+  colleaguesServedFork,
+  personGitHubLoginsAtomFork,
+} from "~/state/colleagues.fork";
 
 /** The thread menus' Share gate, read from the live server configs. */
 export const collaboratorShareOfferedFork = (environmentId: EnvironmentId) =>
@@ -64,8 +69,9 @@ const colleagueSharingAllowed = (environmentId: EnvironmentId) =>
   appAtomRegistry.get(colleagueShareThreadCommand.permissionAtom(environmentId));
 
 /** Who has one of my threads: saved colleagues, and one-off guests by link. */
+type SharedColleague = { readonly name: string; readonly githubLogin?: string };
 export type SharedWithFork = {
-  readonly colleagues: readonly string[];
+  readonly colleagues: readonly SharedColleague[];
   readonly guests: readonly string[];
 };
 type SharedWith = ReadonlyMap<string, SharedWithFork>;
@@ -96,11 +102,12 @@ const stable = <K, V>(previous: Option.Option<ReadonlyMap<K, V>>, next: Readonly
  */
 export const sharedWithAtomFork = Atom.make((get): SharedWith => {
   const configs = get(environmentServerConfigsAtom);
-  const byThread = new Map<string, { colleagues: string[]; guests: string[] }>();
-  const add = (key: string, kind: "colleagues" | "guests", name: string) => {
+  const logins = get(personGitHubLoginsAtomFork);
+  const byThread = new Map<string, { colleagues: SharedColleague[]; guests: string[] }>();
+  const entryOf = (key: string) => {
     const entry = byThread.get(key) ?? { colleagues: [], guests: [] };
-    entry[kind].push(name);
     byThread.set(key, entry);
+    return entry;
   };
   for (const environmentId of configs.keys()) {
     if (
@@ -118,10 +125,12 @@ export const sharedWithAtomFork = Atom.make((get): SharedWith => {
     )) {
       if (named.has(subject)) continue;
       named.add(subject);
-      for (const threadId of threadIds) add(keyOf(threadId), "colleagues", name);
+      const githubLogin = logins.get(colleagueLoginKeyFork(environmentId, subject));
+      const person = githubLogin === undefined ? { name } : { name, githubLogin };
+      for (const threadId of threadIds) entryOf(keyOf(threadId)).colleagues.push(person);
     }
     for (const { name, threadIds } of guestShares(get, environmentId)) {
-      for (const threadId of threadIds) add(keyOf(threadId), "guests", name);
+      for (const threadId of threadIds) entryOf(keyOf(threadId)).guests.push(name);
     }
   }
   return stable(get.self<SharedWith>(), byThread);

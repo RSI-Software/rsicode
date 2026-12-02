@@ -33,6 +33,7 @@ import { Badge } from "../ui/badge";
 import { Command, CommandGroup, CommandItem, CommandList } from "../ui/command";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { MachineAvatarFork, PersonAvatarFork } from "../collaborator/PersonAvatar.fork"; // fork-hook: colleague-collab/person-pictures-import
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ComposerBanner } from "./ComposerBanner";
@@ -48,7 +49,14 @@ export type ComposerCommandItem =
       label: string;
       description: string;
     }
-  | { id: string; type: "person-fork"; subject: string; label: string; description: string } // fork-hook: colleague-collab/person-mentions
+  | {
+      id: string;
+      type: "person-fork";
+      subject: string;
+      githubLogin: string | undefined;
+      label: string;
+      description: string;
+    } // fork-hook: colleague-collab/person-mentions
   | {
       id: string;
       type: "slash-command";
@@ -327,12 +335,17 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
       ) : null}
       {/* fork-hook: colleague-collab/person-mentions */}
       {props.item.type === "person-fork" ? (
-        <UserRoundIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
+        <PersonAvatarFork name={props.item.label} githubLogin={props.item.githubLogin} />
       ) : null}
       {/* fork-hook-end */}
       {props.item.type === "thread" ? (
         <MessagesSquareIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
       ) : null}
+      {/* fork-hook: colleague-collab/person-pictures */}
+      {props.item.type === "environment" ? (
+        <MachineAvatarFork environmentId={props.item.environmentId} />
+      ) : null}
+      {/* fork-hook-end */}
       {props.item.type === "environment" ? (
         <EnvironmentMachineIcon
           kind={props.item.machine}

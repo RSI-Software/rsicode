@@ -43,7 +43,10 @@ vi.mock(import("./collaborator/colleagueShare.fork"), async (original) => ({
   ...(await original()),
   sharedWithAtomFork: Atom.make(
     new Map([
-      ["mine:thread-mine-shared", { colleagues: ["Alex", "Kai"], guests: ["Sam"] }],
+      [
+        "mine:thread-mine-shared",
+        { colleagues: [{ name: "Alex" }, { name: "Kai" }], guests: ["Sam"] },
+      ],
       ["mine:thread-mine-guest", { colleagues: [], guests: ["Sam"] }],
     ]) as ReadonlyMap<string, SharedWithFork>,
   ),
@@ -89,8 +92,10 @@ vi.mock(import("./collaborator/CollaboratorPresence.fork"), async (original) => 
 }));
 // A face shows the GitHub login it was given; the photo itself needs the network.
 vi.mock(import("./collaborator/PersonAvatar.fork"), async (original) => {
-  const { PersonAvatarFork } = await original();
+  const actual = await original();
+  const { PersonAvatarFork } = actual;
   return {
+    ...actual,
     PersonAvatarFork: (props: Parameters<typeof PersonAvatarFork>[0]) => (
       <span data-github-login={props.githubLogin}>
         <PersonAvatarFork {...props} githubLogin={undefined} />
@@ -102,7 +107,7 @@ vi.mock(import("../state/colleagues.fork"), async (original) => ({
   ...(await original()),
   colleagueNamesAtomFork: Atom.make(new Map([[EnvironmentId.make("alex"), "Alex"]])),
   // Each machine of mine has its own subjects: `box` lists Vic as `v`; Alex's server's `v` is someone else.
-  colleagueGitHubLoginsAtomFork: Atom.make(new Map([["box\nv", "vic"]])),
+  personGitHubLoginsAtomFork: Atom.make(new Map([["box\nv", "vic"]])),
   colleaguesServedFork: () => true,
   colleaguesAtom: () =>
     Atom.make(
