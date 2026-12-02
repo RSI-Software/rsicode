@@ -149,6 +149,11 @@ const FORK_TABLES = [
     name TEXT NOT NULL,
     expires_at TEXT NOT NULL
   )`,
+  // Grants a colleague invite gave (colleague-collab), until the sweep settles the accept.
+  `CREATE TABLE IF NOT EXISTS fork_colleague_grants (
+    session_id TEXT PRIMARY KEY,
+    issued_at TEXT NOT NULL
+  )`,
   // Collaborator messages waiting for the host to send or dismiss them (colleague-collab).
   `CREATE TABLE IF NOT EXISTS fork_collaborator_messages (
     id TEXT PRIMARY KEY,

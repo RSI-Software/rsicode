@@ -103,7 +103,7 @@ const REMOTE_TIMEOUT = Duration.seconds(10);
 const ACCEPT_WINDOW = Duration.hours(1);
 /** How often an idle server sweeps, so a failed sweep retries and abandoned grants still lapse. */
 const SWEEP_INTERVAL = Duration.minutes(5);
-/** A grant this server gave a colleague's server: a bot session `issueGrant` labels. */
+/** A grant's look: the only sign for a row saved before grants were recorded, so legacy only. */
 const isServerGrant = ({ client }: AuthClientSession) =>
   client.deviceType === "bot" && /^Colleague .*'s server$/su.test(client.label ?? "");
 
@@ -500,9 +500,14 @@ const make = Effect.gen(function* () {
       (row) => row.environment_id === input.environmentId,
     );
     const subject = saved?.subject ?? (yield* freshSubject(input.name, input.environmentId));
-    // No pending state here: the accepting client hands the grant id back to `connect`. A grant
-    // it abandons binds to no row, so it pairs and forgets nothing; removing the person ends it.
+    // The accepting client hands the grant id back to `connect`. A grant it abandons binds to no
+    // row, so it pairs and forgets nothing; the sweep ends it from this record, not its label.
     const { grant, sessionId } = yield* issueGrant(subject, input.name, input.linkBaseUrl);
+    yield* sql`INSERT INTO fork_colleague_grants (session_id, issued_at)
+      VALUES (${sessionId}, ${DateTime.formatIso(yield* DateTime.now)})`.pipe(
+      storage({ subject }),
+      Effect.onError(() => revoke(sessionId)),
+    );
     return { ...grant, grantId: sessionId };
   }, exclusive);
 
@@ -807,22 +812,19 @@ const make = Effect.gen(function* () {
       rows.filter((row) => row.grant_session_id !== null && !live.has(row.grant_session_id)),
       dropMachine,
     );
-    // A server grant no row keeps, once its accept is surely over; a row saved before grants were
-    // recorded may still bind its subject's.
+    // A grant step 1 gave, once its accept is surely over, ends unless a row keeps it.
     const kept = new Set(rows.map((row) => row.grant_session_id));
-    const binding = new Set(rows.flatMap((row) => (row.grant_session_id ? [] : [row.subject])));
     const cutoff = DateTime.subtractDuration(yield* DateTime.now, ACCEPT_WINDOW);
-    yield* Effect.forEach(
-      sessions.filter(
-        (session) =>
-          isCollaboratorSubject(session.subject) &&
-          isServerGrant(session) &&
-          !kept.has(session.sessionId) &&
-          !binding.has(session.subject) &&
-          DateTime.isLessThan(session.issuedAt, cutoff),
+    const settled = yield* sql<{ readonly session_id: string }>`
+      SELECT session_id FROM fork_colleague_grants
+      WHERE issued_at <= ${DateTime.formatIso(cutoff)}`.pipe(storage({}));
+    yield* Effect.forEach(settled, ({ session_id }) =>
+      Effect.andThen(
+        kept.has(session_id)
+          ? Effect.void
+          : auth.revokeSession(AuthSessionId.make(session_id)).pipe(storage({})),
+        sql`DELETE FROM fork_colleague_grants WHERE session_id = ${session_id}`.pipe(storage({})),
       ),
-      (session) =>
-        auth.revokeSession(session.sessionId).pipe(storage({ subject: session.subject })),
     );
   });
   /**
