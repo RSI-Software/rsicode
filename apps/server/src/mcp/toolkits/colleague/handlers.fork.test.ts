@@ -110,20 +110,22 @@ it.effect("an agent's send queues where its user may send, and is refused plainl
     ]);
     const [refused] = yield* send(colleagues, "private");
     expect(refused).toMatchObject({ isFailure: true, result: { code: "capability_denied" } });
-    expect((refused!.result as OrchestratorMcpFailure).message).toContain(
-      "cannot send to that thread",
-    );
     const [readOnly] = yield* send(colleagues, "read-only");
     expect(readOnly).toMatchObject({ isFailure: true, result: { code: "capability_denied" } });
-    expect((readOnly!.result as OrchestratorMcpFailure).message).toContain("may only read");
     // A call with no thread has no run the user can be shown to have started.
-    expect(yield* send(colleaguesAs({ ...scope, thread: undefined }), "shared")).toMatchObject([
-      { isFailure: true, result: { code: "capability_denied" } },
-    ]);
+    const [threadless] = yield* send(colleaguesAs({ ...scope, thread: undefined }), "shared");
+    expect(threadless).toMatchObject({ isFailure: true, result: { code: "capability_denied" } });
     const linked = { sessionId: "link-1", label: "Laptop", access: "auto", linked: true };
     const [fromLink] = yield* send(colleaguesAs({ ...scope, client: linked } as never), "shared");
     expect(fromLink).toMatchObject({ isFailure: true, result: { code: "capability_denied" } });
-    // A link-limited caller hears the send's refusal, not another tool's.
-    expect((fromLink!.result as OrchestratorMcpFailure).message).toContain("colleague's thread");
+    // Each refusal gives its own reason; a link-limited caller hears the send's, not another tool's.
+    const [notShared, onlyReads, notUsers, linkRefused] = [
+      refused,
+      readOnly,
+      threadless,
+      fromLink,
+    ].map((failed) => (failed!.result as OrchestratorMcpFailure).message);
+    expect(new Set([notShared, onlyReads, notUsers]).size).toBe(3);
+    expect(linkRefused).toBe(notUsers);
   }),
 );
