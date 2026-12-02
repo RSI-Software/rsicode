@@ -8429,6 +8429,8 @@
   "dddc5afb0204ff26": "Zalogowano w GitHub jako {login}.",
   "9acff096690a2a0a": "Użyj tego konta",
   "d86b04ff8ab7a092": "{name} nie jest już kolegą",
+  "b6dd732dddde2c80": "Usunięto dostęp dla jednego z komputerów {name}",
+  "4eff76b6d6838b27": "{name} nadal jest kolegą na pozostałych komputerach.",
   "e637f03f408e66df": "Wątki udostępnione między wami zniknęły z tej aplikacji.",
   "d6a8aadd253e7260": "Więcej sposobów wysyłania",
   "144b910e87c570c1": "Zapytaj agenta",
