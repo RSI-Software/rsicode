@@ -936,7 +936,21 @@ it.effect("a link saved before grants were recorded pairs, binding the grant it 
       const { host, sam } = yield* acceptedInvite;
       const grantId = yield* grantIdOf(sam, host.environmentId);
       yield* sam.sql`UPDATE fork_colleagues SET grant_session_id = NULL`;
+      // An ordinary app session of the subject is no server grant: it binds nothing.
+      sam.sessions.set("jo-app", {
+        sessionId: "jo-app",
+        subject: "colleague:jo",
+        issuedAt: yield* DateTime.now,
+      });
       const restarted = yield* sam.restarted;
+      const app = yield* Effect.flip(
+        restarted.issueClientPairing({
+          subject: "colleague:jo",
+          sessionId: "jo-app",
+          scopes: COLLABORATOR_SCOPES,
+        }),
+      );
+      assert.strictEqual(app._tag, "ColleagueMissingErrorFork");
 
       yield* restarted.issueClientPairing({
         subject: "colleague:jo",
@@ -1094,13 +1108,20 @@ it.effect("an abandoned accept's grant lapses once the accept is surely over; cl
         subject: abandoned.subject,
         issuedAt: yield* DateTime.now,
       });
+      // A client may name itself like a grant; only the server's record of grants counts.
+      sam.sessions.set("jo-lookalike", {
+        sessionId: "jo-lookalike",
+        subject: abandoned.subject,
+        label: "Colleague Jo's server",
+        issuedAt: yield* DateTime.now,
+      });
       const sessionIds = () => [...sam.sessions.values()].map(({ sessionId }) => sessionId);
       yield* sam.restarted;
-      assert.deepStrictEqual(sessionIds(), [abandoned.grantId, "jo-browser"]);
+      assert.deepStrictEqual(sessionIds(), [abandoned.grantId, "jo-browser", "jo-lookalike"]);
 
       yield* TestClock.adjust("61 minutes");
       yield* sam.restarted;
-      assert.deepStrictEqual(sessionIds(), ["jo-browser"]);
+      assert.deepStrictEqual(sessionIds(), ["jo-browser", "jo-lookalike"]);
     }),
   ),
 );
