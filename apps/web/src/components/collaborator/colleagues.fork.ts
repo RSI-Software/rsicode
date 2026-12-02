@@ -11,6 +11,7 @@ import { type ColleagueFork, EnvironmentId, WS_METHODS } from "@t3tools/contract
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import { useGT } from "gt-react";
 import { createElement, Fragment, useEffect, useRef, useState } from "react";
 
@@ -178,7 +179,12 @@ export function useSaveColleagueFork() {
       invited._tag === "Success"
         ? await save({
             environmentId: sharer,
-            input: { grant: invited.value, invite: colleagueInvite, ...linkBase(sharer) },
+            // Step 1's grant id stays with this side's server.
+            input: {
+              grant: Struct.omit(invited.value, ["grantId"]),
+              invite: colleagueInvite,
+              ...linkBase(sharer),
+            },
           })
         : invited;
     const unreachable = saved._tag === "Success" && saved.value.returnReachable === false;
@@ -192,6 +198,7 @@ export function useSaveColleagueFork() {
               subject: invited.value.subject,
               name: saved.value.name ?? name,
               grant: saved.value,
+              ...(invited.value.grantId === undefined ? {} : { grantId: invited.value.grantId }),
             },
           })
         : saved;
@@ -227,7 +234,11 @@ const attachColleagues = createColleagueAttacherFork();
 
 // The device's last colleague list, so an app closed during a removal still forgets them.
 const LastColleagues = Schema.Array(
-  Schema.Struct({ environmentId: EnvironmentId, name: Schema.String }),
+  Schema.Struct({
+    environmentId: EnvironmentId,
+    name: Schema.String,
+    subject: Schema.optional(Schema.String),
+  }),
 );
 const LAST_COLLEAGUES_PREFIX = "t3code:colleagues-fork:";
 const readLastColleagues = (key: string) => {
@@ -295,7 +306,7 @@ function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
     };
     const pairing = await pairClient({
       environmentId: props.environmentId,
-      input: { subject: colleague.subject },
+      input: { subject: colleague.subject, environmentId: colleague.environmentId },
     });
     if (pairing._tag === "Failure") return noteFailure(pairing);
     const connected = await connect({
@@ -327,13 +338,23 @@ function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
       current: data,
       known,
       remove: async (environmentId) => (await removeEnvironment(environmentId))._tag === "Success",
-      forgotten: (colleague) => {
+      forgotten: (colleague, stays) => {
         closeColleagueInboxFork(colleague.environmentId);
-        toastManager.add({
-          type: "info",
-          title: gt`${{ name: colleague.name }} is no longer a colleague`,
-          description: gt`Threads shared between you are gone from this app.`,
-        });
+        toastManager.add(
+          stays
+            ? {
+                type: "info",
+                title: gt("Removed access for one of {name}'s machines", { name: colleague.name }),
+                description: gt("{name} is still a colleague on their other machines.", {
+                  name: colleague.name,
+                }),
+              }
+            : {
+                type: "info",
+                title: gt("{name} is no longer a colleague", { name: colleague.name }),
+                description: gt("Threads shared between you are gone from this app."),
+              },
+        );
       },
     });
   });
