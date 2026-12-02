@@ -27,8 +27,9 @@ interface FixtureThread {
   readonly parent?: ThreadId;
   /**
    * The user messages of `runId`, first one starting it; `sender` is a thread's agent,
-   * `scheduled` a scheduled task's, `edited` a queued edit's, `wake` a provider wake's, `client`
-   * a threadless MCP client's, `handoff` a worktree handoff's continuation.
+   * `scheduled` a scheduled task's, `edited` a queued edit's, `wake` a provider wake's (`refreshed`
+   * when the server rewrote it, as a pull request watch does), `client` a threadless MCP client's,
+   * `handoff` a worktree handoff's continuation.
    */
   readonly messages: ReadonlyArray<FixtureMessage>;
   /** User messages of an earlier run, read only when every run is. */
@@ -41,7 +42,7 @@ type FixtureMessage =
   | { readonly sender: ThreadId }
   | { readonly scheduled: true }
   | { readonly edited: true }
-  | { readonly wake: true }
+  | { readonly wake: true; readonly refreshed?: true }
   | { readonly client: true }
   | { readonly handoff: true };
 
@@ -74,13 +75,18 @@ const threadsOf = (fixtures: Record<ThreadId, FixtureThread>) => {
       runId: run === "earlier" ? RunId.make("run-0") : runId,
       role: "user",
       createdAt: sent,
-      updatedAt: message !== undefined && "edited" in message ? edited : sent,
+      updatedAt:
+        message !== undefined && ("edited" in message || "refreshed" in message) ? edited : sent,
       ...(message !== undefined && "sender" in message
         ? { createdBy: "agent", senderThreadId: message.sender }
         : message !== undefined && "scheduled" in message
           ? { createdBy: "user", scheduledTaskId: "task-1" }
           : message !== undefined && "wake" in message
-            ? { createdBy: "agent", creationSource: "provider" }
+            ? {
+                createdBy: "agent",
+                creationSource: "provider",
+                ...("refreshed" in message ? { notification: { summary: "PR updated" } } : {}),
+              }
             : message !== undefined && ("client" in message || "handoff" in message)
               ? { createdBy: "agent", creationSource: "mcp" }
               : {
@@ -243,6 +249,14 @@ it.effect("a wake acts for the host only when the host wrote every run of its th
       markAs({ threadId: parentId }, { [parentId]: { messages: [{ wake: true }], earlier } });
     expect(yield* wake([])).toBe("allowed");
     expect(yield* wake([collaborator])).toBe("capability_denied");
+    // A wake the server rewrote is no queued edit: nobody can edit a notification.
+    const refreshed = (earlier: ReadonlyArray<OrchestrationMessageContext>) =>
+      markAs(
+        { threadId: parentId },
+        { [parentId]: { messages: [{ wake: true, refreshed: true }], earlier } },
+      );
+    expect(yield* refreshed([])).toBe("allowed");
+    expect(yield* refreshed([collaborator])).toBe("capability_denied");
     // A threadless client's prompt is no wake: it may route a client's request through the host.
     expect(yield* asParent({ client: true })).toBe("capability_denied");
   }),
