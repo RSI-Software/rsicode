@@ -103,7 +103,7 @@ const uploadAllCommand = createRuntimeCommand(connectionAtomRuntime, {
     return uploadEach(input.to, input.attachments, (attachment) => {
       const { file, type, name, mimeType, sizeBytes } = attachment;
       const missing = new QueuedAttachmentErrorFork({
-        message: m(msg("Attach {name} again to queue it.", { name })),
+        message: m(msg`Attach ${{ name }} again to queue it.`),
       });
       return file === null
         ? Effect.fail(missing)
@@ -144,7 +144,7 @@ const copyAllCommand = createRuntimeCommand(connectionAtomRuntime, {
           (copied): copied is ChatAttachment => copied !== null,
           () =>
             new QueuedAttachmentErrorFork({
-              message: m(msg("Could not copy {name}.", { name: attachment.name })),
+              message: m(msg`Could not copy ${{ name: attachment.name }}.`),
             }),
         ),
       ),
@@ -298,10 +298,10 @@ export function useColleagueOutboxFork(
       if (!isAtomCommandInterrupted(result)) {
         toastManager.add({
           type: "error",
-          title: gt("Could not withdraw the message"),
+          title: gt`Could not withdraw the message`,
           description:
             collaboratorErrorTextFork(squashAtomCommandFailure(result)) ??
-            gt("Try again in a moment."),
+            gt`Try again in a moment.`,
         });
       }
       return false;
@@ -338,7 +338,7 @@ export function QueuedForColleagueFork({
   const timestampFormat = useEnvironmentSettings(environmentId).timestampFormat;
   return (
     <section
-      aria-label={gt("Sends when {name} is back", { name })}
+      aria-label={gt`Sends when ${{ name }} is back`}
       className="relative mx-auto flex w-full max-w-(--chat-content-max-width) flex-col pb-4"
     >
       <ol className="flex flex-col items-end gap-3" aria-live="polite">
@@ -369,17 +369,17 @@ export function QueuedForColleagueFork({
               {unshared ? (
                 <span className="flex items-center gap-1 px-1 text-warning">
                   <CircleAlertIcon aria-hidden className="size-3" />
-                  {gt("Not sent: no longer shared")}
+                  {gt`Not sent: no longer shared`}
                 </span>
               ) : online && (held.get(message.id)?.tries ?? 0) > 0 ? (
                 <span className="flex items-center gap-1 px-1 text-warning">
                   <CircleAlertIcon aria-hidden className="size-3" />
-                  {gt("Could not send, retrying")}
+                  {gt`Could not send, retrying`}
                 </span>
               ) : (
                 <span className="flex items-center gap-1 px-1">
                   <Clock3Icon aria-hidden className="size-3" />
-                  {online ? gt("Sending…") : gt("Sends when {name} is back", { name })}
+                  {online ? gt`Sending…` : gt`Sends when ${{ name }} is back`}
                 </span>
               )}
               {/* An edit takes back only the text, so a message with files is withdrawn instead. */}
@@ -396,14 +396,14 @@ export function QueuedForColleagueFork({
                       <Button
                         size="icon-xs"
                         variant="ghost-muted"
-                        aria-label={gt("Edit queued message")}
+                        aria-label={gt`Edit queued message`}
                         onClick={() => onEdit(message)}
                       />
                     }
                   >
                     <PencilIcon />
                   </TooltipTrigger>
-                  <TooltipPopup>{gt("Edit")}</TooltipPopup>
+                  <TooltipPopup>{gt`Edit`}</TooltipPopup>
                 </Tooltip>
               )}
               <Tooltip>
@@ -412,7 +412,7 @@ export function QueuedForColleagueFork({
                     <Button
                       size="icon-xs"
                       variant="ghost-muted"
-                      aria-label={unshared ? gt("Remove message") : gt("Withdraw message")}
+                      aria-label={unshared ? gt`Remove message` : gt`Withdraw message`}
                       onClick={() => onWithdraw(message)}
                     />
                   }
@@ -421,8 +421,8 @@ export function QueuedForColleagueFork({
                 </TooltipTrigger>
                 <TooltipPopup>
                   {unshared
-                    ? gt("Remove", { $context: "verb, removes a message that was not sent" })
-                    : gt("Withdraw")}
+                    ? gt({ context: "verb, removes a message that was not sent" })`Remove`
+                    : gt`Withdraw`}
                 </TooltipPopup>
               </Tooltip>
             </div>
@@ -549,15 +549,15 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
       );
       toastManager.add({
         type: "error",
-        title: gt("Could not send your queued message to {name}", {
+        title: gt`Could not send your queued message to ${{
           name:
             colleagueNames.get(message.environmentId) ??
             environment?.label ??
             message.environmentId,
-        }),
+        }}`,
         description:
           collaboratorErrorTextFork(squashAtomCommandFailure(result)) ??
-          gt("Could not deliver the message."),
+          gt`Could not deliver the message.`,
       });
     }
     return false;
