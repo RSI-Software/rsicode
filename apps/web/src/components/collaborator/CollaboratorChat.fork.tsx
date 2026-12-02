@@ -255,7 +255,7 @@ export function useCollaboratorChatFork(
         }
       >
         {shared ? <LogOutIcon /> : <LogInIcon />}
-        {shared ? gt("Leave") : gt("Join")}
+        {shared ? gt`Leave` : gt`Join`}
       </Button>
     ) : null;
   const browsing = useColleagueInboxFork().browsing;
@@ -274,12 +274,10 @@ export function useCollaboratorChatFork(
       ? localizedBanner(APPROVAL_BANNER, messages)
       : {
           ...APPROVAL_BANNER,
-          title: gt("{name} sends your requests", { name: outbox.colleague }),
+          title: gt`${{ name: outbox.colleague }} sends your requests`,
           description: outbox.online
-            ? gt("Each request waits for {name} to send it to the agent.", {
-                name: outbox.colleague,
-              })
-            : gt("Your request will send when {name} is back.", { name: outbox.colleague }),
+            ? gt`Each request waits for ${{ name: outbox.colleague }} to send it to the agent.`
+            : gt`Your request will send when ${{ name: outbox.colleague }} is back.`,
         };
 
   const failed = (title: string, result: AtomCommandResult<unknown, unknown>) => {
@@ -289,7 +287,7 @@ export function useCollaboratorChatFork(
       title,
       description:
         collaboratorErrorTextFork(squashAtomCommandFailure(result)) ??
-        gt("Could not deliver the message."),
+        gt`Could not deliver the message.`,
     });
   };
   // Asking needs the host online; while an ask waits, its row in the waiting list stands for it.
@@ -300,12 +298,12 @@ export function useCollaboratorChatFork(
     waiting.some((message) => message.asksAccessFork && message.outcome === undefined)
       ? null
       : {
-          children: gt("Ask for Can send"),
+          children: gt`Ask for Can send`,
           onClick: () =>
             void submit({
               environmentId: thread.environmentId,
               input: { threadId: thread.id, asksAccessFork: "send" },
-            }).then((result) => failed(gt("Could not ask for Can send"), result)),
+            }).then((result) => failed(gt`Could not ask for Can send`, result)),
         };
 
   /** The composer's files, uploaded to the host; null when any did not upload. */
@@ -319,8 +317,8 @@ export function useCollaboratorChatFork(
     if (uploaded === null) {
       toastManager.add({
         type: "error",
-        title: gt("Attachments did not upload"),
-        description: gt("Retry or remove failed uploads, then send again."),
+        title: gt`Attachments did not upload`,
+        description: gt`Retry or remove failed uploads, then send again.`,
       });
     }
     return uploaded;
@@ -382,23 +380,26 @@ export function useCollaboratorChatFork(
     };
   const submitForApproval = (event?: { preventDefault: () => void }) => {
     const forced = takeForceReplyFork(composerTargetKey(draftTarget));
-    sendText(async (text, files, mentionsFork) => {
-      const attachments = await hostUploads(files);
-      return thread == null || attachments === null
-        ? null
-        : submit({
-            environmentId: thread.environmentId,
-            input: {
-              threadId: thread.id,
-              text,
-              ...(mentionsFork.length === 0 ? {} : { mentionsFork }),
-              ...(attachments.length === 0 ? {} : { attachments }),
-              ...(forced ? { forceReplyFork: true } : {}),
-            },
-          });
-    }, gt("Could not send for approval"))(event);
+    sendText(
+      async (text, files, mentionsFork) => {
+        const attachments = await hostUploads(files);
+        return thread == null || attachments === null
+          ? null
+          : submit({
+              environmentId: thread.environmentId,
+              input: {
+                threadId: thread.id,
+                text,
+                ...(mentionsFork.length === 0 ? {} : { mentionsFork }),
+                ...(attachments.length === 0 ? {} : { attachments }),
+                ...(forced ? { forceReplyFork: true } : {}),
+              },
+            });
+      },
+      gt`Could not send for approval`,
+    )(event);
   };
-  const queueOffline = sendText(outbox.queue, gt("Could not queue the message"));
+  const queueOffline = sendText(outbox.queue, gt`Could not queue the message`);
   const editQueued = async (message: {
     readonly id: string;
     readonly text: string;
@@ -436,7 +437,7 @@ export function useCollaboratorChatFork(
               },
             });
       },
-      gt("Could not send the reply"),
+      gt`Could not send the reply`,
       // A newer reply target chosen while this one was on its way stays.
       () => setReplyingTo((current) => (current?.id === message.id ? null : current)),
     );
@@ -452,7 +453,7 @@ export function useCollaboratorChatFork(
     composer: (items: ReadonlyArray<ComposerBannerStackItem>) => {
       const bannerItems = hostOffline(items);
       if (access === "frozen") {
-        const stopped = gt("The host stopped sharing this thread.");
+        const stopped = gt`The host stopped sharing this thread.`;
         const banner = localizedBanner(FROZEN_BANNER, messages);
         return {
           canOperateThread: false,
@@ -464,12 +465,12 @@ export function useCollaboratorChatFork(
       if (access === "read") {
         return {
           canOperateThread: false,
-          sendDisabledReason: gt("Team project threads are read only."),
+          sendDisabledReason: gt`Team project threads are read only.`,
           bannerItems: [localizedBanner(TEAM_BANNER, messages), ...bannerItems],
         };
       }
       if (replying !== null) {
-        const gone = gt("{name}'s message is no longer waiting", { name: replying.name });
+        const gone = gt`${{ name: replying.name }}'s message is no longer waiting`;
         return {
           onSend: sendReply(replying),
           ...(replyGone ? { sendDisabledReason: gone } : {}),
@@ -479,11 +480,11 @@ export function useCollaboratorChatFork(
               variant: replyGone ? "warning" : "info",
               group: "attention",
               icon: <ReplyIcon />,
-              title: replyGone ? gone : gt("Replying to {name}", { name: replying.name }),
+              title: replyGone ? gone : gt`Replying to ${{ name: replying.name }}`,
               description: (
                 <span className="line-clamp-2">{collaboratorMessageTextFork(replying.text)}</span>
               ),
-              dismissLabel: gt("Cancel reply"),
+              dismissLabel: gt`Cancel reply`,
               onDismiss: () => setReplyingTo(null),
             } satisfies ComposerBannerStackItem,
             ...bannerItems,
@@ -545,7 +546,7 @@ export function useCollaboratorChatFork(
         return { ...sends, ...sendMenu, bannerItems: [...joined, ...bannerItems] };
       }
       if (browsingName !== null) {
-        const readOnly = gt("Read-only here. Switch to My inbox to reply.");
+        const readOnly = gt`Read-only here. Switch to My inbox to reply.`;
         return {
           canOperateThread: false,
           sendDisabledReason: readOnly,
@@ -555,7 +556,7 @@ export function useCollaboratorChatFork(
               variant: "info",
               group: "environment",
               icon: <EyeIcon />,
-              title: gt("{name}'s inbox", { name: browsingName }),
+              title: gt`${{ name: browsingName }}'s inbox`,
               description: readOnly,
             } satisfies ComposerBannerStackItem,
             ...bannerItems,
@@ -668,7 +669,7 @@ function WaitingMessages({
                 {message.asksAccessFork ? (
                   <p className="flex items-center gap-1.5">
                     <KeyRoundIcon aria-hidden className="size-3.5" />
-                    {asAuthor ? gt("You asked for Can send") : gt("Asks for Can send")}
+                    {asAuthor ? gt`You asked for Can send` : gt`Asks for Can send`}
                   </p>
                 ) : isAttachmentOnlyBootstrapPrompt(message.text) ? null : (
                   <p className="whitespace-pre-wrap wrap-anywhere">
@@ -680,7 +681,7 @@ function WaitingMessages({
                 {message.forceReplyFork ? (
                   <span className="flex items-center gap-1 px-1">
                     <MessageCircleQuestionIcon aria-hidden className="size-3" />
-                    {gt("Asks the agent")}
+                    {gt`Asks the agent`}
                   </span>
                 ) : null}
                 <span className="me-1 flex items-center px-1 opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/queued:opacity-100">
@@ -693,7 +694,7 @@ function WaitingMessages({
                 {asAuthor ? (
                   <span className="flex items-center gap-1 px-1">
                     <Clock3Icon aria-hidden className="size-3" />
-                    {gt("Waiting for the host")}
+                    {gt`Waiting for the host`}
                   </span>
                 ) : message.asksAccessFork ? (
                   <Tooltip>
@@ -702,15 +703,15 @@ function WaitingMessages({
                         size="xs"
                         variant="ghost-muted"
                         disabled={busy}
-                        aria-label={gt("Give {name} Can send", { name: message.name })}
+                        aria-label={gt`Give ${{ name: message.name }} Can send`}
                         onClick={() => void run(message, "send")}
                       >
                         <KeyRoundIcon />
-                        {gt("Grant")}
+                        {gt`Grant`}
                       </Button>
                     </TooltipTrigger>
                     <TooltipPopup>
-                      {gt("Their messages reach the agent at once; full access to this thread")}
+                      {gt`Their messages reach the agent at once; full access to this thread`}
                     </TooltipPopup>
                   </Tooltip>
                 ) : (
@@ -720,14 +721,14 @@ function WaitingMessages({
                         size="xs"
                         variant="ghost-muted"
                         disabled={busy}
-                        aria-label={gt("Send {name}'s message", { name: message.name })}
+                        aria-label={gt`Send ${{ name: message.name }}'s message`}
                         onClick={() => void run(message, "send")}
                       >
                         <ArrowUpIcon />
-                        {gt("Send")}
+                        {gt`Send`}
                       </Button>
                     </TooltipTrigger>
-                    <TooltipPopup>{gt("Send to the agent")}</TooltipPopup>
+                    <TooltipPopup>{gt`Send to the agent`}</TooltipPopup>
                   </Tooltip>
                 )}
                 {asAuthor || message.asksAccessFork ? null : (
@@ -738,15 +739,15 @@ function WaitingMessages({
                         variant="ghost-muted"
                         disabled={busy}
                         aria-pressed={replyingTo === message.id}
-                        aria-label={gt("Reply to {name}", { name: message.name })}
+                        aria-label={gt`Reply to ${{ name: message.name }}`}
                         onClick={() => onReply(message)}
                       >
                         <ReplyIcon />
-                        {gt("Reply", { $context: "verb, answer a person's message" })}
+                        {gt({ context: "verb, answer a person's message" })`Reply`}
                       </Button>
                     </TooltipTrigger>
                     <TooltipPopup>
-                      {gt("Answer {name} in the thread", { name: message.name })}
+                      {gt`Answer ${{ name: message.name }} in the thread`}
                     </TooltipPopup>
                   </Tooltip>
                 )}
@@ -759,10 +760,10 @@ function WaitingMessages({
                         disabled={busy}
                         aria-label={
                           asAuthor
-                            ? gt("Withdraw message")
+                            ? gt`Withdraw message`
                             : message.asksAccessFork
-                              ? gt("Decline {name}'s ask", { name: message.name })
-                              : gt("Dismiss {name}'s message", { name: message.name })
+                              ? gt`Decline ${{ name: message.name }}'s ask`
+                              : gt`Dismiss ${{ name: message.name }}'s message`
                         }
                         onClick={() => void run(message, "dismiss")}
                       />
@@ -771,11 +772,7 @@ function WaitingMessages({
                     <XIcon />
                   </TooltipTrigger>
                   <TooltipPopup>
-                    {asAuthor
-                      ? gt("Withdraw")
-                      : message.asksAccessFork
-                        ? gt("Decline")
-                        : gt("Dismiss")}
+                    {asAuthor ? gt`Withdraw` : message.asksAccessFork ? gt`Decline` : gt`Dismiss`}
                   </TooltipPopup>
                 </Tooltip>
               </div>
@@ -813,13 +810,13 @@ function EnvironmentMessageToasts({ environmentId }: { readonly environmentId: E
       const toastId = toastManager.add({
         type: "info",
         ...(message.asksAccessFork
-          ? { title: gt("{name} asks for Can send", { name: message.name }) }
+          ? { title: gt`${{ name: message.name }} asks for Can send` }
           : {
-              title: gt("{name} sent a message for approval", { name: message.name }),
+              title: gt`${{ name: message.name }} sent a message for approval`,
               description: text.length > 120 ? `${text.slice(0, 120)}…` : text,
             }),
         actionProps: {
-          children: gt("Review"),
+          children: gt`Review`,
           onClick: () => {
             toastManager.close(toastId);
             void navigate({
