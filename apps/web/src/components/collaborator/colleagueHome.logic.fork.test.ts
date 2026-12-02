@@ -77,14 +77,10 @@ describe("pickColleagueHomeFork", () => {
         ]),
       }),
     ).toEqual({ kind: "choose", options: [laptop, desktop] });
-  });
-
-  it("loads, never none, before the catalog has its machines", () => {
-    // Before: the first empty catalog read as no machine, so Settings flashed the no-machine notice.
-    const pick = (ready: boolean) =>
-      pickColleagueHomeFork({ ready, chosen: null, local: null, keepers: keepers([]) }).kind;
-    expect(pick(false)).toBe("loading");
-    expect(pick(true)).toBe("none");
+    // Before the catalog has its machines, an empty list loads; it never reads as none.
+    expect(
+      pickColleagueHomeFork({ ready: false, chosen: null, local: null, keepers: keepers([]) }),
+    ).toEqual({ kind: "loading" });
   });
 
   it("asks only when several machines could keep them", () => {

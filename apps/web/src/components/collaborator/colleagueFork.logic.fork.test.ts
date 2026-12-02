@@ -11,7 +11,6 @@ import { ThreadSnapshotLoader } from "@t3tools/client-runtime/state/threads";
 import {
   type AuthEnvironmentScope,
   COLLABORATOR_SCOPES,
-  COLLABORATOR_SHARE_SCOPES,
   ChatAttachmentId,
   type CollaboratorAttributionFork,
   EnvironmentId,
@@ -331,7 +330,6 @@ describe("forking a colleague's thread", () => {
     const destinations = forkDestinationsFork(
       [at("laptop"), at("laptop", "2026-11-27T00:00:00.000Z"), at("reader"), at("logan")],
       new Map([
-        [EnvironmentId.make("saves"), grant(...COLLABORATOR_SHARE_SCOPES)],
         [
           EnvironmentId.make("laptop"),
           grant("orchestration:read", "orchestration:operate", "access:read"),
