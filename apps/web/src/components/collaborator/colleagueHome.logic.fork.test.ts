@@ -51,6 +51,18 @@ describe("pickColleagueHomeFork", () => {
     expect(
       pickColleagueHomeFork({ chosen: null, local: null, keepers: keepers([[laptop, "pending"]]) }),
     ).toEqual({ kind: "loading" });
+    // Two ready machines already mean a choice; a slow third cannot settle it.
+    expect(
+      pickColleagueHomeFork({
+        chosen: null,
+        local: null,
+        keepers: keepers([
+          [laptop, "yes"],
+          [desktop, "yes"],
+          [logan, "pending"],
+        ]),
+      }),
+    ).toEqual({ kind: "choose", options: [laptop, desktop] });
   });
 
   it("asks only when several machines could keep them", () => {
