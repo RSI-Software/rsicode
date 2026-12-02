@@ -115,9 +115,8 @@ export function collaboratorRequestedLabelFork(
 ): { readonly label?: string } {
   const [first, ...others] = thread.collaboratorRequestersFork ?? [];
   if (first === undefined) return {};
-  const label = gt("Requested by {name}", {
-    name: first,
-    $context: "thread status: a collaborator's message waits for the host",
-  });
+  const label = gt({
+    context: "thread status: a collaborator's message waits for the host",
+  })`Requested by ${{ name: first }}`;
   return { label: others.length === 0 ? label : `${label} +${others.length}` };
 }

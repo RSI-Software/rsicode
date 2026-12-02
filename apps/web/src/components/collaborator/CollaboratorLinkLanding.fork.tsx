@@ -36,17 +36,15 @@ export function useCollaboratorLinkLandingFork(gate: PairingGate | undefined): R
   const onPhone = /android|iphone|ipad/i.test(navigator.userAgent);
   const openInApp = (
     <Button render={<a href={buildPairingAppLink(href)} />}>
-      {onPhone ? gt("Open in app") : gt("Open in desktop app")}
+      {onPhone ? gt`Open in app` : gt`Open in desktop app`}
     </Button>
   );
   if (!threadId) {
     return (
       <StandalonePage>
         <StandalonePageHeader
-          title={gt("You are invited as a colleague")}
-          description={gt(
-            "Open this link in your own T3 Code app. You each save the other, then share threads without a link.",
-          )}
+          title={gt`You are invited as a colleague`}
+          description={gt`Open this link in your own T3 Code app. You each save the other, then share threads without a link.`}
         />
         <div className="mt-6 flex flex-wrap gap-2">{openInApp}</div>
       </StandalonePage>
@@ -77,15 +75,13 @@ export function useCollaboratorLinkLandingFork(gate: PairingGate | undefined): R
   return (
     <StandalonePage>
       <StandalonePageHeader
-        title={gt("A thread was shared with you")}
-        description={gt(
-          "Open it in T3 Code, or continue in this browser. Your messages run on the sharer's machine.",
-        )}
+        title={gt`A thread was shared with you`}
+        description={gt`Open it in T3 Code, or continue in this browser. Your messages run on the sharer's machine.`}
       />
       <div className="mt-6 flex flex-wrap gap-2">
         {openInApp}
         <Button variant="outline" onClick={continueInBrowser}>
-          {gt("Continue in this browser")}
+          {gt`Continue in this browser`}
         </Button>
       </div>
     </StandalonePage>
