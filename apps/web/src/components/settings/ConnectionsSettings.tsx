@@ -50,8 +50,8 @@ import { ConnectDeviceApprovalSettings } from "./ConnectDeviceApprovalSettings";
 import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
 import { FoldedSettingsSection } from "./FoldedSettingsSection";
 import {
-  ColleaguesNoEnvironmentFork,
   ColleaguesSettingsFork,
+  NoColleagueHomeNoticeFork,
 } from "../collaborator/ColleaguesSettings.fork"; // fork-hook: colleague-collab/colleagues-section-import
 import { EnvironmentsMap } from "./EnvironmentsMap";
 import { LinkedEnvironmentsSettings } from "./LinkedEnvironmentsSettings";
@@ -1832,7 +1832,7 @@ function ConnectionsSettingsContent({
         </SettingsSection>
       )}
       {/* fork-hook: colleague-collab/colleagues-no-environment */}
-      <ColleaguesNoEnvironmentFork environmentId={accessEnvironmentId} />
+      {accessEnvironmentId === null ? <NoColleagueHomeNoticeFork /> : null}
       {/* fork-hook-end */}
     </>
   );

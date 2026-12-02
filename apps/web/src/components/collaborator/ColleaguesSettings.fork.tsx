@@ -556,29 +556,26 @@ function ColleagueHomeRow(props: { readonly environmentId: EnvironmentId }) {
   );
 }
 
-/** Says why no colleague settings show while none of my machines keeps colleagues. */
-function NoColleagueHomeNotice() {
+/** Says why no colleague settings show while none of my machines keeps colleagues, or that they load. */
+export function NoColleagueHomeNoticeFork() {
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
   const home = useAtomValue(colleagueHomeAtomFork);
-  if (home.kind !== "none") return null;
+  if (home.kind !== "none" && home.kind !== "loading") return null;
   return (
     <SettingsSection {...searchableSetting("colleagues")}>
       <ColleagueListNotice
         role="status"
-        text={gt(
-          "No machine of yours that keeps colleagues is connected. Connect one with full access.",
-        )}
+        text={
+          home.kind === "loading"
+            ? gt("Loading colleagues…")
+            : gt(
+                "No machine of yours that keeps colleagues is connected. Connect one with full access.",
+              )
+        }
       />
     </SettingsSection>
   );
-}
-
-/** Sharing & access with no environment at all, as with Local and every linked machine off. */
-export function ColleaguesNoEnvironmentFork(props: {
-  readonly environmentId: EnvironmentId | null;
-}) {
-  return props.environmentId === null ? <NoColleagueHomeNotice /> : null;
 }
 
 export function ColleaguesSettingsFork(props: {
@@ -617,7 +614,7 @@ export function ColleaguesSettingsFork(props: {
     served,
   });
   // With Local off, access can default to a colleague's or stock machine; still say why none shows.
-  if (hidden) return <NoColleagueHomeNotice />;
+  if (hidden) return <NoColleagueHomeNoticeFork />;
   if (environment === null) return null;
   const colleagues = list.data ?? [];
   const sessions = access.data?.type === "snapshot" ? access.data.payload.clientSessions : null;
