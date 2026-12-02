@@ -42,25 +42,39 @@ describe("createColleagueReconcilerFork", () => {
     expect(storage.read()).toEqual([]);
   });
 
-  it("says the person stays while the server still lists another machine of theirs", async () => {
-    const laptop = { environmentId: EnvironmentId.make("sam-laptop"), name: "Sam", subject: "sam" };
-    const desktop = { ...laptop, environmentId: EnvironmentId.make("sam-desktop") };
-    const reconcile = openWindow(device([laptop, desktop]));
-    const forgotten: Array<[string, boolean]> = [];
+  it("says the person stays while my machines still list another machine of theirs", async () => {
+    const a = EnvironmentId.make("my-a");
+    const c = EnvironmentId.make("my-c");
+    const listing = (environmentId: string, subject: string, server: EnvironmentId) => ({
+      environmentId: EnvironmentId.make(environmentId),
+      name: "Sam",
+      subject,
+      server,
+    });
+    // The phone joins the laptop on a to the desktop on c.
+    const laptop = listing("sam-laptop", "sam", a);
+    const desktop = listing("sam-desktop", "sam-c", c);
+    const reconcile = openWindow(
+      device([laptop, listing("sam-phone", "sam", a), listing("sam-phone", "sam-c", c), desktop]),
+    );
+    const forgotten: Array<[string, string | undefined]> = [];
     const run = (current: ReadonlyArray<KnownColleagueFork>) =>
       reconcile({
         current,
-        answered: NONE,
-        known: new Set([laptop.environmentId, desktop.environmentId]),
+        answered: new Set([a, c]),
+        known: new Set(
+          ["sam-laptop", "sam-phone", "sam-desktop"].map((id) => EnvironmentId.make(id)),
+        ),
         remove: async () => true,
-        forgotten: (colleague, stays) => forgotten.push([colleague.environmentId, stays]),
+        forgotten: (colleague, survivor) => forgotten.push([colleague.environmentId, survivor]),
       });
 
     await run([desktop]);
     await run([]);
     expect(forgotten).toEqual([
-      ["sam-laptop", true],
-      ["sam-desktop", false],
+      ["sam-laptop", "sam-desktop"],
+      ["sam-phone", "sam-desktop"],
+      ["sam-desktop", undefined],
     ]);
   });
 

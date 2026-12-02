@@ -8449,7 +8449,7 @@
   "5fdf995d331869b5": "Det gick inte att ta bort backenden.",
   "cba61c55d252ddd3": "Kunde inte ta bort backenden",
   "0df2f6de1bed9c0e": "Ta bort {environment} från den här enheten?\nDet här glömmer dess parkoppling, autentiseringsuppgifter och cachade trådar här. Stäng av den i stället för att behålla den sparad.",
-  "455a233cd6b5c90a": "Ta bort {name}?\nPersonen förlorar alla delade trådar på alla sina datorer, och var och en ombeds glömma din.",
+  "aa53fcc400610488": "Ta bort {name} från den här datorn?\nPersonen förlorar alla trådar den delar, på alla sina datorer, och var och en ombeds glömma den. Dina andra datorer som sparat {name} fortsätter dela tills du tar bort {name} där också.",
   "0f97b26d57402374": "{name} borttagen",
   "baa5de2e207ad070": "Deras datorer som svarade glömde dig också.",
   "790048cce7dff84f": "Borttagen här; ingen av {name}s maskiner bekräftade",

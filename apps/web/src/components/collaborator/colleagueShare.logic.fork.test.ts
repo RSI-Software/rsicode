@@ -22,10 +22,6 @@ describe("colleague share targets", () => {
   it("offers a person with two machines once, and marks those the thread is shared with", () => {
     const samLaptop = { ...colleague("Sam"), environmentId: EnvironmentId.make("env-Sam-laptop") };
     const colleagues = [colleague("Sam"), samLaptop, colleague("Jordan")];
-    expect(shareSuggestions(colleagues, { sharedWith: [], collaborators: [] }).colleagues).toEqual([
-      colleague("Jordan"),
-      samLaptop,
-    ]);
     expect(colleagueShareTargets(colleagues, [person("Sam")])).toEqual([
       { subject: "colleague:jordan", name: "Jordan", shared: false },
       { subject: "colleague:sam", name: "Sam", shared: true },

@@ -8413,7 +8413,7 @@
   "5fdf995d331869b5": "Nie udało się usunąć backendu.",
   "cba61c55d252ddd3": "Nie udało się usunąć backendu",
   "0df2f6de1bed9c0e": "Usunąć {environment} z tego urządzenia?\nTa operacja usuwa jego parowanie, poświadczenia i wątki z cache na tym urządzeniu. Wyłącz je zamiast tego, aby je zachować.",
-  "455a233cd6b5c90a": "Usunąć {name}?\nTa osoba straci wszystkie udostępnione jej wątki na każdym swoim komputerze, a każdy z nich zostanie poproszony o zapomnienie Twojego.",
+  "aa53fcc400610488": "Usunąć {name} z tego komputera?\nTa osoba straci wszystkie wątki, które ten komputer jej udostępnia, na każdym swoim komputerze, a każdy z nich zostanie poproszony o zapomnienie go. Twoje inne komputery, które zapisały {name}, udostępniają dalej, dopóki nie usuniesz {name} także tam.",
   "0f97b26d57402374": "Usunięto {name}",
   "baa5de2e207ad070": "Jej komputery, które odpowiedziały, też Cię zapomniały.",
   "790048cce7dff84f": "Usunięto tutaj; żadna maszyna {name} tego nie potwierdziła",

@@ -165,9 +165,15 @@ export const readColleagueInboxVetoFork = (
   return vetoes(appAtomRegistry.get(browsedMachinesAtomFork), environmentId, scope);
 };
 
-/** A forgotten colleague's inbox closes, so a later save of the same server starts in mine. */
-export const closeColleagueInboxFork = (environmentId: EnvironmentId) => {
+/**
+ * A forgotten machine's inbox moves to `survivor`, another machine of theirs, or closes with none,
+ * so a later save of the same server starts in mine.
+ */
+export const closeColleagueInboxFork = (
+  environmentId: EnvironmentId,
+  survivor?: EnvironmentId | undefined,
+) => {
   if (appAtomRegistry.get(colleagueInboxAtom) === environmentId) {
-    appAtomRegistry.set(colleagueInboxAtom, "mine");
+    appAtomRegistry.set(colleagueInboxAtom, survivor ?? "mine");
   }
 };
