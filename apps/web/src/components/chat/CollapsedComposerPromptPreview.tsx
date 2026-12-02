@@ -114,6 +114,7 @@ export function CollapsedComposerPromptPreview(props: {
               key={key}
               label={segment.label}
               environmentId={entry.record.environmentId}
+              icon={CONTEXT_REFERENCE_ICONS.environment(segment.label, props.theme)}
             />
           ); // fork-hook: colleague-collab/person-pictures
         return entry ? (

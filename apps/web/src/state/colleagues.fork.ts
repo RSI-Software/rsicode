@@ -223,9 +223,8 @@ export const colleagueNamesAtomFork = Atom.make((get): ReadonlyMap<EnvironmentId
 
 /**
  * The GitHub login of each person a machine shows, by `colleagueLoginKeyFork(machine, subject)`:
- * a colleague under each subject my machines list them by, as "host" on any machine whose server
- * says, else on their saved machines, and me under the subject their machines hold me by. Stable
- * while the logins hold.
+ * a colleague under each subject my machines list them by, as "host" on any machine its live
+ * server names, and me under the subject their machines hold me by. Stable while the logins hold.
  */
 export const personGitHubLoginsAtomFork = Atom.make((get): ReadonlyMap<string, string> => {
   const configs = get(environmentServerConfigsAtom);
@@ -245,9 +244,12 @@ export const personGitHubLoginsAtomFork = Atom.make((get): ReadonlyMap<string, s
       }
     }
   }
+  // A live server's own login wins, "" (unlinked) too; an older server's unset key keeps the saved one.
   for (const [environmentId, config] of configs) {
     const host = config.settings.githubLoginFork;
-    if (host) next.set(colleagueLoginKeyFork(environmentId, "host"), host);
+    const key = colleagueLoginKeyFork(environmentId, "host");
+    if (host) next.set(key, host);
+    else if (host !== undefined) next.delete(key);
   }
   const previous = Option.getOrNull(get.self<ReadonlyMap<string, string>>());
   return previous !== null && sameMap(next, previous) ? previous : next;
@@ -272,6 +274,11 @@ export const colleagueMachineLabelsAtomFork = Atom.make(
     return previous !== null && sameMap(next, previous) ? previous : next;
   },
 ).pipe(Atom.withLabel("colleague-machine-labels"));
+
+/** Rename edits the machine's own label, never the person's name shown before it. */
+export const renameLabelFork = (environment: {
+  readonly entry: { readonly target: { readonly label: string } };
+}): { readonly label?: string } => ({ label: environment.entry.target.label });
 
 /** The catalog's environment identities, each colleague's labelled with their name and machine. */
 export const namedIdentitiesAtomFork = Atom.make((get) => {

@@ -88,9 +88,11 @@ describe("colleaguePeopleFork", () => {
 });
 
 describe("colleagueMachineLabelFork", () => {
-  it("names the person, then the machine, once even after a rename saved the shown label", () => {
+  it("names the person, then the machine, from the machine's own label", () => {
     expect(colleagueMachineLabelFork("Alex", "alex-laptop")).toBe("Alex · alex-laptop");
-    expect(colleagueMachineLabelFork("Alex", "Alex · alex-laptop")).toBe("Alex · alex-laptop");
+    expect(colleagueMachineLabelFork("Alex Rivera", "alex-laptop")).toBe(
+      "Alex Rivera · alex-laptop",
+    );
     expect(colleagueMachineLabelFork("Alex", "Alex")).toBe("Alex");
     expect(colleagueMachineLabelFork("Alex", undefined)).toBe("Alex");
   });

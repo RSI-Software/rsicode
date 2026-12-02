@@ -18,7 +18,7 @@ import { useEnvironmentQuery } from "~/state/query";
 import { ContextChipShell } from "../contextChipParts";
 import { threadSharesSubscription } from "./collaboratorAccess.fork";
 import { loadedValue, sharedWithAtomFork } from "./colleagueShare.fork";
-import { MonitorIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { ChipAvatarFork, MachineAvatarFork, usePersonGitHubLoginFork } from "./PersonAvatar.fork";
 import type { ComposerCommandItem } from "../chat/ComposerCommandMenu";
 import { extendReplacementRangeForTrailingSpace, type ComposerTrigger } from "~/composer-logic";
@@ -105,6 +105,7 @@ export function PersonMentionChipFork(props: {
 export function MachineMentionChipFork(props: {
   readonly label: string;
   readonly environmentId: EnvironmentId;
+  readonly icon: ReactNode;
 }) {
   return (
     <ContextChipShell
@@ -112,7 +113,7 @@ export function MachineMentionChipFork(props: {
       icon={
         <>
           <MachineAvatarFork environmentId={props.environmentId} chip />
-          <MonitorIcon />
+          {props.icon}
         </>
       }
       label={props.label}

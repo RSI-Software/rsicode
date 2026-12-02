@@ -124,10 +124,7 @@ export const colleagueLoginKeyFork = (server: EnvironmentId, subject: string) =>
 
 /**
  * A colleague machine's label: their name, then the machine's own, so two machines of one person
- * read differently. A machine label that already starts with their name, as a rename that kept
- * the shown label saves, is not named twice.
+ * read differently. Shown only: the catalog keeps the machine's own label.
  */
-export function colleagueMachineLabelFork(name: string, machine: string | undefined) {
-  const own = machine?.startsWith(`${name} · `) ? machine.slice(name.length + 3) : machine;
-  return own && own !== name ? `${name} · ${own}` : name;
-}
+export const colleagueMachineLabelFork = (name: string, machine: string | undefined) =>
+  machine && machine !== name ? `${name} · ${machine}` : name;
