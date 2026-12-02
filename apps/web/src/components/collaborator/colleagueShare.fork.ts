@@ -110,10 +110,14 @@ export const sharedWithAtomFork = Atom.make((get): SharedWith => {
       continue;
     }
     const keyOf = (threadId: ThreadId) => scopedThreadKey(scopeThreadRef(environmentId, threadId));
-    for (const { name, threadIds } of AsyncResult.getOrElse(
+    // The server repeats a colleague's threads on each of their machines: name them once.
+    const named = new Set<string>();
+    for (const { name, subject, threadIds } of AsyncResult.getOrElse(
       get(colleaguesAtom(environmentId)),
       () => [],
     )) {
+      if (named.has(subject)) continue;
+      named.add(subject);
       for (const threadId of threadIds) add(keyOf(threadId), "colleagues", name);
     }
     for (const { name, threadIds } of guestShares(get, environmentId)) {
