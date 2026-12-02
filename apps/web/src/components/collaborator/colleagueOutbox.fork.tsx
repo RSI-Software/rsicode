@@ -1,7 +1,7 @@
-// Fork-only (colleague-collab): messages for an offline colleague's thread wait on this app's own
-// server and go out through the normal path once their environment reconnects: a send where the
-// share allows it, else a request for their approval. Each keeps its id, so a repeat lands once.
-// Their files wait here too, and copy to the colleague's server as each one goes out.
+// Fork-only (colleague-collab): messages for an offline colleague's thread, and every one the
+// user's agent leaves, wait on this app's own server and go out once their environment connects:
+// a send where the share allows it, else a request for approval. Each keeps its id, so a repeat
+// lands once. Their files wait here too, and copy over as each one goes out.
 import { useAtomValue } from "@effect/atom-react";
 import { deletePendingAttachmentUpload } from "@t3tools/client-runtime/state/attachments";
 import {
@@ -51,7 +51,11 @@ import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
-import { colleagueHomeIdAtomFork, colleaguesAtom } from "~/state/colleagues.fork";
+import {
+  colleagueHomeIdAtomFork,
+  colleagueKeepersAtomFork,
+  colleaguesAtom,
+} from "~/state/colleagues.fork";
 import {
   copyColleagueAttachmentFork,
   uploadColleagueAttachmentFork,
@@ -427,10 +431,15 @@ export function QueuedForColleagueFork({
   );
 }
 
-/** Delivers queued messages as each colleague's environment connects; mounted once per app. */
+/**
+ * Delivers queued messages as each colleague's environment connects; mounted once per app. An agent
+ * queues on the machine of mine it runs on, so every machine that keeps colleagues is flushed.
+ */
 export function ColleagueOutboxFlushFork() {
-  const server = useAtomValue(colleagueHomeIdAtomFork);
-  return server === null ? null : <OutboxFlush server={server} />;
+  const keepers = useAtomValue(colleagueKeepersAtomFork);
+  return [...keepers].flatMap(([server, keeps]) =>
+    keeps === "yes" ? [<OutboxFlush key={server} server={server} />] : [],
+  );
 }
 
 function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
@@ -507,6 +516,7 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
                 id: message.id,
                 ...(message.mentionsFork?.length ? { mentionsFork: message.mentionsFork } : {}),
                 ...(attachments.length === 0 ? {} : { attachments }),
+                ...(message.agentFork ? { agentFork: true } : {}),
               },
             })
           : await startTurn({
@@ -519,11 +529,15 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
                   role: "user",
                   text: message.text,
                   attachments,
-                  ...(message.mentionsFork?.length
+                  ...(message.mentionsFork?.length || message.agentFork
                     ? {
                         context: {
                           version: 1 as const,
                           records: personMentionRecordsFromTransportFork(message.mentionsFork),
+                          // The host replaces the rest of this claim with who sent it.
+                          ...(message.agentFork
+                            ? { collaboratorFork: { name: "", text: "", agent: true as const } }
+                            : {}),
                         },
                       }
                     : {}),
