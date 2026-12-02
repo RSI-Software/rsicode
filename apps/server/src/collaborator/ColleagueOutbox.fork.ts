@@ -98,12 +98,14 @@ export const makeColleagueOutbox = Effect.gen(function* () {
    * leaves no orphaned file behind. Untraced: `unqueue` and `drop` call it inside their spans.
    */
   const remove = Effect.fnUntraced(function* (
-    target: { readonly queueId: string } | { readonly environmentId: string },
+    target: { readonly queueId?: string },
     deleted: Effect.Effect<ReadonlyArray<OutboxRow>, SqlError.SqlError>,
   ) {
     const fail = (operation: ColleagueStorageErrorFork["operation"]) => (cause: unknown) =>
       new ColleagueStorageErrorFork({ operation, ...target, cause });
     const rows = yield* deleted.pipe(Effect.mapError(fail("remove-message")));
+    // Nothing gone, nothing to tell: `drop` runs on every sweep.
+    if (rows.length === 0) return rows;
     yield* stored.remove(rows.flatMap((row) => fromRow(row).attachments ?? []));
     yield* reload.pipe(Effect.mapError(fail("read-outbox")));
     return rows;
@@ -149,12 +151,13 @@ export const makeColleagueOutbox = Effect.gen(function* () {
     return claimed.length > 0;
   });
 
-  /** Drops everything queued for a colleague who is no longer saved. */
-  const drop = Effect.fn("ColleagueOutboxFork.drop")(function* (environmentId: string) {
+  /** Drops everything queued for a colleague machine no longer saved. */
+  const drop = Effect.fn("ColleagueOutboxFork.drop")(function* () {
     yield* remove(
-      { environmentId },
+      {},
       sql<OutboxRow>`
-        DELETE FROM fork_colleague_outbox WHERE environment_id = ${environmentId} RETURNING *
+        DELETE FROM fork_colleague_outbox
+        WHERE environment_id NOT IN (SELECT environment_id FROM fork_colleagues) RETURNING *
       `,
     );
   });

@@ -11,10 +11,12 @@ import {
   COLLEAGUE_THREADS_ROUTE_FORK,
   type ColleagueThreadOfInputFork,
   ColleagueNameFork,
+  type ColleagueMachineInputFork,
   ColleagueThreadResultFork,
   type ColleaguesThreadsInputFork,
   type ColleaguesThreadsResultFork,
   ColleagueThreadsResultFork,
+  type AuthClientSession,
   type AuthEnvironmentScope,
   CollaboratorNameFork,
   type CollaboratorShareErrorFork,
@@ -58,11 +60,14 @@ import {
   isPrivateNetworkHost,
   isTailnetHost,
 } from "@t3tools/shared/hostClassification";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
+import * as Fiber from "effect/Fiber";
 import * as Hex from "effect/encoding/Hex";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -95,18 +100,28 @@ import {
 
 const CLIENT_PAIRING_TTL = Duration.minutes(5);
 const REMOTE_TIMEOUT = Duration.seconds(10);
+/** Past this, a grant no machine saved came from an abandoned accept. */
+const ACCEPT_WINDOW = Duration.hours(1);
+/** How often an idle server sweeps, so a failed sweep retries and abandoned grants still lapse. */
+const SWEEP_INTERVAL = Duration.minutes(5);
+/** A grant's look: the only sign for a row saved before grants were recorded, so legacy only. */
+const isServerGrant = ({ client }: AuthClientSession) =>
+  client.deviceType === "bot" && /^Colleague .*'s server$/su.test(client.label ?? "");
 
+/** One machine of a colleague; a subject repeats for each machine of one person. */
 interface ColleagueRow {
   readonly subject: string;
+  readonly person_id: string | null;
   readonly name: string;
   readonly environment_id: string;
   readonly url: string;
   readonly secret_name: string;
   readonly saved_at: string;
-  /** The session this server issued as the colleague's grant here; null if never known. */
+  /**
+   * The session this server issued as the colleague's grant here, the row's one credential: its
+   * revocation drops the row. Null only on rows saved before it was recorded.
+   */
   readonly grant_session_id: string | null;
-  /** The collaborator session that saved them here through `save`; null for `connect`. */
-  readonly saved_by_session_id: string | null;
   /** The GitHub login they linked, for their picture; null when they linked none. */
   readonly github_login: string | null;
 }
@@ -122,6 +137,7 @@ const toColleague = (
   savedAt: IsoDateTime.make(row.saved_at),
   threadIds: threadIds.get(row.subject) ?? [],
   ...(row.github_login === null ? {} : { githubLogin: row.github_login }),
+  ...(row.person_id === null ? {} : { personId: row.person_id }),
 });
 
 const EnvironmentAnswer = Schema.Struct({ environmentId: EnvironmentId });
@@ -184,6 +200,12 @@ export class ColleagueUnknownNameErrorFork extends Schema.TaggedError<ColleagueU
 const isCollaboratorName = Schema.is(CollaboratorNameFork);
 const fold = (name: string) => name.normalize("NFKC").toLocaleLowerCase();
 
+/** A colleague machine calling with the grant this server gave it. */
+export interface ColleagueCaller {
+  readonly subject: string;
+  readonly sessionId: string;
+}
+
 export class ColleaguesFork extends Context.Service<
   ColleaguesFork,
   {
@@ -192,19 +214,18 @@ export class ColleaguesFork extends Context.Service<
       input: ColleagueInviteInputFork,
     ) => Effect.Effect<ColleagueGrantFork, ColleagueErrorFork>;
     /**
-     * Accept step 2, called by a collaborator's session holding a colleague invite, or already
-     * saved: keeps their grant, answers with ours, never wider than the caller's session, and
-     * says whether their grant's address answers here.
+     * Accept step 2, called by a collaborator's session holding a colleague invite, which binds to
+     * the first machine it saves: keeps their grant, answers with ours, never wider than the
+     * caller's session, and says whether their grant's address answers here.
      */
     readonly save: (
       caller: {
         readonly subject: string;
-        readonly sessionId: AuthSessionId;
         readonly scopes: ReadonlyArray<AuthEnvironmentScope>;
       },
       input: ColleagueSaveInputFork,
     ) => Effect.Effect<ColleagueSaveResultFork, ColleagueErrorFork>;
-    /** Accept step 3, owner: keeps the sharer's grant under step 1's subject. */
+    /** Accept step 3, owner: keeps the sharer's grant under step 1's live grant, by its id. */
     readonly connect: (
       input: ColleagueConnectInputFork,
     ) => Effect.Effect<ColleagueFork, ColleagueErrorFork>;
@@ -219,24 +240,29 @@ export class ColleaguesFork extends Context.Service<
       void,
       ColleagueErrorFork | CollaboratorShareErrorFork | CollaboratorThreadMissingErrorFork
     >;
-    /** A one-time code for one of this owner's clients to attach the colleague's environment. */
+    /** A one-time code for one of this owner's clients to attach one colleague machine. */
     readonly pairClient: (
-      subject: string,
+      input: ColleagueMachineInputFork,
     ) => Effect.Effect<ColleagueClientPairingFork, ColleagueErrorFork>;
-    /** Drops the colleague here and asks their server to drop this side. */
+    /** Forgets the person here, every machine of theirs, and asks each to drop this side. */
     readonly remove: (
       subject: string,
     ) => Effect.Effect<{ readonly endedThere: boolean }, ColleagueErrorFork>;
-    /** For a colleague's server: a one-time code for one of their clients, as their subject. */
-    readonly issueClientPairing: (caller: {
-      readonly subject: string;
-      readonly scopes: ReadonlyArray<AuthEnvironmentScope>;
-    }) => Effect.Effect<ColleagueClientPairingResponseFork, ColleagueErrorFork>;
-    /** For a colleague's server that removed this side: forgets them here too. */
-    readonly forget: (subject: string) => Effect.Effect<void, ColleagueErrorFork>;
+    /**
+     * For a saved colleague machine, calling with its row's grant: a one-time code for one of their
+     * clients, as their subject.
+     */
+    readonly issueClientPairing: (
+      caller: ColleagueCaller & { readonly scopes: ReadonlyArray<AuthEnvironmentScope> },
+    ) => Effect.Effect<ColleagueClientPairingResponseFork, ColleagueErrorFork>;
+    /**
+     * For a colleague machine that removed this side: forgets that person here too, and asks
+     * their other machines to do the same.
+     */
+    readonly forget: (caller: ColleagueCaller) => Effect.Effect<void, ColleagueErrorFork>;
     /** For a colleague's server: keeps the name they now go by, and answers with this side's. */
     readonly exchangeName: (
-      subject: string,
+      caller: ColleagueCaller,
       input: ColleagueNameFork,
     ) => Effect.Effect<ColleagueNameFork, ColleagueErrorFork>;
     /** Messages waiting here for colleagues' threads, in send order. */
@@ -293,31 +319,58 @@ const make = Effect.gen(function* () {
   );
 
   const readRows = sql<ColleagueRow>`
-    SELECT subject, name, environment_id, url, secret_name, saved_at, grant_session_id,
-      saved_by_session_id, github_login
+    SELECT subject, person_id, name, environment_id, url, secret_name, saved_at,
+      grant_session_id, github_login
     FROM fork_colleagues
     ORDER BY saved_at, subject
   `;
   const ref = yield* SubscriptionRef.make<ReadonlyArray<ColleagueRow>>(
     yield* readRows.pipe(Effect.orDie),
   );
-  const reload = Effect.fn("ColleaguesFork.reload")(function* (
-    stage: Pick<ColleagueStorageErrorFork, "operation" | "subject"> = {},
-  ) {
-    const rows = yield* readRows.pipe(
-      Effect.mapError((cause) => new ColleagueStorageErrorFork({ ...stage, cause })),
-    );
+  const publish = Effect.fnUntraced(function* (rows: ReadonlyArray<ColleagueRow>) {
     yield* SubscriptionRef.set(ref, rows);
     yield* shares.colleaguesChanged;
   });
-  const rowOf = (subject: string) =>
-    SubscriptionRef.get(ref).pipe(
-      Effect.map((rows) => rows.find((row) => row.subject === subject)),
-      Effect.filterOrFail(
-        (row): row is ColleagueRow => row !== undefined,
-        () => new ColleagueMissingErrorFork({ subject }),
+  const reload = Effect.fn("ColleaguesFork.reload")(function* (
+    stage: Pick<ColleagueStorageErrorFork, "operation" | "subject"> = {},
+  ) {
+    yield* publish(
+      yield* readRows.pipe(
+        Effect.mapError((cause) => new ColleagueStorageErrorFork({ ...stage, cause })),
       ),
     );
+  });
+  const storage = (
+    context: Pick<ColleagueStorageErrorFork, "operation" | "subject" | "environmentId">,
+  ) => Effect.mapError((cause) => new ColleagueStorageErrorFork({ ...context, cause }));
+  // Untraced: in-memory reads, inside each caller's span.
+  const rowsOf = Effect.fnUntraced(function* (subject: string) {
+    const [first, ...rest] = (yield* SubscriptionRef.get(ref)).filter(
+      (row) => row.subject === subject,
+    );
+    if (first === undefined) return yield* new ColleagueMissingErrorFork({ subject });
+    return [first, ...rest] as const;
+  });
+  /** One machine; without `environmentId` only while the subject has just one. */
+  const machineOf = Effect.fnUntraced(function* ({
+    subject,
+    environmentId,
+  }: ColleagueMachineInputFork) {
+    const rows = yield* rowsOf(subject);
+    const row =
+      environmentId === undefined
+        ? rows.length === 1
+          ? rows[0]
+          : undefined
+        : rows.find((row) => row.environment_id === environmentId);
+    return row ?? (yield* new ColleagueMissingErrorFork({ subject }));
+  });
+  const removedSubject = Effect.fn("ColleaguesFork.removedSubject")(function* (subject: string) {
+    const rows = yield* sql`SELECT 1 FROM fork_colleague_removals WHERE subject = ${subject}`.pipe(
+      storage({ subject }),
+    );
+    return rows.length > 0;
+  });
 
   // Saves, removals and the lapse sweep take turns, so a sweep never judges a half-saved row.
   const exclusive = (yield* Semaphore.make(1)).withPermits(1);
@@ -343,11 +396,6 @@ const make = Effect.gen(function* () {
   );
 
   const selfId = environment.getDescriptor.pipe(Effect.map((self) => self.environmentId));
-  // The grant `invite` issued per sharer environment, until `connect` saves the row recording it.
-  const invited = new Map<
-    string,
-    { readonly subject: string; readonly name: string; readonly sessionId: string }
-  >();
   const revoke = Effect.fn("ColleaguesFork.revoke")(function* (
     sessionId: string | null | undefined,
   ) {
@@ -381,15 +429,17 @@ const make = Effect.gen(function* () {
   });
 
   /**
-   * Keeps a colleague's grant; their token goes under a fresh secret name before the row names it.
-   * A replaced row's secret goes, and so does the grant this server gave under it.
+   * Keeps one colleague machine's grant; their token goes under a fresh secret name before the row
+   * names it. Their other machines keep theirs. A replaced row of this machine loses its secret,
+   * and the grant this server gave under it. A person removed here never saves again. `alongside`
+   * commits with the row, or neither does.
    */
   const store = Effect.fn("ColleaguesFork.store")(function* (
     subject: string,
     name: string,
     grant: ColleagueGrantFork,
-    grantSessionId: string | null,
-    savedBy: string | null,
+    grantSessionId: string,
+    alongside: Effect.Effect<void, ColleagueStorageErrorFork> = Effect.void,
   ) {
     if (grant.environmentId === (yield* selfId)) {
       return yield* new ColleagueOwnGrantErrorFork();
@@ -398,34 +448,39 @@ const make = Effect.gen(function* () {
     if (rows.some((row) => row.environment_id === grant.environmentId && row.subject !== subject)) {
       return yield* new ColleagueSavedAsAnotherErrorFork();
     }
+    if (yield* removedSubject(subject)) return yield* new ColleagueNotInvitedErrorFork();
     const url = yield* grantOrigin(grant.url);
     const secretName = `colleague-${Hex.encode(yield* random.randomBytes(16).pipe(Effect.orDie))}`;
     yield* secrets
       .set(secretName, new TextEncoder().encode(Redacted.value(grant.token)))
       .pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })));
     const savedAt = DateTime.formatIso(yield* DateTime.now);
+    const githubLogin =
+      rows.find((row) => row.subject === subject && row.environment_id === grant.environmentId)
+        ?.github_login ?? null;
     const replaced = yield* sql
       .withTransaction(
         Effect.gen(function* () {
-          const replaced = yield* sql<
-            Pick<ColleagueRow, "secret_name" | "grant_session_id" | "github_login">
-          >`
+          const replaced = yield* sql<Pick<ColleagueRow, "secret_name" | "grant_session_id">>`
             DELETE FROM fork_colleagues
-            WHERE subject = ${subject}
-            RETURNING secret_name, grant_session_id, github_login
+            WHERE environment_id = ${grant.environmentId}
+            RETURNING secret_name, grant_session_id
           `;
           yield* sql`
             INSERT INTO fork_colleagues
-              (subject, name, environment_id, url, secret_name, saved_at, grant_session_id,
-                saved_by_session_id, github_login)
-            VALUES (${subject}, ${name}, ${grant.environmentId}, ${url}, ${secretName}, ${savedAt},
-              ${grantSessionId}, ${savedBy}, ${replaced[0]?.github_login ?? null})
+              (subject, person_id, name, environment_id, url, secret_name, saved_at,
+                grant_session_id, github_login)
+            VALUES (${subject}, ${grant.person ?? null}, ${name}, ${grant.environmentId}, ${url},
+              ${secretName}, ${savedAt}, ${grantSessionId}, ${githubLogin})
           `;
+          yield* alongside;
           return replaced;
         }),
       )
       .pipe(
-        Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })),
+        Effect.catchTags({
+          SqlError: (cause) => Effect.fail(new ColleagueStorageErrorFork({ cause })),
+        }),
         Effect.onError(() => secrets.remove(secretName).pipe(Effect.ignore)),
       );
     yield* Effect.forEach(replaced, (row) =>
@@ -435,7 +490,9 @@ const make = Effect.gen(function* () {
       ),
     );
     yield* reload();
-    const saved = (yield* list).find((colleague) => colleague.subject === subject);
+    const saved = (yield* list).find(
+      (colleague) => colleague.environmentId === grant.environmentId,
+    );
     return saved ?? (yield* new ColleagueMissingErrorFork({ subject }));
   });
 
@@ -445,15 +502,19 @@ const make = Effect.gen(function* () {
     if (input.environmentId === (yield* selfId)) {
       return yield* new ColleagueSelfErrorFork();
     }
-    const rows = yield* SubscriptionRef.get(ref);
-    const saved = rows.find((row) => row.environment_id === input.environmentId);
-    const pending = invited.get(input.environmentId);
-    const subject =
-      saved?.subject ?? pending?.subject ?? (yield* freshSubject(input.name, input.environmentId));
+    const saved = (yield* SubscriptionRef.get(ref)).find(
+      (row) => row.environment_id === input.environmentId,
+    );
+    const subject = saved?.subject ?? (yield* freshSubject(input.name, input.environmentId));
+    // The accepting client hands the grant id back to `connect`. A grant it abandons binds to no
+    // row, so it pairs and forgets nothing; the sweep ends it from this record, not its label.
     const { grant, sessionId } = yield* issueGrant(subject, input.name, input.linkBaseUrl);
-    yield* revoke(pending?.sessionId);
-    invited.set(input.environmentId, { subject, name: input.name, sessionId });
-    return grant;
+    yield* sql`INSERT INTO fork_colleague_grants (session_id, environment_id, issued_at)
+      VALUES (${sessionId}, ${input.environmentId}, ${DateTime.formatIso(yield* DateTime.now)})`.pipe(
+      storage({ subject }),
+      Effect.onError(() => revoke(sessionId)),
+    );
+    return { ...grant, grantId: sessionId };
   }, exclusive);
 
   /**
@@ -473,11 +534,14 @@ const make = Effect.gen(function* () {
     const links = yield* auth
       .listPairingLinks()
       .pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })));
+    const removed = yield* sql<{ readonly subject: string }>`
+      SELECT subject FROM fork_colleague_removals
+    `.pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })));
     const taken = new Set([
       ...rows.map((row) => row.subject),
+      ...removed.map((row) => row.subject),
       ...sessions.map((session) => session.subject),
       ...links.map((link) => link.subject),
-      ...[...invited.values()].map((invite) => invite.subject),
     ]);
     const suffixed = `${named}-${environmentId.slice(0, 8).toLowerCase()}`;
     for (let n = 1; ; n++) {
@@ -501,25 +565,23 @@ const make = Effect.gen(function* () {
   );
 
   const keepSaved = Effect.fn("ColleaguesFork.keepSaved")(function* (
-    { subject, sessionId: caller, scopes: held }: Parameters<ColleaguesFork["Service"]["save"]>[0],
+    { subject, scopes: held }: Parameters<ColleaguesFork["Service"]["save"]>[0],
     input: ColleagueSaveInputFork,
   ) {
-    if (!isCollaboratorSubject(subject)) return yield* new ColleagueNotInvitedErrorFork();
-    const invited =
-      input.invite === undefined ? undefined : yield* shares.colleagueInvite(subject, input.invite);
-    // An already saved colleague saves again, as a retry after a failed last step does.
-    const name =
-      invited ?? (yield* SubscriptionRef.get(ref)).find((row) => row.subject === subject)?.name;
+    if (!isCollaboratorSubject(subject) || input.invite === undefined) {
+      return yield* new ColleagueNotInvitedErrorFork();
+    }
+    // Every save needs the invite; a retry of the same machine reuses it, another machine cannot.
+    const environmentId = input.grant.environmentId;
+    const name = yield* shares.colleagueInvite(subject, input.invite, environmentId);
     if (name === undefined) return yield* new ColleagueNotInvitedErrorFork();
     const scopes = COLLABORATOR_SCOPES.filter((scope) => held.includes(scope));
     if (scopes.length === 0) return yield* new ColleagueNoScopeErrorFork();
     const { grant, sessionId } = yield* issueGrant(subject, name, input.linkBaseUrl, scopes);
-    const saved = yield* store(subject, name, input.grant, sessionId, caller).pipe(
+    const bind = shares.bindColleagueInvite(input.invite, environmentId);
+    const saved = yield* store(subject, name, input.grant, sessionId, bind).pipe(
       Effect.onError(() => revoke(sessionId)),
     );
-    if (invited !== undefined && input.invite !== undefined) {
-      yield* shares.spendColleagueInvite(input.invite);
-    }
     return { grant, saved };
   }, exclusive);
   // Outside `exclusive`: a silent address holds no other save or removal.
@@ -535,10 +597,28 @@ const make = Effect.gen(function* () {
       if (!isCollaboratorSubject(input.subject)) {
         return yield* new ColleagueNotCollaboratorErrorFork();
       }
-      const pending = invited.get(input.grant.environmentId);
-      const sessionId = pending?.subject === input.subject ? pending.sessionId : null;
-      const colleague = yield* store(input.subject, input.name, input.grant, sessionId, null);
-      invited.delete(input.grant.environmentId);
+      // Step 1's grant: still live, under this subject, and recorded by step 1 for this machine or
+      // already kept by its row; another live session of the subject is no grant.
+      const { grantId } = input;
+      if (grantId === undefined) return yield* new ColleagueNotInvitedErrorFork();
+      const context = { subject: input.subject, environmentId: input.grant.environmentId };
+      const sessions = yield* auth.listSessions().pipe(storage(context));
+      const live = sessions.some(
+        (session) => session.sessionId === grantId && session.subject === input.subject,
+      );
+      const holder = (yield* SubscriptionRef.get(ref)).find(
+        (row) => row.grant_session_id === grantId,
+      );
+      const issued =
+        holder !== undefined ||
+        (yield* sql`SELECT 1 FROM fork_colleague_grants
+          WHERE session_id = ${grantId} AND environment_id = ${input.grant.environmentId}`.pipe(
+          storage(context),
+        )).length > 0;
+      if (!live || !issued || (holder && holder.environment_id !== input.grant.environmentId)) {
+        return yield* new ColleagueNotInvitedErrorFork();
+      }
+      const colleague = yield* store(input.subject, input.name, input.grant, grantId);
       // Their app may have connected before this row existed; one exchange brings both logins.
       yield* Effect.forkIn(tellOwnName(input.subject), scope);
       return colleague;
@@ -565,13 +645,18 @@ const make = Effect.gen(function* () {
         ),
       );
 
-  /** Posts to the colleague's server with its grant; their refusal and silence fail apart. */
+  /**
+   * Posts to the colleague's server with its grant; their refusal and silence fail apart. A 401 or
+   * 403 is only an error to the caller: no remote reply drops a machine here.
+   * Never call under `exclusive`.
+   */
   const callRemote = Effect.fn("ColleaguesFork.callRemote")(function* (
     row: ColleagueRow,
     route: string,
     body?: object,
+    readToken?: string,
   ) {
-    const token = yield* tokenOf(row);
+    const token = readToken ?? (yield* tokenOf(row));
     const request = HttpClientRequest.post(`${row.url}${route}`).pipe(
       HttpClientRequest.bearerToken(token),
     );
@@ -592,8 +677,8 @@ const make = Effect.gen(function* () {
 
   const pairClient: ColleaguesFork["Service"]["pairClient"] = Effect.fn(
     "ColleaguesFork.pairClient",
-  )(function* (subject) {
-    const row = yield* rowOf(subject);
+  )(function* (input) {
+    const row = yield* machineOf(input);
     const response = yield* callRemote(row, COLLEAGUE_PAIR_CLIENT_ROUTE_FORK);
     const pairing = yield* HttpClientResponse.schemaBodyJson(ClientPairingResponse)(response).pipe(
       Effect.mapError(
@@ -603,79 +688,213 @@ const make = Effect.gen(function* () {
     return { environmentId: EnvironmentId.make(row.environment_id), url: row.url, ...pairing };
   });
 
-  /** Ends everything the subject holds here: live shares, sessions, links, and the saved row. */
-  const forgetHere = Effect.fn("ColleaguesFork.forgetHere")(function* (row: ColleagueRow) {
-    yield* shares
-      .unshareAll(row.subject)
-      .pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })));
-    const sessions = yield* auth
-      .listSessions()
-      .pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })));
+  /** Ends everything the subject holds here: live shares, sessions, and links. */
+  const endSubject = Effect.fn("ColleaguesFork.endSubject")(function* (subject: string) {
+    const failed = storage({ subject });
+    yield* shares.unshareAll(subject).pipe(failed);
+    const sessions = yield* auth.listSessions().pipe(failed);
     yield* Effect.forEach(
-      sessions.filter((session) => session.subject === row.subject),
-      (session) =>
-        auth
-          .revokeSession(session.sessionId)
-          .pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause }))),
+      sessions.filter((session) => session.subject === subject),
+      (session) => auth.revokeSession(session.sessionId).pipe(failed),
     );
-    const links = yield* auth
-      .listPairingLinks()
-      .pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })));
+    const links = yield* auth.listPairingLinks().pipe(failed);
     yield* Effect.forEach(
-      links.filter((link) => link.subject === row.subject),
-      (link) =>
-        auth
-          .revokePairingLink(link.id)
-          .pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause }))),
+      links.filter((link) => link.subject === subject),
+      (link) => auth.revokePairingLink(link.id).pipe(failed),
     );
-    yield* sql`DELETE FROM fork_colleagues WHERE subject = ${row.subject}`.pipe(
-      Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })),
-    );
-    yield* secrets.remove(row.secret_name).pipe(Effect.ignore);
-    yield* outbox.drop(row.environment_id);
-    yield* reload();
   });
+
+  /**
+   * Deletes one machine's row and secret, once its grant is gone; false when a save replaced the row
+   * since it was read, which already cleaned up after it. Callers drop its queued messages after
+   * reloading, so an outbox fault never leaves the grant live.
+   */
+  const deleteMachine = Effect.fn("ColleaguesFork.deleteMachine")(function* (row: ColleagueRow) {
+    const failed = storage({ environmentId: row.environment_id });
+    const deleted = yield* sql`DELETE FROM fork_colleagues
+        WHERE environment_id = ${row.environment_id} AND secret_name = ${row.secret_name}
+        RETURNING environment_id`.pipe(failed);
+    if (deleted.length === 0) return false;
+    yield* secrets.remove(row.secret_name).pipe(Effect.ignore);
+    return true;
+  });
+
+  /**
+   * A lapse: the grant this server gave one machine is gone, so its row goes. Only that grant ends:
+   * the person's app sessions and shares stay while another machine of theirs does. The last one
+   * ends their subject, but records no removal. Callers hold `exclusive`.
+   */
+  const dropMachine = Effect.fn("ColleaguesFork.dropMachine")(function* (row: ColleagueRow) {
+    const last = !(yield* SubscriptionRef.get(ref)).some(
+      (other) => other.subject === row.subject && other.environment_id !== row.environment_id,
+    );
+    // The subject ends before its last row goes, so a drop cut short keeps a lapsed row for the
+    // next sweep to finish.
+    if (last) yield* endSubject(row.subject);
+    if (!(yield* deleteMachine(row))) return;
+    yield* reload();
+    yield* outbox.drop();
+  });
+
+  /**
+   * Keeps any machine of the person from saving them again; true only once, so a forget that comes
+   * back round asks no one. Under `exclusive` with the machines' tokens: a save committed first is
+   * asked too, a later one refused, and a sweep finishing the removal leaves each ask its token.
+   */
+  const recordRemoval = Effect.fn("ColleaguesFork.recordRemoval")(function* (
+    subject: string,
+    rows: ReadonlyArray<ColleagueRow>,
+  ) {
+    const removedAt = DateTime.formatIso(yield* DateTime.now);
+    const recorded = yield* sql`
+      INSERT OR IGNORE INTO fork_colleague_removals (subject, removed_at)
+      VALUES (${subject}, ${removedAt})
+      RETURNING subject
+    `.pipe(storage({ subject }));
+    const machines = yield* Effect.forEach(rows, (row) =>
+      tokenOf(row).pipe(
+        Effect.option,
+        Effect.map((token) => ({ row, token })),
+      ),
+    );
+    return { recorded: recorded.length > 0, machines };
+  });
+
+  /**
+   * A removal: every machine of the person goes, and any grant issued to them but never saved.
+   * Callers hold `exclusive`.
+   */
+  const forgetPerson = Effect.fn("ColleaguesFork.forgetPerson")(function* (subject: string) {
+    yield* endSubject(subject);
+    const rows = (yield* SubscriptionRef.get(ref)).filter((row) => row.subject === subject);
+    // endSubject already revoked each machine's grant.
+    yield* Effect.forEach(rows, deleteMachine);
+    yield* reload();
+    yield* outbox.drop();
+  });
+
+  /** Asks each machine to forget this side, while this side's grants there still work. */
+  const askToForget = Effect.fn("ColleaguesFork.askToForget")(function* (
+    machines: Effect.Success<ReturnType<typeof recordRemoval>>["machines"],
+  ) {
+    return yield* Effect.forEach(
+      machines,
+      ({ row, token }) =>
+        Option.isNone(token)
+          ? Effect.succeed(false)
+          : callRemote(row, COLLEAGUE_FORGET_ROUTE_FORK, undefined, token.value).pipe(
+              Effect.as(true),
+              Effect.orElseSucceed(() => false),
+            ),
+      { concurrency: "unbounded" },
+    );
+  });
+
+  /**
+   * Forked into the service's scope: once begun, a caller gone mid-wait still ends the person's
+   * access here.
+   */
+  const outlivingCaller = <A>(work: Effect.Effect<A, ColleagueErrorFork>) =>
+    Effect.forkIn(work, scope).pipe(Effect.flatMap(Fiber.join));
 
   const remove: ColleaguesFork["Service"]["remove"] = Effect.fn("ColleaguesFork.remove")(
     function* (subject) {
-      const row = yield* rowOf(subject);
-      // Asked first, while this side's grant there still works.
-      const endedThere = yield* callRemote(row, COLLEAGUE_FORGET_ROUTE_FORK).pipe(
-        Effect.as(true),
-        Effect.orElseSucceed(() => false),
+      return yield* outlivingCaller(
+        Effect.gen(function* () {
+          const { machines } = yield* exclusive(
+            Effect.flatMap(rowsOf(subject), (rows) => recordRemoval(subject, rows)),
+          );
+          const asked = yield* askToForget(machines);
+          yield* exclusive(forgetPerson(subject));
+          return { endedThere: asked.includes(true) };
+        }),
       );
-      yield* exclusive(forgetHere(row));
-      return { endedThere };
     },
   );
 
   /**
-   * Revoking the grant given here, or the collaborator session that saved them, forgets the
-   * colleague: every session, link and share their subject holds here ends with the row.
-   * Callers hold `exclusive`.
+   * Only local facts drop a machine: the grant given to it is gone here. Callers hold `exclusive`.
    */
   const forgetLapsed = Effect.fn("ColleaguesFork.forgetLapsed")(function* () {
-    const sessions = yield* auth
-      .listSessions()
-      .pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })));
+    const rows = yield* readRows.pipe(storage({}));
+    // A reload or outbox drop that failed after its delete left them behind the table; the table wins.
+    if (!Equal.equals(rows, yield* SubscriptionRef.get(ref))) yield* publish(rows);
+    yield* outbox.drop();
+    const sessions = yield* auth.listSessions().pipe(storage({}));
     const live = new Set<string>(sessions.map((session) => session.sessionId));
-    const rows = yield* readRows.pipe(
-      Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })),
+    yield* Effect.forEach(
+      rows.filter((row) => row.grant_session_id !== null && !live.has(row.grant_session_id)),
+      dropMachine,
     );
-    const lapsed = rows.filter((row) =>
-      [row.grant_session_id, row.saved_by_session_id].some((id) => id !== null && !live.has(id)),
+    // A grant step 1 gave, once its accept is surely over, ends unless a row keeps it.
+    const kept = new Set(rows.map((row) => row.grant_session_id));
+    const cutoff = DateTime.subtractDuration(yield* DateTime.now, ACCEPT_WINDOW);
+    const settled = yield* sql<{ readonly session_id: string }>`
+      SELECT session_id FROM fork_colleague_grants
+      WHERE issued_at <= ${DateTime.formatIso(cutoff)}`.pipe(
+      storage({ operation: "read-step-one-grants" }),
     );
-    yield* Effect.forEach(lapsed, forgetHere);
+    yield* Effect.forEach(settled, ({ session_id }) =>
+      Effect.andThen(
+        kept.has(session_id)
+          ? Effect.void
+          : auth
+              .revokeSession(AuthSessionId.make(session_id))
+              .pipe(storage({ operation: "end-step-one-grant" })),
+        sql`DELETE FROM fork_colleague_grants WHERE session_id = ${session_id}`.pipe(
+          storage({ operation: "clear-step-one-grant" }),
+        ),
+      ),
+    );
   });
+  /**
+   * The saved machine whose grant the caller holds: one step 1 issued, not yet saved, has none, nor
+   * does a thread-share session of the subject. A row saved before grants were recorded binds to
+   * the first server grant of its subject that calls. Callers hold `exclusive`.
+   */
+  const machineOfGrant = Effect.fn("ColleaguesFork.machineOfGrant")(function* ({
+    subject,
+    sessionId,
+  }: ColleagueCaller) {
+    const rows = yield* rowsOf(subject);
+    const row = rows.find((row) => row.grant_session_id === sessionId);
+    if (row !== undefined) return row;
+    const [unbound, ...more] = rows.filter((row) => row.grant_session_id === null);
+    if (unbound === undefined || more.length > 0) {
+      return yield* new ColleagueMissingErrorFork({ subject });
+    }
+    const context = { subject, environmentId: unbound.environment_id };
+    const sessions = yield* auth.listSessions().pipe(storage(context));
+    const grant = sessions.find((session) => session.sessionId === sessionId);
+    if (grant?.subject !== subject || !isServerGrant(grant)) {
+      return yield* new ColleagueMissingErrorFork({ subject });
+    }
+    yield* sql`UPDATE fork_colleagues SET grant_session_id = ${sessionId}
+      WHERE environment_id = ${unbound.environment_id} AND grant_session_id IS NULL`.pipe(
+      storage(context),
+    );
+    yield* reload({ subject });
+    return { ...unbound, grant_session_id: sessionId };
+  });
+
+  /** Whether step 1 issued this grant and no machine saved it yet. Callers hold `exclusive`. */
+  const pendingGrant = Effect.fn("ColleaguesFork.pendingGrant")(function* (sessionId: string) {
+    if ((yield* SubscriptionRef.get(ref)).some((row) => row.grant_session_id === sessionId)) {
+      return false;
+    }
+    const recorded =
+      yield* sql`SELECT 1 FROM fork_colleague_grants WHERE session_id = ${sessionId}`.pipe(
+        storage({ operation: "read-step-one-grants" }),
+      );
+    return recorded.length > 0;
+  });
+
   // Under `exclusive`, so a removal never lands between the eligibility check and the new code.
   const issueClientPairing: ColleaguesFork["Service"]["issueClientPairing"] = Effect.fn(
     "ColleaguesFork.issueClientPairing",
-  )(function* ({ subject, scopes: held }) {
-    // Also run here: a session can end without an announcement, as when it lapses while down.
-    yield* forgetLapsed();
-    // The sharer's app attaches as soon as its server saved us, which can beat our `connect`.
-    const pending = [...invited.values()].find((invite) => invite.subject === subject);
-    const name = pending?.name ?? (yield* rowOf(subject)).name;
+  )(function* ({ scopes: held, ...caller }) {
+    const { subject } = caller;
+    const { name } = yield* machineOfGrant(caller);
     // Never wider than the grant the colleague's server called with.
     const scopes = COLLABORATOR_SCOPES.filter((scope) => held.includes(scope));
     if (scopes.length === 0) return yield* new ColleagueNoScopeErrorFork();
@@ -688,48 +907,103 @@ const make = Effect.gen(function* () {
     };
   }, exclusive);
 
-  const forget: ColleaguesFork["Service"]["forget"] = Effect.fn("ColleaguesFork.forget")(function* (
-    subject,
-  ) {
-    yield* forgetHere(yield* rowOf(subject));
-  }, exclusive);
+  const forget: ColleaguesFork["Service"]["forget"] = Effect.fn("ColleaguesFork.forget")(
+    function* (caller) {
+      const { subject } = caller;
+      yield* outlivingCaller(
+        Effect.gen(function* () {
+          const { recorded, machines } = yield* exclusive(
+            Effect.gen(function* () {
+              // Only a saved machine's grant ends the person, or step 1's grant while its accept
+              // is unfinished: a removal then reaches the link before connect saves it.
+              const asking = yield* machineOfGrant(caller).pipe(
+                Effect.catchTags({
+                  ColleagueMissingErrorFork: (missing) =>
+                    Effect.flatMap(pendingGrant(caller.sessionId), (pending) =>
+                      pending ? Effect.undefined : Effect.fail(missing),
+                    ),
+                }),
+              );
+              const rows = (yield* SubscriptionRef.get(ref)).filter(
+                (row) => row.subject === subject,
+              );
+              return yield* recordRemoval(
+                subject,
+                rows.filter((row) => row.environment_id !== asking?.environment_id),
+              );
+            }),
+          );
+          if (recorded) yield* askToForget(machines);
+          yield* exclusive(forgetPerson(subject));
+        }),
+      );
+    },
+  );
 
-  /** Callers hold `exclusive`. */
+  /**
+   * Keeps the name a colleague goes by, and the person the answering machine says it belongs to.
+   * Callers hold `exclusive`.
+   */
   const applyName = Effect.fn("ColleaguesFork.applyName")(function* (
     subject: string,
-    name: string,
+    { name, person }: ColleagueNameFork,
+    answering: ColleagueRow | undefined,
   ) {
-    if ((yield* rowOf(subject)).name === name) return;
-    yield* sql`UPDATE fork_colleagues SET name = ${name} WHERE subject = ${subject}`.pipe(
-      Effect.mapError(
-        (cause) => new ColleagueStorageErrorFork({ operation: "rename-colleague", subject, cause }),
-      ),
-    );
-    yield* shares.rename(subject, name);
-    yield* reload({ operation: "rename-colleague", subject });
+    const rows = yield* rowsOf(subject);
+    const renamed = name !== undefined && rows.some((row) => row.name !== name);
+    const machine = person === undefined || answering?.person_id === person ? undefined : answering;
+    if (renamed) {
+      yield* sql`UPDATE fork_colleagues SET name = ${name} WHERE subject = ${subject}`.pipe(
+        Effect.mapError(
+          (cause) =>
+            new ColleagueStorageErrorFork({ operation: "rename-colleague", subject, cause }),
+        ),
+      );
+      yield* shares.rename(subject, name);
+    }
+    if (machine !== undefined) {
+      yield* sql`UPDATE fork_colleagues SET person_id = ${person}
+        WHERE environment_id = ${machine.environment_id}`.pipe(
+        storage({ environmentId: machine.environment_id }),
+      );
+    }
+    if (renamed || machine !== undefined) {
+      yield* reload({ operation: "rename-colleague", subject });
+    }
   });
 
-  /** Callers hold `exclusive`. An absent login unlinks their picture. */
+  /** Only the answering machine's row: its siblings keep theirs. An absent login unlinks it. */
   const applyLogin = Effect.fn("ColleaguesFork.applyLogin")(function* (
-    subject: string,
+    machine: ColleagueRow,
     login: string | undefined,
   ) {
     const githubLogin = login ?? null;
-    if ((yield* rowOf(subject)).github_login === githubLogin) return;
-    yield* sql`UPDATE fork_colleagues SET github_login = ${githubLogin} WHERE subject = ${subject}`.pipe(
+    if (machine.github_login === githubLogin) return;
+    const { subject, environment_id: environmentId } = machine;
+    yield* sql`UPDATE fork_colleagues SET github_login = ${githubLogin}
+      WHERE environment_id = ${environmentId}`.pipe(
       Effect.mapError(
         (cause) =>
-          new ColleagueStorageErrorFork({ operation: "link-colleague-github", subject, cause }),
+          new ColleagueStorageErrorFork({
+            operation: "link-colleague-github",
+            subject,
+            environmentId,
+            cause,
+          }),
       ),
     );
     yield* reload({ operation: "link-colleague-github", subject });
   });
+  /** `isAnswering` picks the machine that answered among the subject's rows. */
   const applyAnswer = Effect.fn("ColleaguesFork.applyAnswer")(function* (
     subject: string,
     answer: ColleagueNameFork,
+    isAnswering: (row: ColleagueRow) => boolean,
   ) {
-    if (answer.name !== undefined) yield* applyName(subject, answer.name);
-    yield* applyLogin(subject, answer.githubLogin);
+    const answering = (yield* rowsOf(subject)).find(isAnswering);
+    yield* applyName(subject, answer, answering);
+    const machine = (yield* rowsOf(subject)).find(isAnswering);
+    if (machine !== undefined) yield* applyLogin(machine, answer.githubLogin);
   }, exclusive);
 
   const ownName = Effect.all([shares.hostName, ownLogin.current]).pipe(
@@ -743,8 +1017,8 @@ const make = Effect.gen(function* () {
   );
   const exchangeName: ColleaguesFork["Service"]["exchangeName"] = Effect.fn(
     "ColleaguesFork.exchangeName",
-  )(function* (subject, input) {
-    yield* applyAnswer(subject, input);
+  )(function* ({ subject, sessionId }, input) {
+    yield* applyAnswer(subject, input, (row) => row.grant_session_id === sessionId);
     return yield* ownName;
   });
 
@@ -761,7 +1035,13 @@ const make = Effect.gen(function* () {
           Effect.flatMap(decodeFrom(row, ColleagueNameFork)),
           // The reply too, so a stalled body never holds the tell lock.
           Effect.timeout(REMOTE_TIMEOUT),
-          Effect.flatMap((answer) => applyAnswer(row.subject, answer)),
+          Effect.flatMap((answer) =>
+            applyAnswer(
+              row.subject,
+              answer,
+              (saved) => saved.environment_id === row.environment_id,
+            ),
+          ),
           Effect.ignore,
         ),
       { concurrency: "unbounded", discard: true },
@@ -774,6 +1054,40 @@ const make = Effect.gen(function* () {
       // Telling nothing beats telling no login, which unlinks their picture of this owner.
       Effect.ignore({ log: true }),
     );
+  // A colleague fault never stops the server: it logs, and the next sweep retries.
+  const logged = (stage: string) => (work: Effect.Effect<void, ColleagueStorageErrorFork>) =>
+    work.pipe(
+      Effect.catchTags({
+        ColleagueStorageErrorFork: (error) =>
+          Effect.logError(`Colleagues could not ${stage}`, Cause.fail(error)).pipe(
+            Effect.annotateLogs({ errorTag: error._tag }),
+          ),
+      }),
+    );
+  /** A removal recorded, or a drop begun, that a restart or a fault cut short. */
+  const finishRemovals = Effect.fn("ColleaguesFork.finishRemovals")(function* () {
+    const unfinished = yield* sql<{ readonly subject: string }>`
+      SELECT DISTINCT subject FROM fork_colleagues
+      WHERE subject IN (SELECT subject FROM fork_colleague_removals)
+    `.pipe(storage({}));
+    yield* Effect.forEach(unfinished, ({ subject }) =>
+      forgetPerson(subject).pipe(logged("finish a removal")),
+    );
+  });
+  // Only local facts delete. Runs before anyone is served, on each session removal, and on a timer,
+  // so a failed run retries and an idle server still ends abandoned grants.
+  const sweep = exclusive(
+    Effect.andThen(
+      finishRemovals().pipe(logged("finish removals")),
+      forgetLapsed().pipe(logged("drop lapsed machines")),
+    ),
+  );
+  yield* sweep;
+  yield* Effect.sleep(SWEEP_INTERVAL).pipe(
+    Effect.andThen(sweep),
+    Effect.forever,
+    Effect.forkScoped,
+  );
   const ownChanges = Stream.merge(yield* shares.hostNameChanges, yield* ownLogin.changes);
   yield* Stream.concat(Stream.make(undefined), ownChanges).pipe(
     Stream.runForEach(() => tellOwnName()),
@@ -784,7 +1098,7 @@ const make = Effect.gen(function* () {
   yield* sessionChanges.pipe(
     Stream.runForEach((change) =>
       change.type === "clientRemoved"
-        ? exclusive(forgetLapsed()).pipe(Effect.ignore)
+        ? sweep
         : change.clientSession.connected
           ? // Forked, so a slow colleague never holds up the lapse check.
             Effect.forkChild(tellOwnName(change.clientSession.subject))
@@ -858,7 +1172,7 @@ const make = Effect.gen(function* () {
   const shareThread: ColleaguesFork["Service"]["shareThread"] = Effect.fn(
     "ColleaguesFork.shareThread",
   )(function* (input) {
-    const row = yield* rowOf(input.subject);
+    const [row] = yield* rowsOf(input.subject);
     yield* shares.shareWith({
       threadId: input.threadId,
       subject: row.subject,
