@@ -323,10 +323,16 @@ function AttachColleagues() {
       if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
       setAttachFailure(colleague.environmentId, squashAtomCommandFailure(result));
     };
-    const pairing = await pairClient({
-      environmentId: colleague.server,
-      input: { subject: colleague.subject, environmentId: colleague.environmentId },
-    });
+    // Any machine of mine listing them can pair them; one that cannot leaves it to the next.
+    let pairing: Awaited<ReturnType<typeof pairClient>> | undefined;
+    for (const { server, subject } of colleague.listings) {
+      pairing = await pairClient({
+        environmentId: server,
+        input: { subject, environmentId: colleague.environmentId },
+      });
+      if (pairing._tag === "Success") break;
+    }
+    if (pairing === undefined) return;
     if (pairing._tag === "Failure") return noteFailure(pairing);
     const connected = await connect({
       host: pairing.value.url,
@@ -364,8 +370,9 @@ function AttachColleagues() {
     void attachColleagues({ colleagues: machines, known, refused, retry, attach });
     if (reconciled.current === lists) return;
     reconciled.current = lists;
+    const answered = lists.filter((list) => list.retained !== true);
     void reconcile({
-      current: lists.flatMap(({ server, colleagues }) =>
+      current: answered.flatMap(({ server, colleagues }) =>
         colleagues.map(({ environmentId, name, subject }) => ({
           environmentId,
           name,
@@ -373,13 +380,13 @@ function AttachColleagues() {
           server,
         })),
       ),
-      answered: new Set(lists.map((list) => list.server)),
+      answered: new Set(answered.map((list) => list.server)),
       known,
       remove: async (environmentId) => (await removeEnvironment(environmentId))._tag === "Success",
-      forgotten: (colleague, stays) => {
-        closeColleagueInboxFork(colleague.environmentId);
+      forgotten: (colleague, survivor) => {
+        closeColleagueInboxFork(colleague.environmentId, survivor);
         toastManager.add(
-          stays
+          survivor !== undefined
             ? {
                 type: "info",
                 title: gt("Removed access for one of {name}'s machines", { name: colleague.name }),

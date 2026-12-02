@@ -8443,7 +8443,7 @@
   "5fdf995d331869b5": "No se pudo quitar el backend.",
   "cba61c55d252ddd3": "No se pudo quitar el backend",
   "0df2f6de1bed9c0e": "¿Quitar {environment} de este dispositivo?\nEsto olvida aquí su emparejamiento, sus credenciales y sus hilos en caché. Desactívalo en su lugar para mantenerlo guardado.",
-  "455a233cd6b5c90a": "¿Quitar a {name}?\nPierde todos los hilos compartidos en cada uno de sus equipos, y se pide a cada uno que olvide el tuyo.",
+  "aa53fcc400610488": "¿Quitar a {name} de este equipo?\nPierde todos los hilos que este equipo comparte, en cada uno de sus equipos, y se pide a cada uno que lo olvide. Tus otros equipos que guardaron a {name} siguen compartiendo hasta que lo quites también allí.",
   "0f97b26d57402374": "Quitado: {name}",
   "baa5de2e207ad070": "Sus equipos que respondieron también te olvidaron.",
   "790048cce7dff84f": "Eliminado aquí; ninguna máquina de {name} lo confirmó",

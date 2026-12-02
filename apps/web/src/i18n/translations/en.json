@@ -8450,7 +8450,7 @@
   "5fdf995d331869b5": "Failed to remove backend.",
   "cba61c55d252ddd3": "Could not remove backend",
   "0df2f6de1bed9c0e": "Remove {environment} from this device?\nThis forgets its pairing, credentials, and cached threads here. Switch it off instead to keep it saved.",
-  "455a233cd6b5c90a": "Remove {name}?\nThey lose every thread shared with them, on every machine of theirs, and each one is asked to forget yours.",
+  "aa53fcc400610488": "Remove {name} from this machine?\nThey lose every thread it shares with them, on every machine of theirs, and each one is asked to forget it. Your other machines that saved {name} keep sharing until you remove them there too.",
   "0f97b26d57402374": "Removed {name}",
   "baa5de2e207ad070": "Their machines that answered forgot you too.",
   "790048cce7dff84f": "Removed here; no machine of {name}'s confirmed",

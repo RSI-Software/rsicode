@@ -8444,7 +8444,7 @@
   "5fdf995d331869b5": "Das Backend konnte nicht entfernt werden.",
   "cba61c55d252ddd3": "Backend konnte nicht entfernt werden",
   "0df2f6de1bed9c0e": "{environment} von diesem Gerät entfernen?\nDadurch werden Kopplung, Anmeldedaten und zwischengespeicherte Threads hier vergessen. Schalte es stattdessen aus, um es gespeichert zu lassen.",
-  "455a233cd6b5c90a": "{name} entfernen?\nDiese Person verliert jeden mit ihr geteilten Thread auf allen ihren Rechnern, und jeder wird gebeten, deinen zu vergessen.",
+  "aa53fcc400610488": "{name} von diesem Rechner entfernen?\nDiese Person verliert jeden Thread, den er mit ihr teilt, auf allen ihren Rechnern, und jeder wird gebeten, ihn zu vergessen. Deine anderen Rechner, die {name} gespeichert haben, teilen weiter, bis du {name} auch dort entfernst.",
   "0f97b26d57402374": "{name} entfernt",
   "baa5de2e207ad070": "Ihre Rechner, die geantwortet haben, haben dich ebenfalls vergessen.",
   "790048cce7dff84f": "Hier entfernt; kein Gerät von {name} hat es bestätigt",

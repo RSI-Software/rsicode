@@ -49,7 +49,8 @@ The share dialog and command palette offer the same; a thread you share **appear
 A colleague shows **once**; each of their machines gets its own **you → they** status.
 Each row shows **both directions**: **they → you** is their app on your machine; **you → they** is your app on theirs.
 One direction can work **while the other fails**, for example when your network can't reach their machine.
-**Remove** ends their access on both sides; if their machine is unreachable, it still lists you until it is removed there too.
+**Remove** ends their access to **the machine you picked**, on both sides; if their machine is unreachable, it still lists you until it is removed there too.
+Your **other machines** that saved them **keep sharing** until you remove them there too.
 Only **Remove** drops a colleague: one of your machines going **offline never does**.
 
 **GitHub account**, in the same section, is optional: **Use this account** links the GitHub account your machine is signed in to, and colleagues see **its picture** beside your name.

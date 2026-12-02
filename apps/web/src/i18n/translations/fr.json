@@ -8444,7 +8444,7 @@
   "5fdf995d331869b5": "Échec de la suppression du backend.",
   "cba61c55d252ddd3": "Impossible de supprimer le backend",
   "0df2f6de1bed9c0e": "Retirer {environment} de cet appareil ?\nCela oublie ici son appairage, ses identifiants et ses fils en cache. Désactivez-le plutôt pour le garder enregistré.",
-  "455a233cd6b5c90a": "Retirer {name} ?\nCette personne perd tous les fils partagés sur chacune de ses machines, et chacune est invitée à oublier la vôtre.",
+  "aa53fcc400610488": "Retirer {name} de cette machine ?\nCette personne perd tous les fils que cette machine partage avec elle, sur chacune de ses machines, et chacune est invitée à l’oublier. Vos autres machines qui ont enregistré {name} continuent de partager jusqu’à ce que vous le retiriez là aussi.",
   "0f97b26d57402374": "Retiré : {name}",
   "baa5de2e207ad070": "Ses machines qui ont répondu vous ont aussi oublié.",
   "790048cce7dff84f": "Retiré ici ; aucune machine de {name} ne l'a confirmé",

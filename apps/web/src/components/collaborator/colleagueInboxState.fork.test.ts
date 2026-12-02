@@ -32,13 +32,35 @@ vi.mock("~/state/entities", async (original) => ({
     ref.threadId === "not-shared" ? null : { collaboratorFork: ref.threadId },
 }));
 
-it("browsing a colleague's inbox denies operate on their environment only, except a shared thread's send and one upload for it, even with no session there (offline), until it closes", () => {
+it("browsing a colleague's inbox denies operate on each of their machines only, except a shared thread's send and one upload for it, even with no session there (offline), until it closes", () => {
   const alex = EnvironmentId.make("alex");
+  const laptop = EnvironmentId.make("alex-laptop");
   const mine = EnvironmentId.make("mine");
+  const machine = (environmentId: EnvironmentId) => ({
+    subject: "alex",
+    name: "Alex",
+    environmentId,
+    url: "",
+    savedAt: "",
+    threadIds: [],
+    server: mine,
+    listings: [{ server: mine, subject: "alex" }],
+  });
+  provideColleaguePeopleFork(
+    Atom.make([
+      {
+        key: alex,
+        name: "Alex",
+        githubLogin: undefined,
+        machines: [machine(alex), machine(laptop)],
+      },
+    ]),
+  );
   expect(threadTriagePermitted(alex)).toBe(true);
 
   appAtomRegistry.set(colleagueInboxAtom, alex);
   expect(threadTriagePermitted(alex)).toBe(false);
+  expect(threadTriagePermitted(laptop)).toBe(false);
   expect(threadTriagePermitted(mine)).toBe(true);
   expect(readEnvironmentScopeDenied(alex, AuthOrchestrationReadScope)).toBe(false);
   expect(readSendPermittedFork(alex, { collaboratorFork: "send" })).toBe(true);
@@ -66,38 +88,13 @@ it("browsing a colleague's inbox denies operate on their environment only, excep
   expect(denied()).toBe(true);
 
   closeColleagueInboxFork(mine);
-  expect(readEnvironmentScopeDenied(alex, AuthOrchestrationOperateScope)).toBe(true);
-  closeColleagueInboxFork(alex);
-  expect(threadTriagePermitted(alex)).toBe(true);
-});
-
-it("browsing a colleague's inbox from either machine of theirs denies operate on both", () => {
-  const alex = EnvironmentId.make("alex");
-  const laptop = EnvironmentId.make("alex-laptop");
-  const machine = (environmentId: EnvironmentId) => ({
-    subject: "alex",
-    name: "Alex",
-    environmentId,
-    url: "",
-    savedAt: "",
-    threadIds: [],
-    server: EnvironmentId.make("mine"),
-  });
-  provideColleaguePeopleFork(
-    Atom.make([
-      {
-        key: alex,
-        name: "Alex",
-        githubLogin: undefined,
-        machines: [machine(alex), machine(laptop)],
-      },
-    ]),
-  );
-  appAtomRegistry.set(colleagueInboxAtom, laptop);
-  expect(threadTriagePermitted(alex)).toBe(false);
+  expect(denied()).toBe(true);
+  // Their machine I browse from goes; another of theirs stays, so the inbox moves to it.
+  closeColleagueInboxFork(alex, laptop);
   expect(threadTriagePermitted(laptop)).toBe(false);
   closeColleagueInboxFork(laptop);
   expect(threadTriagePermitted(alex)).toBe(true);
+  expect(threadTriagePermitted(laptop)).toBe(true);
 });
 
 it("My inbox drops team-only threads; Shared keeps hand shares either way and no empty folders; All keeps everything; a colleague's keeps theirs", () => {
@@ -108,11 +105,13 @@ it("My inbox drops team-only threads; Shared keeps hand shares either way and no
     id: ProjectId.make(id),
     ...(teamFork && { teamFork }),
   });
+  const laptop = EnvironmentId.make("alex-laptop");
   const projects = [
     project(mine, "mine"),
     project(mine, "mine-team", true),
     project(alex, "alex"),
     project(alex, "alex-team", true),
+    project(laptop, "lap"),
     project(EnvironmentId.make("guest"), "guest"),
   ];
   const ids = (keys: ReadonlySet<string> | null) =>
@@ -121,19 +120,11 @@ it("My inbox drops team-only threads; Shared keeps hand shares either way and no
       keys.has(scopedProjectKey(scopeProjectRef(p.environmentId, p.id))) ? [p.id] : [],
     );
 
-  const browsed = new Set([alex]);
+  const browsed = new Set([alex, laptop]);
   expect(ids(inboxProjectKeysFork(new Set(), null, projects))).toBeNull();
-  expect(ids(inboxProjectKeysFork(browsed, null, projects))).toEqual(["alex", "alex-team"]);
+  expect(ids(inboxProjectKeysFork(browsed, null, projects))).toEqual(["alex", "alex-team", "lap"]);
   const scoped = new Set([scopedProjectKey(scopeProjectRef(alex, ProjectId.make("alex")))]);
   expect(ids(inboxProjectKeysFork(browsed, scoped, projects))).toEqual(["alex"]);
-  // A colleague with two machines: both machines' projects.
-  const laptop = EnvironmentId.make("alex-laptop");
-  const both = inboxProjectKeysFork(new Set([alex, laptop]), null, [
-    ...projects,
-    project(laptop, "lap"),
-  ]);
-  expect(both?.has(scopedProjectKey(scopeProjectRef(laptop, ProjectId.make("lap"))))).toBe(true);
-  expect(ids(both)).toEqual(["alex", "alex-team"]);
 
   const folder = (environmentId: EnvironmentId, projectId: string, pinned = true) => ({
     pinned,

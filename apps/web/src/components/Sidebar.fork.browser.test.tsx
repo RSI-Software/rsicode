@@ -101,9 +101,8 @@ vi.mock(import("./collaborator/PersonAvatar.fork"), async (original) => {
 vi.mock(import("../state/colleagues.fork"), async (original) => ({
   ...(await original()),
   colleagueNamesAtomFork: Atom.make(new Map([[EnvironmentId.make("alex"), "Alex"]])),
-  // With Local off, my colleagues live on `box`: its subject `v` is not the person Alex's server calls `v`.
-  colleagueHomeIdAtomFork: Atom.make(EnvironmentId.make("box")),
-  colleagueGitHubLoginsAtomFork: Atom.make(new Map([["v", "vic"]])),
+  // Each machine of mine has its own subjects: `box` lists Vic as `v`; Alex's server's `v` is someone else.
+  colleagueGitHubLoginsAtomFork: Atom.make(new Map([["box\nv", "vic"]])),
   colleaguesServedFork: () => true,
   colleaguesAtom: () =>
     Atom.make(
@@ -236,7 +235,7 @@ it("a card's cluster shows three faces then +N, and marks each mention on its se
     .not.toBeInTheDocument();
 });
 
-it("a face takes its GitHub photo only on my colleague machine, whose subjects the logins name", async () => {
+it("a face takes its GitHub photo only on the machine of mine whose subject the login names", async () => {
   await using screen = await renderSidebar();
   const viewer = (title: string) =>
     screen

@@ -1,6 +1,8 @@
 // Fork-only (colleague-collab): forgets the machine of a colleague my machines removed.
 import type { EnvironmentId } from "@t3tools/contracts";
 
+import { joinColleagueMachinesFork } from "./colleaguePeople.logic.fork";
+
 export interface KnownColleagueFork {
   readonly environmentId: EnvironmentId;
   readonly name: string;
@@ -28,8 +30,11 @@ export function createColleagueReconcilerFork(
     readonly answered: ReadonlySet<EnvironmentId>;
     readonly known: ReadonlySet<EnvironmentId>;
     readonly remove: (environmentId: EnvironmentId) => Promise<boolean>;
-    /** `stays`: a machine of mine still lists them on another machine, so only this one went. */
-    readonly forgotten: (colleague: KnownColleagueFork, stays: boolean) => void;
+    /** `survivor`: another machine of the same person a machine of mine still lists, if any. */
+    readonly forgotten: (
+      colleague: KnownColleagueFork,
+      survivor: EnvironmentId | undefined,
+    ) => void;
   }) =>
     (queue = queue.then(async () => {
       const kept = new Set(input.current.map((colleague) => colleague.environmentId));
@@ -39,6 +44,9 @@ export function createColleagueReconcilerFork(
       const carried = last.filter(
         (colleague) => !answered(colleague) && input.known.has(colleague.environmentId),
       );
+      const personOf = joinColleagueMachinesFork(last);
+      const forgotten: KnownColleagueFork[] = [];
+      const failed: KnownColleagueFork[] = [];
       const handled = new Set<EnvironmentId>();
       for (const colleague of last) {
         const { environmentId } = colleague;
@@ -47,21 +55,16 @@ export function createColleagueReconcilerFork(
         handled.add(environmentId);
         const listings = last.filter((entry) => entry.environmentId === environmentId);
         if (!listings.every(answered)) continue;
-        if (!(await input.remove(environmentId))) {
-          carried.push(...listings);
-          continue;
-        }
-        const stays = input.current.some((other) =>
-          listings.some(
-            (entry) =>
-              entry.subject !== undefined &&
-              other.subject === entry.subject &&
-              other.server === entry.server,
-          ),
-        );
-        input.forgotten(colleague, stays);
+        if (await input.remove(environmentId)) forgotten.push(colleague);
+        else failed.push(...listings);
       }
-      last = [...input.current, ...carried];
+      const listed = [...input.current, ...carried];
+      for (const colleague of forgotten) {
+        const person = personOf(colleague.environmentId);
+        const survivor = listed.find((other) => personOf(other.environmentId) === person);
+        input.forgotten(colleague, survivor?.environmentId);
+      }
+      last = [...listed, ...failed];
       write(last);
     }));
 }

@@ -23,7 +23,9 @@ import { provideColleaguePeopleFork } from "../components/collaborator/colleague
 import {
   type ColleagueListFork,
   type ColleaguePersonFork,
+  colleagueLoginKeyFork,
   colleaguePeopleFork,
+  keptColleagueListsFork,
 } from "../components/collaborator/colleaguePeople.logic.fork";
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
@@ -34,7 +36,7 @@ import {
 } from "../hooks/useLocalStorage";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentPresentations, environmentSummaries } from "./presentation";
-import { localEnvironmentIdAtom, primaryEnvironmentIdAtom } from "./primaryEnvironment";
+import { localEnvironmentIdAtom } from "./primaryEnvironment";
 import { environmentSession, sessionHasScope } from "./session";
 
 const colleaguesFamily = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
@@ -173,20 +175,30 @@ export const colleagueHomeIdAtomFork = Atom.make((get) => {
   return home.kind === "home" ? home.environmentId : null;
 }).pipe(Atom.withLabel("colleague-home-id"));
 
-/** The colleague list of each machine of mine that keeps colleagues and has answered. */
+/**
+ * The colleague list of each machine of mine that keeps colleagues. One that stops answering keeps
+ * its last list, so an outage neither hides nor unlocks a colleague's machines.
+ */
 export const myColleagueListsAtomFork = Atom.make((get): ReadonlyArray<ColleagueListFork> => {
-  const lists = [...get(colleagueKeepersAtomFork)].flatMap(([server, keeps]) => {
-    const result = keeps === "yes" ? get(colleaguesAtom(server)) : undefined;
-    return result !== undefined && AsyncResult.isSuccess(result)
-      ? [{ server, colleagues: result.value }]
-      : [];
-  });
   const previous = Option.getOrNull(get.self<ReadonlyArray<ColleagueListFork>>());
+  const lists = keptColleagueListsFork(
+    previous ?? [],
+    [...get(colleagueKeepersAtomFork)].map(([server, keeps]) => {
+      const result = keeps === "yes" ? get(colleaguesAtom(server)) : undefined;
+      return {
+        server,
+        colleagues:
+          result !== undefined && AsyncResult.isSuccess(result) ? result.value : undefined,
+      };
+    }),
+  );
   return previous !== null &&
     previous.length === lists.length &&
     previous.every(
       (list, index) =>
-        list.server === lists[index]!.server && list.colleagues === lists[index]!.colleagues,
+        list.server === lists[index]!.server &&
+        list.colleagues === lists[index]!.colleagues &&
+        list.retained === lists[index]!.retained,
     )
     ? previous
     : lists;
@@ -205,16 +217,10 @@ export const colleagueMachinesAtomFork = Atom.make((get) =>
 
 /** Each colleague machine mapped to an entry, as a map kept stable while its entries hold. */
 const peopleMap = <K, V>(
-  entries: (
-    person: ColleaguePersonFork,
-    primary: EnvironmentId | null,
-  ) => ReadonlyArray<readonly [K, V]>,
+  entries: (person: ColleaguePersonFork) => ReadonlyArray<readonly [K, V]>,
 ) =>
   Atom.make((get): ReadonlyMap<K, V> => {
-    const primary = get(primaryEnvironmentIdAtom);
-    const next = new Map(
-      get(colleaguePeopleAtomFork).flatMap((person) => entries(person, primary)),
-    );
+    const next = new Map(get(colleaguePeopleAtomFork).flatMap(entries));
     const previous = Option.getOrNull(get.self<ReadonlyMap<K, V>>());
     return previous !== null && sameMap(next, previous) ? previous : next;
   });
@@ -227,14 +233,16 @@ export const colleagueNamesAtomFork = peopleMap<EnvironmentId, string>((person) 
   person.machines.map((machine) => [machine.environmentId, person.name]),
 );
 
-/** The GitHub login each colleague linked, by their subject on this app's own server. */
+/** The GitHub login each colleague linked, by `colleagueLoginKeyFork`: each server has its own subjects. */
 export const colleagueGitHubLoginsAtomFork = peopleMap<string, string>(
-  ({ githubLogin, machines }, primary) =>
+  ({ githubLogin, machines }) =>
     githubLogin === undefined
       ? []
-      : machines
-          .filter((machine) => machine.server === primary)
-          .map((machine) => [machine.subject, githubLogin]),
+      : machines.flatMap((machine) =>
+          machine.listings.map(
+            ({ server, subject }) => [colleagueLoginKeyFork(server, subject), githubLogin] as const,
+          ),
+        ),
 );
 
 /** The GitHub login each colleague linked, by each of their machines. */

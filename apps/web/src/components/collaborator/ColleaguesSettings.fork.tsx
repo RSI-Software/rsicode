@@ -454,7 +454,7 @@ function ColleagueRow(props: {
   const remove = async () => {
     const confirmed = await requestConfirmDialog(
       gt(
-        "Remove {name}?\nThey lose every thread shared with them, on every machine of theirs, and each one is asked to forget yours.",
+        "Remove {name} from this machine?\nThey lose every thread it shares with them, on every machine of theirs, and each one is asked to forget it. Your other machines that saved {name} keep sharing until you remove them there too.",
         { name: colleague.name },
       ),
       { variant: "destructive" },
