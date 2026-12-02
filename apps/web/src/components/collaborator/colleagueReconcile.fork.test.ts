@@ -40,6 +40,27 @@ describe("createColleagueReconcilerFork", () => {
     expect(storage.read()).toEqual([]);
   });
 
+  it("says the person stays while the server still lists another machine of theirs", async () => {
+    const laptop = { environmentId: EnvironmentId.make("sam-laptop"), name: "Sam", subject: "sam" };
+    const desktop = { ...laptop, environmentId: EnvironmentId.make("sam-desktop") };
+    const reconcile = openWindow(device([laptop, desktop]));
+    const forgotten: Array<[string, boolean]> = [];
+    const run = (current: ReadonlyArray<KnownColleagueFork>) =>
+      reconcile({
+        current,
+        known: new Set([laptop.environmentId, desktop.environmentId]),
+        remove: async () => true,
+        forgotten: (colleague, stays) => forgotten.push([colleague.environmentId, stays]),
+      });
+
+    await run([desktop]);
+    await run([]);
+    expect(forgotten).toEqual([
+      ["sam-laptop", true],
+      ["sam-desktop", false],
+    ]);
+  });
+
   it.each([
     ["after both saw the colleague", true],
     ["when one window's first list arrives after the other cleaned up", false],

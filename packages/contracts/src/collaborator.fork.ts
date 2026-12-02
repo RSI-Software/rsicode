@@ -473,6 +473,8 @@ export const ColleagueFork = Schema.Struct({
   threadIds: Schema.Array(ThreadId),
   /** The GitHub login they linked, for their picture; absent when they linked none. */
   githubLogin: Schema.optional(GitHubLoginFork),
+  /** The person their server says it belongs to; one subject lists each of their machines. */
+  personId: Schema.optional(Schema.String),
 });
 export type ColleagueFork = typeof ColleagueFork.Type;
 
@@ -486,6 +488,10 @@ export const ColleagueGrantFork = Schema.Struct({
   token: Schema.RedactedFromValue(TrimmedNonEmptyString),
   /** The name the issuing server's owner goes by; absent from older servers. */
   name: Schema.optional(CollaboratorNameFork),
+  /** The person the issuing server belongs to; a grouping key only, never proof. */
+  person: Schema.optional(Schema.String),
+  /** Step 1 only: this grant's id on the issuing server, for the client to hand to `connect`. */
+  grantId: Schema.optional(Schema.String),
 });
 export type ColleagueGrantFork = typeof ColleagueGrantFork.Type;
 
@@ -516,7 +522,7 @@ export type ColleagueInviteLinkResultFork = typeof ColleagueInviteLinkResultFork
 export const ColleagueSaveInputFork = Schema.Struct({
   grant: ColleagueGrantFork,
   linkBaseUrl: Schema.optional(Schema.String),
-  /** The link's colleague invite; only an already saved colleague saves again without one. */
+  /** The link's colleague invite; it binds to the first machine that saves with it. */
   invite: Schema.optional(TrimmedNonEmptyString),
 });
 export type ColleagueSaveInputFork = typeof ColleagueSaveInputFork.Type;
@@ -535,14 +541,23 @@ export const ColleagueConnectInputFork = Schema.Struct({
   subject: Schema.String,
   name: CollaboratorNameFork,
   grant: ColleagueGrantFork,
+  /** Step 1's `grantId`; a server that keeps colleagues refuses a connect without it. */
+  grantId: Schema.optional(Schema.String),
 });
 export type ColleagueConnectInputFork = typeof ColleagueConnectInputFork.Type;
 
 export const ColleagueSubjectInputFork = Schema.Struct({ subject: Schema.String });
 export type ColleagueSubjectInputFork = typeof ColleagueSubjectInputFork.Type;
 
+/** One machine of a colleague; `environmentId` may go only while they have one. */
+export const ColleagueMachineInputFork = Schema.Struct({
+  subject: Schema.String,
+  environmentId: Schema.optional(EnvironmentId),
+});
+export type ColleagueMachineInputFork = typeof ColleagueMachineInputFork.Type;
+
 export const ColleagueRemoveResultFork = Schema.Struct({
-  /** Their server dropped this side too; false when it could not be reached. */
+  /** At least one of their machines confirmed it dropped this side; false when none did. */
   endedThere: Schema.Boolean,
 });
 export type ColleagueRemoveResultFork = typeof ColleagueRemoveResultFork.Type;
@@ -627,6 +642,9 @@ export class ColleagueStorageErrorFork extends Schema.TaggedError<ColleagueStora
         "link-colleague-github",
         "read-own-github",
         "read-shares",
+        "read-step-one-grants",
+        "end-step-one-grant",
+        "clear-step-one-grant",
       ]),
     ),
     threadId: Schema.optional(ThreadId),
@@ -851,6 +869,8 @@ export const COLLEAGUE_NAME_ROUTE_FORK = "/api/fork/colleague/name";
 export const ColleagueNameFork = Schema.Struct({
   name: Schema.optional(CollaboratorNameFork),
   githubLogin: Schema.optional(GitHubLoginFork),
+  /** The person the sending server belongs to; a grouping key only, never proof. */
+  person: Schema.optional(Schema.String),
 });
 export type ColleagueNameFork = typeof ColleagueNameFork.Type;
 

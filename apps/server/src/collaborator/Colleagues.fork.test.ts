@@ -31,7 +31,10 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Cause from "effect/Cause";
+import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import type * as Scope from "effect/Scope";
@@ -104,6 +107,8 @@ interface Server {
       readonly sessionId: string;
       readonly subject: string;
       readonly scopes?: ReadonlyArray<AuthEnvironmentScope> | undefined;
+      readonly label?: string | undefined;
+      readonly issuedAt?: DateTime.Utc | undefined;
     }
   >;
   readonly links: Array<{
@@ -115,6 +120,15 @@ interface Server {
   readonly secrets: Map<string, Uint8Array>;
   /** Runs before each pairing code is recorded; a test holds it to interleave another call. */
   pairingGate: Effect.Effect<void>;
+  /**
+   * Runs before each secret write or removal; a test holds it to stop a save just before it
+   * commits, or breaks a drop between its delete and its reload.
+   */
+  secretGate: Effect.Effect<void>;
+  /** Runs before each session revoke; a test fails it to break the auth store. */
+  revokeGate: Effect.Effect<void, EnvironmentAuth.ServerAuthSessionRevocationError>;
+  /** Runs before each session list, on every build too; a test fails it to break the auth store. */
+  readonly listGate: { current: Effect.Effect<void, EnvironmentAuth.ServerAuthSessionsListError> };
   /** Revokes a session as Settings → Connections does, announcing it. */
   readonly revoke: (sessionId: string) => Effect.Effect<void>;
   /** Announces an app of this subject connecting, as its websocket opening does. */
@@ -125,7 +139,8 @@ interface Server {
   readonly linkGitHub: (login: string) => Effect.Effect<void>;
   /** Takes one per colleague's name this server has heard and answered. */
   readonly heardNames: Queue.Queue<void>;
-  readonly colleagues: Colleagues.ColleaguesFork["Service"];
+  /** The service answering this server's routes; a test swaps in a restarted one. */
+  colleagues: Colleagues.ColleaguesFork["Service"];
   readonly shares: CollaboratorShares.CollaboratorSharesFork["Service"];
   /** Where uploads and waiting messages' files land; a restart keeps it. */
   readonly attachmentsDir: string;
@@ -166,14 +181,14 @@ const networkClient = HttpClient.make((request) => {
   const answer: Effect.Effect<object | undefined, ColleagueErrorFork> =
     url.pathname === COLLEAGUE_PAIR_CLIENT_ROUTE_FORK
       ? server.colleagues.issueClientPairing({
-          subject: session.subject,
+          ...session,
           scopes: session.scopes ?? COLLABORATOR_SCOPES,
         })
       : url.pathname === COLLEAGUE_FORGET_ROUTE_FORK
-        ? server.colleagues.forget(session.subject).pipe(Effect.as({}))
+        ? server.colleagues.forget(session).pipe(Effect.as({}))
         : url.pathname === COLLEAGUE_NAME_ROUTE_FORK
           ? server.colleagues
-              .exchangeName(session.subject, bodyOf(request))
+              .exchangeName(session, bodyOf(request))
               .pipe(Effect.tap(() => Queue.offer(server.heardNames, undefined)))
           : Effect.undefined;
   return answer.pipe(
@@ -194,6 +209,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
   const links: Server["links"] = [];
   const secrets: Server["secrets"] = new Map();
   let issued = 0;
+  const listGate: Server["listGate"] = { current: Effect.void };
   const sessionChanges = yield* Queue.unbounded<SessionStore.SessionCredentialChange>();
   const dropSession = (sessionId: string) =>
     Effect.sync(() => {
@@ -210,14 +226,36 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     );
   const auth = Layer.mock(EnvironmentAuth.EnvironmentAuth)({
     issueSession: (input) =>
-      Effect.sync(() => {
+      Effect.map(DateTime.now, (issuedAt) => {
         const token = `${name}-token-${++issued}`;
         const sessionId = `${name}-session-${issued}`;
-        sessions.set(token, { sessionId, subject: input!.subject!, scopes: input!.scopes });
+        sessions.set(token, {
+          sessionId,
+          subject: input!.subject!,
+          scopes: input!.scopes,
+          label: input!.label,
+          issuedAt,
+        });
         return { token, sessionId } as never;
       }),
-    listSessions: () => Effect.succeed([...sessions.values()] as never),
-    revokeSession: (sessionId) => dropSession(sessionId).pipe(Effect.as(true)),
+    listSessions: () =>
+      Effect.suspend(() => listGate.current).pipe(
+        Effect.andThen(
+          Effect.sync(
+            () =>
+              [...sessions.values()].map(({ label, issuedAt, ...session }) => ({
+                ...session,
+                client: { label, deviceType: label === undefined ? "unknown" : "bot" },
+                issuedAt: issuedAt ?? now,
+              })) as never,
+          ),
+        ),
+      ),
+    revokeSession: (sessionId) =>
+      Effect.suspend(() => server.revokeGate).pipe(
+        Effect.andThen(dropSession(sessionId)),
+        Effect.as(true),
+      ),
     createPairingLink: (input) =>
       Effect.suspend(() => server.pairingGate).pipe(
         Effect.map(() => {
@@ -247,8 +285,14 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
   });
   const secretStore = Layer.mock(ServerSecretStore.ServerSecretStore)({
     get: (key) => Effect.succeed(Option.fromNullishOr(secrets.get(key))),
-    set: (key, value) => Effect.sync(() => void secrets.set(key, value)),
-    remove: (key) => Effect.sync(() => void secrets.delete(key)),
+    set: (key, value) =>
+      Effect.suspend(() => server.secretGate).pipe(
+        Effect.andThen(Effect.sync(() => void secrets.set(key, value))),
+      ),
+    remove: (key) =>
+      Effect.suspend(() => server.secretGate).pipe(
+        Effect.andThen(Effect.sync(() => void secrets.delete(key))),
+      ),
   });
   const environment = Layer.mock(ServerEnvironment.ServerEnvironment)({
     getDescriptor: Effect.succeed({ environmentId, label: name } as never),
@@ -302,9 +346,10 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
             latestApplicationSequence: Effect.succeed(0),
             streamApplicationEvents: () => Stream.never,
           }),
-          // Every owner but Sam gave git the name Jo.
+          // Every owner but Sam, on any machine, gave git the name Jo.
           Layer.mock(GitVcsDriver.GitVcsDriver)({
-            execute: () => Effect.succeed({ stdout: name === "sam" ? "" : "Jo\n" } as never),
+            execute: () =>
+              Effect.succeed({ stdout: name.startsWith("sam") ? "" : "Jo\n" } as never),
           }),
           Layer.succeed(HttpClient.HttpClient, networkClient),
           settings,
@@ -320,6 +365,9 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     links,
     secrets,
     pairingGate: Effect.void,
+    secretGate: Effect.void,
+    revokeGate: Effect.void,
+    listGate,
     revoke: (sessionId) => dropSession(sessionId),
     appConnects: (subject) =>
       Queue.offer(sessionChanges, {
@@ -350,9 +398,25 @@ const samApp = {
 const inviteOf = (pairingUrl: string) =>
   new URL(pairingUrl).searchParams.get(COLLEAGUE_INVITE_LINK_PARAM) ?? undefined;
 
-const asColleague = (subject: string) => ({ subject, scopes: COLLABORATOR_SCOPES });
-
 const subjectsOf = (server: Server) => [...server.sessions.values()].map(({ subject }) => subject);
+/** The grant `server` gave the colleague saved under `subject`, as their server calls with it. */
+const grantOf = (server: Server, subject: string) => ({
+  subject,
+  sessionId: [...server.sessions.values()].find((session) => session.subject === subject)!
+    .sessionId,
+  scopes: COLLABORATOR_SCOPES,
+});
+/** The grant `server` gave one saved machine, by the row that keeps it. */
+const grantIdOf = (server: Server, environmentId: EnvironmentId) =>
+  server.sql<{ readonly id: string }>`
+    SELECT grant_session_id AS id FROM fork_colleagues WHERE environment_id = ${environmentId}
+  `.pipe(Effect.map((rows) => rows[0]!.id));
+/** Waits until `server` lists this many saved machines. */
+const listsMachines = (server: Server, count: number) =>
+  server.colleagues.changes.pipe(
+    Stream.filter((rows) => rows.length === count),
+    Stream.runHead,
+  );
 
 /**
  * The host shares a thread with Sam through a link; Sam accepts it in their own app, which runs the
@@ -371,7 +435,12 @@ const accept = Effect.fn("accept")(function* (
     ...(invite && { invite }),
   });
   const name = hostGrant.name ?? "the host's machine";
-  return yield* sam.colleagues.connect({ subject: samGrant.subject, name, grant: hostGrant });
+  return yield* sam.colleagues.connect({
+    subject: samGrant.subject,
+    name,
+    grant: hostGrant,
+    grantId: samGrant.grantId,
+  });
 });
 
 const servers = Effect.gen(function* () {
@@ -396,7 +465,7 @@ const servers = Effect.gen(function* () {
 const acceptedInvite = Effect.gen(function* () {
   const { host, sam, invite } = yield* servers;
   yield* accept(host, sam, invite);
-  return { host, sam };
+  return { host, sam, invite };
 });
 
 const grantFrom = (server: Server) => ({
@@ -467,7 +536,7 @@ it.effect("an accepted invite saves each side as the other's colleague, fenced p
       assert.isFalse(sam.links.some((link) => link.subject === "colleague:jo"));
 
       // The host's app attaches Sam's environment with a one-time code Sam's server mints.
-      const pairing = yield* host.colleagues.pairClient("colleague:sam");
+      const pairing = yield* host.colleagues.pairClient({ subject: "colleague:sam" });
       assert.strictEqual(pairing.environmentId, sam.environmentId);
       assert.strictEqual(pairing.url, sam.origin);
       assert.deepStrictEqual(sam.links.at(-1), {
@@ -482,7 +551,6 @@ it.effect("an accepted invite saves each side as the other's colleague, fenced p
         host.colleagues.save(
           {
             subject: "owner",
-            sessionId: AuthSessionId.make("owner-app"),
             scopes: COLLABORATOR_SCOPES,
           },
           { grant: grantFrom(sam) },
@@ -490,7 +558,11 @@ it.effect("an accepted invite saves each side as the other's colleague, fenced p
       );
       assert.isTrue(Exit.isFailure(owner));
       const stranger = yield* Effect.exit(
-        sam.colleagues.issueClientPairing(asColleague("colleague:eve")),
+        sam.colleagues.issueClientPairing({
+          subject: "colleague:eve",
+          sessionId: "eve-app",
+          scopes: COLLABORATOR_SCOPES,
+        }),
       );
       assert.isTrue(Exit.isFailure(stranger));
     }),
@@ -510,7 +582,7 @@ it.effect("a save says whether the saving colleague's address answers the host",
       assert.isFalse(unreachable.returnReachable);
 
       network.set(sam.origin, sam);
-      const reachable = yield* host.colleagues.save(samApp, { grant: samGrant });
+      const reachable = yield* host.colleagues.save(samApp, { grant: samGrant, invite });
       assert.isTrue(reachable.returnReachable);
     }),
   ),
@@ -539,7 +611,7 @@ it.effect("a plain thread link saves no colleague, even when its holder asks", (
   ),
 );
 
-it.effect("an invite saves once; only a saved colleague saves again without one", () =>
+it.effect("every save needs an invite, which saves only the first machine it saved", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam, invite } = yield* servers;
@@ -549,7 +621,6 @@ it.effect("an invite saves once; only a saved colleague saves again without one"
         host.colleagues.save(
           {
             subject: "colleague:eve",
-            sessionId: AuthSessionId.make("eve-app"),
             scopes: COLLABORATOR_SCOPES,
           },
           { grant: grantFrom(sam), invite },
@@ -557,9 +628,26 @@ it.effect("an invite saves once; only a saved colleague saves again without one"
       );
       assert.strictEqual(stolen._tag, "ColleagueNotInvitedErrorFork");
 
+      // A bind that fails keeps no machine either, so the invite stays unspent.
+      yield* host.sql`CREATE TRIGGER fail_bind BEFORE UPDATE ON fork_colleague_invites
+        BEGIN SELECT RAISE(ABORT, 'bind'); END`;
+      assert.deepInclude(yield* Effect.flip(accept(host, sam, invite)), {
+        _tag: "ColleagueStorageErrorFork",
+        environmentId: sam.environmentId,
+      });
+      assert.deepStrictEqual(yield* host.colleagues.list, []);
+      yield* host.sql`DROP TRIGGER fail_bind`;
+
       yield* accept(host, sam, invite);
-      // A retry after a failed last step: Sam is saved, so the spent invite is not needed.
-      yield* accept(host, sam);
+      const uninvited = yield* Effect.flip(accept(host, sam));
+      assert.strictEqual(uninvited._tag, "ColleagueNotInvitedErrorFork");
+      const elsewhere = yield* Effect.flip(
+        host.colleagues.save(samApp, {
+          grant: { ...grantFrom(sam), environmentId: EnvironmentId.make("env-other") },
+          invite,
+        }),
+      );
+      assert.strictEqual(elsewhere._tag, "ColleagueNotInvitedErrorFork");
       yield* host.colleagues.remove("colleague:sam");
       const spent = yield* Effect.flip(accept(host, sam, invite));
       assert.strictEqual(spent._tag, "ColleagueNotInvitedErrorFork");
@@ -626,6 +714,23 @@ it.effect("removing a colleague ends their access on both sides", () =>
       assert.isFalse(sam.shares.isShared("colleague:jo", "sam-1"));
       assert.deepStrictEqual(yield* sam.colleagues.list, []);
       assert.strictEqual(sam.secrets.size, 0);
+
+      // Sharing again with the removed Sam invites a new person, who saves as a colleague.
+      const { pairingUrl } = yield* host.shares.share({
+        threadId: ThreadId.make("host-thread"),
+        collaboratorName: "Sam",
+        subject: samApp.subject,
+        colleague: true,
+      });
+      const subject = host.links.at(-1)!.subject;
+      assert.notStrictEqual(subject, samApp.subject);
+      host.sessions.set("sam-app-2", { sessionId: "sam-app-2", subject });
+      const app = { ...samApp, subject, sessionId: AuthSessionId.make("sam-app-2") };
+      yield* accept(host, sam, inviteOf(pairingUrl), app);
+      assert.deepStrictEqual(
+        (yield* host.colleagues.list).map((colleague) => colleague.subject),
+        [subject],
+      );
     }),
   ),
 );
@@ -704,7 +809,7 @@ it.effect("an unreachable colleague is still removed here, and says so", () =>
       const { host, sam } = yield* acceptedInvite;
       network.delete(sam.origin);
 
-      const pairing = yield* Effect.flip(host.colleagues.pairClient("colleague:sam"));
+      const pairing = yield* Effect.flip(host.colleagues.pairClient({ subject: "colleague:sam" }));
       assert.strictEqual(pairing._tag, "ColleagueRemoteErrorFork");
       assert.deepStrictEqual(yield* host.colleagues.remove("colleague:sam"), { endedThere: false });
       assert.deepStrictEqual(yield* host.colleagues.list, []);
@@ -745,7 +850,12 @@ it.effect("an agent reads a colleague it names, refused plainly where their serv
         [host.origin, kim.origin],
       );
 
-      network.delete(host.origin);
+      // A 401 is only an error: the host's machine and its grant here stay.
+      assert.sameMembers(
+        (yield* sam.colleagues.list).map(({ environmentId }) => environmentId),
+        [host.environmentId, kim.environmentId],
+      );
+      assert.include(subjectsOf(sam), "colleague:jo");
       network.delete(kim.origin);
       const { colleagues } = yield* sam.colleagues.threadsOf({});
       assert.deepStrictEqual(
@@ -759,11 +869,393 @@ it.effect("an agent reads a colleague it names, refused plainly where their serv
   ),
 );
 
-it.effect("accepting again replaces each side's grant instead of adding one", () =>
+it.effect("a colleague removed mid re-accept saves again under a fresh subject", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam, invite } = yield* acceptedInvite;
+      const [hostOnSam] = yield* sam.colleagues.list;
+      // Sam's app started accepting again, then Sam removed the host, who was offline.
+      yield* sam.colleagues.invite({ environmentId: host.environmentId, name: "Jo" });
+      network.delete(host.origin);
+      yield* sam.colleagues.remove(hostOnSam!.subject);
+
+      network.set(host.origin, host);
+      const again = yield* accept(host, sam, invite);
+      assert.notStrictEqual(again.subject, hostOnSam!.subject);
+    }),
+  ),
+);
+
+it.effect("a remote 401 never drops a machine; only its grant here going does", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam } = yield* acceptedInvite;
-      yield* accept(host, sam);
+      // Sam's server refuses the host's grant, as an older one does on a fault too.
+      const [token, grant] = [...sam.sessions].find(
+        ([, { subject }]) => subject === "colleague:jo",
+      )!;
+      sam.sessions.delete(token);
+      const refused = yield* Effect.flip(host.colleagues.pairClient({ subject: samApp.subject }));
+      assert.strictEqual(refused._tag, "ColleagueRevokedErrorFork");
+      sam.sessions.set(token, grant);
+      yield* host.colleagues.pairClient({ subject: samApp.subject });
+
+      // The app session that saved Sam is the person's, not the machine's credential.
+      yield* host.revoke("sam-app");
+      yield* host.colleagues.pairClient({ subject: samApp.subject });
+      assert.lengthOf(yield* host.colleagues.list, 1);
+
+      // The grant the host gave Sam's machine going drops it; the last one ends Sam here. The
+      // drop's reload fails after its delete, then the outbox cleanup fails once; later sweeps
+      // serve the table and clear what waited for Sam's machine.
+      yield* host.colleagues.queueMessage({
+        environmentId: sam.environmentId,
+        threadId: ThreadId.make("host-thread"),
+        text: "waiting",
+      });
+      const waiting = host.colleagues.outbox.pipe(
+        Stream.runHead,
+        Effect.map((queued) => Option.getOrThrow(queued).length),
+      );
+      const grantId = yield* grantIdOf(host, sam.environmentId);
+      for (const [token, { sessionId }] of host.sessions) {
+        if (sessionId === grantId) host.sessions.delete(token);
+      }
+      host.secretGate =
+        host.sql`ALTER TABLE fork_colleagues RENAME COLUMN github_login TO away`.pipe(
+          Effect.andThen(host.sql`ALTER TABLE fork_colleague_outbox RENAME TO outbox_away`),
+          Effect.orDie,
+        );
+      yield* TestClock.adjust("5 minutes");
+      host.secretGate = Effect.void;
+      yield* host.sql`ALTER TABLE fork_colleagues RENAME COLUMN away TO github_login`;
+      assert.lengthOf(yield* host.colleagues.list, 1);
+      yield* TestClock.adjust("5 minutes");
+      assert.deepStrictEqual(yield* host.colleagues.list, []);
+      assert.strictEqual(yield* waiting, 1);
+      yield* host.sql`ALTER TABLE outbox_away RENAME TO fork_colleague_outbox`;
+      yield* TestClock.adjust("5 minutes");
+      assert.strictEqual(yield* waiting, 0);
+      assert.notInclude(subjectsOf(host), samApp.subject);
+      assert.isFalse(host.shares.isShared(samApp.subject, "host-thread"));
+      assert.isFalse(host.links.some((link) => link.subject === samApp.subject));
+    }),
+  ),
+);
+
+it.effect("a removal whose caller leaves mid-wait still ends access here", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const [hostOnSam] = yield* sam.colleagues.list;
+      // The host holds Sam's ask open, and Sam's app disconnects meanwhile.
+      const [reached, release] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+      host.revokeGate = Deferred.succeed(reached, undefined).pipe(
+        Effect.andThen(Deferred.await(release)),
+      );
+      const removing = yield* Effect.forkChild(sam.colleagues.remove(hostOnSam!.subject));
+      yield* Deferred.await(reached);
+      yield* Fiber.interrupt(removing);
+      yield* Deferred.succeed(release, undefined);
+
+      yield* listsMachines(sam, 0);
+      assert.notInclude(subjectsOf(sam), hostOnSam!.subject);
+    }),
+  ),
+);
+
+it.effect("a link saved before grants were recorded pairs, binding the grant it called with", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const grantId = yield* grantIdOf(sam, host.environmentId);
+      yield* sam.sql`UPDATE fork_colleagues SET grant_session_id = NULL`;
+      // An ordinary app session of the subject is no server grant: it binds nothing.
+      sam.sessions.set("jo-app", {
+        sessionId: "jo-app",
+        subject: "colleague:jo",
+        issuedAt: yield* DateTime.now,
+      });
+      const restarted = yield* sam.restarted;
+      const app = yield* Effect.flip(
+        restarted.issueClientPairing({
+          subject: "colleague:jo",
+          sessionId: "jo-app",
+          scopes: COLLABORATOR_SCOPES,
+        }),
+      );
+      assert.strictEqual(app._tag, "ColleagueMissingErrorFork");
+
+      yield* restarted.issueClientPairing({
+        subject: "colleague:jo",
+        sessionId: grantId,
+        scopes: COLLABORATOR_SCOPES,
+      });
+      assert.strictEqual(yield* grantIdOf(sam, host.environmentId), grantId);
+    }),
+  ),
+);
+
+it.effect("a link saved before grants were recorded is removed by its server's grant alone", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      yield* host.sql`UPDATE fork_colleagues SET grant_session_id = NULL`;
+      host.colleagues = yield* host.restarted;
+
+      // Sam's app holds Sam's subject too, but no grant of Sam's server.
+      const app = yield* Effect.flip(host.colleagues.forget(samApp));
+      assert.strictEqual(app._tag, "ColleagueMissingErrorFork");
+      const [hostOnSam] = yield* sam.colleagues.list;
+      assert.deepStrictEqual(yield* sam.colleagues.remove(hostOnSam!.subject), {
+        endedThere: true,
+      });
+      assert.deepStrictEqual(yield* host.colleagues.list, []);
+    }),
+  ),
+);
+
+it.effect("a removal asks a machine whose save it waited for", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host } = yield* acceptedInvite;
+      const sam2 = yield* makeServer("sam2", 3804);
+      const sam2App = { ...samApp, sessionId: AuthSessionId.make("sam2-app") };
+      host.sessions.set("sam2-app", { sessionId: "sam2-app", subject: samApp.subject });
+      const { pairingUrl } = yield* host.shares.share({
+        threadId: ThreadId.make("host-thread"),
+        collaboratorName: "Sam",
+        subject: samApp.subject,
+        colleague: true,
+      });
+      const grant = yield* sam2.colleagues.invite({
+        environmentId: host.environmentId,
+        name: "Jo",
+      });
+
+      // The host's save of Sam's second machine stops just before it commits; Sam is removed then.
+      const [reached, release] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+      host.secretGate = Deferred.succeed(reached, undefined).pipe(
+        Effect.andThen(Deferred.await(release)),
+      );
+      const saving = yield* Effect.forkChild(
+        host.colleagues.save(sam2App, { grant, invite: inviteOf(pairingUrl) }),
+      );
+      yield* Deferred.await(reached);
+      host.secretGate = Effect.void;
+      const removing = yield* Effect.forkChild(host.colleagues.remove(samApp.subject), {
+        startImmediately: true,
+      });
+      yield* Deferred.succeed(release, undefined);
+      yield* Fiber.join(saving);
+      yield* Fiber.join(removing);
+      assert.include(calls, `${sam2.origin} ${COLLEAGUE_FORGET_ROUTE_FORK}`);
+    }),
+  ),
+);
+
+it.effect("a login that fails to save names the machine that answered", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      yield* host.sql`CREATE TRIGGER fail_login BEFORE UPDATE OF github_login ON fork_colleagues
+        BEGIN SELECT RAISE(ABORT, 'login'); END`;
+      const caller = {
+        subject: samApp.subject,
+        sessionId: yield* grantIdOf(host, sam.environmentId),
+      };
+      assert.deepInclude(
+        yield* Effect.flip(host.colleagues.exchangeName(caller, { githubLogin: "sam-gh" })),
+        {
+          _tag: "ColleagueStorageErrorFork",
+          operation: "link-colleague-github",
+          subject: samApp.subject,
+          environmentId: sam.environmentId,
+        },
+      );
+    }),
+  ),
+);
+
+it.effect("an idle server ends an abandoned accept's grant once the accept is surely over", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* servers;
+      yield* sam.colleagues.invite({ environmentId: host.environmentId, name: "Jo" });
+      yield* TestClock.adjust("65 minutes");
+      assert.deepStrictEqual(subjectsOf(sam), []);
+    }),
+  ),
+);
+
+it.effect("each machine's GitHub login stays its own", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const sam2 = yield* makeServer("sam2", 3804);
+      const sam2App = { ...samApp, sessionId: AuthSessionId.make("sam2-app") };
+      host.sessions.set("sam2-app", { sessionId: "sam2-app", subject: samApp.subject });
+      const { pairingUrl } = yield* host.shares.share({
+        threadId: ThreadId.make("host-thread"),
+        collaboratorName: "Sam",
+        subject: samApp.subject,
+        colleague: true,
+      });
+      yield* accept(host, sam2, inviteOf(pairingUrl), sam2App);
+      // Each machine's first tell, with no login yet.
+      yield* Queue.takeN(host.heardNames, 2);
+
+      for (const [server, githubLogin] of [
+        [sam, "sam-gh"],
+        [sam2, "sam2-gh"],
+      ] as const) {
+        const sessionId = yield* grantIdOf(host, server.environmentId);
+        yield* host.colleagues.exchangeName(
+          { subject: samApp.subject, sessionId },
+          { githubLogin },
+        );
+      }
+      const rows = yield* host.colleagues.list;
+      assert.deepStrictEqual(
+        rows.map(({ environmentId, githubLogin }) => [environmentId, githubLogin]),
+        [
+          [sam.environmentId, "sam-gh"],
+          [sam2.environmentId, "sam2-gh"],
+        ],
+      );
+    }),
+  ),
+);
+
+it.effect("an abandoned accept's grant lapses once the accept is surely over; clients stay", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* servers;
+      // Sam's app stopped a first accept after step 1.
+      const abandoned = yield* sam.colleagues.invite({
+        environmentId: host.environmentId,
+        name: "Jo",
+      });
+      // An ordinary client of that subject, as old, is no grant: the sweep keeps it.
+      sam.sessions.set("jo-browser", {
+        sessionId: "jo-browser",
+        subject: abandoned.subject,
+        issuedAt: yield* DateTime.now,
+      });
+      // A client may name itself like a grant; only the server's record of grants counts.
+      sam.sessions.set("jo-lookalike", {
+        sessionId: "jo-lookalike",
+        subject: abandoned.subject,
+        label: "Colleague Jo's server",
+        issuedAt: yield* DateTime.now,
+      });
+      const sessionIds = () => [...sam.sessions.values()].map(({ sessionId }) => sessionId);
+      yield* sam.restarted;
+      assert.deepStrictEqual(sessionIds(), [abandoned.grantId, "jo-browser", "jo-lookalike"]);
+
+      yield* TestClock.adjust("61 minutes");
+      yield* sam.restarted;
+      assert.deepStrictEqual(sessionIds(), ["jo-browser", "jo-lookalike"]);
+    }),
+  ),
+);
+
+it.effect(
+  "only a saved machine's grant forgets the person; a sweep finishes a removal cut short",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { sam } = yield* acceptedInvite;
+        const refused = yield* Effect.flip(
+          sam.colleagues.forget({ subject: "colleague:jo", sessionId: "jo-browser" }),
+        );
+        assert.strictEqual(refused._tag, "ColleagueMissingErrorFork");
+
+        // Sam's server stopped after recording a removal, before forgetting anyone.
+        yield* sam.sql`INSERT INTO fork_colleague_removals (subject, removed_at)
+        VALUES ('colleague:jo', '2026-12-02T00:00:00.000Z')`;
+        // Its restart cannot read removals: it still starts, and the next sweep finishes the removal.
+        yield* sam.sql`ALTER TABLE fork_colleague_removals RENAME TO removals_away`;
+        yield* sam.restarted;
+        yield* sam.sql`ALTER TABLE removals_away RENAME TO fork_colleague_removals`;
+        assert.include(subjectsOf(sam), "colleague:jo");
+        yield* TestClock.adjust("5 minutes");
+        assert.notInclude(subjectsOf(sam), "colleague:jo");
+        assert.deepStrictEqual(yield* sam.sql`SELECT subject FROM fork_colleagues`, []);
+      }),
+    ),
+);
+
+it.effect("a removal between save and connect reaches the link before it is saved", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam, invite } = yield* servers;
+      const samGrant = yield* sam.colleagues.invite({
+        environmentId: host.environmentId,
+        name: "Jo",
+      });
+      const hostGrant = yield* host.colleagues.save(samApp, { grant: samGrant, invite });
+      assert.isTrue((yield* host.colleagues.remove(samApp.subject)).endedThere);
+      const late = yield* Effect.flip(
+        sam.colleagues.connect({
+          subject: samGrant.subject,
+          name: "Jo",
+          grant: hostGrant,
+          grantId: samGrant.grantId,
+        }),
+      );
+      assert.strictEqual(late._tag, "ColleagueNotInvitedErrorFork");
+      assert.deepStrictEqual(yield* sam.colleagues.list, []);
+      // The pending grant ended the accept; it never pairs a client.
+      assert.deepStrictEqual(subjectsOf(sam), []);
+    }),
+  ),
+);
+
+it.effect("accepting again replaces each side's grant instead of adding one", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam, invite } = yield* acceptedInvite;
+      const samGrant = yield* sam.colleagues.invite({
+        environmentId: host.environmentId,
+        name: "Jo",
+      });
+      const hostGrant = yield* host.colleagues.save(samApp, { grant: samGrant, invite });
+      // The last step needs step 1's live grant, under step 1's subject.
+      const connect = (grantId?: string, grant = hostGrant) =>
+        sam.colleagues.connect({
+          subject: samGrant.subject,
+          name: "Jo",
+          grant,
+          ...(grantId === undefined ? {} : { grantId }),
+        });
+      // A live app session of the subject is no grant step 1 issued.
+      sam.sessions.set("jo-app", { sessionId: "jo-app", subject: samGrant.subject });
+      for (const grantId of [undefined, "sam-session-unknown", "jo-app"]) {
+        assert.strictEqual(
+          (yield* Effect.flip(connect(grantId)))._tag,
+          "ColleagueNotInvitedErrorFork",
+        );
+      }
+      sam.sessions.delete("jo-app");
+      // Step 1 issued the grant for the host's machine, not another.
+      const elsewhere = { ...hostGrant, environmentId: EnvironmentId.make("another-machine") };
+      assert.strictEqual(
+        (yield* Effect.flip(connect(samGrant.grantId, elsewhere)))._tag,
+        "ColleagueNotInvitedErrorFork",
+      );
+      // A grant it cannot check says whose.
+      sam.listGate.current = Effect.fail(
+        new EnvironmentAuth.ServerAuthSessionsListError({ cause: "disk" }),
+      );
+      const unchecked = yield* Effect.flip(connect(samGrant.grantId));
+      sam.listGate.current = Effect.void;
+      assert.deepInclude(unchecked, {
+        _tag: "ColleagueStorageErrorFork",
+        subject: samGrant.subject,
+        environmentId: host.environmentId,
+      });
+      yield* connect(samGrant.grantId);
 
       // The host keeps Sam's app session and one grant; Sam keeps one grant for the host.
       assert.deepStrictEqual(
@@ -774,6 +1266,106 @@ it.effect("accepting again replaces each side's grant instead of adding one", ()
       assert.deepStrictEqual(subjectsOf(sam), ["colleague:jo"]);
       assert.strictEqual(host.secrets.size, 1);
       assert.strictEqual(sam.secrets.size, 1);
+    }),
+  ),
+);
+
+it.effect("a drop a restart cut short finishes at the next sweep, even after a failed start", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      sam.sessions.set("jo-app", { sessionId: "jo-app", subject: "colleague:jo" });
+      // Sam's server stops while ending the host's subject, after the host's grant went.
+      const stopped = yield* Deferred.make<void>();
+      sam.revokeGate = Deferred.succeed(stopped, undefined).pipe(Effect.andThen(Effect.never));
+      yield* sam.revoke(yield* grantIdOf(sam, host.environmentId));
+      yield* Deferred.await(stopped);
+
+      sam.revokeGate = Effect.void;
+      // A sweep that fails logs an error and leaves the server starting; the next timed one retries.
+      sam.listGate.current = Effect.fail(
+        new EnvironmentAuth.ServerAuthSessionsListError({ cause: "disk" }),
+      );
+      const logged: Array<string> = [];
+      const degraded = yield* sam.restarted.pipe(
+        Effect.provide(
+          Logger.layer(
+            [
+              Logger.make(({ logLevel, cause }) => {
+                const error = Option.getOrUndefined(Cause.findErrorOption(cause));
+                if (Predicate.isTagged(error, "ColleagueStorageErrorFork")) logged.push(logLevel);
+              }),
+            ],
+            { mergeWithExisting: false },
+          ),
+        ),
+      );
+      assert.deepStrictEqual(logged, ["Error"]);
+      assert.lengthOf(yield* degraded.list, 1);
+      sam.listGate.current = Effect.void;
+      yield* TestClock.adjust("5 minutes");
+      assert.deepStrictEqual(yield* degraded.list, []);
+      assert.deepStrictEqual(subjectsOf(sam), []);
+    }),
+  ),
+);
+
+it.effect("a second machine keeps the first's grant; removal forgets every machine for good", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const sam2 = yield* makeServer("sam2", 3804);
+      const sam2App = { ...samApp, sessionId: AuthSessionId.make("sam2-app") };
+      host.sessions.set("sam2-app", { sessionId: "sam2-app", subject: samApp.subject });
+      const reinvite = () =>
+        host.shares
+          .share({
+            threadId: ThreadId.make("host-thread"),
+            collaboratorName: "Sam",
+            subject: samApp.subject,
+            colleague: true,
+          })
+          .pipe(Effect.map(({ pairingUrl }) => inviteOf(pairingUrl)));
+
+      // Only an invite adds a machine.
+      const unasked = yield* Effect.flip(accept(host, sam2, undefined, sam2App));
+      assert.strictEqual(unasked._tag, "ColleagueNotInvitedErrorFork");
+      yield* accept(host, sam2, yield* reinvite(), sam2App);
+      const machines = () =>
+        host.colleagues.list.pipe(
+          Effect.map((rows) => rows.map(({ subject, environmentId }) => [subject, environmentId])),
+        );
+      assert.sameDeepMembers(yield* machines(), [
+        [samApp.subject, sam.environmentId],
+        [samApp.subject, sam2.environmentId],
+      ]);
+      const ambiguous = yield* Effect.flip(host.colleagues.pairClient({ subject: samApp.subject }));
+      assert.strictEqual(ambiguous._tag, "ColleagueMissingErrorFork");
+      const second = yield* host.colleagues.pairClient({
+        subject: samApp.subject,
+        environmentId: sam2.environmentId,
+      });
+      assert.strictEqual(second.environmentId, sam2.environmentId);
+
+      // Revoking the second's grant drops only it: the host still pairs into Sam's first machine.
+      // Sam's app sessions are the person's, so they stay.
+      yield* host.revoke(yield* grantIdOf(host, sam2.environmentId));
+      yield* listsMachines(host, 1);
+      assert.deepStrictEqual(yield* machines(), [[samApp.subject, sam.environmentId]]);
+      assert.isTrue(host.sessions.has("sam2-app"));
+      const first = yield* host.colleagues.pairClient({ subject: samApp.subject });
+      assert.strictEqual(first.environmentId, sam.environmentId);
+
+      // The second comes back by invite; Sam removes the host from the first while it is offline.
+      yield* accept(host, sam2, yield* reinvite(), sam2App);
+      assert.lengthOf(yield* machines(), 2);
+      const unspent = yield* reinvite();
+      network.delete(sam2.origin);
+      const hostOnSam = (yield* sam.colleagues.list)[0]!;
+      assert.deepStrictEqual(yield* sam.colleagues.remove(hostOnSam.subject), { endedThere: true });
+      assert.deepStrictEqual(yield* host.colleagues.list, []);
+      const back = yield* Effect.flip(accept(host, sam2, unspent, sam2App));
+      assert.strictEqual(back._tag, "ColleagueNotInvitedErrorFork");
     }),
   ),
 );
@@ -801,7 +1393,7 @@ it.effect("a new colleague never takes over a one-time guest's shares under thei
   ),
 );
 
-it.effect("the sharer's app can attach the colleague before the accept's last step", () =>
+it.effect("a grant pairs no client until the accept's last step saves it", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam, invite } = yield* servers;
@@ -809,9 +1401,18 @@ it.effect("the sharer's app can attach the colleague before the accept's last st
         environmentId: host.environmentId,
         name: "Jo",
       });
-      yield* host.colleagues.save(samApp, { grant: samGrant, invite });
+      const hostGrant = yield* host.colleagues.save(samApp, { grant: samGrant, invite });
 
-      const pairing = yield* host.colleagues.pairClient("colleague:sam");
+      // The sharer's app retries until then.
+      const early = yield* Effect.flip(host.colleagues.pairClient({ subject: "colleague:sam" }));
+      assert.strictEqual(early._tag, "ColleagueRevokedErrorFork");
+      yield* sam.colleagues.connect({
+        subject: samGrant.subject,
+        name: "Jo",
+        grant: hostGrant,
+        grantId: samGrant.grantId,
+      });
+      const pairing = yield* host.colleagues.pairClient({ subject: "colleague:sam" });
       assert.strictEqual(pairing.environmentId, sam.environmentId);
     }),
   ),
@@ -838,7 +1439,6 @@ it.effect("a collaborator cannot save over another colleague's environment", () 
         host.colleagues.save(
           {
             subject: "colleague:eve",
-            sessionId: AuthSessionId.make("eve-app"),
             scopes: COLLABORATOR_SCOPES,
           },
           {
@@ -857,55 +1457,13 @@ it.effect("a collaborator cannot save over another colleague's environment", () 
   ),
 );
 
-it.effect("a collaborator whose session is revoked loses the colleague grant they saved", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const { host, sam } = yield* acceptedInvite;
-      const forgotten = yield* host.colleagues.changes.pipe(
-        Stream.filter((rows) => rows.length === 0),
-        Stream.runHead,
-        Effect.forkScoped,
-      );
-
-      yield* host.revoke("sam-app");
-      yield* Fiber.join(forgotten);
-      assert.notInclude(subjectsOf(host), "colleague:sam");
-      assert.isFalse(host.shares.isShared("colleague:sam", "host-thread"));
-      const refused = yield* Effect.exit(
-        host.colleagues.issueClientPairing(asColleague("colleague:sam")),
-      );
-      assert.isTrue(Exit.isFailure(refused));
-      assert.isFalse(host.links.some((link) => link.subject === "colleague:sam"));
-      assert.isTrue(Exit.isFailure(yield* Effect.exit(sam.colleagues.pairClient("colleague:jo"))));
-    }),
-  ),
-);
-
-it.effect("a pairing request is refused once the session that saved the colleague is gone", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const { host, sam, invite } = yield* servers;
-      yield* host.colleagues.save(samApp, { grant: grantFrom(sam), invite });
-      // Gone without an announcement, as a session that lapsed while this server was down.
-      host.sessions.delete("sam-app");
-
-      const refused = yield* Effect.exit(
-        host.colleagues.issueClientPairing(asColleague("colleague:sam")),
-      );
-      assert.isTrue(Exit.isFailure(refused));
-      assert.notInclude(subjectsOf(host), "colleague:sam");
-      assert.deepStrictEqual(yield* host.colleagues.list, []);
-    }),
-  ),
-);
-
 it.effect("each client's pairing code survives another client's request", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam } = yield* acceptedInvite;
 
-      const first = yield* host.colleagues.pairClient("colleague:sam");
-      const second = yield* host.colleagues.pairClient("colleague:sam");
+      const first = yield* host.colleagues.pairClient({ subject: "colleague:sam" });
+      const second = yield* host.colleagues.pairClient({ subject: "colleague:sam" });
       assert.notStrictEqual(first.credential, second.credential);
       assert.strictEqual(sam.links.filter((link) => link.subject === "colleague:jo").length, 2);
     }),
@@ -922,10 +1480,10 @@ it.effect("a pairing code never carries more than the colleague's grant", () =>
         sam.sessions.set(token, { ...session, scopes: [AuthOrchestrationReadScope] });
       }
 
-      yield* host.colleagues.pairClient("colleague:sam");
+      yield* host.colleagues.pairClient({ subject: "colleague:sam" });
       assert.deepStrictEqual(sam.links.at(-1)?.scopes, [AuthOrchestrationReadScope]);
       const scopeless = yield* Effect.flip(
-        sam.colleagues.issueClientPairing({ subject: "colleague:jo", scopes: [] }),
+        sam.colleagues.issueClientPairing({ ...grantOf(sam, "colleague:jo"), scopes: [] }),
       );
       assert.strictEqual(scopeless._tag, "ColleagueNoScopeErrorFork");
     }),
@@ -943,11 +1501,11 @@ it.effect("a colleague forgotten mid-request keeps no pairing code", () =>
       );
 
       const issuing = yield* sam.colleagues
-        .issueClientPairing(asColleague("colleague:jo"))
+        .issueClientPairing(grantOf(sam, "colleague:jo"))
         .pipe(Effect.exit, Effect.forkScoped);
       yield* Deferred.await(entered);
       const forgetting = yield* sam.colleagues
-        .forget("colleague:jo")
+        .forget(grantOf(sam, "colleague:jo"))
         .pipe(Effect.forkScoped({ startImmediately: true }));
       yield* Deferred.succeed(release, undefined);
       yield* Fiber.join(issuing);
