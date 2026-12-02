@@ -675,15 +675,19 @@ const make = Effect.gen(function* () {
 
   /**
    * Deletes one machine's row with its grant and secret; false when a save replaced the row since it
-   * was read, which already cleaned up after it. Callers drop its queued messages after reloading,
-   * so an outbox fault never leaves the grant live or the row listed.
+   * was read, which already cleaned up after it. The grant goes first: a row left by a failed revoke
+   * is dropped again on its next 401, but a grant left by a deleted row is never found. Callers drop
+   * its queued messages after reloading, so an outbox fault never leaves the grant live.
    */
   const deleteMachine = Effect.fn("ColleaguesFork.deleteMachine")(function* (row: ColleagueRow) {
+    const failed = storage({ environmentId: row.environment_id });
+    if (row.grant_session_id !== null) {
+      yield* auth.revokeSession(AuthSessionId.make(row.grant_session_id)).pipe(failed);
+    }
     const deleted = yield* sql`DELETE FROM fork_colleagues
         WHERE environment_id = ${row.environment_id} AND secret_name = ${row.secret_name}
-        RETURNING environment_id`.pipe(storage({ environmentId: row.environment_id }));
+        RETURNING environment_id`.pipe(failed);
     if (deleted.length === 0) return false;
-    yield* revoke(row.grant_session_id);
     yield* secrets.remove(row.secret_name).pipe(Effect.ignore);
     return true;
   });
@@ -796,6 +800,10 @@ const make = Effect.gen(function* () {
   const forget: ColleaguesFork["Service"]["forget"] = Effect.fn("ColleaguesFork.forget")(
     function* ({ subject, sessionId }) {
       const rows = yield* rowsOf(subject);
+      // Only a saved machine's grant ends the person: a thread-share session holds the subject too.
+      if (!rows.some((row) => row.grant_session_id === sessionId)) {
+        return yield* new ColleagueMissingErrorFork({ subject });
+      }
       if (yield* recordRemoval(subject)) {
         yield* askToForget(rows.filter((row) => row.grant_session_id !== sessionId));
       }
@@ -904,6 +912,12 @@ const make = Effect.gen(function* () {
       // Telling nothing beats telling no login, which unlinks their picture of this owner.
       Effect.ignore({ log: true }),
     );
+  // A removal recorded before a restart cut it short still ends here, before anyone is served.
+  const unfinished = yield* sql<{ readonly subject: string }>`
+    SELECT DISTINCT subject FROM fork_colleagues
+    WHERE subject IN (SELECT subject FROM fork_colleague_removals)
+  `.pipe(Effect.orDie);
+  yield* Effect.forEach(unfinished, ({ subject }) => forgetPerson(subject).pipe(Effect.ignore));
   const ownChanges = Stream.merge(yield* shares.hostNameChanges, yield* ownLogin.changes);
   yield* Stream.concat(Stream.make(undefined), ownChanges).pipe(
     Stream.runForEach(() => tellOwnName()),

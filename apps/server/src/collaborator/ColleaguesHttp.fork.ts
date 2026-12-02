@@ -27,11 +27,10 @@ const json = (body: unknown, status = 200) =>
 
 /**
  * The calling colleague machine's session. Only a refused credential answers 401, which drops that
- * machine on the caller's side; a fault here answers 500 and keeps it.
+ * machine on the caller's side; a fault here answers 500 and keeps it. Untraced: EnvironmentAuth
+ * owns the authentication span.
  */
-const authenticate = Effect.fn("ColleaguesHttp.authenticate")(function* (
-  request: HttpServerRequest.HttpServerRequest,
-) {
+const authenticate = Effect.fnUntraced(function* (request: HttpServerRequest.HttpServerRequest) {
   const auth = yield* EnvironmentAuth.EnvironmentAuth;
   return yield* auth.authenticateHttpRequest(request).pipe(
     Effect.mapError((error) =>
