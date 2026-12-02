@@ -188,10 +188,19 @@ export async function makeColleaguesFork(
   const restoreAfter = (error: unknown) =>
     restoreNames().then(
       () => Promise.reject(error),
-      (restoreError: unknown) =>
-        Promise.reject(
-          new AggregateError([error].concat(restoreError), "Restoring names failed too."),
-        ),
+      (restoreError: unknown) => {
+        const errors = [error].concat(restoreError);
+        // Test reports print only the message, never the nested errors.
+        const detail = errors.map((cause) =>
+          cause instanceof Error ? cause.message : String(cause),
+        );
+        return Promise.reject(
+          new AggregateError(
+            errors,
+            `${detail[0]}; restoring names failed too: ${detail.slice(1).join("; ")}`,
+          ),
+        );
+      },
     );
   const subjects = await runPromise(
     Effect.gen(function* () {
