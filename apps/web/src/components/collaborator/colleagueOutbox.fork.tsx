@@ -51,7 +51,11 @@ import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
-import { colleagueHomeIdAtomFork, colleaguesAtom } from "~/state/colleagues.fork";
+import {
+  colleagueHomeIdAtomFork,
+  colleagueKeepersAtomFork,
+  colleaguesAtom,
+} from "~/state/colleagues.fork";
 import {
   copyColleagueAttachmentFork,
   uploadColleagueAttachmentFork,
@@ -427,10 +431,15 @@ export function QueuedForColleagueFork({
   );
 }
 
-/** Delivers queued messages as each colleague's environment connects; mounted once per app. */
+/**
+ * Delivers queued messages as each colleague's environment connects; mounted once per app. An agent
+ * queues on the machine of mine it runs on, so every machine that keeps colleagues is flushed.
+ */
 export function ColleagueOutboxFlushFork() {
-  const server = useAtomValue(colleagueHomeIdAtomFork);
-  return server === null ? null : <OutboxFlush server={server} />;
+  const keepers = useAtomValue(colleagueKeepersAtomFork);
+  return [...keepers].flatMap(([server, keeps]) =>
+    keeps === "yes" ? [<OutboxFlush key={server} server={server} />] : [],
+  );
 }
 
 function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
