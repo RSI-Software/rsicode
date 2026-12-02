@@ -86,8 +86,13 @@ it.layer(NodeServices.layer)("GitWorkflowService", (it) => {
   it.effect("keeps the worktree when the Worktrunk pre-remove hook fails", () => {
     const removeWorktree = vi.fn(() => Effect.void);
     const layer = GitWorkflowService.layer.pipe(
-      Layer.provide(Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({ resolve: resolveGitHandle })),
-      Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({ removeWorktree })),
+      Layer.provide(Layer.mock(VcsDriverRegistry.VcsDriverRegistry)({})),
+      Layer.provide(
+        Layer.mock(GitVcsDriver.GitVcsDriver)({
+          listWorktreePaths: () => Effect.succeed(["/repo/wt"]),
+          removeWorktree,
+        }),
+      ),
       Layer.provide(Layer.mock(GitManager.GitManager)({})),
       Layer.provide(
         makeWorktrunkHookRunnerLayer({
