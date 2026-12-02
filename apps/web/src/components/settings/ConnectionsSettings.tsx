@@ -49,7 +49,10 @@ import { useSearchableSetting } from "./settingsSearch";
 import { ConnectDeviceApprovalSettings } from "./ConnectDeviceApprovalSettings";
 import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
 import { FoldedSettingsSection } from "./FoldedSettingsSection";
-import { ColleaguesSettingsFork } from "../collaborator/ColleaguesSettings.fork"; // fork-hook: colleague-collab/colleagues-section-import
+import {
+  ColleaguesNoEnvironmentFork,
+  ColleaguesSettingsFork,
+} from "../collaborator/ColleaguesSettings.fork"; // fork-hook: colleague-collab/colleagues-section-import
 import { EnvironmentsMap } from "./EnvironmentsMap";
 import { LinkedEnvironmentsSettings } from "./LinkedEnvironmentsSettings";
 import { addEnvironmentPrefillAtom } from "~/state/linkedThreadView";
@@ -1828,6 +1831,9 @@ function ConnectionsSettingsContent({
           />
         </SettingsSection>
       )}
+      {/* fork-hook: colleague-collab/colleagues-no-environment */}
+      <ColleaguesNoEnvironmentFork environmentId={accessEnvironmentId} />
+      {/* fork-hook-end */}
     </>
   );
 

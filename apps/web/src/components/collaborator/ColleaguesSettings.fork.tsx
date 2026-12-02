@@ -556,6 +556,31 @@ function ColleagueHomeRow(props: { readonly environmentId: EnvironmentId }) {
   );
 }
 
+/** Says why no colleague settings show while none of my machines keeps colleagues. */
+function NoColleagueHomeNotice() {
+  const gt = useGT();
+  const searchableSetting = useSearchableSetting();
+  const home = useAtomValue(colleagueHomeAtomFork);
+  if (home.kind !== "none") return null;
+  return (
+    <SettingsSection {...searchableSetting("colleagues")}>
+      <ColleagueListNotice
+        role="status"
+        text={gt(
+          "No machine of yours that keeps colleagues is connected. Connect one with full access.",
+        )}
+      />
+    </SettingsSection>
+  );
+}
+
+/** Sharing & access with no environment at all, as with Local and every linked machine off. */
+export function ColleaguesNoEnvironmentFork(props: {
+  readonly environmentId: EnvironmentId | null;
+}) {
+  return props.environmentId === null ? <NoColleagueHomeNotice /> : null;
+}
+
 export function ColleaguesSettingsFork(props: {
   readonly environmentId: EnvironmentId;
   readonly canRemove: boolean;
@@ -580,7 +605,6 @@ export function ColleaguesSettingsFork(props: {
       : null,
   );
   const notAttached = useNotAttachedReason(props.environmentId);
-  const home = useAtomValue(colleagueHomeAtomFork);
   const status = colleagueListStatusFork({
     phase: environment?.connection.phase,
     loaded: list.data !== null,
@@ -593,18 +617,8 @@ export function ColleaguesSettingsFork(props: {
     served,
   });
   // With Local off, access can default to a colleague's or stock machine; still say why none shows.
-  if (hidden && home.kind === "none")
-    return (
-      <SettingsSection {...searchableSetting("colleagues")}>
-        <ColleagueListNotice
-          role="status"
-          text={gt(
-            "No machine of yours that keeps colleagues is connected. Connect one with full access.",
-          )}
-        />
-      </SettingsSection>
-    );
-  if (hidden || environment === null) return null;
+  if (hidden) return <NoColleagueHomeNotice />;
+  if (environment === null) return null;
   const colleagues = list.data ?? [];
   const sessions = access.data?.type === "snapshot" ? access.data.payload.clientSessions : null;
   return (
