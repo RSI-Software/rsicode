@@ -1990,10 +1990,20 @@ it.effect("a colleague who saved two machines of mine apart ends with one me onc
       const host = yield* makeServer("host", 3801);
       const sam = yield* makeServer("sam", 3802);
       const laptop = yield* makeServer("laptop", 3803);
+      // A guest named Sam on the host, gone later, gives Sam there the larger label of my two.
+      host.sessions.set("guest-sam", { sessionId: "guest-sam", subject: "colleague:sam" });
       // Sam invited each machine of mine on its own: two "Jo"s at Sam, one Sam on each of mine.
-      for (const mine of [host, laptop]) {
-        const { pairingUrl } = yield* sam.shares.inviteColleague({ name: "Jo" });
-        const { subject } = sam.links.at(-1)!;
+      // The host takes Sam's smaller subject, so its label and Sam's order disagree.
+      const invites = yield* Effect.forEach([host, laptop], () =>
+        sam.shares
+          .inviteColleague({ name: "Jo" })
+          .pipe(Effect.map(({ pairingUrl }) => ({ pairingUrl, ...sam.links.at(-1)! }))),
+      );
+      invites.sort((a, b) => (a.subject < b.subject ? -1 : 1));
+      for (const [mine, { pairingUrl, subject }] of [
+        [host, invites[0]!],
+        [laptop, invites[1]!],
+      ] as const) {
         const app = AuthSessionId.make(`${mine.environmentId}-app`);
         sam.sessions.set(app, { sessionId: app, subject });
         const grant = yield* mine.colleagues.invite({
@@ -2013,22 +2023,31 @@ it.effect("a colleague who saved two machines of mine apart ends with one me onc
       }
       const [me, duplicate] = (yield* sam.colleagues.list).map(({ subject }) => subject).toSorted();
       assert.notStrictEqual(me, duplicate);
+      yield* host.revoke("guest-sam");
+      assert.deepStrictEqual(yield* environmentsOf(host), [
+        ["colleague:sam-env-sam", sam.environmentId],
+      ]);
 
       for (const [a, b] of [
         [host, laptop],
         [laptop, host],
       ] as const) {
-        a.labs = true;
         peerLink(a, b);
         yield* markMine(a, b);
       }
+      // Labs on only now, so the host pulls first. It relabels to the laptop's smaller label only
+      // once the laptop joined `me` at Sam.
+      host.labs = true;
+      laptop.labs = true;
       yield* host.personSync.syncNow;
       yield* laptop.personSync.syncNow;
+      yield* host.personSync.syncNow;
 
       assert.sameDeepMembers(yield* environmentsOf(sam), [
         [me, host.environmentId],
         [me, laptop.environmentId],
       ]);
+      assert.deepStrictEqual(yield* environmentsOf(host), [["colleague:sam", sam.environmentId]]);
       // Each machine of mine still reaches Sam, with the grant Sam now holds it by.
       for (const mine of [host, laptop]) {
         const [atSam] = yield* mine.colleagues.list;
