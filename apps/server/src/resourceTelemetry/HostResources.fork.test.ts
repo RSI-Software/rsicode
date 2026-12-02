@@ -62,15 +62,22 @@ const ioLevel = Effect.gen(function* () {
 
 // Host PSI counts any thread parked in an io_uring wait, such as an idle terminal's.
 describe("HostResources disk stall (RSI-1520)", () => {
-  it.effect("ignores a host-wide stall the agents slice does not share", () =>
+  it.effect.each([
+    {
+      name: "ignores a host-wide stall the agents slice does not share",
+      host: stalled,
+      agents: calm,
+      level: "none",
+    },
+    {
+      name: "warns when the agents slice itself stalls on disk",
+      host: calm,
+      agents: stalled,
+      level: "severe",
+    },
+  ])("$name", ({ host, agents, level }) =>
     Effect.gen(function* () {
-      expect(yield* ioLevel).toBe("none");
-    }).pipe(Effect.provide(linuxHost(stalled, calm))),
-  );
-
-  it.effect("warns when the agents slice itself stalls on disk", () =>
-    Effect.gen(function* () {
-      expect(yield* ioLevel).toBe("severe");
-    }).pipe(Effect.provide(linuxHost(calm, stalled))),
+      expect(yield* ioLevel).toBe(level);
+    }).pipe(Effect.provide(linuxHost(host, agents))),
   );
 });
