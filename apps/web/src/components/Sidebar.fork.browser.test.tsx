@@ -219,7 +219,16 @@ it("a card's cluster shows three faces then +N, and marks each mention on its se
 
   await expect.element(cluster).toBeVisible();
   expect(cluster.element().querySelectorAll("[data-state]")).toHaveLength(3);
-  expect(cluster.element().querySelector('[data-state="viewing"]')?.textContent).toBe("VV");
+  const viewer = (cluster: { element: () => Element }) =>
+    cluster.element().querySelector('[data-state="viewing"]');
+  expect(viewer(cluster)?.textContent).toBe("VV");
+  // Logins name my colleague machine `box`'s subjects: its `v` is vic, Alex's `v` is not.
+  expect(viewer(cluster)?.querySelector("[data-github-login]")).toBeNull();
+  const box = screen.card("Box thread").getByTestId("card-cluster");
+  await expect.element(box).toBeVisible();
+  expect(viewer(box)?.querySelector("[data-github-login]")?.getAttribute("data-github-login")).toBe(
+    "vic",
+  );
   await expect.element(cluster.getByText("+2", { exact: true })).toBeVisible();
   // One @ on Sam's face, one on the agent's slot, beside its icon.
   const badges = cluster.getByTestId("card-cluster-mention").elements();
@@ -234,22 +243,6 @@ it("a card's cluster shows three faces then +N, and marks each mention on its se
   await expect
     .element(screen.card("Alex's frozen copy").getByTestId("card-cluster"))
     .not.toBeInTheDocument();
-});
-
-it("a face takes its GitHub photo only on my colleague machine, whose subjects the logins name", async () => {
-  await using screen = await renderSidebar();
-  const viewer = (title: string) =>
-    screen
-      .card(title)
-      .getByTestId("card-cluster")
-      .element()
-      .querySelector('[data-state="viewing"]');
-
-  await expect.element(screen.card("Box thread").getByTestId("card-cluster")).toBeVisible();
-  expect(
-    viewer("Box thread")?.querySelector("[data-github-login]")?.getAttribute("data-github-login"),
-  ).toBe("vic");
-  expect(viewer("Alex's thread")?.querySelector("[data-github-login]")).toBeNull();
 });
 
 it("shared cards carry no mark; the hover card says who has it", async () => {
