@@ -1315,7 +1315,14 @@ const make = Effect.gen(function* () {
       here.their_subject !== null &&
       seen.theirSubject !== undefined &&
       seen.theirSubject < here.their_subject;
-    if (here?.subject === subject && !apartThere) return;
+    // A vouch moves this machine there to mine's subject, so a relabel here never takes the larger
+    // one: it waits until my other machine joins the smaller subject there.
+    const largerThere =
+      here !== undefined &&
+      here.their_subject !== null &&
+      seen.theirSubject !== undefined &&
+      seen.theirSubject > here.their_subject;
+    if ((here?.subject === subject && !apartThere) || largerThere) return;
     const issued = yield* issueGrant(subject, seen.name, linkBaseUrl);
     joining.set(issued.sessionId, seen.environmentId);
     const theirs = yield* ask(issued.grant).pipe(
