@@ -490,6 +490,8 @@ export const ColleagueGrantFork = Schema.Struct({
   name: Schema.optional(CollaboratorNameFork),
   /** The person the issuing server belongs to; a grouping key only, never proof. */
   person: Schema.optional(Schema.String),
+  /** Step 1 only: this grant's id on the issuing server, for the client to hand to `connect`. */
+  grantId: Schema.optional(Schema.String),
 });
 export type ColleagueGrantFork = typeof ColleagueGrantFork.Type;
 
@@ -520,7 +522,7 @@ export type ColleagueInviteLinkResultFork = typeof ColleagueInviteLinkResultFork
 export const ColleagueSaveInputFork = Schema.Struct({
   grant: ColleagueGrantFork,
   linkBaseUrl: Schema.optional(Schema.String),
-  /** The link's colleague invite; only an already saved colleague saves again without one. */
+  /** The link's colleague invite; it binds to the first machine that saves with it. */
   invite: Schema.optional(TrimmedNonEmptyString),
 });
 export type ColleagueSaveInputFork = typeof ColleagueSaveInputFork.Type;
@@ -539,6 +541,8 @@ export const ColleagueConnectInputFork = Schema.Struct({
   subject: Schema.String,
   name: CollaboratorNameFork,
   grant: ColleagueGrantFork,
+  /** Step 1's `grantId`; a server that keeps colleagues refuses a connect without it. */
+  grantId: Schema.optional(Schema.String),
 });
 export type ColleagueConnectInputFork = typeof ColleagueConnectInputFork.Type;
 

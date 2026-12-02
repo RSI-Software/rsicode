@@ -11,6 +11,7 @@ import { type ColleagueFork, EnvironmentId, WS_METHODS } from "@t3tools/contract
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import { useGT } from "gt-react";
 import { createElement, Fragment, useEffect, useRef, useState } from "react";
 
@@ -183,7 +184,12 @@ export function useSaveColleagueFork() {
       invited._tag === "Success"
         ? await save({
             environmentId: sharer,
-            input: { grant: invited.value, invite: colleagueInvite, ...linkBase(sharer) },
+            // Step 1's grant id stays with this side's server.
+            input: {
+              grant: Struct.omit(invited.value, ["grantId"]),
+              invite: colleagueInvite,
+              ...linkBase(sharer),
+            },
           })
         : invited;
     const unreachable = saved._tag === "Success" && saved.value.returnReachable === false;
@@ -197,6 +203,7 @@ export function useSaveColleagueFork() {
               subject: invited.value.subject,
               name: saved.value.name ?? name,
               grant: saved.value,
+              ...(invited.value.grantId === undefined ? {} : { grantId: invited.value.grantId }),
             },
           })
         : saved;
