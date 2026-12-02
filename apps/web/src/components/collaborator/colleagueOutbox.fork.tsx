@@ -39,8 +39,8 @@ import { m } from "~/i18n/messages";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { attachmentEnvironment } from "~/state/attachments";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
-import { useServerConfigs, useThreadShells } from "~/state/entities";
-import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
+import { useThreadShells } from "~/state/entities";
+import { useEnvironments } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import { useEnvironmentsWithScope } from "~/state/session";
 import { threadEnvironment } from "~/state/threads";
@@ -51,7 +51,7 @@ import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
-import { colleaguesAtom, colleaguesServedFork } from "~/state/colleagues.fork";
+import { colleagueHomeIdAtomFork, colleaguesAtom } from "~/state/colleagues.fork";
 import {
   copyColleagueAttachmentFork,
   uploadColleagueAttachmentFork,
@@ -210,12 +210,6 @@ function release(ids: ReadonlyArray<string>) {
   if (ids.filter((id) => held.delete(id)).length > 0) appAtomRegistry.set(heldAtom, held);
 }
 
-/** This app's own server, when it keeps saved colleagues and so their queue. */
-function useOutboxServer() {
-  const primary = usePrimaryEnvironmentId();
-  return colleaguesServedFork(useServerConfigs(), primary) ? primary : null;
-}
-
 function useOutbox(server: EnvironmentId | null) {
   const { data } = useEnvironmentQuery(
     server === null ? null : outboxFamily({ environmentId: server, input: {} }),
@@ -237,7 +231,7 @@ export function useColleagueOutboxFork(
     | null
     | undefined,
 ) {
-  const server = useOutboxServer();
+  const server = useAtomValue(colleagueHomeIdAtomFork);
   const { data: colleagues } = useEnvironmentQuery(server === null ? null : colleaguesAtom(server));
   const { environments } = useEnvironments();
   const queue = useAtomCommand(queueCommand, quiet);
@@ -435,7 +429,7 @@ export function QueuedForColleagueFork({
 
 /** Delivers queued messages as each colleague's environment connects; mounted once per app. */
 export function ColleagueOutboxFlushFork() {
-  const server = useOutboxServer();
+  const server = useAtomValue(colleagueHomeIdAtomFork);
   return server === null ? null : <OutboxFlush server={server} />;
 }
 

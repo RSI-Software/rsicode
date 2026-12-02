@@ -1,4 +1,4 @@
-// Fork-only (colleague-collab): saved colleagues on this app's own server, and the sync that keeps
+// Fork-only (colleague-collab): saved colleagues on my machines, and the sync that keeps
 // each colleague's environment in the catalog so their shares appear live. Mounted once by
 // `__root.tsx`; a server without the capability is never asked.
 import {
@@ -8,6 +8,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { type ColleagueFork, EnvironmentId, WS_METHODS } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
@@ -19,23 +20,26 @@ import { connectionAtomRuntime } from "~/connection/runtime";
 import { getLocalStorageItem, setLocalStorageItem } from "~/hooks/useLocalStorage";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
+  canSaveColleaguesFork,
+  chooseColleagueHomeFork,
   colleagueAttachFailuresAtomFork,
+  colleagueHomeAtomFork,
+  colleagueKeepersAtomFork,
   colleaguesAtom,
   colleaguesServedFork,
 } from "~/state/colleagues.fork";
-import { useServerConfigs } from "~/state/entities";
-import {
-  readPrimaryEnvironmentId,
-  useEnvironments,
-  usePrimaryEnvironmentId,
-} from "~/state/environments";
+import { useEnvironments } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import { environmentServerConfigsAtom } from "~/state/server";
-import { readPreparedConnection } from "~/state/session";
+import { environmentSession, readPreparedConnection } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { waitForAtomValue } from "~/state/waitForAtomValue";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { createColleagueAttacherFork } from "./colleagueAttach.fork";
+import {
+  ColleagueMachineDialogHostFork,
+  requestColleagueMachineFork,
+} from "./ColleagueMachineDialog.fork";
 import { ColleagueNameDialogHostFork } from "./ColleagueNameDialog.fork";
 import { ColleagueCopiesSyncFork } from "./colleagueCopy.fork";
 import { closeColleagueInboxFork } from "./colleagueInboxState.fork";
@@ -91,7 +95,7 @@ const linkBase = (environmentId: EnvironmentId) => {
 
 /**
  * Returns the accept that runs once a link with a colleague invite is paired: each server saves
- * the other as a colleague. A browser that is only the sharer's guest has no server of its own.
+ * the other as a colleague. With no machine of mine to keep them, it says why instead.
  */
 export function useSaveColleagueFork() {
   const gt = useGT();
@@ -104,16 +108,6 @@ export function useSaveColleagueFork() {
     colleagueInvite: string,
     name: string,
   ): Promise<void> => {
-    const own = readPrimaryEnvironmentId();
-    if (own === null || own === sharer) return;
-    if (!colleaguesServedFork(appAtomRegistry.get(environmentServerConfigsAtom), own)) return;
-    const sharerKnown = await waitForAtomValue({
-      registry: appAtomRegistry,
-      atom: environmentServerConfigsAtom,
-      predicate: (configs) => configs.has(sharer),
-      timeoutMs: SHARER_TIMEOUT_MS,
-    });
-    const configs = appAtomRegistry.get(environmentServerConfigsAtom);
     const fail = (description: string, canRetry = true) => {
       const toastId = toastManager.add(
         stackedThreadToast({
@@ -133,7 +127,44 @@ export function useSaveColleagueFork() {
         }),
       );
     };
-    if (!sharerKnown) return fail(gt`${{ name }} did not answer in time.`);
+    await waitForAtomValue({
+      registry: appAtomRegistry,
+      atom: colleagueHomeAtomFork,
+      predicate: (home) => home.kind !== "loading",
+      timeoutMs: SHARER_TIMEOUT_MS,
+    });
+    const home = appAtomRegistry.get(colleagueHomeAtomFork);
+    const own =
+      home.kind === "home"
+        ? home.environmentId
+        : home.kind === "choose"
+          ? await requestColleagueMachineFork(home.options)
+          : null;
+    // Canceled: the link is already paired, so Retry asks again instead of needing a new link.
+    if (own === undefined) return fail(gt("Pick a machine to keep them, then try again."));
+    if (home.kind === "choose" && own !== null) chooseColleagueHomeFork(own);
+    const sharerKnown = await waitForAtomValue({
+      registry: appAtomRegistry,
+      atom: environmentServerConfigsAtom,
+      predicate: (configs) => configs.has(sharer),
+      timeoutMs: SHARER_TIMEOUT_MS,
+    });
+    const configs = appAtomRegistry.get(environmentServerConfigsAtom);
+    if (own === null || own === sharer) {
+      return fail(
+        home.kind === "loading"
+          ? gt("Your machines did not answer in time.")
+          : gt(
+              "No machine of yours that keeps colleagues is connected. Connect one with full access.",
+            ),
+        home.kind === "loading",
+      );
+    }
+    const session = appAtomRegistry.get(environmentSession.sessionStateAtom(own));
+    if (!canSaveColleaguesFork(session)) {
+      return fail(gt("Saving colleagues needs full access to your machine."), false);
+    }
+    if (!sharerKnown) return fail(gt("{name} did not answer in time.", { name }));
     if (!colleaguesServedFork(configs, sharer)) {
       return fail(gt`${{ name }} runs a T3 Code version that cannot save colleagues.`, false);
     }
@@ -221,15 +252,21 @@ const startupColleagues = (() => {
     return new Map<string, ReadonlyArray<KnownColleagueFork>>();
   }
 })();
+// One per machine for the window's life: a remount after an outage keeps its last list.
+const reconcilers = new Map<EnvironmentId, ReturnType<typeof createColleagueReconcilerFork>>();
 const windowColleagueReconciler = (environmentId: EnvironmentId) => {
   const key = `${LAST_COLLEAGUES_PREFIX}${environmentId}`;
-  return createColleagueReconcilerFork(startupColleagues.get(key) ?? [], (list) => {
+  const existing = reconcilers.get(environmentId);
+  if (existing !== undefined) return existing;
+  const reconciler = createColleagueReconcilerFork(startupColleagues.get(key) ?? [], (list) => {
     try {
       setLocalStorageItem(key, list, LastColleagues);
     } catch {
       // Storage off: removals still apply live, only not across a reload.
     }
   });
+  reconcilers.set(environmentId, reconciler);
+  return reconciler;
 };
 
 function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
@@ -311,15 +348,17 @@ function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
  * does the dialog naming an invite's host.
  */
 export function ColleaguesAttachSyncFork() {
-  const primary = usePrimaryEnvironmentId();
-  const configs = useServerConfigs();
+  const keepers = useAtomValue(colleagueKeepersAtomFork);
   return createElement(
     Fragment,
     null,
     createElement(ColleagueCopiesSyncFork),
     createElement(ColleagueNameDialogHostFork),
-    primary === null || !colleaguesServedFork(configs, primary)
-      ? null
-      : createElement(AttachColleagues, { key: primary, environmentId: primary }),
+    createElement(ColleagueMachineDialogHostFork),
+    ...[...keepers]
+      .filter(([, keeps]) => keeps === "yes")
+      .map(([environmentId]) =>
+        createElement(AttachColleagues, { key: environmentId, environmentId }),
+      ),
   );
 }

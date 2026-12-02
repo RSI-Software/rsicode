@@ -49,7 +49,10 @@ import { useSearchableSetting } from "./settingsSearch";
 import { ConnectDeviceApprovalSettings } from "./ConnectDeviceApprovalSettings";
 import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
 import { FoldedSettingsSection } from "./FoldedSettingsSection";
-import { ColleaguesSettingsFork } from "../collaborator/ColleaguesSettings.fork"; // fork-hook: colleague-collab/colleagues-section-import
+import {
+  ColleaguesSettingsFork,
+  NoColleagueHomeNoticeFork,
+} from "../collaborator/ColleaguesSettings.fork"; // fork-hook: colleague-collab/colleagues-section-import
 import { EnvironmentsMap } from "./EnvironmentsMap";
 import { LinkedEnvironmentsSettings } from "./LinkedEnvironmentsSettings";
 import { addEnvironmentPrefillAtom } from "~/state/linkedThreadView";
@@ -1442,12 +1445,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             ) : null}
           </SettingsSection>
           {/* fork-hook: colleague-collab/colleagues-section */}
-          {canReadAccess ? (
-            <ColleaguesSettingsFork
-              environmentId={accessEnvironmentId}
-              canRemove={canWriteAccess}
-            />
-          ) : null}
+          <ColleaguesSettingsFork environmentId={accessEnvironmentId} canRemove={canWriteAccess} />
           {/* fork-hook-end */}
 
           {canReadAccess || canWriteAccess ? (
@@ -1806,6 +1804,9 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
           />
         </SettingsSection>
       )}
+      {/* fork-hook: colleague-collab/colleagues-no-environment */}
+      {accessEnvironmentId === null ? <NoColleagueHomeNoticeFork /> : null}
+      {/* fork-hook-end */}
     </>
   );
 
