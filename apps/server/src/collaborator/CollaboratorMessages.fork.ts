@@ -438,12 +438,22 @@ export const makeCollaboratorMessages = Effect.fn("makeCollaboratorMessages")(fu
     yield* reload.pipe(Effect.mapError(failed(thread, "read-messages")));
   });
 
+  /**
+   * A merged duplicate's messages go to the subject it merged into. Outside the lock: its caller's
+   * transaction holds the database, which a locked submit may be waiting for.
+   */
+  const move = Effect.fnUntraced(function* (from: string, to: string) {
+    yield* sql`UPDATE fork_collaborator_messages SET subject = ${to} WHERE subject = ${from}`;
+    yield* reload;
+  });
+
   return {
     /** Runs `effect` alone; `submit` and `drop` run only inside it, with the share check. */
     exclusive: lock,
     submit,
     resolve,
     drop,
+    move,
     /** The messages a session may see, re-emitted whenever any changes or `access` emits. */
     visible: (
       visibleTo: (message: CollaboratorMessageFork) => Effect.Effect<boolean>,

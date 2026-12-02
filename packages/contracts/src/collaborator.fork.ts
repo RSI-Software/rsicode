@@ -860,6 +860,65 @@ export const COLLEAGUE_FORGET_ROUTE_FORK = "/api/fork/colleague/forget";
 export const COLLEAGUE_NAME_ROUTE_FORK = "/api/fork/colleague/name";
 
 /**
+ * A saved machine vouches for another machine of its owner's person: the body is that machine's
+ * grant for the called server, which probes it before filing it under the caller's subject.
+ */
+export const COLLEAGUE_ADD_MACHINE_ROUTE_FORK = "/api/fork/colleague/add-machine";
+/** Answers who a grant's token is on this server, so a vouched grant can be checked. */
+export const COLLEAGUE_PROBE_ROUTE_FORK = "/api/fork/colleague/probe";
+
+export const ColleagueAddMachineInputFork = Schema.Struct({ grant: ColleagueGrantFork });
+export type ColleagueAddMachineInputFork = typeof ColleagueAddMachineInputFork.Type;
+
+export const ColleagueProbeAnswerFork = Schema.Struct({
+  environmentId: EnvironmentId,
+  subject: Schema.String,
+  /** The machine a join minted the grant for; null for any other token. */
+  recipient: Schema.NullOr(EnvironmentId),
+});
+
+/**
+ * One of my machines asks another, over a full-access peer link both ways, for its person and the
+ * colleague machines it holds. The body names the caller; the link already acts as this user.
+ */
+export const PERSON_SYNC_ROUTE_FORK = "/api/fork/person/sync";
+/** One of my machines asks another to carry its grant to a colleague machine saved there. */
+export const PERSON_VOUCH_ROUTE_FORK = "/api/fork/person/vouch";
+
+/** A colleague machine as one of my machines holds it. */
+export const ColleagueMachineFork = Schema.Struct({
+  subject: Schema.String,
+  name: Schema.String,
+  environmentId: EnvironmentId,
+  savedAt: IsoDateTime,
+  /** The subject that colleague's server holds this machine under; absent while unknown. */
+  theirSubject: Schema.optional(Schema.String),
+});
+export type ColleagueMachineFork = typeof ColleagueMachineFork.Type;
+
+export const PersonSyncInputFork = Schema.Struct({ environmentId: EnvironmentId });
+export const PersonSyncAnswerFork = Schema.Struct({
+  environmentId: EnvironmentId,
+  person: Schema.String,
+  machines: Schema.Array(ColleagueMachineFork),
+  /** Where this machine reaches the caller: behind a proxy, the caller cannot tell its own. */
+  url: Schema.NullOr(Schema.String),
+});
+export const PersonVouchInputFork = Schema.Struct({
+  environmentId: EnvironmentId,
+  /** The colleague machine to carry the grant to. */
+  colleague: EnvironmentId,
+  grant: ColleagueGrantFork,
+});
+
+/** Marks a linked environment as this user's own machine, or takes the mark back. */
+export const ColleagueMarkMineInputFork = Schema.Struct({
+  environmentId: EnvironmentId,
+  mine: Schema.Boolean,
+});
+export type ColleagueMarkMineInputFork = typeof ColleagueMarkMineInputFork.Type;
+
+/**
  * The caller's name on the way in; the answering server's on the way back. An absent login means
  * none is linked, which is all an older server can say.
  */
@@ -868,6 +927,8 @@ export const ColleagueNameFork = Schema.Struct({
   githubLogin: Schema.optional(GitHubLoginFork),
   /** The person the sending server belongs to; a grouping key only, never proof. */
   person: Schema.optional(Schema.String),
+  /** In an answer: the subject the answering server holds the caller under. */
+  subject: Schema.optional(Schema.String),
 });
 export type ColleagueNameFork = typeof ColleagueNameFork.Type;
 

@@ -2,10 +2,15 @@
 // The caller's subject is the colleague; nothing in the body names anyone.
 import {
   AuthOrchestrationReadScope,
+  COLLEAGUE_ADD_MACHINE_ROUTE_FORK,
   COLLEAGUE_FORGET_ROUTE_FORK,
   COLLEAGUE_NAME_ROUTE_FORK,
   COLLEAGUE_PAIR_CLIENT_ROUTE_FORK,
+  COLLEAGUE_PROBE_ROUTE_FORK,
   COLLEAGUE_THREAD_ROUTE_FORK,
+  ColleagueAddMachineInputFork,
+  ColleagueGrantFork,
+  ColleagueNotInvitedErrorFork,
   COLLEAGUE_THREADS_ROUTE_FORK,
   type ColleagueErrorFork,
   ColleagueNameFork,
@@ -21,6 +26,10 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ColleagueThreadReads from "./ColleagueThreadReads.fork.ts";
 import * as Colleagues from "./Colleagues.fork.ts";
+import * as PersonSync from "./PersonSync.fork.ts";
+import { isCollaboratorSubject } from "./collaboratorSubject.fork.ts";
+
+const encodeGrant = Schema.encodeSync(ColleagueGrantFork);
 
 const json = (body: unknown, status = 200) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
@@ -126,8 +135,22 @@ const readRoute = <I, A>(
   );
 
 export const routeLayerFork = Layer.mergeAll(
+  PersonSync.routeLayerFork,
   route(COLLEAGUE_PAIR_CLIENT_ROUTE_FORK, (colleagues, session) =>
     colleagues.issueClientPairing(session),
+  ),
+  route(COLLEAGUE_PROBE_ROUTE_FORK, (colleagues, session) =>
+    isCollaboratorSubject(session.subject)
+      ? colleagues.probe(session)
+      : Effect.fail(new ColleagueNotInvitedErrorFork()),
+  ),
+  route(COLLEAGUE_ADD_MACHINE_ROUTE_FORK, (colleagues, session, request) =>
+    request.json.pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(ColleagueAddMachineInputFork)),
+      Effect.mapError(() => new ColleagueNotInvitedErrorFork()),
+      Effect.flatMap((input) => colleagues.addMachine(session, input)),
+      Effect.map(encodeGrant),
+    ),
   ),
   route(COLLEAGUE_FORGET_ROUTE_FORK, (colleagues, session) => colleagues.forget(session)),
   // A name that does not decode is no name: the caller still hears this side's.
