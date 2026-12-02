@@ -101,9 +101,8 @@ vi.mock(import("./collaborator/PersonAvatar.fork"), async (original) => {
 vi.mock(import("../state/colleagues.fork"), async (original) => ({
   ...(await original()),
   colleagueNamesAtomFork: Atom.make(new Map([[EnvironmentId.make("alex"), "Alex"]])),
-  // With Local off, my colleagues live on `box`: its subject `v` is not the person Alex's server calls `v`.
-  colleagueListHomeIdAtomFork: Atom.make(EnvironmentId.make("box")),
-  colleagueGitHubLoginsAtomFork: Atom.make(new Map([["v", "vic"]])),
+  // Each machine of mine has its own subjects: `box` lists Vic as `v`; Alex's server's `v` is someone else.
+  colleagueGitHubLoginsAtomFork: Atom.make(new Map([["box\nv", "vic"]])),
   colleaguesServedFork: () => true,
   colleaguesAtom: () =>
     Atom.make(
@@ -222,7 +221,7 @@ it("a card's cluster shows three faces then +N, and marks each mention on its se
   const viewer = (cluster: { element: () => Element }) =>
     cluster.element().querySelector('[data-state="viewing"]');
   expect(viewer(cluster)?.textContent).toBe("VV");
-  // Logins name my colleague machine `box`'s subjects: its `v` is vic, Alex's `v` is not.
+  // Logins name the subjects of `box`, a machine of mine: its `v` is vic, Alex's `v` is not.
   expect(viewer(cluster)?.querySelector("[data-github-login]")).toBeNull();
   const box = screen.card("Box thread").getByTestId("card-cluster");
   await expect.element(box).toBeVisible();
