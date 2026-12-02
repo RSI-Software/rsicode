@@ -11,6 +11,11 @@ export interface ColleagueShareTargetFork {
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
+/** One entry per person: a server lists each of their machines under one subject. */
+const onePerPerson = (colleagues: ReadonlyArray<ColleagueFork>) => [
+  ...new Map(colleagues.map((colleague) => [colleague.subject, colleague])).values(),
+];
+
 const isIn = (people: ReadonlyArray<CollaboratorFork>) => (person: CollaboratorFork) =>
   people.some((other) => other.subject === person.subject);
 
@@ -19,7 +24,7 @@ export function colleagueShareTargets(
   sharedWith: ReadonlyArray<CollaboratorFork>,
 ): ReadonlyArray<ColleagueShareTargetFork> {
   const shared = isIn(sharedWith);
-  return colleagues
+  return onePerPerson(colleagues)
     .map(({ subject, name }) => ({ subject, name, shared: shared({ subject, name }) }))
     .toSorted(byName);
 }
@@ -35,7 +40,9 @@ export function shareSuggestions(
   const shared = isIn(shares.sharedWith);
   const colleague = isIn(colleagues);
   return {
-    colleagues: colleagues.filter((person) => !shared(person)).toSorted(byName),
+    colleagues: onePerPerson(colleagues)
+      .filter((person) => !shared(person))
+      .toSorted(byName),
     sharedBefore: shares.collaborators.filter((person) => !shared(person) && !colleague(person)),
   };
 }

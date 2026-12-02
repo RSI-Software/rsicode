@@ -22649,13 +22649,6 @@
   "0ebccc7a0bbf6493": "Ein Link, der euch gegenseitig als Kollegen speichert. Er teilt keinen Thread.",
   "955e87ad6103efbc": "Kollegen-Einladungslink",
   "98535236393edd3b": "Ihr Rechner hat nicht geantwortet.",
-  "92f6264d039a8b69": [
-    ["name"],
-    " entfernen?\nDiese Person verliert jeden mit ihr geteilten Thread, und ihr Rechner vergisst deinen."
-  ],
-  "79e226c7681cf2c9": [["name"], " auf beiden Rechnern entfernt"],
-  "5bb4fc9e8e840958": ["Hier entfernt; der Rechner von ", ["name"], " war nicht erreichbar"],
-  "239162b3a55504ff": "Der Zugriff hier ist beendet. Der andere Rechner führt dich noch.",
   "aa5f8fedf4019675": [["name"], " → du"],
   "f731bef72ca95d99": ["Du → ", ["name"]],
   "33536faf24cfae41": "Nichts mit dieser Person geteilt",
@@ -22786,7 +22779,6 @@
   "946ade4965446f01": "Zum Verbinden mit Kollegen brauchst du vollen Zugriff auf diesen Rechner.",
   "f89e9068d31035b0": "Diese App erreicht diesen Rechner nicht oder kann seine Kollegen nicht lesen.",
   "6a80f3a09295fb1c": "Neue Kollegen hier speichern",
-  "ca9c4901e760bdfd": "Neue Kollegen und dein Kollegen-Posteingang nutzen einen deiner Rechner.",
   "239cc55d0f32eb63": "Diesen Rechner verwenden",
   "f991d7ef25b2894b": "Kollegen werden geladen…",
   "b148d7136141f428": "Kein Rechner von dir, der Kollegen speichert, ist verbunden. Verbinde einen mit vollem Zugriff.",
@@ -22803,5 +22795,32 @@
   "375503bb9855e7d5": ["Deine Kollegen konnten nicht geladen werden: ", ["error"]],
   "272ea2df723bf64f": "Wähle einen Rechner, der sie behält, und versuche es dann erneut.",
   "a333a601374a1a11": "Deine Rechner haben nicht rechtzeitig geantwortet.",
-  "e4f371d8f09c18d0": "Zum Speichern von Kollegen brauchst du vollen Zugriff auf deinen Rechner."
+  "e4f371d8f09c18d0": "Zum Speichern von Kollegen brauchst du vollen Zugriff auf deinen Rechner.",
+  "a25c5c6260be1da6": ["Du → ", ["name"], " (", ["machine"], ")"],
+  "93192586e6f2beab": [
+    ["name"],
+    " von diesem Rechner entfernen?\nDiese Person verliert jeden Thread, den er mit ihr teilt, auf allen ihren Rechnern, und jeder wird gebeten, ihn zu vergessen. Deine anderen Rechner, die ",
+    ["name"],
+    " gespeichert haben, teilen weiter, bis du ",
+    ["name"],
+    " auch dort entfernst."
+  ],
+  "61eb4b3061c7057d": [["name"], " entfernt"],
+  "578be8bd46845ebd": "Ihre Rechner, die geantwortet haben, haben dich ebenfalls vergessen.",
+  "eae57913e137282e": ["Hier entfernt; kein Gerät von ", ["name"], " hat es bestätigt"],
+  "3c5e5eb9177956aa": "Ihr Zugriff hier ist beendet. Ihre Geräte listen dich vielleicht noch.",
+  "559ed569d865be93": "Neue Kollegen werden auf einem deiner Rechner gespeichert.",
+  "b472a0c87554259f": ["Zugriff für einen Rechner von ", ["name"], " entfernt"],
+  "9cf1e0289d924425": [["name"], " bleibt auf den anderen Rechnern Kollegin oder Kollege."],
+  "d74e38ffba922d90": [["target"], " nur auf ", ["source"], " als deins markiert"],
+  "1ffaa1098e017461": [
+    "Öffne auf ",
+    ["target"],
+    " die verknüpften Umgebungen und markiere auch ",
+    ["source"],
+    " als deins."
+  ],
+  "8d8843e389ad7655": [["target"], " ist mein Rechner"],
+  "7a9f012d1991e03e": [["target"], " markiert ", ["source"], " noch nicht als deins."],
+  "340cc84f2e30b134": "Gegenseitig markiert und in beide Richtungen mit vollem Zugriff verknüpft, teilen beide Rechner deine Kollegen."
 }
