@@ -2,28 +2,10 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-const mocks = vi.hoisted(() => ({
-  servers: [] as Array<{
-    host: string;
-    port: number;
-    url: string;
-    requestedUrl: string;
-    processName: string | null;
-    pid: number | null;
-    terminal: null;
-    source: "scanner";
-  }>,
-}));
-
 vi.mock("./useDiscoveredLocalServers", () => ({
-  useDiscoveredLocalServers: () => mocks.servers,
+  useDiscoveredLocalServers: () => [],
 }));
-vi.mock("gt-react", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("gt-react")>()),
-  T: ({ children }: { children: React.ReactNode }) => children,
-  useGT: () => (text: string) => text,
-  useMessages: () => (text: string) => text,
-}));
+vi.mock("gt-react", () => import("gt-react/testing"));
 vi.mock("./PreviewFaviconIcon", () => ({
   PreviewFaviconIcon: () => <span data-favicon-icon />,
 }));
@@ -35,7 +17,6 @@ const threadRef = { environmentId, threadId: ThreadId.make("thread-1") };
 
 describe("PreviewEmptyState", () => {
   it("renders project and global bookmarks before recent history", () => {
-    mocks.servers = [];
     const html = renderToStaticMarkup(
       <PreviewEmptyState
         threadRef={threadRef}
