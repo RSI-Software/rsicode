@@ -1,6 +1,8 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
+  type ClientSettings,
   type CollaboratorMentionFork,
+  DEFAULT_CLIENT_SETTINGS,
   EnvironmentId,
   ProjectId,
   ProviderDriverKind,
@@ -13,11 +15,13 @@ import { expect, it, vi } from "vite-plus/test";
 import "~/index.css";
 
 import { render } from "../../test/render";
+import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { AppAtomRegistryProvider } from "../rpc/atomRegistry";
 import { useProjects, useQuietThreadShells } from "../state/entities";
+import { useThreadGroupStoreFork } from "../state/threadGroups";
 import { makeThreadFixture } from "../test-fixtures";
 import type { Project } from "../types";
 import Sidebar from "./Sidebar";
@@ -117,7 +121,14 @@ function project(environmentId: string, teamFork?: true): Project {
   };
 }
 
-async function renderSidebar() {
+function withSettings(stack: DisposableStack, settings: Partial<ClientSettings>) {
+  const previous = getClientSettings();
+  stack.defer(() => __setClientSettingsForTests(previous));
+  __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, ...settings });
+}
+
+/** `working` marks one thread as working on its host. */
+async function renderSidebar({ working }: { working?: string } = {}) {
   const projects = [
     ...["mine", "alex", "guest"].map((id) => project(id)),
     project("alex", true),
@@ -160,7 +171,7 @@ async function renderSidebar() {
     },
     thread("guest", "Guest link thread", "send"),
     { ...thread("alex", "Alex's frozen copy", "frozen"), id: ThreadId.make("thread-alex-frozen") },
-  ];
+  ].map((shell) => (shell.title === working ? { ...shell, remoteWorking: true } : shell));
   const routeThreadRef = { environmentId: threads[0]!.environmentId, threadId: threads[0]!.id };
   vi.mocked(useProjects).mockReturnValue(projects);
   vi.mocked(useQuietThreadShells).mockReturnValue(threads);
@@ -257,4 +268,50 @@ it("Shared lists a thread I shared out, without my drafts; All lists everything"
   await view("All");
   await expect.element(card("Alex's team thread")).toBeVisible();
   await expect.element(card("My thread")).toBeVisible();
+});
+
+it("a compact group card keeps its colleague cluster", async () => {
+  const groups = useThreadGroupStoreFork.getState();
+  using stack = new DisposableStack();
+  stack.defer(() => useThreadGroupStoreFork.setState(groups, true));
+  useThreadGroupStoreFork.setState({
+    threadGroups: [
+      {
+        id: "alex:group",
+        title: "Alex's group",
+        threadIds: ["alex:thread-alex-frozen", "alex:thread-alex"],
+        collapsed: false,
+        parentThreadId: "alex:thread-alex-frozen",
+      },
+    ],
+  });
+  // A working member under a quiet parent stays in the inbox as a compact card.
+  await using screen = await renderSidebar({ working: "Alex's thread" });
+
+  const cluster = screen.card("Alex's thread").getByTestId("card-cluster");
+  await expect.element(cluster).toBeVisible();
+  // The cluster stands in for the provider icon, so hiding Provider hides it here too.
+  withSettings(stack, { sidebarRowLayout: { hidden: ["agents"] } });
+  await expect.element(cluster).not.toBeInTheDocument();
+});
+
+it("with Environment hidden, the cluster keeps its line under the title", async () => {
+  using stack = new DisposableStack();
+  withSettings(stack, { sidebarRowLayout: { hidden: ["environment"] } });
+  await using screen = await renderSidebar();
+  const card = screen.card("Alex's thread");
+  const cluster = card.getByTestId("card-cluster");
+
+  await expect.element(cluster).toBeVisible();
+  const titleBottom = card.getByText("Alex's thread").element().getBoundingClientRect().bottom;
+  expect(cluster.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(titleBottom);
+});
+
+it("a folder row says who is there, as a card does", async () => {
+  using stack = new DisposableStack();
+  withSettings(stack, { boringSidebarEnabled: true });
+  await using screen = await renderSidebar();
+  const row = screen.getByTestId("sidebar-row-folder").filter({ hasText: "Alex's thread" }).first();
+
+  await expect.element(row).toHaveAccessibleDescription(/Sam Patel mentioned you/);
 });
