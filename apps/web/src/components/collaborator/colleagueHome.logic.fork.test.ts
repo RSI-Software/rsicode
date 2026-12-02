@@ -40,9 +40,12 @@ describe("pickColleagueHomeFork", () => {
   it("loads rather than denies while a session has not answered", () => {
     expect(
       pickColleagueHomeFork({
-        chosen: null,
+        chosen: laptop,
         local: desktop,
-        keepers: keepers([[desktop, "pending"]]),
+        keepers: keepers([
+          [laptop, "pending"],
+          [desktop, "yes"],
+        ]),
       }),
     ).toEqual({ kind: "loading" });
     expect(

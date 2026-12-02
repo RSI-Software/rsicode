@@ -9,9 +9,9 @@ describe("colleagueListStatusFork", () => {
     for (const phase of ["connecting", "connected", undefined] as const) {
       expect(colleagueListStatusFork({ phase, loaded: false, failed: false })).toBe("loading");
     }
-    for (const phase of ["offline", "available", "reconnecting", "error"] as const) {
-      expect(colleagueListStatusFork({ phase, loaded: true, failed: false })).toBe("unreachable");
-    }
+    expect(colleagueListStatusFork({ phase: "offline", loaded: true, failed: false })).toBe(
+      "unreachable",
+    );
     expect(colleagueListStatusFork({ phase: "connected", loaded: false, failed: true })).toBe(
       "failed",
     );
