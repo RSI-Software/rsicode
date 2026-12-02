@@ -23998,14 +23998,6 @@
   "0ebccc7a0bbf6493": "Link, który zapisuje was nawzajem jako kolegów. Nie udostępnia żadnego wątku.",
   "955e87ad6103efbc": "Link z zaproszeniem dla kolegi",
   "98535236393edd3b": "Ich komputer nie odpowiedział.",
-  "92f6264d039a8b69": [
-    "Usunąć ",
-    ["name"],
-    "?\nTa osoba straci wszystkie udostępnione jej wątki, a jej komputer zapomni Twój."
-  ],
-  "79e226c7681cf2c9": ["Usunięto ", ["name"], " na obu komputerach"],
-  "5bb4fc9e8e840958": ["Usunięto tutaj; komputer ", ["name"], " był nieosiągalny"],
-  "239162b3a55504ff": "Ich dostęp tutaj się zakończył. Ich komputer nadal Cię wyświetla.",
   "aa5f8fedf4019675": [["name"], " → Ty"],
   "f731bef72ca95d99": ["Ty → ", ["name"]],
   "33536faf24cfae41": "Nic im nie udostępniono",
@@ -24132,7 +24124,6 @@
   "946ade4965446f01": "Łączenie ze współpracownikami wymaga pełnego dostępu do tej maszyny.",
   "f89e9068d31035b0": "Ta aplikacja nie łączy się z tą maszyną lub nie może odczytać jej współpracowników.",
   "6a80f3a09295fb1c": "Zapisuj tu nowych współpracowników",
-  "ca9c4901e760bdfd": "Nowi współpracownicy i skrzynka współpracowników korzystają z jednej z Twoich maszyn.",
   "239cc55d0f32eb63": "Użyj tego komputera",
   "f991d7ef25b2894b": "Wczytywanie współpracowników…",
   "b148d7136141f428": "Żaden twój komputer przechowujący współpracowników nie jest połączony. Połącz jeden z pełnym dostępem.",
@@ -24150,5 +24141,33 @@
   "375503bb9855e7d5": ["Nie udało się wczytać współpracowników: ", ["error"]],
   "272ea2df723bf64f": "Wybierz maszynę, która ich zachowa, i spróbuj ponownie.",
   "a333a601374a1a11": "Twoje komputery nie odpowiedziały na czas.",
-  "e4f371d8f09c18d0": "Zapisywanie współpracowników wymaga pełnego dostępu do Twojej maszyny."
+  "e4f371d8f09c18d0": "Zapisywanie współpracowników wymaga pełnego dostępu do Twojej maszyny.",
+  "a25c5c6260be1da6": ["Ty → ", ["name"], " (", ["machine"], ")"],
+  "93192586e6f2beab": [
+    "Usunąć ",
+    ["name"],
+    " z tego komputera?\nTa osoba straci wszystkie wątki, które ten komputer jej udostępnia, na każdym swoim komputerze, a każdy z nich zostanie poproszony o zapomnienie go. Twoje inne komputery, które zapisały ",
+    ["name"],
+    ", udostępniają dalej, dopóki nie usuniesz ",
+    ["name"],
+    " także tam."
+  ],
+  "61eb4b3061c7057d": ["Usunięto ", ["name"]],
+  "578be8bd46845ebd": "Jej komputery, które odpowiedziały, też Cię zapomniały.",
+  "eae57913e137282e": ["Usunięto tutaj; żadna maszyna ", ["name"], " tego nie potwierdziła"],
+  "3c5e5eb9177956aa": "Ich dostęp tutaj się zakończył. Ich maszyny mogą nadal cię wyświetlać.",
+  "559ed569d865be93": "Nowi współpracownicy są zapisywani na jednej z Twoich maszyn.",
+  "b472a0c87554259f": ["Usunięto dostęp dla jednego z komputerów ", ["name"]],
+  "9cf1e0289d924425": [["name"], " nadal jest kolegą na pozostałych komputerach."],
+  "d74e38ffba922d90": ["Oznaczono ", ["target"], " jako twoją tylko na ", ["source"]],
+  "1ffaa1098e017461": [
+    "Na ",
+    ["target"],
+    " otwórz Połączone środowiska i oznacz też ",
+    ["source"],
+    " jako twoją."
+  ],
+  "8d8843e389ad7655": [["target"], " to moja maszyna"],
+  "7a9f012d1991e03e": [["target"], " nie oznacza jeszcze ", ["source"], " jako twojej."],
+  "340cc84f2e30b134": "Oznaczone nawzajem i połączone z pełnym dostępem w obie strony, obie maszyny dzielą twoich współpracowników."
 }

@@ -382,7 +382,7 @@ function AttachColleagues() {
       if (person.machines.some((machine) => warnedSaves.delete(machine.environmentId))) continue;
       toastManager.add({
         type: "success",
-        title: gt("Saved {name} as a colleague", { name: person.name }),
+        title: gt`Saved ${{ name: person.name }} as a colleague`,
         description: gt`Threads you share with each other now appear without a new link.`,
       });
     }
@@ -416,15 +416,13 @@ function AttachColleagues() {
           survivor !== undefined
             ? {
                 type: "info",
-                title: gt("Removed access for one of {name}'s machines", { name: colleague.name }),
-                description: gt("{name} is still a colleague on their other machines.", {
-                  name: colleague.name,
-                }),
+                title: gt`Removed access for one of ${{ name: colleague.name }}'s machines`,
+                description: gt`${{ name: colleague.name }} is still a colleague on their other machines.`,
               }
             : {
                 type: "info",
-                title: gt("{name} is no longer a colleague", { name: colleague.name }),
-                description: gt("Threads shared between you are gone from this app."),
+                title: gt`${{ name: colleague.name }} is no longer a colleague`,
+                description: gt`Threads shared between you are gone from this app.`,
               },
         );
       },

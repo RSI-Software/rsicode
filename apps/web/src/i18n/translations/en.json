@@ -22078,14 +22078,6 @@
   "0ebccc7a0bbf6493": "A link that saves you as each other's colleagues. It shares no thread.",
   "955e87ad6103efbc": "Colleague invite link",
   "98535236393edd3b": "Their machine did not answer.",
-  "92f6264d039a8b69": [
-    "Remove ",
-    ["name"],
-    "?\nThey lose every thread shared with them, and their machine forgets yours."
-  ],
-  "79e226c7681cf2c9": ["Removed ", ["name"], " on both machines"],
-  "5bb4fc9e8e840958": ["Removed here; ", ["name"], "'s machine was unreachable"],
-  "239162b3a55504ff": "Their access here has ended. Their machine still lists you.",
   "aa5f8fedf4019675": [["name"], " → you"],
   "f731bef72ca95d99": ["You → ", ["name"]],
   "33536faf24cfae41": "Nothing shared with them",
@@ -22210,7 +22202,6 @@
   "946ade4965446f01": "Connecting to colleagues needs full access to this machine.",
   "f89e9068d31035b0": "This app cannot reach this machine or read its colleagues.",
   "6a80f3a09295fb1c": "Save new colleagues here",
-  "ca9c4901e760bdfd": "New colleagues and your colleague inbox use one of your machines.",
   "239cc55d0f32eb63": "Use this machine",
   "f991d7ef25b2894b": "Loading colleagues…",
   "b148d7136141f428": "No machine of yours that keeps colleagues is connected. Connect one with full access.",
@@ -22228,5 +22219,31 @@
   "375503bb9855e7d5": ["Could not load your colleagues: ", ["error"]],
   "272ea2df723bf64f": "Pick a machine to keep them, then try again.",
   "a333a601374a1a11": "Your machines did not answer in time.",
-  "e4f371d8f09c18d0": "Saving colleagues needs full access to your machine."
+  "e4f371d8f09c18d0": "Saving colleagues needs full access to your machine.",
+  "a25c5c6260be1da6": ["You → ", ["name"], " (", ["machine"], ")"],
+  "93192586e6f2beab": [
+    "Remove ",
+    ["name"],
+    " from this machine?\nThey lose every thread it shares with them, on every machine of theirs, and each one is asked to forget it. Your other machines that saved ",
+    ["name"],
+    " keep sharing until you remove them there too."
+  ],
+  "61eb4b3061c7057d": ["Removed ", ["name"]],
+  "578be8bd46845ebd": "Their machines that answered forgot you too.",
+  "eae57913e137282e": ["Removed here; no machine of ", ["name"], "'s confirmed"],
+  "3c5e5eb9177956aa": "Their access here has ended. Their machines may still list you.",
+  "559ed569d865be93": "New colleagues are saved on one of your machines.",
+  "b472a0c87554259f": ["Removed access for one of ", ["name"], "'s machines"],
+  "9cf1e0289d924425": [["name"], " is still a colleague on their other machines."],
+  "d74e38ffba922d90": ["Marked ", ["target"], " as yours on ", ["source"], " only"],
+  "1ffaa1098e017461": [
+    "On ",
+    ["target"],
+    ", open Linked environments and mark ",
+    ["source"],
+    " as yours too."
+  ],
+  "8d8843e389ad7655": [["target"], " is my machine"],
+  "7a9f012d1991e03e": [["target"], " does not mark ", ["source"], " as yours yet."],
+  "340cc84f2e30b134": "Marked on each other with full access both ways, both machines share your colleagues."
 }

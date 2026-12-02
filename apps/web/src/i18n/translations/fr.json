@@ -22490,14 +22490,6 @@
   "0ebccc7a0bbf6493": "Un lien qui vous enregistre comme collègues l’un de l’autre. Il ne partage aucun fil.",
   "955e87ad6103efbc": "Lien d’invitation de collègue",
   "98535236393edd3b": "Sa machine n'a pas répondu.",
-  "92f6264d039a8b69": [
-    "Retirer ",
-    ["name"],
-    " ?\nCette personne perd tous les fils partagés, et sa machine oublie la vôtre."
-  ],
-  "79e226c7681cf2c9": ["Retiré des deux machines : ", ["name"]],
-  "5bb4fc9e8e840958": ["Retiré ici ; la machine de ", ["name"], " était injoignable"],
-  "239162b3a55504ff": "Son accès ici a pris fin. Sa machine vous liste encore.",
   "aa5f8fedf4019675": [["name"], " → vous"],
   "f731bef72ca95d99": ["Vous → ", ["name"]],
   "33536faf24cfae41": "Rien de partagé",
@@ -22630,7 +22622,6 @@
   "946ade4965446f01": "Se connecter aux collègues demande un accès complet à cette machine.",
   "f89e9068d31035b0": "Cette app ne peut pas joindre cette machine ni lire ses collègues.",
   "6a80f3a09295fb1c": "Enregistrer les nouveaux collègues ici",
-  "ca9c4901e760bdfd": "Les nouveaux collègues et ta boîte des collègues utilisent une de tes machines.",
   "239cc55d0f32eb63": "Utiliser cette machine",
   "f991d7ef25b2894b": "Chargement des collègues…",
   "b148d7136141f428": "Aucune de tes machines qui garde des collègues n'est connectée. Connectes-en une avec un accès complet.",
@@ -22648,5 +22639,31 @@
   "375503bb9855e7d5": ["Impossible de charger vos collègues : ", ["error"]],
   "272ea2df723bf64f": "Choisis une machine qui les garde, puis réessaie.",
   "a333a601374a1a11": "Tes machines n'ont pas répondu à temps.",
-  "e4f371d8f09c18d0": "Enregistrer des collègues demande un accès complet à ta machine."
+  "e4f371d8f09c18d0": "Enregistrer des collègues demande un accès complet à ta machine.",
+  "a25c5c6260be1da6": ["Vous → ", ["name"], " (", ["machine"], ")"],
+  "93192586e6f2beab": [
+    "Retirer ",
+    ["name"],
+    " de cette machine ?\nCette personne perd tous les fils que cette machine partage avec elle, sur chacune de ses machines, et chacune est invitée à l’oublier. Vos autres machines qui ont enregistré ",
+    ["name"],
+    " continuent de partager jusqu’à ce que vous le retiriez là aussi."
+  ],
+  "61eb4b3061c7057d": ["Retiré : ", ["name"]],
+  "578be8bd46845ebd": "Ses machines qui ont répondu vous ont aussi oublié.",
+  "eae57913e137282e": ["Retiré ici ; aucune machine de ", ["name"], " ne l'a confirmé"],
+  "3c5e5eb9177956aa": "Son accès ici a pris fin. Ses machines vous affichent peut-être encore.",
+  "559ed569d865be93": "Les nouveaux collègues sont enregistrés sur une de tes machines.",
+  "b472a0c87554259f": ["Accès retiré pour l’une des machines de ", ["name"]],
+  "9cf1e0289d924425": [["name"], " reste votre collègue sur ses autres machines."],
+  "d74e38ffba922d90": [["target"], " marquée comme la vôtre sur ", ["source"], " seulement"],
+  "1ffaa1098e017461": [
+    "Sur ",
+    ["target"],
+    ", ouvrez Environnements liés et marquez aussi ",
+    ["source"],
+    " comme la vôtre."
+  ],
+  "8d8843e389ad7655": [["target"], " est ma machine"],
+  "7a9f012d1991e03e": [["target"], " ne marque pas encore ", ["source"], " comme la vôtre."],
+  "340cc84f2e30b134": "Marquées l'une sur l'autre avec un accès complet dans les deux sens, les deux machines partagent vos collègues."
 }

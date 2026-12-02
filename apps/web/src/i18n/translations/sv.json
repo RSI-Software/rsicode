@@ -22242,14 +22242,6 @@
   "0ebccc7a0bbf6493": "En länk som sparar er som varandras kollegor. Den delar ingen tråd.",
   "955e87ad6103efbc": "Kollegainbjudningslänk",
   "98535236393edd3b": "Deras dator svarade inte.",
-  "92f6264d039a8b69": [
-    "Ta bort ",
-    ["name"],
-    "?\nPersonen förlorar alla delade trådar, och deras dator glömmer din."
-  ],
-  "79e226c7681cf2c9": [["name"], " borttagen på båda datorerna"],
-  "5bb4fc9e8e840958": ["Borttagen här; ", ["name"], "s dator gick inte att nå"],
-  "239162b3a55504ff": "Deras åtkomst här har upphört. Deras dator listar dig fortfarande.",
   "aa5f8fedf4019675": [["name"], " → du"],
   "f731bef72ca95d99": ["Du → ", ["name"]],
   "33536faf24cfae41": "Inget delat",
@@ -22374,7 +22366,6 @@
   "946ade4965446f01": "Att ansluta till kollegor kräver full åtkomst till den här maskinen.",
   "f89e9068d31035b0": "Appen når inte den här maskinen eller kan inte läsa dess kollegor.",
   "6a80f3a09295fb1c": "Spara nya kollegor här",
-  "ca9c4901e760bdfd": "Nya kollegor och din kollegeinkorg använder en av dina maskiner.",
   "239cc55d0f32eb63": "Använd den här datorn",
   "f991d7ef25b2894b": "Läser in kollegor…",
   "b148d7136141f428": "Ingen av dina datorer som håller kollegor är ansluten. Anslut en med full åtkomst.",
@@ -22392,5 +22383,33 @@
   "375503bb9855e7d5": ["Kunde inte läsa in dina kollegor: ", ["error"]],
   "272ea2df723bf64f": "Välj en maskin som sparar dem och försök igen.",
   "a333a601374a1a11": "Dina datorer svarade inte i tid.",
-  "e4f371d8f09c18d0": "Att spara kollegor kräver full åtkomst till din maskin."
+  "e4f371d8f09c18d0": "Att spara kollegor kräver full åtkomst till din maskin.",
+  "a25c5c6260be1da6": ["Du → ", ["name"], " (", ["machine"], ")"],
+  "93192586e6f2beab": [
+    "Ta bort ",
+    ["name"],
+    " från den här datorn?\nPersonen förlorar alla trådar den delar, på alla sina datorer, och var och en ombeds glömma den. Dina andra datorer som sparat ",
+    ["name"],
+    " fortsätter dela tills du tar bort ",
+    ["name"],
+    " där också."
+  ],
+  "61eb4b3061c7057d": [["name"], " borttagen"],
+  "578be8bd46845ebd": "Deras datorer som svarade glömde dig också.",
+  "eae57913e137282e": ["Borttagen här; ingen av ", ["name"], "s maskiner bekräftade"],
+  "3c5e5eb9177956aa": "Deras åtkomst här har upphört. Deras maskiner kan fortfarande lista dig.",
+  "559ed569d865be93": "Nya kollegor sparas på en av dina maskiner.",
+  "b472a0c87554259f": ["Tog bort åtkomsten för en av ", ["name"], "s datorer"],
+  "9cf1e0289d924425": [["name"], " är fortfarande en kollega på sina andra datorer."],
+  "d74e38ffba922d90": [["target"], " markerad som din endast på ", ["source"]],
+  "1ffaa1098e017461": [
+    "Öppna Länkade miljöer på ",
+    ["target"],
+    " och markera även ",
+    ["source"],
+    " som din."
+  ],
+  "8d8843e389ad7655": [["target"], " är min maskin"],
+  "7a9f012d1991e03e": [["target"], " markerar ännu inte ", ["source"], " som din."],
+  "340cc84f2e30b134": "Markerade på varandra och länkade med full åtkomst åt båda hållen delar båda maskinerna dina kollegor."
 }

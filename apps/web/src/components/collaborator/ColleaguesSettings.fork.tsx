@@ -422,8 +422,8 @@ function MachineStatus(props: {
     useEnvironmentPresentation(props.machine.environmentId).presentation?.entry.target.label ??
     hostOf(props.machine.url);
   const direction = props.named
-    ? gt("You → {name} ({machine})", { name: props.name, machine: label })
-    : gt("You → {name}", { name: props.name });
+    ? gt`You → ${{ name: props.name }} (${{ machine: label }})`
+    : gt`You → ${{ name: props.name }}`;
   return <LinkStatusItem direction={direction} status={status} />;
 }
 
@@ -465,10 +465,7 @@ function ColleagueRow(props: {
   );
   const remove = async () => {
     const confirmed = await requestConfirmDialog(
-      gt(
-        "Remove {name} from this machine?\nThey lose every thread it shares with them, on every machine of theirs, and each one is asked to forget it. Your other machines that saved {name} keep sharing until you remove them there too.",
-        { name: colleague.name },
-      ),
+      gt`Remove ${{ name: colleague.name }} from this machine?\nThey lose every thread it shares with them, on every machine of theirs, and each one is asked to forget it. Your other machines that saved ${{ name: colleague.name }} keep sharing until you remove them there too.`,
       { variant: "destructive" },
     );
     if (confirmed !== true) return;
@@ -481,13 +478,13 @@ function ColleagueRow(props: {
       result.value.endedThere
         ? {
             type: "success",
-            title: gt("Removed {name}", { name: colleague.name }),
-            description: gt("Their machines that answered forgot you too."),
+            title: gt`Removed ${{ name: colleague.name }}`,
+            description: gt`Their machines that answered forgot you too.`,
           }
         : {
             type: "warning",
-            title: gt("Removed here; no machine of {name}'s confirmed", { name: colleague.name }),
-            description: gt("Their access here has ended. Their machines may still list you."),
+            title: gt`Removed here; no machine of ${{ name: colleague.name }}'s confirmed`,
+            description: gt`Their access here has ended. Their machines may still list you.`,
           },
     );
   };
@@ -584,7 +581,7 @@ function ColleagueHomeRow(props: { readonly environmentId: EnvironmentId }) {
   return (
     <SettingsRow
       title={gt`Save new colleagues here`}
-      description={gt("New colleagues are saved on one of your machines.")}
+      description={gt`New colleagues are saved on one of your machines.`}
       control={
         <Button
           size="xs"

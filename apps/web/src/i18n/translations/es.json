@@ -22378,14 +22378,6 @@
   "0ebccc7a0bbf6493": "Un enlace que os guarda como colegas mutuamente. No comparte ningún hilo.",
   "955e87ad6103efbc": "Enlace de invitación de colega",
   "98535236393edd3b": "Su equipo no respondió.",
-  "92f6264d039a8b69": [
-    "¿Quitar a ",
-    ["name"],
-    "?\nPierde todos los hilos compartidos y su equipo olvida el tuyo."
-  ],
-  "79e226c7681cf2c9": ["Quitado en ambos equipos: ", ["name"]],
-  "5bb4fc9e8e840958": ["Quitado aquí; el equipo de ", ["name"], " no respondió"],
-  "239162b3a55504ff": "Su acceso aquí terminó. Su equipo aún te tiene en la lista.",
   "aa5f8fedf4019675": [["name"], " → tú"],
   "f731bef72ca95d99": ["Tú → ", ["name"]],
   "33536faf24cfae41": "Nada compartido",
@@ -22511,7 +22503,6 @@
   "946ade4965446f01": "Conectar con colegas requiere acceso completo a esta máquina.",
   "f89e9068d31035b0": "Esta app no puede acceder a esta máquina ni leer sus colegas.",
   "6a80f3a09295fb1c": "Guardar aquí los colegas nuevos",
-  "ca9c4901e760bdfd": "Los colegas nuevos y tu bandeja de colegas usan una de tus máquinas.",
   "239cc55d0f32eb63": "Usar esta máquina",
   "f991d7ef25b2894b": "Cargando colegas…",
   "b148d7136141f428": "No hay conectada ninguna máquina tuya que guarde colegas. Conecta una con acceso completo.",
@@ -22529,5 +22520,31 @@
   "375503bb9855e7d5": ["No se pudieron cargar tus colegas: ", ["error"]],
   "272ea2df723bf64f": "Elige una máquina que los guarde y vuelve a intentarlo.",
   "a333a601374a1a11": "Tus máquinas no respondieron a tiempo.",
-  "e4f371d8f09c18d0": "Guardar colegas requiere acceso completo a tu máquina."
+  "e4f371d8f09c18d0": "Guardar colegas requiere acceso completo a tu máquina.",
+  "a25c5c6260be1da6": ["Tú → ", ["name"], " (", ["machine"], ")"],
+  "93192586e6f2beab": [
+    "¿Quitar a ",
+    ["name"],
+    " de este equipo?\nPierde todos los hilos que este equipo comparte, en cada uno de sus equipos, y se pide a cada uno que lo olvide. Tus otros equipos que guardaron a ",
+    ["name"],
+    " siguen compartiendo hasta que lo quites también allí."
+  ],
+  "61eb4b3061c7057d": ["Quitado: ", ["name"]],
+  "578be8bd46845ebd": "Sus equipos que respondieron también te olvidaron.",
+  "eae57913e137282e": ["Eliminado aquí; ninguna máquina de ", ["name"], " lo confirmó"],
+  "3c5e5eb9177956aa": "Su acceso aquí ha terminado. Puede que sus máquinas aún te muestren.",
+  "559ed569d865be93": "Los colegas nuevos se guardan en una de tus máquinas.",
+  "b472a0c87554259f": ["Se quitó el acceso a uno de los equipos de ", ["name"]],
+  "9cf1e0289d924425": [["name"], " sigue siendo colega en sus otros equipos."],
+  "d74e38ffba922d90": [["target"], " marcada como tuya solo en ", ["source"]],
+  "1ffaa1098e017461": [
+    "En ",
+    ["target"],
+    ", abre Entornos vinculados y marca también ",
+    ["source"],
+    " como tuya."
+  ],
+  "8d8843e389ad7655": [["target"], " es mi máquina"],
+  "7a9f012d1991e03e": [["target"], " aún no marca ", ["source"], " como tuya."],
+  "340cc84f2e30b134": "Marcadas entre sí y con acceso total en ambos sentidos, ambas máquinas comparten tus colegas."
 }
