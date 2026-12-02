@@ -336,8 +336,9 @@ const make = Effect.gen(function* () {
     yield* SubscriptionRef.set(ref, rows);
     yield* shares.colleaguesChanged;
   });
-  const storage = (context: Pick<ColleagueStorageErrorFork, "subject" | "environmentId">) =>
-    Effect.mapError((cause) => new ColleagueStorageErrorFork({ ...context, cause }));
+  const storage = (
+    context: Pick<ColleagueStorageErrorFork, "operation" | "subject" | "environmentId">,
+  ) => Effect.mapError((cause) => new ColleagueStorageErrorFork({ ...context, cause }));
   // Untraced: in-memory reads, inside each caller's span.
   const rowsOf = Effect.fnUntraced(function* (subject: string) {
     const [first, ...rest] = (yield* SubscriptionRef.get(ref)).filter(
@@ -835,13 +836,19 @@ const make = Effect.gen(function* () {
     const cutoff = DateTime.subtractDuration(yield* DateTime.now, ACCEPT_WINDOW);
     const settled = yield* sql<{ readonly session_id: string }>`
       SELECT session_id FROM fork_colleague_grants
-      WHERE issued_at <= ${DateTime.formatIso(cutoff)}`.pipe(storage({}));
+      WHERE issued_at <= ${DateTime.formatIso(cutoff)}`.pipe(
+      storage({ operation: "read-step-one-grants" }),
+    );
     yield* Effect.forEach(settled, ({ session_id }) =>
       Effect.andThen(
         kept.has(session_id)
           ? Effect.void
-          : auth.revokeSession(AuthSessionId.make(session_id)).pipe(storage({})),
-        sql`DELETE FROM fork_colleague_grants WHERE session_id = ${session_id}`.pipe(storage({})),
+          : auth
+              .revokeSession(AuthSessionId.make(session_id))
+              .pipe(storage({ operation: "end-step-one-grant" })),
+        sql`DELETE FROM fork_colleague_grants WHERE session_id = ${session_id}`.pipe(
+          storage({ operation: "clear-step-one-grant" }),
+        ),
       ),
     );
   });
