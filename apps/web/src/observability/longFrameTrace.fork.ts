@@ -74,7 +74,7 @@ export function addFrame(
   stall.frames += 1;
   stall.blockingMs += frame.blockingDuration;
   for (const script of frame.scripts) {
-    const key = `${script.sourceURL}\0${script.sourceFunctionName}\0${script.invoker}`;
+    const key = `${script.sourceURL}\0${script.sourceCharPosition}\0${script.sourceFunctionName}\0${script.invoker}`;
     const total = stall.scripts.get(key);
     if (total === undefined) {
       stall.scripts.set(key, {

@@ -53,6 +53,14 @@ describe("main-thread stalls", () => {
     expect(span.scripts[0]?.attributes["script.count"]).toBe(2);
   });
 
+  it("keeps callbacks at different source positions apart", () => {
+    const other = { ...script(0, 400), sourceCharPosition: 900 };
+    const span = toStallSpan(stallOf([frame(0, 1_200, [script(0, 800), other])]).open)!;
+    expect(span.scripts.map((entry) => entry.attributes["script.char_position"])).toEqual([
+      42, 900,
+    ]);
+  });
+
   it("splits frames after a gap and skips stalls under one second", () => {
     const { open, closed } = stallOf([frame(0, 600), frame(1_000, 600)]);
     expect(closed).toHaveLength(1);
