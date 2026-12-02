@@ -1,6 +1,7 @@
 // Fork-only (colleague-collab): the routes a saved colleague's server calls with its grant here.
 // The caller's subject is the colleague; nothing in the body names anyone.
 import {
+  AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   COLLEAGUE_ADD_MACHINE_ROUTE_FORK,
   COLLEAGUE_FORGET_ROUTE_FORK,
@@ -74,6 +75,7 @@ const failureStatus: Record<RouteErrorFork["_tag"], 403 | 500> = {
   ColleagueSilentErrorFork: 500,
   ColleagueRevokedErrorFork: 500,
   ColleagueRemoteErrorFork: 500,
+  ColleagueOutdatedErrorFork: 500,
   ColleagueUnknownShapeErrorFork: 500,
 };
 const colleagueFailure = (error: RouteErrorFork) =>
@@ -108,7 +110,7 @@ const readRoute = <I, A>(
   input: Schema.Codec<I, unknown>,
   answer: (
     reads: ColleagueThreadReads.ColleagueThreadReadsFork["Service"],
-    subject: string,
+    session: { readonly subject: string; readonly scopes: ReadonlyArray<string> },
     input: I,
   ) => Effect.Effect<
     A,
@@ -132,7 +134,7 @@ const readRoute = <I, A>(
         Effect.option,
       );
       if (body._tag === "None") return json({ error: "Unknown request shape." }, 400);
-      return yield* answer(reads, session.success.subject, body.value).pipe(
+      return yield* answer(reads, session.success, body.value).pipe(
         Effect.map((result) => json(result)),
         Effect.catchTags({
           ColleagueThreadUnreadableErrorFork: (error) =>
@@ -211,10 +213,11 @@ export const routeLayerFork = Layer.mergeAll(
       Effect.flatMap((input) => colleagues.exchangeName(session, input)),
     ),
   ),
-  readRoute(COLLEAGUE_THREADS_ROUTE_FORK, ColleagueThreadsInputFork, (reads, subject, input) =>
+  readRoute(COLLEAGUE_THREADS_ROUTE_FORK, ColleagueThreadsInputFork, (reads, { subject }, input) =>
     reads.list(subject, input),
   ),
-  readRoute(COLLEAGUE_THREAD_ROUTE_FORK, ColleagueThreadInputFork, (reads, subject, input) =>
-    reads.read(subject, input),
+  // A grant that only reads sends nothing, whatever the share allows.
+  readRoute(COLLEAGUE_THREAD_ROUTE_FORK, ColleagueThreadInputFork, (reads, session, input) =>
+    reads.read(session.subject, input, session.scopes.includes(AuthOrchestrationOperateScope)),
   ),
 );
