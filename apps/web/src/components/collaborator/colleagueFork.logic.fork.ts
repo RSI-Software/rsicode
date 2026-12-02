@@ -1,9 +1,37 @@
-// Fork-only (colleague-collab): the project "Fork to my machine" preselects for a colleague's thread.
+// Fork-only (colleague-collab): the projects "Fork to my machine" offers for a colleague's thread.
 import {
+  AuthOrchestrationOperateScope,
+  type EnvironmentId,
+  isCollaboratorGrantFork,
   type ProjectId,
   repositoryGroupingKeyOf,
   type RepositoryIdentity,
+  type SessionGrantInput,
+  sessionGrantsScope,
 } from "@t3tools/contracts";
+
+/**
+ * Projects a colleague's thread can fork into: on any machine of mine that allows the fork's
+ * `orchestration:operate`, whichever one saves colleagues. A colleague's grant marks their machine.
+ */
+export const forkDestinationsFork = <
+  P extends {
+    readonly environmentId: EnvironmentId;
+    readonly archivedAt?: string | null | undefined;
+  },
+>(
+  projects: ReadonlyArray<P>,
+  sessions: ReadonlyMap<EnvironmentId, SessionGrantInput | null>,
+) =>
+  projects.filter((project) => {
+    const session = sessions.get(project.environmentId) ?? null;
+    return (
+      project.archivedAt == null &&
+      session !== null &&
+      !isCollaboratorGrantFork(session.permissions) &&
+      sessionGrantsScope(session, AuthOrchestrationOperateScope)
+    );
+  });
 
 /** The project here whose repository matches the colleague's project's, if exactly one does. */
 export const matchingProjectFork = (
