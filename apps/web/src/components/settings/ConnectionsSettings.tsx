@@ -1453,12 +1453,7 @@ function ConnectionsSettingsContent({
             ) : null}
           </SettingsSection>
           {/* fork-hook: colleague-collab/colleagues-section */}
-          {canReadAccess ? (
-            <ColleaguesSettingsFork
-              environmentId={accessEnvironmentId}
-              canRemove={canWriteAccess}
-            />
-          ) : null}
+          <ColleaguesSettingsFork environmentId={accessEnvironmentId} canRemove={canWriteAccess} />
           {/* fork-hook-end */}
 
           {canReadAccess || canWriteAccess ? (

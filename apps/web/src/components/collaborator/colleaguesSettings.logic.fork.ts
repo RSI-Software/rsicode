@@ -1,0 +1,20 @@
+// Fork-only (colleague-collab): what Settings → colleagues can say about the list it reads.
+import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
+
+/**
+ * "unreachable" once the list's machine drops or fails: any rows are its last answer, so they claim
+ * no live link. "loading" through a first connect and until the list answers, so neither an empty
+ * list nor an unreachable machine shows early.
+ */
+export type ColleagueListStatusFork = "unreachable" | "loading" | "failed" | "ready";
+
+export function colleagueListStatusFork(input: {
+  readonly phase: EnvironmentConnectionPhase | undefined;
+  readonly loaded: boolean;
+  readonly failed: boolean;
+}): ColleagueListStatusFork {
+  if (input.phase === undefined || input.phase === "connecting") return "loading";
+  if (input.phase !== "connected") return "unreachable";
+  if (input.loaded) return "ready";
+  return input.failed ? "failed" : "loading";
+}
