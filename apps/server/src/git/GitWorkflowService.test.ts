@@ -131,6 +131,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowServi
               removeWorktree: () => Effect.void,
             }),
           ),
+          Layer.provide(makeWorktrunkHookRunnerLayer()), // fork-hook: worktrunk-hooks/bare-worktree-test-layer
         ),
       ),
     ),
