@@ -1958,8 +1958,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const attemptResetOrder = attemptResetThreadOrderFork(reorderActiveThreadOrClear); // fork-hook: thread-ordering/reset-order-action
   const forkThreadDispatch = useThreadForkDispatchFork(); // fork-hook: thread-fork/sidebar-dispatch-hook
+  const readSnoozeOwnerFork = useStableCallback((key: string) => snoozeOwnersFork.get(key)); // fork-hook: thread-ordering/group-snooze-owner
   const attemptUnsnooze = (threadRef: ScopedThreadRef) => {
-    const owner = snoozeOwnersFork.get(scopedThreadKey(threadRef)); // fork-hook: thread-ordering/group-snooze-owner
+    const owner = readSnoozeOwnerFork(scopedThreadKey(threadRef)); // fork-hook: thread-ordering/group-snooze-owner
     if (owner !== undefined) threadRef = scopeThreadRef(owner.environmentId, owner.id); // fork-hook: thread-ordering/group-snooze-owner
     void (async () => {
       const result = await unsnoozeThread(threadRef);
