@@ -906,19 +906,36 @@ it.effect("a remote 401 never drops a machine; only its grant here going does", 
       assert.lengthOf(yield* host.colleagues.list, 1);
 
       // The grant the host gave Sam's machine going drops it; the last one ends Sam here. The
-      // drop's reload fails after its delete, so the next sweep serves the table.
+      // drop's reload fails after its delete, then the outbox cleanup fails once; later sweeps
+      // serve the table and clear what waited for Sam's machine.
+      yield* host.colleagues.queueMessage({
+        environmentId: sam.environmentId,
+        threadId: ThreadId.make("host-thread"),
+        text: "waiting",
+      });
+      const waiting = host.colleagues.outbox.pipe(
+        Stream.runHead,
+        Effect.map((queued) => Option.getOrThrow(queued).length),
+      );
       const grantId = yield* grantIdOf(host, sam.environmentId);
       for (const [token, { sessionId }] of host.sessions) {
         if (sessionId === grantId) host.sessions.delete(token);
       }
       host.secretGate =
-        host.sql`ALTER TABLE fork_colleagues RENAME COLUMN github_login TO away`.pipe(Effect.orDie);
+        host.sql`ALTER TABLE fork_colleagues RENAME COLUMN github_login TO away`.pipe(
+          Effect.andThen(host.sql`ALTER TABLE fork_colleague_outbox RENAME TO outbox_away`),
+          Effect.orDie,
+        );
       yield* TestClock.adjust("5 minutes");
       host.secretGate = Effect.void;
       yield* host.sql`ALTER TABLE fork_colleagues RENAME COLUMN away TO github_login`;
       assert.lengthOf(yield* host.colleagues.list, 1);
       yield* TestClock.adjust("5 minutes");
       assert.deepStrictEqual(yield* host.colleagues.list, []);
+      assert.strictEqual(yield* waiting, 1);
+      yield* host.sql`ALTER TABLE outbox_away RENAME TO fork_colleague_outbox`;
+      yield* TestClock.adjust("5 minutes");
+      assert.strictEqual(yield* waiting, 0);
       assert.notInclude(subjectsOf(host), samApp.subject);
       assert.isFalse(host.shares.isShared(samApp.subject, "host-thread"));
       assert.isFalse(host.links.some((link) => link.subject === samApp.subject));

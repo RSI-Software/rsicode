@@ -327,14 +327,18 @@ const make = Effect.gen(function* () {
   const ref = yield* SubscriptionRef.make<ReadonlyArray<ColleagueRow>>(
     yield* readRows.pipe(Effect.orDie),
   );
+  const publish = Effect.fnUntraced(function* (rows: ReadonlyArray<ColleagueRow>) {
+    yield* SubscriptionRef.set(ref, rows);
+    yield* shares.colleaguesChanged;
+  });
   const reload = Effect.fn("ColleaguesFork.reload")(function* (
     stage: Pick<ColleagueStorageErrorFork, "operation" | "subject"> = {},
   ) {
-    const rows = yield* readRows.pipe(
-      Effect.mapError((cause) => new ColleagueStorageErrorFork({ ...stage, cause })),
+    yield* publish(
+      yield* readRows.pipe(
+        Effect.mapError((cause) => new ColleagueStorageErrorFork({ ...stage, cause })),
+      ),
     );
-    yield* SubscriptionRef.set(ref, rows);
-    yield* shares.colleaguesChanged;
   });
   const storage = (
     context: Pick<ColleagueStorageErrorFork, "operation" | "subject" | "environmentId">,
@@ -729,7 +733,7 @@ const make = Effect.gen(function* () {
     if (last) yield* endSubject(row.subject);
     if (!(yield* deleteMachine(row))) return;
     yield* reload();
-    yield* outbox.drop(row.environment_id);
+    yield* outbox.drop();
   });
 
   /**
@@ -764,12 +768,9 @@ const make = Effect.gen(function* () {
     yield* endSubject(subject);
     const rows = (yield* SubscriptionRef.get(ref)).filter((row) => row.subject === subject);
     // endSubject already revoked each machine's grant.
-    const deleted = yield* Effect.forEach(rows, deleteMachine);
+    yield* Effect.forEach(rows, deleteMachine);
     yield* reload();
-    yield* Effect.forEach(
-      rows.filter((_, index) => deleted[index]),
-      (row) => outbox.drop(row.environment_id),
-    );
+    yield* outbox.drop();
   });
 
   /** Asks each machine to forget this side, while this side's grants there still work. */
@@ -816,16 +817,9 @@ const make = Effect.gen(function* () {
    */
   const forgetLapsed = Effect.fn("ColleaguesFork.forgetLapsed")(function* () {
     const rows = yield* readRows.pipe(storage({}));
-    // A reload that failed after its write left the served rows behind the table; the table wins.
-    const served = yield* SubscriptionRef.get(ref);
-    if (!Equal.equals(rows, served)) {
-      yield* reload();
-      const kept = new Set(rows.map((row) => row.environment_id));
-      yield* Effect.forEach(
-        served.filter((row) => !kept.has(row.environment_id)),
-        (row) => outbox.drop(row.environment_id),
-      );
-    }
+    // A reload or outbox drop that failed after its delete left them behind the table; the table wins.
+    if (!Equal.equals(rows, yield* SubscriptionRef.get(ref))) yield* publish(rows);
+    yield* outbox.drop();
     const sessions = yield* auth.listSessions().pipe(storage({}));
     const live = new Set<string>(sessions.map((session) => session.sessionId));
     yield* Effect.forEach(
