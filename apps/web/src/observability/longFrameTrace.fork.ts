@@ -145,9 +145,19 @@ export function toStallSpan(stall: Stall): StallSpan | undefined {
 const toEpochNanos = (ms: number) =>
   BigInt(Math.round((performance.timeOrigin + ms) * 1_000)) * 1_000n;
 
+// Stalls before sign-in configures client tracing wait here; the next stall or flush sends them.
+const MAX_WAITING_STALLS = 5;
+const waiting: Array<StallSpan> = [];
+
 function exportStall(stall: Stall): void {
   const span = toStallSpan(stall);
-  if (span === undefined) return;
+  if (span !== undefined) waiting.push(span);
+  if (waiting.length > MAX_WAITING_STALLS) waiting.shift();
+  if (!ClientTracer.hasDelegate()) return;
+  for (const next of waiting.splice(0)) sendStall(next);
+}
+
+function sendStall(span: StallSpan): void {
   const tracer = Effect.runSync(Effect.tracer.pipe(Effect.provide(ClientTracer.layer)));
   const traced = tracer.span({
     name: "ui.mainThreadStall",
@@ -187,12 +197,17 @@ if (
     if (open !== undefined) exportStall(open);
     open = undefined;
   };
-  // Unlike a timer, an idle period never falls inside a frame that is still running.
-  const closeWhenIdle = () => {
+  // Unlike a timer, an idle period never falls inside a frame that is still running. A frame
+  // that just ended can still report after one idle period, so only a second on-time one closes.
+  const closeWhenIdle = (confirming = false) => {
+    const requestedAt = performance.now();
     idleCallback = requestIdleCallback(() => {
       idleCallback = undefined;
-      if (open !== undefined && performance.now() - open.endMs < JOIN_GAP_MS) closeWhenIdle();
-      else flush();
+      const now = performance.now();
+      const quiet =
+        now - requestedAt <= JOIN_GAP_MS && (open === undefined || now - open.endMs >= JOIN_GAP_MS);
+      if (confirming && quiet) flush();
+      else closeWhenIdle(quiet);
     });
   };
   const observer = new PerformanceObserver((list) => {
