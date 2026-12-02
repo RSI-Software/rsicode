@@ -56,7 +56,7 @@ export function MyMachineToggleFork({
   const mine = here.data?.includes(target) ?? false;
   // Only a full-access link can join; a mark left on a weaker one still shows, to undo.
   if (here.data === null || (!mine && link.access !== "full-access")) return null;
-  const names = { source, target: link.label };
+  const targetName = link.label;
   const toggle = async (next: boolean) => {
     setBusy(true);
     const marked = await markMine({ environmentId, input: { environmentId: target, mine: next } });
@@ -70,11 +70,8 @@ export function MyMachineToggleFork({
     if (marked._tag === "Success" && next && back?._tag !== "Success") {
       toastManager.add({
         type: "warning",
-        title: gt("Marked {target} as yours on {source} only", names),
-        description: gt(
-          "On {target}, open Linked environments and mark {source} as yours too.",
-          names,
-        ),
+        title: gt`Marked ${{ target: targetName }} as yours on ${{ source }} only`,
+        description: gt`On ${{ target: targetName }}, open Linked environments and mark ${{ source }} as yours too.`,
       });
     }
   };
@@ -88,14 +85,12 @@ export function MyMachineToggleFork({
       />
       <span className="min-w-0 space-y-0.5">
         <span className="block text-xs font-medium text-foreground">
-          {gt("{target} is my machine", names)}
+          {gt`${{ target: targetName }} is my machine`}
         </span>
         <span className="block text-xs text-muted-foreground">
           {mine && markedBack === false
-            ? gt("{target} does not mark {source} as yours yet.", names)
-            : gt(
-                "Marked on each other with full access both ways, both machines share your colleagues.",
-              )}
+            ? gt`${{ target: targetName }} does not mark ${{ source }} as yours yet.`
+            : gt`Marked on each other with full access both ways, both machines share your colleagues.`}
         </span>
       </span>
     </label>
