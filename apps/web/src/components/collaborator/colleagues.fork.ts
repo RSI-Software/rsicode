@@ -235,7 +235,11 @@ const attachColleagues = createColleagueAttacherFork();
 
 // The device's last colleague list, so an app closed during a removal still forgets them.
 const LastColleagues = Schema.Array(
-  Schema.Struct({ environmentId: EnvironmentId, name: Schema.String }),
+  Schema.Struct({
+    environmentId: EnvironmentId,
+    name: Schema.String,
+    subject: Schema.optional(Schema.String),
+  }),
 );
 const LAST_COLLEAGUES_PREFIX = "t3code:colleagues-fork:";
 const readLastColleagues = (key: string) => {
@@ -335,13 +339,23 @@ function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
       current: data,
       known,
       remove: async (environmentId) => (await removeEnvironment(environmentId))._tag === "Success",
-      forgotten: (colleague) => {
+      forgotten: (colleague, stays) => {
         closeColleagueInboxFork(colleague.environmentId);
-        toastManager.add({
-          type: "info",
-          title: gt("{name} is no longer a colleague", { name: colleague.name }),
-          description: gt("Threads shared between you are gone from this app."),
-        });
+        toastManager.add(
+          stays
+            ? {
+                type: "info",
+                title: gt("Removed access for one of {name}'s machines", { name: colleague.name }),
+                description: gt("{name} is still a colleague on their other machines.", {
+                  name: colleague.name,
+                }),
+              }
+            : {
+                type: "info",
+                title: gt("{name} is no longer a colleague", { name: colleague.name }),
+                description: gt("Threads shared between you are gone from this app."),
+              },
+        );
       },
     });
   });
