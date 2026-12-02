@@ -36,6 +36,8 @@ const FORK_COLUMNS: ReadonlyArray<{
   { table: "fork_colleague_outbox", column: "claimed_until", definition: "TEXT" },
   // The GitHub login a saved colleague linked, for their picture; null when they linked none.
   { table: "fork_colleagues", column: "github_login", definition: "TEXT" },
+  // The machine a colleague invite saved first; only it saves with the invite again.
+  { table: "fork_colleague_invites", column: "environment_id", definition: "TEXT" },
 ];
 
 // Saved colleagues (colleague-collab), one row per machine: a subject repeats for each machine of
@@ -50,7 +52,6 @@ const colleaguesTable = (name: string) => `CREATE TABLE IF NOT EXISTS ${name} (
     secret_name TEXT NOT NULL,
     saved_at TEXT NOT NULL,
     grant_session_id TEXT,
-    saved_by_session_id TEXT,
     github_login TEXT
   )`;
 
@@ -141,7 +142,7 @@ const FORK_TABLES = [
     subject TEXT PRIMARY KEY,
     removed_at TEXT NOT NULL
   )`,
-  // Colleague invites a link carries (colleague-collab), by token digest; a save spends one.
+  // Colleague invites a link carries (colleague-collab), by token digest; a save binds one.
   `CREATE TABLE IF NOT EXISTS fork_colleague_invites (
     token_hash TEXT PRIMARY KEY,
     subject TEXT NOT NULL,
@@ -263,9 +264,9 @@ const rebuildColleaguesByMachine = Effect.fn("rebuildColleaguesByMachine")(funct
       yield* sql`
         INSERT OR IGNORE INTO fork_colleagues_by_machine
           (environment_id, subject, name, url, secret_name, saved_at, grant_session_id,
-            saved_by_session_id, github_login)
+            github_login)
         SELECT environment_id, subject, name, url, secret_name, saved_at, grant_session_id,
-          saved_by_session_id, github_login
+          github_login
         FROM fork_colleagues ORDER BY saved_at DESC
       `;
       yield* sql`DROP TABLE fork_colleagues`;
