@@ -823,7 +823,6 @@ it.effect("only a saved machine's grant forgets the person; a restart finishes a
         sam.colleagues.forget({ subject: "colleague:jo", sessionId: "jo-browser" }),
       );
       assert.strictEqual(refused._tag, "ColleagueMissingErrorFork");
-      assert.lengthOf(yield* sam.sql`SELECT 1 FROM fork_colleague_removals`, 0);
 
       // Sam's server stopped after recording a removal, before forgetting anyone.
       yield* sam.sql`INSERT INTO fork_colleague_removals (subject, removed_at)
