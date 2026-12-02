@@ -48,7 +48,7 @@ export interface Stall {
   readonly scripts: Map<string, ScriptTotal>;
 }
 
-export interface StallSpan {
+interface StallSpan {
   readonly startMs: number;
   readonly endMs: number;
   readonly attributes: Record<string, unknown>;
@@ -61,11 +61,17 @@ export interface StallSpan {
 const cap = (text: string) =>
   text.length > MAX_TEXT_LENGTH ? text.slice(0, MAX_TEXT_LENGTH) : text;
 
-/** A URL keeps only protocol, host, and path: no credentials, query, or fragment. */
+/** A URL loses its credentials, query, and fragment; one that cannot be parsed is dropped. */
 const safeText = (text: string) => {
-  // Invokers such as "TimerHandler:setTimeout" also parse as URLs.
-  const url = /^(https?|file):/i.test(text) ? URL.parse(text) : null;
-  return cap(url === null ? text : `${url.protocol}//${url.host}${url.pathname}`);
+  // Invokers such as "TimerHandler:setTimeout" also parse as URLs, so only "scheme://" and blobs count.
+  if (!/^([a-z][a-z\d+.-]*:\/\/|blob:)/i.test(text)) return cap(text);
+  const url = URL.parse(text);
+  if (url === null) return "";
+  url.username = "";
+  url.password = "";
+  url.search = "";
+  url.hash = "";
+  return cap(url.href);
 };
 
 /** Adds a frame to the open stall, or closes it and opens a new one after a gap. */
@@ -156,23 +162,38 @@ function exportStall(stall: Stall): void {
 }
 
 // Chromium calls back only after a frame over 50 ms; an idle page runs nothing here. A stall
-// ends when a later frame starts past the gap, or the page hides: a timer cannot tell a frame
-// still in progress from a quiet thread.
+// ends at the next idle period past the gap, on a later frame past the gap, or on page hide.
 if (
   typeof PerformanceObserver !== "undefined" &&
   PerformanceObserver.supportedEntryTypes.includes("long-animation-frame")
 ) {
   let open: Stall | undefined;
-  const flush = () => {
-    if (open !== undefined) exportStall(open);
-    open = undefined;
-  };
-  const observer = new PerformanceObserver((list) => {
-    for (const entry of list.getEntries()) {
+  let idleCallback: number | undefined;
+  const add = (entries: PerformanceEntryList) => {
+    for (const entry of entries) {
       const next = addFrame(open, entry as unknown as LongAnimationFrameTiming);
       open = next.open;
       if (next.closed !== undefined) exportStall(next.closed);
     }
+  };
+  const flush = () => {
+    add(observer.takeRecords());
+    if (idleCallback !== undefined) cancelIdleCallback(idleCallback);
+    idleCallback = undefined;
+    if (open !== undefined) exportStall(open);
+    open = undefined;
+  };
+  // Unlike a timer, an idle period never falls inside a frame that is still running.
+  const closeWhenIdle = () => {
+    idleCallback = requestIdleCallback(() => {
+      idleCallback = undefined;
+      if (open !== undefined && performance.now() - open.endMs < JOIN_GAP_MS) closeWhenIdle();
+      else flush();
+    });
+  };
+  const observer = new PerformanceObserver((list) => {
+    add(list.getEntries());
+    if (idleCallback === undefined) closeWhenIdle();
   });
   const flushWhenHidden = () => {
     if (document.visibilityState === "hidden") flush();
