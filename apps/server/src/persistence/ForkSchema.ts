@@ -50,7 +50,8 @@ const colleaguesTable = (name: string) => `CREATE TABLE IF NOT EXISTS ${name} (
     secret_name TEXT NOT NULL,
     saved_at TEXT NOT NULL,
     grant_session_id TEXT,
-    saved_by_session_id TEXT
+    saved_by_session_id TEXT,
+    github_login TEXT
   )`;
 
 /**
@@ -262,9 +263,9 @@ const rebuildColleaguesByMachine = Effect.fn("rebuildColleaguesByMachine")(funct
       yield* sql`
         INSERT OR IGNORE INTO fork_colleagues_by_machine
           (environment_id, subject, name, url, secret_name, saved_at, grant_session_id,
-            saved_by_session_id)
+            saved_by_session_id, github_login)
         SELECT environment_id, subject, name, url, secret_name, saved_at, grant_session_id,
-          saved_by_session_id
+          saved_by_session_id, github_login
         FROM fork_colleagues ORDER BY saved_at DESC
       `;
       yield* sql`DROP TABLE fork_colleagues`;
@@ -346,16 +347,17 @@ export const ensureForkSchema = Effect.fn("ensureForkSchema")(function* () {
     yield* sql.unsafe(statement);
   }
 
-  if (yield* colleaguesKeyedBySubject(sql)) {
-    yield* rebuildColleaguesByMachine(sql);
-    added.push("fork_colleagues.person_id");
-  }
-
   for (const { table, column, definition } of FORK_COLUMNS) {
     const columns = yield* sql<{ readonly name: string }>`PRAGMA table_info(${sql.literal(table)})`;
     if (columns.some((existing) => existing.name === column)) continue;
     yield* sql`ALTER TABLE ${sql.literal(table)} ADD COLUMN ${sql.literal(column)} ${sql.literal(definition)}`;
     added.push(`${table}.${column}`);
+  }
+
+  // After the columns, so the rebuild copies `github_login` from a table saved before it.
+  if (yield* colleaguesKeyedBySubject(sql)) {
+    yield* rebuildColleaguesByMachine(sql);
+    added.push("fork_colleagues.person_id");
   }
 
   yield* repairForkIssueLinks();
