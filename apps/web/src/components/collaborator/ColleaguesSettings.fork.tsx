@@ -39,6 +39,7 @@ import { authEnvironment } from "~/state/auth";
 import { type EnvironmentPresentation, useEnvironment } from "~/state/environments";
 import { useProjects, useQuietThreadShell, useServerConfigs } from "~/state/entities";
 import { orchestrationEnvironment } from "~/state/orchestration";
+import { useEnvironmentPresentation } from "~/state/presentation";
 import { useEnvironmentQuery } from "~/state/query";
 import {
   readPreparedConnection,
@@ -404,7 +405,10 @@ function MachineStatus(props: {
 }) {
   const gt = useGT();
   const status = useOutboundStatus(props.machine.environmentId, props.notAttached);
-  const label = useEnvironment(props.machine.environmentId)?.label ?? hostOf(props.machine.url);
+  // The catalog's own label: `useEnvironment` swaps in the colleague's name for every machine.
+  const label =
+    useEnvironmentPresentation(props.machine.environmentId).presentation?.entry.target.label ??
+    hostOf(props.machine.url);
   const direction = props.named
     ? gt("You → {name} ({machine})", { name: props.name, machine: label })
     : gt("You → {name}", { name: props.name });
@@ -570,7 +574,7 @@ function ColleagueHomeRow(props: { readonly environmentId: EnvironmentId }) {
   return (
     <SettingsRow
       title={gt("Save new colleagues here")}
-      description={gt("New colleagues and your colleague inbox use one of your machines.")}
+      description={gt("New colleagues are saved on one of your machines.")}
       control={
         <Button
           size="xs"

@@ -26,6 +26,7 @@ import {
   colleagueAttachFailuresAtomFork,
   colleagueHomeAtomFork,
   colleagueKeepersAtomFork,
+  colleagueMachinesAtomFork,
   colleaguePeopleAtomFork,
   colleaguesServedFork,
   myColleagueListsAtomFork,
@@ -297,7 +298,7 @@ function AttachColleagues() {
   const gt = useGT();
   const lists = useAtomValue(myColleagueListsAtomFork);
   const people = useAtomValue(colleaguePeopleAtomFork);
-  const machines = people.flatMap((person) => person.machines);
+  const machines = useAtomValue(colleagueMachinesAtomFork);
   // Each machine of mine's colleague machines when its list first came; any other is new.
   const seen = useRef(new Map<EnvironmentId, ReadonlySet<EnvironmentId>>());
   const reconciled = useRef<ReadonlyArray<ColleagueListFork> | null>(null);
@@ -352,12 +353,14 @@ function AttachColleagues() {
         description: gt("Threads you share with each other now appear without a new link."),
       });
     }
-    seen.current = new Map(
-      lists.map(({ server, colleagues }) => [
-        server,
-        new Set(colleagues.map((colleague) => colleague.environmentId)),
-      ]),
-    );
+    // A machine of mine that went offline keeps its baseline, so its colleagues stay known.
+    seen.current = new Map([
+      ...before,
+      ...lists.map(
+        ({ server, colleagues }) =>
+          [server, new Set(colleagues.map((colleague) => colleague.environmentId))] as const,
+      ),
+    ]);
     void attachColleagues({ colleagues: machines, known, refused, retry, attach });
     if (reconciled.current === lists) return;
     reconciled.current = lists;
