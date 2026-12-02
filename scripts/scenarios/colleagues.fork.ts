@@ -184,6 +184,15 @@ export async function makeColleaguesFork(
         { discard: true },
       ),
     );
+  // A failed restore never hides the failure that came first.
+  const restoreAfter = (error: unknown) =>
+    restoreNames().then(
+      () => Promise.reject(error),
+      (restoreError: unknown) =>
+        Promise.reject(
+          new AggregateError([error].concat(restoreError), "Restoring names failed too."),
+        ),
+    );
   const subjects = await runPromise(
     Effect.gen(function* () {
       const host = yield* rpcClient(sharer.home, sharer.origin);
@@ -233,10 +242,7 @@ export async function makeColleaguesFork(
       });
       return { atSharer: saved.subject, atAccepter: grant.subject };
     }).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer)),
-  ).catch(async (error: unknown) => {
-    await restoreNames();
-    throw error;
-  });
+  ).catch(restoreAfter);
   return {
     ...subjects,
     remove: () =>
@@ -245,6 +251,6 @@ export async function makeColleaguesFork(
           const own = yield* rpcClient(accepter.home, accepter.origin);
           yield* own["colleague.removeFork"]({ subject: subjects.atAccepter });
         }).pipe(Effect.scoped),
-      ).finally(restoreNames),
+      ).then(restoreNames, restoreAfter),
   };
 }
