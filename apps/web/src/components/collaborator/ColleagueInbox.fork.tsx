@@ -36,6 +36,7 @@ import {
   useThreadFamiliesFork,
   useThreadsWithCollaboratorRequestsFork,
 } from "./useCollaboratorRequests.fork";
+import { PersonAvatarFork } from "./PersonAvatar.fork";
 
 /** The saved colleagues and the view the sidebar shows; a removed colleague's, or an unavailable Shared, falls back to mine. */
 export function useColleagueInboxFork() {
@@ -109,29 +110,15 @@ export const useInboxSettledShelfFork = () =>
 /** My drafts are never shared, so Shared lists none, even in a project holding a thread I shared. */
 export const useInboxHidesDraftsFork = () => useColleagueInboxFork().view === "shared";
 
-/** A colleague's initials, the mark for their inbox in the switch and its trigger. */
-export function ColleagueMarkFork({ name }: { readonly name: string }) {
-  const initials = name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-  return (
-    <span
-      aria-hidden
-      className="grid size-4 shrink-0 place-items-center rounded-full bg-foreground/12 font-semibold text-4xs text-foreground/80"
-    >
-      {initials}
-    </span>
-  );
-}
-
-function InboxViewIconFork({ view, name }: { readonly view: string; readonly name: string }) {
-  if (view === "mine") return <InboxIcon aria-hidden />;
-  if (view === "shared") return <ArrowLeftRightIcon aria-hidden />;
-  if (view === "all") return <LayersIcon aria-hidden />;
-  return <ColleagueMarkFork name={name} />;
+function InboxViewIconFork(props: {
+  readonly view: string;
+  readonly name: string;
+  readonly githubLogin: string | undefined;
+}) {
+  if (props.view === "mine") return <InboxIcon aria-hidden />;
+  if (props.view === "shared") return <ArrowLeftRightIcon aria-hidden />;
+  if (props.view === "all") return <LayersIcon aria-hidden />;
+  return <PersonAvatarFork name={props.name} githubLogin={props.githubLogin} />;
 }
 
 export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueInboxFork }) {
@@ -148,7 +135,13 @@ export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueI
   };
   const label = (value: string) => (
     <span className="flex min-w-0 items-center gap-2">
-      <InboxViewIconFork view={value} name={items[value] ?? ""} />
+      <InboxViewIconFork
+        view={value}
+        name={items[value] ?? ""}
+        githubLogin={
+          inbox.colleagues.find((colleague) => colleague.environmentId === value)?.githubLogin
+        }
+      />
       <span className="truncate">{items[value]}</span>
     </span>
   );

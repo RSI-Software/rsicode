@@ -86,6 +86,7 @@ import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts
 import * as ColleagueThreadReads from "./ColleagueThreadReads.fork.ts";
 import * as CollaboratorShares from "./CollaboratorShares.fork.ts";
 import { makeColleagueOutbox } from "./ColleagueOutbox.fork.ts";
+import { makeOwnGitHubLoginFork } from "./ownName.fork.ts";
 import {
   collaboratorSessionLifetimeFork,
   collaboratorSubject,
@@ -106,6 +107,8 @@ interface ColleagueRow {
   readonly grant_session_id: string | null;
   /** The collaborator session that saved them here through `save`; null for `connect`. */
   readonly saved_by_session_id: string | null;
+  /** The GitHub login they linked, for their picture; null when they linked none. */
+  readonly github_login: string | null;
 }
 
 const toColleague = (
@@ -118,6 +121,7 @@ const toColleague = (
   url: row.url,
   savedAt: IsoDateTime.make(row.saved_at),
   threadIds: threadIds.get(row.subject) ?? [],
+  ...(row.github_login === null ? {} : { githubLogin: row.github_login }),
 });
 
 const EnvironmentAnswer = Schema.Struct({ environmentId: EnvironmentId });
@@ -281,6 +285,8 @@ const make = Effect.gen(function* () {
   const shares = yield* CollaboratorShares.CollaboratorSharesFork;
   const sessionChanges = (yield* SessionStore.SessionStore).streamChanges;
   const outbox = yield* makeColleagueOutbox;
+  const scope = yield* Effect.scope;
+  const ownLogin = yield* makeOwnGitHubLoginFork;
   // Only the origin checked may receive a grant: a redirect could forward it anywhere.
   const httpClient = HttpClient.transform(yield* HttpClient.HttpClient, (response) =>
     Effect.provideService(response, FetchHttpClient.RequestInit, { redirect: "manual" }),
@@ -288,7 +294,7 @@ const make = Effect.gen(function* () {
 
   const readRows = sql<ColleagueRow>`
     SELECT subject, name, environment_id, url, secret_name, saved_at, grant_session_id,
-      saved_by_session_id
+      saved_by_session_id, github_login
     FROM fork_colleagues
     ORDER BY saved_at, subject
   `;
@@ -401,17 +407,19 @@ const make = Effect.gen(function* () {
     const replaced = yield* sql
       .withTransaction(
         Effect.gen(function* () {
-          const replaced = yield* sql<Pick<ColleagueRow, "secret_name" | "grant_session_id">>`
+          const replaced = yield* sql<
+            Pick<ColleagueRow, "secret_name" | "grant_session_id" | "github_login">
+          >`
             DELETE FROM fork_colleagues
             WHERE subject = ${subject}
-            RETURNING secret_name, grant_session_id
+            RETURNING secret_name, grant_session_id, github_login
           `;
           yield* sql`
             INSERT INTO fork_colleagues
               (subject, name, environment_id, url, secret_name, saved_at, grant_session_id,
-                saved_by_session_id)
+                saved_by_session_id, github_login)
             VALUES (${subject}, ${name}, ${grant.environmentId}, ${url}, ${secretName}, ${savedAt},
-              ${grantSessionId}, ${savedBy})
+              ${grantSessionId}, ${savedBy}, ${replaced[0]?.github_login ?? null})
           `;
           return replaced;
         }),
@@ -531,6 +539,8 @@ const make = Effect.gen(function* () {
       const sessionId = pending?.subject === input.subject ? pending.sessionId : null;
       const colleague = yield* store(input.subject, input.name, input.grant, sessionId, null);
       invited.delete(input.grant.environmentId);
+      // Their app may have connected before this row existed; one exchange brings both logins.
+      yield* Effect.forkIn(tellOwnName(input.subject), scope);
       return colleague;
     },
     exclusive,
@@ -699,23 +709,50 @@ const make = Effect.gen(function* () {
     yield* reload({ operation: "rename-colleague", subject });
   });
 
-  const ownName = shares.hostName.pipe(
-    Effect.map((name): ColleagueNameFork => (name === undefined ? {} : { name })),
+  /** Callers hold `exclusive`. An absent login unlinks their picture. */
+  const applyLogin = Effect.fn("ColleaguesFork.applyLogin")(function* (
+    subject: string,
+    login: string | undefined,
+  ) {
+    const githubLogin = login ?? null;
+    if ((yield* rowOf(subject)).github_login === githubLogin) return;
+    yield* sql`UPDATE fork_colleagues SET github_login = ${githubLogin} WHERE subject = ${subject}`.pipe(
+      Effect.mapError(
+        (cause) =>
+          new ColleagueStorageErrorFork({ operation: "link-colleague-github", subject, cause }),
+      ),
+    );
+    yield* reload({ operation: "link-colleague-github", subject });
+  });
+  const applyAnswer = Effect.fn("ColleaguesFork.applyAnswer")(function* (
+    subject: string,
+    answer: ColleagueNameFork,
+  ) {
+    if (answer.name !== undefined) yield* applyName(subject, answer.name);
+    yield* applyLogin(subject, answer.githubLogin);
+  }, exclusive);
+
+  const ownName = Effect.all([shares.hostName, ownLogin.current]).pipe(
+    Effect.mapError(
+      (cause) => new ColleagueStorageErrorFork({ operation: "read-own-github", cause }),
+    ),
+    Effect.map(([name, githubLogin]): ColleagueNameFork => ({
+      ...(name === undefined ? {} : { name }),
+      ...(githubLogin === undefined ? {} : { githubLogin }),
+    })),
   );
   const exchangeName: ColleaguesFork["Service"]["exchangeName"] = Effect.fn(
     "ColleaguesFork.exchangeName",
   )(function* (subject, input) {
-    yield* exclusive(input.name === undefined ? rowOf(subject) : applyName(subject, input.name));
+    yield* applyAnswer(subject, input);
     return yield* ownName;
   });
 
   // Each start and each change of this owner's name tells every saved colleague, whose answer
   // brings their current name back. One offline then hears it when either side starts again, or
   // when their app next connects here.
-  const tellName = Effect.fn("ColleaguesFork.tellName")(function* (
-    name: ColleagueNameFork,
-    subject?: string,
-  ) {
+  const tellName = Effect.fn("ColleaguesFork.tellName")(function* (subject?: string) {
+    const name = yield* ownName;
     const rows = yield* SubscriptionRef.get(ref);
     yield* Effect.forEach(
       subject === undefined ? rows : rows.filter((row) => row.subject === subject),
@@ -724,11 +761,7 @@ const make = Effect.gen(function* () {
           Effect.flatMap(decodeFrom(row, ColleagueNameFork)),
           // The reply too, so a stalled body never holds the tell lock.
           Effect.timeout(REMOTE_TIMEOUT),
-          Effect.flatMap((answer) =>
-            answer.name === undefined
-              ? Effect.void
-              : exclusive(applyName(row.subject, answer.name)),
-          ),
+          Effect.flatMap((answer) => applyAnswer(row.subject, answer)),
           Effect.ignore,
         ),
       { concurrency: "unbounded", discard: true },
@@ -737,9 +770,12 @@ const make = Effect.gen(function* () {
   // One tell at a time, each reading the name as it starts, so an older name never lands last.
   const telling = (yield* Semaphore.make(1)).withPermits(1);
   const tellOwnName = (subject?: string) =>
-    telling(Effect.flatMap(ownName, (name) => tellName(name, subject)));
-  const nameChanges = yield* shares.hostNameChanges;
-  yield* Stream.concat(Stream.make(undefined), nameChanges).pipe(
+    telling(tellName(subject)).pipe(
+      // Telling nothing beats telling no login, which unlinks their picture of this owner.
+      Effect.ignore({ log: true }),
+    );
+  const ownChanges = Stream.merge(yield* shares.hostNameChanges, yield* ownLogin.changes);
+  yield* Stream.concat(Stream.make(undefined), ownChanges).pipe(
     Stream.runForEach(() => tellOwnName()),
     Effect.forkScoped({ startImmediately: true }),
   );

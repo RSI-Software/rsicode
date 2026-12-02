@@ -120,6 +120,8 @@ interface Server {
   readonly appConnects: (subject: string) => Effect.Effect<void>;
   /** Saves a display name in Settings → Sharing & access. */
   readonly goBy: (name: string) => Effect.Effect<void>;
+  /** Links a GitHub login in Settings → Sharing & access; an empty one unlinks it. */
+  readonly linkGitHub: (login: string) => Effect.Effect<void>;
   /** Takes one per colleague's name this server has heard and answered. */
   readonly heardNames: Queue.Queue<void>;
   readonly colleagues: Colleagues.ColleaguesFork["Service"];
@@ -264,9 +266,15 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     getThreadShell: (threadId) => Effect.succeed(threadShell(threadId)),
   });
   const displayName = yield* Ref.make<string | undefined>(undefined);
+  const githubLogin = yield* Ref.make<string | undefined>(undefined);
   const settingsChanged = yield* PubSub.unbounded<ServerSettings>();
-  const currentSettings = Ref.get(displayName).pipe(
-    Effect.map((name) => ({ displayNameFork: name }) as ServerSettings),
+  const currentSettings = Effect.all([Ref.get(displayName), Ref.get(githubLogin)]).pipe(
+    Effect.map(
+      ([name, login]) => ({ displayNameFork: name, githubLoginFork: login }) as ServerSettings,
+    ),
+  );
+  const publishSettings = currentSettings.pipe(
+    Effect.flatMap((value) => PubSub.publish(settingsChanged, value)),
   );
   const settings = Layer.mock(ServerSettingsService)({
     getSettings: currentSettings,
@@ -316,11 +324,8 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
         type: "clientUpserted",
         clientSession: { subject, connected: true } as never,
       }),
-    goBy: (name) =>
-      Ref.set(displayName, name).pipe(
-        Effect.andThen(currentSettings),
-        Effect.flatMap((value) => PubSub.publish(settingsChanged, value)),
-      ),
+    goBy: (name) => Ref.set(displayName, name).pipe(Effect.andThen(publishSettings)),
+    linkGitHub: (login) => Ref.set(githubLogin, login).pipe(Effect.andThen(publishSettings)),
     heardNames: yield* Queue.unbounded<void>(),
     colleagues: Context.get(context, Colleagues.ColleaguesFork),
     shares: Context.get(context, CollaboratorShares.CollaboratorSharesFork),
@@ -643,23 +648,46 @@ it.effect("the guest feed lists link guests, not saved colleagues, and drops an 
   ),
 );
 
-it.effect("a display name reaches the other side, shares included, even one missed offline", () =>
+/** Waits until the server's one saved colleague shows that GitHub login; none means unlinked. */
+const showsLogin = (server: Server, login?: string) =>
+  server.colleagues.changes.pipe(
+    Stream.filter((rows) => rows[0]?.githubLogin === login),
+    Stream.runHead,
+  );
+
+it.effect("a name and GitHub login reach each side, even one missed offline", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const { host, sam } = yield* acceptedInvite;
+      const { host, sam, invite } = yield* servers;
+      const missedBySam = Effect.fnUntraced(function* (change: Effect.Effect<void>) {
+        yield* change;
+        assert.strictEqual(
+          yield* Queue.take(unanswered),
+          `${sam.origin} ${COLLEAGUE_NAME_ROUTE_FORK}`,
+        );
+      });
 
+      yield* sam.linkGitHub("sam-lee");
+      yield* accept(host, sam, invite);
+      yield* Queue.take(host.heardNames);
+      assert.strictEqual((yield* host.colleagues.list)[0]?.githubLogin, "sam-lee");
+
+      // Sam stays offline throughout, so the host's link and unlink reach Sam only in its answers.
+      network.delete(sam.origin);
+      yield* missedBySam(host.linkGitHub("jo-lee"));
       yield* sam.goBy("Sam Lee");
       yield* Queue.take(host.heardNames);
       assert.strictEqual((yield* host.colleagues.list)[0]?.name, "Sam Lee");
       assert.strictEqual(host.shares.nameOf("colleague:sam"), "Sam Lee");
+      yield* showsLogin(sam, "jo-lee");
 
-      network.delete(sam.origin);
-      yield* host.goBy("Jo Lee");
-      assert.strictEqual(
-        yield* Queue.take(unanswered),
-        `${sam.origin} ${COLLEAGUE_NAME_ROUTE_FORK}`,
-      );
+      yield* missedBySam(host.linkGitHub(""));
+      yield* sam.linkGitHub("");
+      yield* Queue.take(host.heardNames);
+      assert.isUndefined((yield* host.colleagues.list)[0]?.githubLogin);
+      yield* showsLogin(sam, undefined);
 
+      yield* missedBySam(host.goBy("Jo Lee"));
       network.set(sam.origin, sam);
       yield* host.appConnects("colleague:sam");
       yield* Queue.take(sam.heardNames);
