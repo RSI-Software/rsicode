@@ -155,58 +155,35 @@ function exportStall(stall: Stall): void {
   traced.end(toEpochNanos(span.endMs), Exit.void);
 }
 
-/**
- * Holds the open stall and closes it once no long frame follows. The close timer exists only
- * while a stall is open.
- */
-export function makeStallTracker(
-  report: (stall: Stall) => void,
-  now: () => number = () => performance.now(),
-) {
-  let open: Stall | undefined;
-  let closeTimer: ReturnType<typeof setTimeout> | undefined;
-  const close = () => {
-    clearTimeout(closeTimer);
-    closeTimer = undefined;
-    if (open !== undefined) report(open);
-    open = undefined;
-  };
-  const arm = (delayMs = STALL_THRESHOLD_MS) => {
-    clearTimeout(closeTimer);
-    const due = now() + delayMs;
-    closeTimer = setTimeout(() => {
-      // A late timer means the thread was blocked meanwhile; that frame's entry is still to come.
-      if (now() - due > JOIN_GAP_MS) arm();
-      // An on-time timer can run inside a frame that has not ended yet, so confirm once more.
-      else if (delayMs !== JOIN_GAP_MS) arm(JOIN_GAP_MS);
-      else close();
-    }, delayMs);
-  };
-  return {
-    add(frames: ReadonlyArray<LongAnimationFrameTiming>) {
-      for (const frame of frames) {
-        const next = addFrame(open, frame);
-        open = next.open;
-        if (next.closed !== undefined) report(next.closed);
-      }
-      arm();
-    },
-    close,
-  };
-}
-
-// Chromium calls back only after a frame over 50 ms; an idle page runs nothing here.
+// Chromium calls back only after a frame over 50 ms; an idle page runs nothing here. A stall
+// ends when a later frame starts past the gap, or the page hides: a timer cannot tell a frame
+// still in progress from a quiet thread.
 if (
   typeof PerformanceObserver !== "undefined" &&
   PerformanceObserver.supportedEntryTypes.includes("long-animation-frame")
 ) {
-  const tracker = makeStallTracker(exportStall);
-  const observer = new PerformanceObserver((list) =>
-    tracker.add(list.getEntries() as unknown as ReadonlyArray<LongAnimationFrameTiming>),
-  );
+  let open: Stall | undefined;
+  const flush = () => {
+    if (open !== undefined) exportStall(open);
+    open = undefined;
+  };
+  const observer = new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) {
+      const next = addFrame(open, entry as unknown as LongAnimationFrameTiming);
+      open = next.open;
+      if (next.closed !== undefined) exportStall(next.closed);
+    }
+  });
+  const flushWhenHidden = () => {
+    if (document.visibilityState === "hidden") flush();
+  };
   observer.observe({ type: "long-animation-frame", buffered: true });
+  document.addEventListener("visibilitychange", flushWhenHidden);
+  addEventListener("pagehide", flush);
   import.meta.hot?.dispose(() => {
     observer.disconnect();
-    tracker.close();
+    document.removeEventListener("visibilitychange", flushWhenHidden);
+    removeEventListener("pagehide", flush);
+    flush();
   });
 }
