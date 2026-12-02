@@ -59,6 +59,7 @@ import {
   isPrivateNetworkHost,
   isTailnetHost,
 } from "@t3tools/shared/hostClassification";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -908,14 +909,27 @@ const make = Effect.gen(function* () {
       // Telling nothing beats telling no login, which unlinks their picture of this owner.
       Effect.ignore({ log: true }),
     );
+  // A colleague fault never stops the server: it logs, and the next lapse check or start retries.
+  const loggedAtStartup =
+    (stage: string) => (work: Effect.Effect<void, ColleagueStorageErrorFork>) =>
+      work.pipe(
+        Effect.catchTags({
+          ColleagueStorageErrorFork: (error) =>
+            Effect.logError(`Colleagues could not ${stage} at startup`, Cause.fail(error)).pipe(
+              Effect.annotateLogs({ errorTag: error._tag }),
+            ),
+        }),
+      );
   // A removal recorded, or a drop begun, before a restart cut it short ends here, before anyone is
-  // served; a failure fails startup rather than serve a stale row.
+  // served.
   const unfinished = yield* sql<{ readonly subject: string }>`
     SELECT DISTINCT subject FROM fork_colleagues
     WHERE subject IN (SELECT subject FROM fork_colleague_removals)
   `.pipe(Effect.orDie);
-  yield* Effect.forEach(unfinished, ({ subject }) => forgetPerson(subject));
-  yield* forgetLapsed();
+  yield* Effect.forEach(unfinished, ({ subject }) =>
+    forgetPerson(subject).pipe(loggedAtStartup("finish a removal")),
+  );
+  yield* forgetLapsed().pipe(loggedAtStartup("drop lapsed machines"));
   const ownChanges = Stream.merge(yield* shares.hostNameChanges, yield* ownLogin.changes);
   yield* Stream.concat(Stream.make(undefined), ownChanges).pipe(
     Stream.runForEach(() => tellOwnName()),
