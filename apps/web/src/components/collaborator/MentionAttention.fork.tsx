@@ -27,7 +27,7 @@ export const readMentionFork = createEnvironmentRpcCommand(connectionAtomRuntime
   tag: WS_METHODS.collaboratorReadMentionFork,
 });
 
-const mentions = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
+export const mentions = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
   label: "environment-data:collaborator:mentions",
   tag: WS_METHODS.collaboratorSubscribeMentionsFork,
 });

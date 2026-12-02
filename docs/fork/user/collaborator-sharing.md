@@ -101,8 +101,8 @@ They see which you did: **Sent by the host** under a sent message, **Replied to*
 ## Mention a person
 
 In a shared thread, type **@** and **pick a person**.
-Their thread card **shows the mention**; opening it jumps to the message.
-**Seeing the message** or **dismissing** it clears it **for them only**.
+Their thread card **shows the mention**; opening the card jumps to the message.
+**Seeing the message** clears it **for them only**.
 The **agent** mentions you too when it **needs your answer**; its mention opens **where the agent was**.
 
 ## Quiet replies
