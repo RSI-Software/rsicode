@@ -758,17 +758,20 @@ export class ColleagueRevokedErrorFork extends Schema.TaggedError<ColleagueRevok
 
 export class ColleagueRemoteErrorFork extends Schema.TaggedError<ColleagueRemoteErrorFork>()(
   "ColleagueRemoteErrorFork",
-  {
-    colleague: Schema.String,
-    status: Schema.Number,
-    /** An empty 404: their T3 Code predates the route, as every colleague route explains its 404. */
-    routeMissing: Schema.optional(Schema.Literal(true)),
-  },
+  { colleague: Schema.String, status: Schema.Number },
 ) {
   override get message(): string {
-    return this.routeMissing
-      ? `${this.colleague}'s T3 Code is too old for this. Ask ${this.colleague} to update it.`
-      : `${this.colleague}'s server answered ${this.status}.`;
+    return `${this.colleague}'s server answered ${this.status}.`;
+  }
+}
+
+/** Their T3 Code predates what this side asked of it. */
+export class ColleagueOutdatedErrorFork extends Schema.TaggedError<ColleagueOutdatedErrorFork>()(
+  "ColleagueOutdatedErrorFork",
+  { colleague: Schema.String },
+) {
+  override get message(): string {
+    return `${this.colleague}'s T3 Code is too old for this. Ask ${this.colleague} to update it.`;
   }
 }
 
@@ -806,6 +809,7 @@ export const ColleagueErrorFork = Schema.Union([
   ColleagueSilentErrorFork,
   ColleagueRevokedErrorFork,
   ColleagueRemoteErrorFork,
+  ColleagueOutdatedErrorFork,
   ColleagueUnknownShapeErrorFork,
 ]);
 export type ColleagueErrorFork = typeof ColleagueErrorFork.Type;

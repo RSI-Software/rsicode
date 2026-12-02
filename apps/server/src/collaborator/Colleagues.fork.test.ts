@@ -169,8 +169,13 @@ const encodeGrant = Schema.encodeSync(ColleagueGrantFork);
 const network = new Map<string, Server>();
 /** Each colleague call made, as `origin path`. */
 const calls: Array<string> = [];
-/** Origins whose T3 Code predates the thread-read route. */
-const threadReadsMissing = new Set<string>();
+/** Origins whose thread-read route answers no reason: an empty 404, or a body cut off. */
+const threadReadsMissing = new Map<string, () => Response>();
+const routeMissing = () => new Response(null, { status: 404 });
+const bodyCutOff = () =>
+  new Response(new ReadableStream({ start: (stream) => stream.error(new Error("reset")) }), {
+    status: 404,
+  });
 /** Takes each colleague call that found no server, as `origin path`; each `servers` makes it anew. */
 let unanswered: Queue.Queue<string>;
 
@@ -183,10 +188,10 @@ const networkClient = HttpClient.make((request) => {
   calls.push(`${url.origin} ${url.pathname}`);
   const server = network.get(url.origin);
   if (server === undefined) {
-    // A new link's tunnel probe lands here too, and is no colleague's call.
+    // A new link's tunnel probe lands here too, and is no colleague's call. A proxy answers 502.
     return Queue.offer(unanswered, `${url.origin} ${url.pathname}`).pipe(
       Effect.when(Effect.succeed(url.pathname.startsWith("/api/fork/colleague/"))),
-      Effect.andThen(json(request, new Response(null, { status: 404 }))),
+      Effect.andThen(json(request, new Response(null, { status: 502 }))),
     );
   }
   if (url.pathname === "/.well-known/t3/environment") {
@@ -214,7 +219,9 @@ const networkClient = HttpClient.make((request) => {
   const session = server.sessions.get(token);
   if (session === undefined) return json(request, new Response(null, { status: 401 }));
   // Their read route refuses with a reason; this harness shares no thread to read.
-  if (url.pathname === COLLEAGUE_THREAD_ROUTE_FORK && !threadReadsMissing.has(url.origin)) {
+  if (url.pathname === COLLEAGUE_THREAD_ROUTE_FORK) {
+    const answer = threadReadsMissing.get(url.origin);
+    if (answer !== undefined) return json(request, answer());
     return json(request, Response.json({ error: "Not shared." }, { status: 404 }));
   }
   const answer: Effect.Effect<
@@ -908,12 +915,16 @@ it.effect("an agent reads a colleague it names, refused plainly where their serv
       const refused = yield* Effect.flip(sam.colleagues.threadOf({ colleague: "jo", threadId }));
       assert.strictEqual(refused._tag, "ColleagueThreadRefusedErrorFork");
       // A server too old to read threads is no refusal: the user can ask Jo to update.
-      threadReadsMissing.add(host.origin);
+      threadReadsMissing.set(host.origin, routeMissing);
       const outdated = yield* Effect.flip(
         sam.colleagues.queueFromAgent({ colleague: "jo", threadId, text: "hello" }),
       );
+      assert.strictEqual(outdated._tag, "ColleagueOutdatedErrorFork");
+      // A 404 whose reason never arrived is their server failing, not refusing.
+      threadReadsMissing.set(host.origin, bodyCutOff);
+      const cutOff = yield* Effect.flip(sam.colleagues.threadOf({ colleague: "jo", threadId }));
       threadReadsMissing.delete(host.origin);
-      assert.include(outdated.message, "update");
+      assert.strictEqual(cutOff._tag, "ColleagueSilentErrorFork");
       // Where the user may not read, their agent may not send: nothing waits to go.
       yield* Effect.flip(
         sam.colleagues.queueFromAgent({ colleague: "jo", threadId, text: "hello" }),

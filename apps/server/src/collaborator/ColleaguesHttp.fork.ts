@@ -75,6 +75,7 @@ const failureStatus: Record<RouteErrorFork["_tag"], 403 | 500> = {
   ColleagueSilentErrorFork: 500,
   ColleagueRevokedErrorFork: 500,
   ColleagueRemoteErrorFork: 500,
+  ColleagueOutdatedErrorFork: 500,
   ColleagueUnknownShapeErrorFork: 500,
 };
 const colleagueFailure = (error: RouteErrorFork) =>

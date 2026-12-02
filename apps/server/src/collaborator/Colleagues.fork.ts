@@ -43,6 +43,7 @@ import {
   ColleagueMissingErrorFork,
   ColleagueNotCollaboratorErrorFork,
   ColleagueRemoteErrorFork,
+  ColleagueOutdatedErrorFork,
   ColleagueRevokedErrorFork,
   ColleagueSavedAsAnotherErrorFork,
   ColleagueSelfErrorFork,
@@ -103,6 +104,7 @@ import {
 const CLIENT_PAIRING_TTL = Duration.minutes(5);
 const REMOTE_TIMEOUT = Duration.seconds(10);
 
+// Untraced: only `callRemote` calls it, and its span covers the body read.
 const answered = Effect.fnUntraced(function* (
   colleague: string,
   response: HttpClientResponse.HttpClientResponse,
@@ -111,18 +113,17 @@ const answered = Effect.fnUntraced(function* (
   if (response.status === 401 || response.status === 403) {
     return yield* new ColleagueRevokedErrorFork({ colleague });
   }
+  if (response.status !== 404) {
+    return yield* new ColleagueRemoteErrorFork({ colleague, status: response.status });
+  }
   // Every colleague route explains its 404; an empty one is a server without the route.
-  const routeMissing =
-    response.status === 404 &&
-    (yield* response.text.pipe(
-      Effect.timeout(REMOTE_TIMEOUT),
-      Effect.match({ onFailure: () => false, onSuccess: (text) => text === "" }),
-    ));
-  return yield* new ColleagueRemoteErrorFork({
-    colleague,
-    status: response.status,
-    ...(routeMissing ? { routeMissing } : {}),
-  });
+  const body = yield* response.text.pipe(
+    Effect.timeout(REMOTE_TIMEOUT),
+    Effect.mapError((cause) => new ColleagueSilentErrorFork({ colleague, cause })),
+  );
+  return yield* body === ""
+    ? new ColleagueOutdatedErrorFork({ colleague })
+    : new ColleagueRemoteErrorFork({ colleague, status: 404 });
 });
 
 /** One machine of a colleague; a subject repeats for each machine of one person. */
@@ -204,15 +205,6 @@ export class ColleagueThreadReadOnlyErrorFork extends Schema.TaggedError<Colleag
 ) {
   override get message() {
     return `The user may only read ${this.colleague}'s thread, so you may only read it too.`;
-  }
-}
-
-export class ColleagueOutdatedErrorFork extends Schema.TaggedError<ColleagueOutdatedErrorFork>()(
-  "ColleagueOutdatedErrorFork",
-  { colleague: Schema.String },
-) {
-  override get message() {
-    return `${this.colleague}'s T3 Code is too old to take an agent's message; they need to update it.`;
   }
 }
 
@@ -397,7 +389,6 @@ export class ColleaguesFork extends Context.Service<
       | ColleagueUnknownNameErrorFork
       | ColleagueThreadRefusedErrorFork
       | ColleagueThreadReadOnlyErrorFork
-      | ColleagueOutdatedErrorFork
     >;
   }
 >()("t3/collaborator/Colleagues.fork/ColleaguesFork") {}
@@ -1161,7 +1152,7 @@ const make = Effect.gen(function* () {
         Effect.catchTags({
           ColleagueRemoteErrorFork: (error) =>
             Effect.fail(
-              error.status === 404 && error.routeMissing === undefined
+              error.status === 404
                 ? new ColleagueThreadRefusedErrorFork({ colleague: row.name, threadId })
                 : error,
             ),
