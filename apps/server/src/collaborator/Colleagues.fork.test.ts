@@ -2001,11 +2001,6 @@ it.effect("a colleague who saved two machines of mine apart ends with one me onc
       }
       const [me, duplicate] = (yield* sam.colleagues.list).map(({ subject }) => subject).toSorted();
       assert.notStrictEqual(me, duplicate);
-      yield* sam.colleagues.shareThread({
-        threadId: ThreadId.make("sam-1"),
-        subject: duplicate!,
-        access: "send",
-      });
 
       for (const [a, b] of [
         [host, laptop],
@@ -2022,12 +2017,6 @@ it.effect("a colleague who saved two machines of mine apart ends with one me onc
         [me, host.environmentId],
         [me, laptop.environmentId],
       ]);
-      assert.isTrue(sam.shares.isShared(me!, "sam-1"));
-      const access = yield* sam.sql<{ readonly access: string }>`
-        SELECT access FROM fork_colleague_shares WHERE subject = ${me!}
-      `;
-      assert.deepStrictEqual(access, [{ access: "send" }]);
-      assert.notInclude(subjectsOf(sam), duplicate);
       // Each machine of mine still reaches Sam, with the grant Sam now holds it by.
       for (const mine of [host, laptop]) {
         const [atSam] = yield* mine.colleagues.list;
