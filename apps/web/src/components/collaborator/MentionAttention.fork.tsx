@@ -4,21 +4,20 @@ import {
   createEnvironmentRpcSubscriptionAtomFamily,
 } from "@t3tools/client-runtime/state/runtime";
 import {
-  AuthOrchestrationReadScope,
   type CollaboratorMentionFork,
   type EnvironmentId,
+  type ScopedThreadRef,
   type ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { T, Var, useGT, msg } from "gt-react";
-import { AtSignIcon, XIcon } from "lucide-react";
+import { T, Var, msg } from "gt-react";
+import { AtSignIcon } from "lucide-react";
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { m } from "~/i18n/messages";
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { useServerConfigs } from "~/state/entities";
 import { createMergedEnvironmentQueryFork } from "~/state/pullRequests.fork";
-import { useEnvironmentScope } from "~/state/session";
-import { useAtomCommand } from "~/state/use-atom-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { Button } from "../ui/button";
 import { useThreadFamiliesFork } from "./useCollaboratorRequests.fork";
@@ -28,7 +27,7 @@ export const readMentionFork = createEnvironmentRpcCommand(connectionAtomRuntime
   tag: WS_METHODS.collaboratorReadMentionFork,
 });
 
-const mentions = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
+export const mentions = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
   label: "environment-data:collaborator:mentions",
   tag: WS_METHODS.collaboratorSubscribeMentionsFork,
 });
@@ -59,6 +58,15 @@ export function useMentionCardFork(environmentId: EnvironmentId, threadId: Threa
   };
 }
 
+/** Opening a card that holds a mention lands on the mentioned message, so seeing it reads it. */
+export function useMentionRouteFork() {
+  const mentions = useMentionsFork();
+  return useStableCallback((ref: ScopedThreadRef) => {
+    const first = mentions.get(ref.environmentId)?.find((row) => row.threadId === ref.threadId);
+    return first ? { hash: new URLSearchParams({ message: first.messageId }).toString() } : {};
+  });
+}
+
 export function useMentionedFamiliesFork(
   threads: readonly { environmentId: EnvironmentId; id: ThreadId }[],
 ) {
@@ -79,10 +87,7 @@ function MentionAttentionFork({
   mention: CollaboratorMentionFork;
   count: number;
 }) {
-  const gt = useGT();
-  const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
   const navigate = useNavigate();
-  const read = useAtomCommand(readMentionFork);
   return (
     <div
       className="flex h-6 min-w-0 items-center gap-1 text-xs text-primary"
@@ -108,20 +113,6 @@ function MentionAttentionFork({
           {count > 1 ? ` +${count - 1}` : null}
         </Button>
       </span>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        disabled={!canRead}
-        aria-label={gt("Dismiss mention")}
-        onClick={() => {
-          void read({
-            environmentId,
-            input: { threadId: mention.threadId, messageId: mention.messageId },
-          });
-        }}
-      >
-        <XIcon aria-hidden className="size-3" />
-      </Button>
     </div>
   );
 }
