@@ -1,5 +1,6 @@
 // Fork-only (colleague-collab): whether a thread's agent holds its host's colleague rights.
 import type {
+  MessageId,
   OrchestrationMessageContext,
   OrchestrationV2ThreadShell,
   RunId,
@@ -22,7 +23,7 @@ export class TeamMarkRightsFork extends Context.Service<
      * The agent acts for the host only when the host wrote every message of its run, steering
      * included, of each run up its delegation lineage that started it, and of each thread whose
      * agent sent it one. A run nobody wrote needs every run of its thread to be the host's. A
-     * scheduled task or an edited message never acts for the host.
+     * scheduled task, an edited message, or an MCP client's prompt never acts for the host.
      */
     readonly actsForHost: (thread: ThreadRef) => Effect.Effect<boolean, OrchestratorV2Error>;
   }
@@ -57,6 +58,7 @@ const make = Effect.gen(function* () {
                 ...(runId === undefined ? {} : { messageRunIds: [runId] }),
                 messageRoles: ["user"],
               });
+        let spawn: MessageId | undefined;
         for (const message of messages) {
           if (!fromHost(message.context) || message.linkedSender !== undefined) return false;
           // A scheduled task keeps no record of who last wrote its prompt.
@@ -66,12 +68,20 @@ const make = Effect.gen(function* () {
           const sender = message.senderThreadId;
           // A run nobody wrote, such as a wake, is driven by the thread's earlier runs.
           if (message.createdBy !== "user" && sender === undefined) {
+            // An MCP client's prompt names no thread, so nothing shows who drove it.
+            if (message.creationSource === "mcp") return false;
             if (runId !== undefined && !(yield* walk({ id: threadId, lineage }, undefined, seen)))
               return false;
             continue;
           }
-          // The delegating run is checked below, run by run.
-          if (sender === undefined || sender === delegator || seen.has(sender)) continue;
+          if (sender === undefined || seen.has(sender)) continue;
+          // The delegating run, checked below, wrote only the first; a follow-up names no run.
+          if (sender === delegator) {
+            spawn ??= (yield* threads.getThreadRecords(threadId, ["messages"], {
+              messageRoles: ["user"],
+            })).messages.find((first) => first.senderThreadId === delegator)?.id;
+            if (message.id === spawn) continue;
+          }
           const shell = yield* threads.getThreadShell(sender);
           if (shell === null || !(yield* walk(shell, undefined, seen))) return false;
         }

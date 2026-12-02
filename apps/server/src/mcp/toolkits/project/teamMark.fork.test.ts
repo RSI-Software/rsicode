@@ -27,7 +27,8 @@ interface FixtureThread {
   readonly parent?: ThreadId;
   /**
    * The user messages of `runId`, first one starting it; `sender` is a thread's agent,
-   * `scheduled` a scheduled task's, `edited` a queued edit's, `wake` a provider wake's.
+   * `scheduled` a scheduled task's, `edited` a queued edit's, `wake` a provider wake's, `client`
+   * a threadless MCP client's.
    */
   readonly messages: ReadonlyArray<
     | OrchestrationMessageContext
@@ -36,6 +37,7 @@ interface FixtureThread {
     | { readonly scheduled: true }
     | { readonly edited: true }
     | { readonly wake: true }
+    | { readonly client: true }
   >;
   /** User messages of an earlier run, read only when every run is. */
   readonly earlier?: ReadonlyArray<OrchestrationMessageContext>;
@@ -72,11 +74,13 @@ const threadsOf = (fixtures: Record<ThreadId, FixtureThread>) => {
         : message !== undefined && "scheduled" in message
           ? { createdBy: "user", scheduledTaskId: "task-1" }
           : message !== undefined && "wake" in message
-            ? { createdBy: "agent" }
-            : {
-                createdBy: "user",
-                ...(message !== undefined && "edited" in message ? {} : { context: message }),
-              }),
+            ? { createdBy: "agent", creationSource: "provider" }
+            : message !== undefined && "client" in message
+              ? { createdBy: "agent", creationSource: "mcp" }
+              : {
+                  createdBy: "user",
+                  ...(message !== undefined && "edited" in message ? {} : { context: message }),
+                }),
     }));
   const earlier = (id: ThreadId) =>
     (fixtures[id]?.earlier ?? []).map((context, index) => ({
@@ -154,6 +158,9 @@ it.effect("an agent marks a team project only for a user who holds sharing right
       ),
     ).toBe("capability_denied");
     expect(yield* markAs({ client: true }, {})).toBe("capability_denied");
+    // An agent may have written either, and neither records who drove that agent.
+    expect(yield* asParent({ scheduled: true })).toBe("capability_denied");
+    expect(yield* asParent({ edited: true })).toBe("capability_denied");
   }),
 );
 
@@ -175,6 +182,19 @@ it.effect("a delegated agent holds the rights of the run that delegated it", () 
       );
     expect(yield* delegated([undefined])).toBe("allowed");
     expect(yield* delegated([collaborator])).toBe("capability_denied");
+    // A follow-up names no run, so the delegating thread's every run must be the host's.
+    const followedUp = (childMessages: FixtureThread["messages"]) =>
+      markAs(
+        { threadId: childId },
+        {
+          [parentId]: { messages: [undefined], earlier: [collaborator] },
+          [childId]: { parent: parentId, messages: childMessages },
+        },
+      );
+    expect(yield* followedUp([{ sender: parentId }])).toBe("allowed");
+    expect(yield* followedUp([{ sender: parentId }, { sender: parentId }])).toBe(
+      "capability_denied",
+    );
   }),
 );
 
@@ -216,13 +236,7 @@ it.effect("a wake acts for the host only when the host wrote every run of its th
       markAs({ threadId: parentId }, { [parentId]: { messages: [{ wake: true }], earlier } });
     expect(yield* wake([])).toBe("allowed");
     expect(yield* wake([collaborator])).toBe("capability_denied");
-  }),
-);
-
-it.effect("a scheduled task or an edited queued message never acts for the host", () =>
-  Effect.gen(function* () {
-    // An agent may have written either, and neither records who drove that agent.
-    expect(yield* asParent({ scheduled: true })).toBe("capability_denied");
-    expect(yield* asParent({ edited: true })).toBe("capability_denied");
+    // A threadless client's prompt is no wake: it may route a client's request through the host.
+    expect(yield* asParent({ client: true })).toBe("capability_denied");
   }),
 );
