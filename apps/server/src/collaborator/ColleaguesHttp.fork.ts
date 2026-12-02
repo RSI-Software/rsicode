@@ -26,9 +26,8 @@ const json = (body: unknown, status = 200) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 
 /**
- * The calling colleague machine's session. Only a refused credential answers 401, which drops that
- * machine on the caller's side; a fault here answers 500 and keeps it. Untraced: EnvironmentAuth
- * owns the authentication span.
+ * The calling colleague machine's session. Only a refused credential answers 401; a fault here
+ * answers 500. Untraced: EnvironmentAuth owns the authentication span.
  */
 const authenticate = Effect.fnUntraced(function* (request: HttpServerRequest.HttpServerRequest) {
   const auth = yield* EnvironmentAuth.EnvironmentAuth;

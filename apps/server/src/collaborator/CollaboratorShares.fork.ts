@@ -138,13 +138,16 @@ export class CollaboratorSharesFork extends Context.Service<
     readonly inviteColleague: (
       input: ColleagueInviteLinkInputFork,
     ) => Effect.Effect<ColleagueInviteLinkResultFork, CollaboratorShareErrorFork>;
-    /** The invited name, while the subject's unexpired, unspent invite has this token. */
+    /** The invited name, while the subject's unexpired invite has this token and fits the machine. */
     readonly colleagueInvite: (
       subject: string,
       token: string,
+      environmentId: string,
     ) => Effect.Effect<string | undefined, ColleagueStorageErrorFork>;
-    readonly spendColleagueInvite: (
+    /** Binds the invite to the first machine saved with it; a retry from that machine reuses it. */
+    readonly bindColleagueInvite: (
       token: string,
+      environmentId: string,
     ) => Effect.Effect<void, ColleagueStorageErrorFork>;
     /** Shares with a known subject, such as a saved colleague's, minting no link. */
     readonly shareWith: (input: {
@@ -455,24 +458,26 @@ const make = Effect.gen(function* () {
   const colleagueInvite: CollaboratorSharesFork["Service"]["colleagueInvite"] = Effect.fn(
     "CollaboratorSharesFork.colleagueInvite",
   )(
-    function* (subject, token) {
+    function* (subject, token, environmentId) {
       const now = DateTime.formatIso(yield* DateTime.now);
       const tokenHash = yield* inviteDigest(token);
       const rows = yield* sql<{ readonly name: string }>`
       SELECT name FROM fork_colleague_invites
       WHERE token_hash = ${tokenHash} AND subject = ${subject} AND expires_at > ${now}
+        AND (environment_id IS NULL OR environment_id = ${environmentId})
     `;
       return rows[0]?.name;
     },
     Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })),
   );
 
-  const spendColleagueInvite: CollaboratorSharesFork["Service"]["spendColleagueInvite"] = Effect.fn(
-    "CollaboratorSharesFork.spendColleagueInvite",
+  const bindColleagueInvite: CollaboratorSharesFork["Service"]["bindColleagueInvite"] = Effect.fn(
+    "CollaboratorSharesFork.bindColleagueInvite",
   )(
-    function* (token) {
+    function* (token, environmentId) {
       const tokenHash = yield* inviteDigest(token);
-      yield* sql`DELETE FROM fork_colleague_invites WHERE token_hash = ${tokenHash}`;
+      yield* sql`UPDATE fork_colleague_invites SET environment_id = ${environmentId}
+        WHERE token_hash = ${tokenHash}`;
     },
     Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })),
   );
@@ -573,7 +578,7 @@ const make = Effect.gen(function* () {
     share,
     inviteColleague,
     colleagueInvite,
-    spendColleagueInvite,
+    bindColleagueInvite,
     shareWith,
     unshareAll,
     nameOf: (subject) => current.get(subject)?.name,
