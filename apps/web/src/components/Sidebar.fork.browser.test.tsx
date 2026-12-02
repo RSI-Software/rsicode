@@ -83,13 +83,27 @@ vi.mock(import("./collaborator/CollaboratorPresence.fork"), async (original) => 
           { subject: "host", state: "typing" as const },
           { subject: "b", name: "Bo Back", state: "away" as const },
         ]
-      : [],
+      : environmentId === "box"
+        ? [{ subject: "v", name: "Vic View", state: "viewing" as const }]
+        : [],
 }));
+// A face shows the GitHub login it was given; the photo itself needs the network.
+vi.mock(import("./collaborator/PersonAvatar.fork"), async (original) => {
+  const { PersonAvatarFork } = await original();
+  return {
+    PersonAvatarFork: (props: Parameters<typeof PersonAvatarFork>[0]) => (
+      <span data-github-login={props.githubLogin}>
+        <PersonAvatarFork {...props} githubLogin={undefined} />
+      </span>
+    ),
+  };
+});
 vi.mock(import("../state/colleagues.fork"), async (original) => ({
   ...(await original()),
   colleagueNamesAtomFork: Atom.make(new Map([[EnvironmentId.make("alex"), "Alex"]])),
-  // My own server's subject `v` is not the person Alex's server calls `v`.
-  colleagueGitHubLoginsAtomFork: Atom.make(new Map([["v", "not-vic"]])),
+  // With Local off, my colleagues live on `box`: its subject `v` is not the person Alex's server calls `v`.
+  colleagueListHomeIdAtomFork: Atom.make(EnvironmentId.make("box")),
+  colleagueGitHubLoginsAtomFork: Atom.make(new Map([["v", "vic"]])),
   colleaguesServedFork: () => true,
   colleaguesAtom: () =>
     Atom.make(
@@ -130,7 +144,7 @@ function withSettings(stack: DisposableStack, settings: Partial<ClientSettings>)
 /** `working` marks one thread as working on its host. */
 async function renderSidebar({ working }: { working?: string } = {}) {
   const projects = [
-    ...["mine", "alex", "guest"].map((id) => project(id)),
+    ...["mine", "alex", "guest", "box"].map((id) => project(id)),
     project("alex", true),
     project("mine", true),
   ];
@@ -170,6 +184,7 @@ async function renderSidebar({ working }: { working?: string } = {}) {
       id: ThreadId.make("thread-alex-team-send"),
     },
     thread("guest", "Guest link thread", "send"),
+    thread("box", "Box thread"),
     { ...thread("alex", "Alex's frozen copy", "frozen"), id: ThreadId.make("thread-alex-frozen") },
   ].map((shell) => (shell.title === working ? { ...shell, remoteWorking: true } : shell));
   const routeThreadRef = { environmentId: threads[0]!.environmentId, threadId: threads[0]!.id };
@@ -204,7 +219,16 @@ it("a card's cluster shows three faces then +N, and marks each mention on its se
 
   await expect.element(cluster).toBeVisible();
   expect(cluster.element().querySelectorAll("[data-state]")).toHaveLength(3);
-  expect(cluster.element().querySelector('[data-state="viewing"]')?.textContent).toBe("VV");
+  const viewer = (cluster: { element: () => Element }) =>
+    cluster.element().querySelector('[data-state="viewing"]');
+  expect(viewer(cluster)?.textContent).toBe("VV");
+  // Logins name my colleague machine `box`'s subjects: its `v` is vic, Alex's `v` is not.
+  expect(viewer(cluster)?.querySelector("[data-github-login]")).toBeNull();
+  const box = screen.card("Box thread").getByTestId("card-cluster");
+  await expect.element(box).toBeVisible();
+  expect(viewer(box)?.querySelector("[data-github-login]")?.getAttribute("data-github-login")).toBe(
+    "vic",
+  );
   await expect.element(cluster.getByText("+2", { exact: true })).toBeVisible();
   // One @ on Sam's face, one on the agent's slot, beside its icon.
   const badges = cluster.getByTestId("card-cluster-mention").elements();

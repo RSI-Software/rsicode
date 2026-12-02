@@ -22405,5 +22405,30 @@
   "c8b0051538df22c3": "Use this account",
   "eb0ccd7dfd7cabc6": "Sign in to GitHub with gh first.",
   "0ec6f6043ed0e233": [["name"], " hosts"],
-  "e516791741ce5e80": ["on ", ["name"], "'s ", ["machine"]]
+  "e516791741ce5e80": ["on ", ["name"], "'s ", ["machine"]],
+  "da45823b2a30c060": "Which machine keeps this colleague?",
+  "90f05080bac39d7d": "Several of your machines can keep colleagues. New ones are saved on the one you pick.",
+  "851798a4c85015c2": "Checking",
+  "946ade4965446f01": "Connecting to colleagues needs full access to this machine.",
+  "f89e9068d31035b0": "This app cannot reach this machine or read its colleagues.",
+  "6a80f3a09295fb1c": "Save new colleagues here",
+  "ca9c4901e760bdfd": "New colleagues and your colleague inbox use one of your machines.",
+  "239cc55d0f32eb63": "Use this machine",
+  "f991d7ef25b2894b": "Loading colleagues…",
+  "b148d7136141f428": "No machine of yours that keeps colleagues is connected. Connect one with full access.",
+  "0c27ae59d8fb5e92": [
+    "Cannot reach ",
+    ["machine"],
+    " (",
+    ["status"],
+    "). Colleague links show once it connects."
+  ],
+  "966b07111e100d1a": [
+    ["machine"],
+    " is off in Environments. Colleague links show once you turn it on."
+  ],
+  "375503bb9855e7d5": ["Could not load your colleagues: ", ["error"]],
+  "272ea2df723bf64f": "Pick a machine to keep them, then try again.",
+  "a333a601374a1a11": "Your machines did not answer in time.",
+  "e4f371d8f09c18d0": "Saving colleagues needs full access to your machine."
 }

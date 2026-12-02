@@ -7,8 +7,7 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ArrowLeftRightIcon, InboxIcon, LayersIcon } from "lucide-react";
 
-import { useProjects, useServerConfigs } from "~/state/entities";
-import { usePrimaryEnvironmentId } from "~/state/environments";
+import { useProjects } from "~/state/entities";
 import { useEnvironmentQuerySelector } from "~/state/query";
 import {
   Select,
@@ -29,7 +28,7 @@ import {
   sharedInboxAvailableFork,
 } from "./colleagueInboxState.fork";
 import type { CollaboratorRequestShellFork } from "./collaboratorRequests.logic.fork";
-import { colleaguesAtom, colleaguesServedFork } from "~/state/colleagues.fork";
+import { colleagueListHomeIdAtomFork, colleaguesAtom } from "~/state/colleagues.fork";
 import { useMentionedFamiliesFork } from "./MentionAttention.fork";
 import { sharedWithAtomFork } from "./colleagueShare.fork";
 import {
@@ -40,11 +39,10 @@ import { PersonAvatarFork } from "./PersonAvatar.fork";
 
 /** The saved colleagues and the view the sidebar shows; a removed colleague's, or an unavailable Shared, falls back to mine. */
 export function useColleagueInboxFork() {
-  const primary = usePrimaryEnvironmentId();
-  const served = colleaguesServedFork(useServerConfigs(), primary);
+  const home = useAtomValue(colleagueListHomeIdAtomFork);
   const colleagues =
     useEnvironmentQuerySelector(
-      served && primary !== null ? colleaguesAtom(primary) : null,
+      home === null ? null : colleaguesAtom(home),
       selectEnvironmentQueryData,
     ) ?? [];
   const sharedOutCount = useAtomValue(sharedWithAtomFork).size;
