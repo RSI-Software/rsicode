@@ -353,7 +353,9 @@ export function BranchToolbarBranchSelector({
   const isInitialBranchesLoadPending = branchRefState.isPending && branchRefState.data === null;
   const currentGitBranch = branchStatusQuery.data?.isRepo
     ? branchStatusQuery.data.refName
-    : refs.find((refName) => refName.current)?.name;
+    : activeWorktreePath === null
+      ? refs.find((refName) => refName.current)?.name
+      : undefined; // fork-hook: upstream-fixes/missing-worktree-current-ref
   const sourceControlPresentation = getSourceControlPresentation(
     branchStatusQuery.data?.sourceControlProvider,
   );
