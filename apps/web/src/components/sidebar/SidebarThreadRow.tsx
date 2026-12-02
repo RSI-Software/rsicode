@@ -1654,6 +1654,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         return (
           <>
             {title}
+            {
+              groupCompactFork &&
+                clusterFork.shown &&
+                clusterFork.render(providerIcon) /* fork-hook: colleague-collab/card-cluster */
+            }
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
                 <T>Regenerating title</T>
@@ -1712,12 +1717,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           titleLine: "middle",
           // The merged line keeps whenever any of the card's lines is kept.
           keepLines: props.layout.keepLines.length > 0 ? ["bottom"] : [],
+          ...clusterFork.keepLines(props.layout, titleLine, true), // fork-hook: colleague-collab/card-cluster
           hasContent: (token) => nodeFor(token) !== null,
         }
       : {
           lines: props.layout,
           titleLine,
           keepLines: props.layout.keepLines,
+          ...clusterFork.keepLines(props.layout, titleLine, false), // fork-hook: colleague-collab/card-cluster
           hasContent: (token) => nodeFor(token) !== null,
         },
   );
@@ -1797,6 +1804,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               aria-label={accessibility.label}
               aria-current={accessibility.current}
               data-testid={inFolder ? "sidebar-row-folder" : "sidebar-row-slim"}
+              {...clusterFork.describedBy} /* fork-hook: colleague-collab/card-cluster */
               aria-busy={isRegeneratingTitle || undefined}
               className={cn(
                 rowSurfaceClassName,

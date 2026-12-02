@@ -7,14 +7,27 @@ import { T, Var, useGT } from "gt-react";
 import { AtSignIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
+import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { usePrimaryEnvironmentId } from "~/state/environments";
 import {
   colleagueGitHubLoginByEnvironmentAtomFork,
   colleagueGitHubLoginsAtomFork,
 } from "~/state/colleagues.fork";
+import {
+  resolveSidebarRowLayout,
+  type SidebarRowLayout,
+  type SidebarRowLine,
+} from "../sidebar/sidebarRowLayout";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { clusterOfFork, type ClusterPersonFork, MAX_SHOWN } from "./cardCluster.logic.fork";
+import {
+  clusterOfFork,
+  type ClusterPersonFork,
+  MAX_SHOWN,
+  mentionArrivedFork,
+  mentionArrivesFork,
+  mentionRevisionFork,
+} from "./cardCluster.logic.fork";
 import { useThreadPresenceFork } from "./CollaboratorPresence.fork";
 import { hostNamesAtomFork } from "./colleagueShare.fork";
 import { useMentionsFork } from "./MentionAttention.fork";
@@ -37,14 +50,33 @@ export function useCardClusterFork(environmentId: EnvironmentId, threadId: Threa
   const primary = usePrimaryEnvironmentId();
   const logins = environmentId === primary ? ownLogins : NO_LOGINS;
   const hostLogin = useAtomValue(colleagueGitHubLoginByEnvironmentAtomFork).get(environmentId);
-  const cluster = clusterOfFork({ participants, mentions, hostName });
-  const shown = cluster.people.length > 0 || cluster.agentMention !== null;
+  // The cluster stands in for the provider icon, so hiding Provider hides it on every row layout.
+  const providerShown = useClientSettings(
+    (settings) =>
+      !resolveSidebarRowLayout(settings.sidebarRowLayout).hidden.some(
+        (token) => token.id === "agents",
+      ),
+  );
+  const cluster = { environmentId, ...clusterOfFork({ participants, mentions, hostName }) };
+  const shown = providerShown && (cluster.people.length > 0 || cluster.agentMention !== null);
   const id = `sidebar-cluster-${environmentId}-${threadId}`;
   return {
     active: mentions.length > 0,
     shown,
-    /** The card's accessible name stays the title; this says who is there when it has focus. */
+    /** The row's accessible name stays the title; this says who is there when it has focus. */
     describedBy: shown ? { "aria-describedby": id } : {},
+    /**
+     * Line folding treats a bare provider icon as empty; a shown cluster keeps its line instead.
+     * A folder row merges every line but the title's into its bottom one.
+     */
+    keepLines: (layout: SidebarRowLayout, titleLine: SidebarRowLine, folder: boolean) => {
+      const line = (["top", "middle", "bottom"] as const).find((candidate) =>
+        layout[candidate].some((token) => token.id === "agents"),
+      );
+      if (!shown || line === undefined || line === titleLine) return {};
+      if (folder) return { keepLines: ["bottom" as const] };
+      return line === "top" ? {} : { keepLines: [...layout.keepLines, line] };
+    },
     render: (agents: ReactNode) => (
       <CardClusterFork id={id} {...cluster} logins={logins} hostLogin={hostLogin} agents={agents} />
     ),
@@ -75,6 +107,7 @@ function PersonLineFork({ person }: { readonly person: ClusterPersonFork }) {
 
 function CardClusterFork(props: {
   readonly id: string;
+  readonly environmentId: EnvironmentId;
   readonly people: readonly ClusterPersonFork[];
   readonly agentMention: CollaboratorMentionFork | null;
   readonly logins: ReadonlyMap<string, string>;
@@ -116,6 +149,7 @@ function CardClusterFork(props: {
         >
           {shown.map((person, index) => (
             <ClusterAvatarFork
+              environmentId={props.environmentId}
               key={person.key}
               person={person}
               login={
@@ -159,7 +193,11 @@ function CardClusterFork(props: {
               size="compact"
               className="hidden peer-empty:inline-flex"
             />
-            <MentionBadgeFork mention={props.agentMention} className="-mt-1.25 -mr-1.25" />
+            <MentionBadgeFork
+              environmentId={props.environmentId}
+              mention={props.agentMention}
+              className="-mt-1.25 -mr-1.25"
+            />
           </>
         )}
       </span>
@@ -175,6 +213,7 @@ const AWAY_RING_CLASS = "ring-muted-foreground/50";
 const BADGE_CLASS = "pointer-events-none absolute z-40 ring-1 ring-sidebar";
 
 function ClusterAvatarFork(props: {
+  readonly environmentId: EnvironmentId;
   readonly person: ClusterPersonFork;
   readonly login: string | undefined;
   readonly z: number;
@@ -184,7 +223,6 @@ function ClusterAvatarFork(props: {
   return (
     <span
       data-state={person.state}
-      data-mentioned={person.mention !== null || undefined}
       className={cn("inline-flex items-end justify-end", typing && "me-1.25")}
       style={{ zIndex: props.z }}
     >
@@ -218,35 +256,36 @@ function ClusterAvatarFork(props: {
         </span>
       ) : null}
       {person.mention === null ? null : (
-        <MentionBadgeFork mention={person.mention} className="-mr-1.25 -mb-1.25" />
+        <MentionBadgeFork
+          environmentId={props.environmentId}
+          mention={person.mention}
+          className="-mr-1.25 -mb-1.25"
+        />
       )}
     </span>
   );
 }
 
-const loadedAtFork = Date.now();
-/** Mentions whose arrival already played, so a remounted card stays still. */
-const arrivedFork = new Set<string>();
-
-function MentionBadgeFork(props: {
+interface MentionBadgePropsFork {
+  readonly environmentId: EnvironmentId;
   readonly mention: CollaboratorMentionFork;
   readonly className: string;
-}) {
+}
+
+function MentionBadgeFork(props: MentionBadgePropsFork) {
+  const revision = mentionRevisionFork(props.environmentId, props.mention);
   // A newer mention remounts the badge, so its arrival plays.
-  return <MentionBadgeBodyFork key={props.mention.messageId} {...props} />;
+  return <MentionBadgeBodyFork key={revision} revision={revision} {...props} />;
 }
 
 function MentionBadgeBodyFork({
+  environmentId,
   mention,
   className,
-}: {
-  readonly mention: CollaboratorMentionFork;
-  readonly className: string;
-}) {
+  revision,
+}: MentionBadgePropsFork & { readonly revision: string }) {
   // Fixed for this mount, so a re-render mid-motion never cuts it short.
-  const [arriving] = useState(
-    () => Date.parse(mention.createdAt) > loadedAtFork && !arrivedFork.has(mention.messageId),
-  );
+  const [arriving] = useState(() => mentionArrivesFork(environmentId, mention));
   return (
     <>
       <span
@@ -258,7 +297,7 @@ function MentionBadgeBodyFork({
           // The sidebar fades out an inert copy of a moving card; only the real card moves.
           arriving && "motion-safe:not-inert:animate-mention-pop",
         )}
-        onAnimationStart={() => arrivedFork.add(mention.messageId)}
+        onAnimationStart={() => mentionArrivedFork(revision)}
       >
         <AtSignIcon className="size-2" strokeWidth={3} />
       </span>

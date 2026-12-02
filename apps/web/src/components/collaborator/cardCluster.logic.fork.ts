@@ -1,8 +1,10 @@
 // Fork-only (colleague-collab): who a sidebar card's cluster shows, and in what order.
+import { toServerClock } from "@t3tools/client-runtime/clock";
 import type {
   CollaboratorMentionFork,
   CollaboratorParticipantFork,
   CollaboratorPresenceStateFork,
+  EnvironmentId,
 } from "@t3tools/contracts";
 
 export interface ClusterPersonFork {
@@ -49,3 +51,23 @@ export function clusterOfFork(input: {
     agentMention: agentMention ?? null,
   };
 }
+
+const loadedAt = Date.now();
+/** Mentions whose arrival already played, so a remounted card stays still. */
+const arrived = new Set<string>();
+
+/** One raise of a mention: raising it again at the same message re-stamps it on the host. */
+export const mentionRevisionFork = (
+  environmentId: EnvironmentId,
+  mention: CollaboratorMentionFork,
+) => `${environmentId}:${mention.threadId}:${mention.messageId}:${mention.createdAt}`;
+
+/** Raised since this page loaded, by the host's clock, and its arrival has not played yet. */
+export const mentionArrivesFork = (
+  environmentId: EnvironmentId,
+  mention: CollaboratorMentionFork,
+) =>
+  Date.parse(mention.createdAt) > toServerClock(environmentId, loadedAt) &&
+  !arrived.has(mentionRevisionFork(environmentId, mention));
+
+export const mentionArrivedFork = (revision: string) => void arrived.add(revision);
