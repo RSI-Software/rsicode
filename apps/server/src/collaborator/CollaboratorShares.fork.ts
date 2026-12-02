@@ -473,14 +473,13 @@ const make = Effect.gen(function* () {
 
   const bindColleagueInvite: CollaboratorSharesFork["Service"]["bindColleagueInvite"] = Effect.fn(
     "CollaboratorSharesFork.bindColleagueInvite",
-  )(
-    function* (token, environmentId) {
-      const tokenHash = yield* inviteDigest(token);
-      yield* sql`UPDATE fork_colleague_invites SET environment_id = ${environmentId}
-        WHERE token_hash = ${tokenHash}`;
-    },
-    Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })),
-  );
+  )(function* (token, environmentId) {
+    const tokenHash = yield* inviteDigest(token);
+    yield* sql`UPDATE fork_colleague_invites SET environment_id = ${environmentId}
+        WHERE token_hash = ${tokenHash}`.pipe(
+      Effect.mapError((cause) => new ColleagueStorageErrorFork({ environmentId, cause })),
+    );
+  });
 
   const shareWith: CollaboratorSharesFork["Service"]["shareWith"] = Effect.fn(
     "CollaboratorSharesFork.shareWith",
