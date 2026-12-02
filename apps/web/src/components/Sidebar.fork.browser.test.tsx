@@ -84,6 +84,8 @@ vi.mock(import("./collaborator/CollaboratorPresence.fork"), async (original) => 
 vi.mock(import("../state/colleagues.fork"), async (original) => ({
   ...(await original()),
   colleagueNamesAtomFork: Atom.make(new Map([[EnvironmentId.make("alex"), "Alex"]])),
+  // My own server's subject `v` is not the person Alex's server calls `v`.
+  colleagueGitHubLoginsAtomFork: Atom.make(new Map([["v", "not-vic"]])),
   colleaguesServedFork: () => true,
   colleaguesAtom: () =>
     Atom.make(
@@ -191,6 +193,7 @@ it("a card's cluster shows three faces then +N, and marks each mention on its se
 
   await expect.element(cluster).toBeVisible();
   expect(cluster.element().querySelectorAll("[data-state]")).toHaveLength(3);
+  expect(cluster.element().querySelector('[data-state="viewing"]')?.textContent).toBe("VV");
   await expect.element(cluster.getByText("+2", { exact: true })).toBeVisible();
   // One @ on Sam's face, one on the agent's slot, beside its icon.
   const badges = cluster.getByTestId("card-cluster-mention").elements();

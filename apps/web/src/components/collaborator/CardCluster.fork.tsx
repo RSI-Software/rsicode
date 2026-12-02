@@ -8,6 +8,7 @@ import { AtSignIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { cn } from "~/lib/utils";
+import { usePrimaryEnvironmentId } from "~/state/environments";
 import {
   colleagueGitHubLoginByEnvironmentAtomFork,
   colleagueGitHubLoginsAtomFork,
@@ -31,7 +32,10 @@ export function useCardClusterFork(environmentId: EnvironmentId, threadId: Threa
   );
   const participants = useThreadPresenceFork(environmentId, threadId);
   const hostName = useAtomValue(hostNamesAtomFork).get(environmentId) ?? gt("Host");
-  const logins = useAtomValue(colleagueGitHubLoginsAtomFork);
+  // Each server allocates its own subjects, so only this app's own server's colleagues match.
+  const ownLogins = useAtomValue(colleagueGitHubLoginsAtomFork);
+  const primary = usePrimaryEnvironmentId();
+  const logins = environmentId === primary ? ownLogins : NO_LOGINS;
   const hostLogin = useAtomValue(colleagueGitHubLoginByEnvironmentAtomFork).get(environmentId);
   const cluster = clusterOfFork({ participants, mentions, hostName });
   const shown = cluster.people.length > 0 || cluster.agentMention !== null;
@@ -46,6 +50,8 @@ export function useCardClusterFork(environmentId: EnvironmentId, threadId: Threa
     ),
   };
 }
+
+const NO_LOGINS: ReadonlyMap<string, string> = new Map();
 
 function PersonLineFork({ person }: { readonly person: ClusterPersonFork }) {
   const gt = useGT();
