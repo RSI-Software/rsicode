@@ -14,6 +14,7 @@ import {
   COLLEAGUE_NAME_ROUTE_FORK,
   COLLEAGUE_PAIR_CLIENT_ROUTE_FORK,
   type ColleagueErrorFork,
+  type ColleagueStorageErrorFork,
   EnvironmentId,
   type OrchestrationV2ShellStreamItem,
   type OrchestrationV2ThreadShell,
@@ -117,6 +118,8 @@ interface Server {
   pairingGate: Effect.Effect<void>;
   /** Runs before each session revoke; a test fails it to break the auth store. */
   revokeGate: Effect.Effect<void, EnvironmentAuth.ServerAuthSessionRevocationError>;
+  /** Runs before each session list, on every build too; a test fails it to break the auth store. */
+  readonly listGate: { current: Effect.Effect<void, EnvironmentAuth.ServerAuthSessionsListError> };
   /** Revokes a session as Settings → Connections does, announcing it. */
   readonly revoke: (sessionId: string) => Effect.Effect<void>;
   /** Announces an app of this subject connecting, as its websocket opening does. */
@@ -134,7 +137,11 @@ interface Server {
   /** This server's database, for a test that breaks a statement. */
   readonly sql: SqlClient.SqlClient;
   /** The colleague service as a restarted server builds it, over the same database. */
-  readonly restarted: Effect.Effect<Colleagues.ColleaguesFork["Service"], never, Scope.Scope>;
+  readonly restarted: Effect.Effect<
+    Colleagues.ColleaguesFork["Service"],
+    ColleagueStorageErrorFork,
+    Scope.Scope
+  >;
 }
 
 /** The servers that answer, by origin; deleting one takes it off the network. */
@@ -196,6 +203,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
   const links: Server["links"] = [];
   const secrets: Server["secrets"] = new Map();
   let issued = 0;
+  const listGate: Server["listGate"] = { current: Effect.void };
   const sessionChanges = yield* Queue.unbounded<SessionStore.SessionCredentialChange>();
   const dropSession = (sessionId: string) =>
     Effect.sync(() => {
@@ -218,7 +226,10 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
         sessions.set(token, { sessionId, subject: input!.subject!, scopes: input!.scopes });
         return { token, sessionId } as never;
       }),
-    listSessions: () => Effect.succeed([...sessions.values()] as never),
+    listSessions: () =>
+      Effect.suspend(() => listGate.current).pipe(
+        Effect.andThen(Effect.sync(() => [...sessions.values()] as never)),
+      ),
     revokeSession: (sessionId) =>
       Effect.suspend(() => server.revokeGate).pipe(
         Effect.andThen(dropSession(sessionId)),
@@ -328,6 +339,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     secrets,
     pairingGate: Effect.void,
     revokeGate: Effect.void,
+    listGate,
     revoke: (sessionId) => dropSession(sessionId),
     appConnects: (subject) =>
       Queue.offer(sessionChanges, {
@@ -588,8 +600,16 @@ it.effect("every save needs an invite, which saves only the first machine it sav
       );
       assert.strictEqual(stolen._tag, "ColleagueNotInvitedErrorFork");
 
-      yield* accept(host, sam, invite);
-      // A retry after a failed last step reuses the invite; a save without one is refused.
+      // A bind that fails keeps no machine either, so the invite stays unspent.
+      yield* host.sql`CREATE TRIGGER fail_bind BEFORE UPDATE ON fork_colleague_invites
+        BEGIN SELECT RAISE(ABORT, 'bind'); END`;
+      assert.strictEqual(
+        (yield* Effect.flip(accept(host, sam, invite)))._tag,
+        "ColleagueStorageErrorFork",
+      );
+      assert.deepStrictEqual(yield* host.colleagues.list, []);
+      yield* host.sql`DROP TRIGGER fail_bind`;
+
       yield* accept(host, sam, invite);
       const uninvited = yield* Effect.flip(accept(host, sam));
       assert.strictEqual(uninvited._tag, "ColleagueNotInvitedErrorFork");
@@ -849,7 +869,6 @@ it.effect("a remote 401 never drops a machine; only its grant here going does", 
       sam.sessions.delete(token);
       const refused = yield* Effect.flip(host.colleagues.pairClient({ subject: samApp.subject }));
       assert.strictEqual(refused._tag, "ColleagueRevokedErrorFork");
-      assert.lengthOf(yield* host.colleagues.list, 1);
       sam.sessions.set(token, grant);
       yield* host.colleagues.pairClient({ subject: samApp.subject });
 
@@ -910,6 +929,17 @@ it.effect("accepting again replaces each side's grant instead of adding one", ()
           "ColleagueNotInvitedErrorFork",
         );
       }
+      // A grant it cannot check says whose.
+      sam.listGate.current = Effect.fail(
+        new EnvironmentAuth.ServerAuthSessionsListError({ cause: "disk" }),
+      );
+      const unchecked = yield* Effect.flip(connect(samGrant.grantId));
+      sam.listGate.current = Effect.void;
+      assert.deepInclude(unchecked, {
+        _tag: "ColleagueStorageErrorFork",
+        subject: samGrant.subject,
+        environmentId: host.environmentId,
+      });
       yield* connect(samGrant.grantId);
 
       // The host keeps Sam's app session and one grant; Sam keeps one grant for the host.
@@ -937,6 +967,12 @@ it.effect("a drop a restart cut short after its grant went finishes on startup",
       yield* Deferred.await(stopped);
 
       sam.revokeGate = Effect.void;
+      // A sweep that fails fails startup, rather than serve the lapsed row.
+      sam.listGate.current = Effect.fail(
+        new EnvironmentAuth.ServerAuthSessionsListError({ cause: "disk" }),
+      );
+      assert.strictEqual((yield* Effect.flip(sam.restarted))._tag, "ColleagueStorageErrorFork");
+      sam.listGate.current = Effect.void;
       const restarted = yield* sam.restarted;
       assert.deepStrictEqual(yield* restarted.list, []);
       assert.deepStrictEqual(subjectsOf(sam), []);

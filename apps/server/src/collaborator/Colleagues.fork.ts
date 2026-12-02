@@ -415,13 +415,15 @@ const make = Effect.gen(function* () {
   /**
    * Keeps one colleague machine's grant; their token goes under a fresh secret name before the row
    * names it. Their other machines keep theirs. A replaced row of this machine loses its secret,
-   * and the grant this server gave under it. A person removed here never saves again.
+   * and the grant this server gave under it. A person removed here never saves again. `alongside`
+   * commits with the row, or neither does.
    */
   const store = Effect.fn("ColleaguesFork.store")(function* (
     subject: string,
     name: string,
     grant: ColleagueGrantFork,
     grantSessionId: string,
+    alongside: Effect.Effect<void, ColleagueStorageErrorFork> = Effect.void,
   ) {
     if (grant.environmentId === (yield* selfId)) {
       return yield* new ColleagueOwnGrantErrorFork();
@@ -455,11 +457,14 @@ const make = Effect.gen(function* () {
             VALUES (${subject}, ${grant.person ?? null}, ${name}, ${grant.environmentId}, ${url},
               ${secretName}, ${savedAt}, ${grantSessionId}, ${githubLogin})
           `;
+          yield* alongside;
           return replaced;
         }),
       )
       .pipe(
-        Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })),
+        Effect.catchTags({
+          SqlError: (cause) => Effect.fail(new ColleagueStorageErrorFork({ cause })),
+        }),
         Effect.onError(() => secrets.remove(secretName).pipe(Effect.ignore)),
       );
     yield* Effect.forEach(replaced, (row) =>
@@ -552,10 +557,10 @@ const make = Effect.gen(function* () {
     const scopes = COLLABORATOR_SCOPES.filter((scope) => held.includes(scope));
     if (scopes.length === 0) return yield* new ColleagueNoScopeErrorFork();
     const { grant, sessionId } = yield* issueGrant(subject, name, input.linkBaseUrl, scopes);
-    const saved = yield* store(subject, name, input.grant, sessionId).pipe(
+    const bind = shares.bindColleagueInvite(input.invite, environmentId);
+    const saved = yield* store(subject, name, input.grant, sessionId, bind).pipe(
       Effect.onError(() => revoke(sessionId)),
     );
-    yield* shares.bindColleagueInvite(input.invite, environmentId);
     return { grant, saved };
   }, exclusive);
   // Outside `exclusive`: a silent address holds no other save or removal.
@@ -573,7 +578,10 @@ const make = Effect.gen(function* () {
       }
       // Step 1's grant: still live, under this subject, and no other machine's.
       const { grantId } = input;
-      const live = (yield* auth.listSessions().pipe(storage({}))).some(
+      const sessions = yield* auth
+        .listSessions()
+        .pipe(storage({ subject: input.subject, environmentId: input.grant.environmentId }));
+      const live = sessions.some(
         (session) => session.sessionId === grantId && session.subject === input.subject,
       );
       const taken = (yield* SubscriptionRef.get(ref)).some(
@@ -901,15 +909,13 @@ const make = Effect.gen(function* () {
       Effect.ignore({ log: true }),
     );
   // A removal recorded, or a drop begun, before a restart cut it short ends here, before anyone is
-  // served.
+  // served; a failure fails startup rather than serve a stale row.
   const unfinished = yield* sql<{ readonly subject: string }>`
     SELECT DISTINCT subject FROM fork_colleagues
     WHERE subject IN (SELECT subject FROM fork_colleague_removals)
   `.pipe(Effect.orDie);
-  yield* Effect.forEach(unfinished, ({ subject }) =>
-    forgetPerson(subject).pipe(Effect.ignore({ log: true })),
-  );
-  yield* forgetLapsed().pipe(Effect.ignore({ log: true }));
+  yield* Effect.forEach(unfinished, ({ subject }) => forgetPerson(subject));
+  yield* forgetLapsed();
   const ownChanges = Stream.merge(yield* shares.hostNameChanges, yield* ownLogin.changes);
   yield* Stream.concat(Stream.make(undefined), ownChanges).pipe(
     Stream.runForEach(() => tellOwnName()),
