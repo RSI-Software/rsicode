@@ -171,14 +171,16 @@ export function makeStallTracker(
     if (open !== undefined) report(open);
     open = undefined;
   };
-  const arm = () => {
+  const arm = (delayMs = STALL_THRESHOLD_MS) => {
     clearTimeout(closeTimer);
-    const due = now() + STALL_THRESHOLD_MS;
+    const due = now() + delayMs;
     closeTimer = setTimeout(() => {
       // A late timer means the thread was blocked meanwhile; that frame's entry is still to come.
       if (now() - due > JOIN_GAP_MS) arm();
+      // An on-time timer can run inside a frame that has not ended yet, so confirm once more.
+      else if (delayMs !== JOIN_GAP_MS) arm(JOIN_GAP_MS);
       else close();
-    }, STALL_THRESHOLD_MS);
+    }, delayMs);
   };
   return {
     add(frames: ReadonlyArray<LongAnimationFrameTiming>) {

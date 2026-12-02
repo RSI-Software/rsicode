@@ -71,28 +71,33 @@ describe("main-thread stalls", () => {
     expect(span.scripts[0]?.attributes["script.invoker"]).toBe("TimerHandler:setTimeout");
   });
 
-  it("waits for a frame that blocked the close timer, then reports one stall", () => {
-    vi.useFakeTimers();
-    try {
-      let clock = 600;
-      const reported: Array<number | undefined> = [];
-      const tracker = makeStallTracker(
-        (stall) => reported.push(toStallSpan(stall)?.endMs),
-        () => clock,
-      );
-      tracker.add([frame(0, 600)]);
-      // A 1,200 ms frame held the thread past the timer; its entry arrives after the timer runs.
-      clock = 1_810;
-      vi.runOnlyPendingTimers();
-      expect(reported).toEqual([]);
-      tracker.add([frame(610, 1_200)]);
-      clock = 2_810;
-      vi.runOnlyPendingTimers();
-      expect(reported).toEqual([1_810]);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+  // The second frame held the thread past the close timer; its entry arrives after the timer runs.
+  it.each([1_200, 1_050])(
+    "waits for a %i ms frame that ran past the close timer, then reports one stall",
+    (duration) => {
+      vi.useFakeTimers();
+      try {
+        let clock = 600;
+        const reported: Array<number | undefined> = [];
+        const tracker = makeStallTracker(
+          (stall) => reported.push(toStallSpan(stall)?.endMs),
+          () => clock,
+        );
+        tracker.add([frame(0, 600)]);
+        clock = 610 + duration;
+        vi.runOnlyPendingTimers();
+        expect(reported).toEqual([]);
+        tracker.add([frame(610, duration)]);
+        clock += 1_000;
+        vi.runOnlyPendingTimers();
+        clock += 100;
+        vi.runOnlyPendingTimers();
+        expect(reported).toEqual([610 + duration]);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("splits frames after a gap and skips stalls under one second", () => {
     const { open, closed } = stallOf([frame(0, 600), frame(1_000, 600)]);
