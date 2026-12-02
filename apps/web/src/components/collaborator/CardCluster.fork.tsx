@@ -12,7 +12,7 @@ import { cn } from "~/lib/utils";
 import {
   colleagueGitHubLoginByEnvironmentAtomFork,
   colleagueGitHubLoginsAtomFork,
-  colleagueHomeIdAtomFork,
+  colleagueListHomeIdAtomFork,
 } from "~/state/colleagues.fork";
 import {
   resolveSidebarRowLayout,
@@ -47,7 +47,7 @@ export function useCardClusterFork(environmentId: EnvironmentId, threadId: Threa
   const hostName = useAtomValue(hostNamesAtomFork).get(environmentId) ?? gt("Host");
   // Each server allocates its own subjects, so the logins match only cards on my colleague machine.
   const homeLogins = useAtomValue(colleagueGitHubLoginsAtomFork);
-  const home = useAtomValue(colleagueHomeIdAtomFork);
+  const home = useAtomValue(colleagueListHomeIdAtomFork);
   const logins = environmentId === home ? homeLogins : NO_LOGINS;
   const hostLogin = useAtomValue(colleagueGitHubLoginByEnvironmentAtomFork).get(environmentId);
   // The cluster stands in for the provider icon, so hiding Provider hides it on every row layout.

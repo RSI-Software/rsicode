@@ -102,7 +102,7 @@ vi.mock(import("../state/colleagues.fork"), async (original) => ({
   ...(await original()),
   colleagueNamesAtomFork: Atom.make(new Map([[EnvironmentId.make("alex"), "Alex"]])),
   // With Local off, my colleagues live on `box`: its subject `v` is not the person Alex's server calls `v`.
-  colleagueHomeIdAtomFork: Atom.make(EnvironmentId.make("box")),
+  colleagueListHomeIdAtomFork: Atom.make(EnvironmentId.make("box")),
   colleagueGitHubLoginsAtomFork: Atom.make(new Map([["v", "vic"]])),
   colleaguesServedFork: () => true,
   colleaguesAtom: () =>

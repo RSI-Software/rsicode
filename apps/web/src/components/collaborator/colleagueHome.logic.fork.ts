@@ -13,14 +13,17 @@ export type ColleagueHomeFork =
 
 /**
  * The machine chosen before, else this desktop's own server, else the only machine that can keep
- * colleagues; several leave the choice to the user. `keepers` holds only machines that can save:
- * reachable, serving colleagues, and granting this client `access:read` plus the share grant.
+ * colleagues; several leave the choice to the user. `keepers` holds the machines that can do the
+ * job: reachable, serving colleagues, and granting this client its scopes. An unloaded catalog has
+ * no machines yet, so it is still loading, never none.
  */
 export function pickColleagueHomeFork(input: {
+  readonly ready: boolean;
   readonly chosen: EnvironmentId | null;
   readonly local: EnvironmentId | null;
   readonly keepers: ReadonlyMap<EnvironmentId, ColleagueKeeperFork>;
 }): ColleagueHomeFork {
+  if (!input.ready) return { kind: "loading" };
   for (const preferred of [input.chosen, input.local]) {
     const keeps = preferred === null ? undefined : input.keepers.get(preferred);
     if (keeps === "yes") return { kind: "home", environmentId: preferred! };
@@ -35,6 +38,17 @@ export function pickColleagueHomeFork(input: {
   if (options.length === 1) return { kind: "home", environmentId: options[0]! };
   return options.length === 0 ? { kind: "none" } : { kind: "choose", options };
 }
+
+/**
+ * The machine whose saved colleagues show: the save machine, else, as without the share grant,
+ * the one picked among machines that only list them.
+ */
+export const colleagueListHomeFork = (save: ColleagueHomeFork, list: ColleagueHomeFork) =>
+  save.kind === "home"
+    ? save.environmentId
+    : save.kind !== "loading" && list.kind === "home"
+      ? list.environmentId
+      : null;
 
 /**
  * Whether Settings offers to save new colleagues on `environmentId` from now on: a fallback for an

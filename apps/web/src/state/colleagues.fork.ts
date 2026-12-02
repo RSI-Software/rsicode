@@ -4,6 +4,7 @@ import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import {
   AuthAccessReadScope,
   AuthAccessWriteScope,
+  type AuthEnvironmentScope,
   type AuthSessionState,
   type ColleagueFork,
   COLLABORATOR_SHARE_SCOPES,
@@ -16,6 +17,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 
 import {
+  colleagueListHomeFork,
   type ColleagueKeeperFork,
   pickColleagueHomeFork,
 } from "../components/collaborator/colleagueHome.logic.fork";
@@ -76,9 +78,6 @@ export const chosenColleagueHomeAtomFork = Atom.make((get) => {
 export const chooseColleagueHomeFork = (environmentId: EnvironmentId) =>
   writeLocalStorageValue(CHOSEN_HOME_KEY, environmentId, null, ChosenHome);
 
-// Listing colleagues needs `access:read`; attaching them needs `access:write`.
-const KEEPER_SCOPES = [AuthAccessReadScope, AuthAccessWriteScope];
-
 /** Whether this session can save colleagues on its machine: an invite needs the share grant. */
 export const canSaveColleaguesFork = (
   session: AsyncResult.AsyncResult<AuthSessionState, unknown>,
@@ -89,61 +88,71 @@ const sameMap = <K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>) =>
 
 type Keepers = ReadonlyMap<EnvironmentId, ColleagueKeeperFork>;
 
-/** Whether each machine keeps colleagues this app attaches; see `pickColleagueHomeFork`. */
-export const colleagueKeepersAtomFork = Atom.make((get): Keepers => {
-  const keepers = new Map<EnvironmentId, ColleagueKeeperFork>();
-  for (const environmentId of get(environmentCatalog.catalogValueAtom).entries.keys()) {
-    const session = get(environmentSession.sessionStateAtom(environmentId));
-    const presentation = get(environmentPresentations.presentationAtom(environmentId));
-    const config = presentation?.serverConfig ?? undefined;
-    // Only a first connect is worth waiting for; a machine that never answers keeps nothing now.
-    const phase = presentation?.connection.phase;
-    const reaching = phase === undefined || phase === "connecting" || phase === "connected";
-    keepers.set(
-      environmentId,
-      !reaching ||
-        (config !== undefined && config.environment.capabilities.colleaguesFork !== true) ||
-        KEEPER_SCOPES.some((scope) => sessionDeniesScope(session, scope))
-        ? "no"
-        : config !== undefined && KEEPER_SCOPES.every((scope) => sessionHasScope(session, scope))
-          ? "yes"
-          : "pending",
-    );
-  }
-  const previous = Option.getOrNull(get.self<Keepers>());
-  return previous !== null && sameMap(keepers, previous) ? previous : keepers;
-}).pipe(Atom.withLabel("colleague-keepers"));
+/** Whether each machine keeps colleagues and grants this client `scopes`; see `pickColleagueHomeFork`. */
+const colleagueMachinesFork = (label: string, scopes: ReadonlyArray<AuthEnvironmentScope>) =>
+  Atom.make((get): Keepers => {
+    const keepers = new Map<EnvironmentId, ColleagueKeeperFork>();
+    for (const environmentId of get(environmentCatalog.catalogValueAtom).entries.keys()) {
+      const session = get(environmentSession.sessionStateAtom(environmentId));
+      const presentation = get(environmentPresentations.presentationAtom(environmentId));
+      const config = presentation?.serverConfig ?? undefined;
+      // Only a first connect is worth waiting for; a machine that never answers keeps nothing now.
+      const phase = presentation?.connection.phase;
+      const reaching = phase === undefined || phase === "connecting" || phase === "connected";
+      keepers.set(
+        environmentId,
+        !reaching ||
+          (config !== undefined && config.environment.capabilities.colleaguesFork !== true) ||
+          scopes.some((scope) => sessionDeniesScope(session, scope))
+          ? "no"
+          : config !== undefined && scopes.every((scope) => sessionHasScope(session, scope))
+            ? "yes"
+            : "pending",
+      );
+    }
+    const previous = Option.getOrNull(get.self<Keepers>());
+    return previous !== null && sameMap(keepers, previous) ? previous : keepers;
+  }).pipe(Atom.withLabel(label));
 
-/** Keepers where this client may also save colleagues: "yes" only with the share grant. */
-export const colleagueSaversAtomFork = Atom.make((get) => {
-  const savers = new Map<EnvironmentId, ColleagueKeeperFork>();
-  for (const [environmentId, keeps] of get(colleagueKeepersAtomFork)) {
-    const session = get(environmentSession.sessionStateAtom(environmentId));
-    savers.set(environmentId, keeps === "yes" && !canSaveColleaguesFork(session) ? "no" : keeps);
-  }
-  const previous = Option.getOrNull(get.self<Keepers>());
-  return previous !== null && sameMap(savers, previous) ? previous : savers;
-}).pipe(Atom.withLabel("colleague-savers"));
+// Listing colleagues needs `access:read`, attaching them `access:write`, saving one the share grant.
+const colleagueReadersAtomFork = colleagueMachinesFork("colleague-readers", [AuthAccessReadScope]);
+export const colleagueKeepersAtomFork = colleagueMachinesFork("colleague-keepers", [
+  AuthAccessReadScope,
+  AuthAccessWriteScope,
+]);
+export const colleagueSaversAtomFork = colleagueMachinesFork("colleague-savers", [
+  AuthAccessReadScope,
+  ...COLLABORATOR_SHARE_SCOPES,
+]);
 
-/** The machine that saves new colleagues and holds the inbox; every keeper is attached. */
-export const colleagueHomeAtomFork = Atom.make((get) =>
+const pickHome = (get: Atom.AtomContext, keepers: Keepers) =>
   pickColleagueHomeFork({
+    ready: get(environmentCatalog.catalogValueAtom).isReady,
     chosen: get(chosenColleagueHomeAtomFork),
     local: get(localEnvironmentIdAtom),
-    keepers: get(colleagueSaversAtomFork),
-  }),
+    keepers,
+  });
+
+/** The machine that saves new colleagues; every keeper is attached. */
+export const colleagueHomeAtomFork = Atom.make((get) =>
+  pickHome(get, get(colleagueSaversAtomFork)),
 ).pipe(Atom.withLabel("colleague-home"));
 
-/** The machine keeping my colleagues, or null while loading or undecided. */
+/** The machine saving new colleagues, or null while loading or undecided. */
 export const colleagueHomeIdAtomFork = Atom.make((get) => {
   const home = get(colleagueHomeAtomFork);
   return home.kind === "home" ? home.environmentId : null;
 }).pipe(Atom.withLabel("colleague-home-id"));
 
+/** The machine whose saved colleagues this app lists, as in the inbox; null while undecided. */
+export const colleagueListHomeIdAtomFork = Atom.make((get) =>
+  colleagueListHomeFork(get(colleagueHomeAtomFork), pickHome(get, get(colleagueReadersAtomFork))),
+).pipe(Atom.withLabel("colleague-list-home-id"));
+
 /** The colleagues saved on my colleague machine, as a map kept stable while its entries hold. */
 const homeColleaguesMap = <K, V>(entry: (colleague: ColleagueFork) => readonly [K, V] | null) =>
   Atom.make((get): ReadonlyMap<K, V> => {
-    const home = get(colleagueHomeIdAtomFork);
+    const home = get(colleagueListHomeIdAtomFork);
     const colleagues =
       home === null ? [] : AsyncResult.getOrElse(get(colleaguesAtom(home)), () => []);
     const next = new Map<K, V>();

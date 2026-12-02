@@ -2,6 +2,7 @@ import { EnvironmentId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  colleagueListHomeFork,
   type ColleagueKeeperFork,
   offersColleagueHomeFork,
   pickColleagueHomeFork,
@@ -17,6 +18,7 @@ describe("pickColleagueHomeFork", () => {
     // No primary: the old rule found no home, so saves and attaches silently stopped.
     expect(
       pickColleagueHomeFork({
+        ready: true,
         chosen: null,
         local: desktop,
         keepers: keepers([
@@ -31,6 +33,7 @@ describe("pickColleagueHomeFork", () => {
   it("prefers the machine chosen before over this desktop", () => {
     expect(
       pickColleagueHomeFork({
+        ready: true,
         chosen: laptop,
         local: desktop,
         keepers: keepers([
@@ -44,6 +47,7 @@ describe("pickColleagueHomeFork", () => {
   it("loads rather than denies while a session has not answered", () => {
     expect(
       pickColleagueHomeFork({
+        ready: true,
         chosen: laptop,
         local: desktop,
         keepers: keepers([
@@ -53,11 +57,17 @@ describe("pickColleagueHomeFork", () => {
       }),
     ).toEqual({ kind: "loading" });
     expect(
-      pickColleagueHomeFork({ chosen: null, local: null, keepers: keepers([[laptop, "pending"]]) }),
+      pickColleagueHomeFork({
+        ready: true,
+        chosen: null,
+        local: null,
+        keepers: keepers([[laptop, "pending"]]),
+      }),
     ).toEqual({ kind: "loading" });
     // Two ready machines already mean a choice; a slow third cannot settle it.
     expect(
       pickColleagueHomeFork({
+        ready: true,
         chosen: null,
         local: null,
         keepers: keepers([
@@ -69,9 +79,18 @@ describe("pickColleagueHomeFork", () => {
     ).toEqual({ kind: "choose", options: [laptop, desktop] });
   });
 
+  it("loads, never none, before the catalog has its machines", () => {
+    // Before: the first empty catalog read as no machine, so Settings flashed the no-machine notice.
+    const pick = (ready: boolean) =>
+      pickColleagueHomeFork({ ready, chosen: null, local: null, keepers: keepers([]) }).kind;
+    expect(pick(false)).toBe("loading");
+    expect(pick(true)).toBe("none");
+  });
+
   it("asks only when several machines could keep them", () => {
     const pick = (local: EnvironmentId | null) =>
       pickColleagueHomeFork({
+        ready: true,
         chosen: null,
         local,
         keepers: keepers([
@@ -82,11 +101,33 @@ describe("pickColleagueHomeFork", () => {
       });
     expect(pick(null)).toEqual({ kind: "choose", options: [laptop, desktop] });
     expect(
-      pickColleagueHomeFork({ chosen: null, local: null, keepers: keepers([[laptop, "yes"]]) }),
+      pickColleagueHomeFork({
+        ready: true,
+        chosen: null,
+        local: null,
+        keepers: keepers([[laptop, "yes"]]),
+      }),
     ).toEqual({ kind: "home", environmentId: laptop });
     expect(
-      pickColleagueHomeFork({ chosen: null, local: null, keepers: keepers([[logan, "no"]]) }),
+      pickColleagueHomeFork({
+        ready: true,
+        chosen: null,
+        local: null,
+        keepers: keepers([[logan, "no"]]),
+      }),
     ).toEqual({ kind: "none" });
+  });
+});
+
+describe("colleagueListHomeFork", () => {
+  it("lists colleagues on a machine that grants access:read but not the save grant", () => {
+    // Before: the inbox read only the save machine, so without orchestration:operate it was empty.
+    const laptopHome = { kind: "home", environmentId: laptop } as const;
+    expect(colleagueListHomeFork({ kind: "none" }, laptopHome)).toBe(laptop);
+    expect(colleagueListHomeFork({ kind: "home", environmentId: desktop }, laptopHome)).toBe(
+      desktop,
+    );
+    expect(colleagueListHomeFork({ kind: "loading" }, laptopHome)).toBeNull();
   });
 });
 
