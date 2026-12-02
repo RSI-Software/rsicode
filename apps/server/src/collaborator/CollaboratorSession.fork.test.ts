@@ -14,6 +14,7 @@ import {
   type OrchestrationV2ThreadStreamItem,
   ORCHESTRATION_V2_WS_METHODS,
   ProjectId,
+  ProviderInstanceId,
   RpcScopeAuthorization,
   ThreadId,
   WS_METHODS,
@@ -1785,6 +1786,43 @@ database("CollaboratorSessionFork", (it) => {
           ),
         );
         assert.isTrue(Exit.isFailure(invalid));
+        const agentMention = (person: string, threadId: string = shared, instance = "codex") =>
+          service.mentionAsAgent({
+            threadId,
+            person,
+            providerInstanceId: ProviderInstanceId.make(instance),
+          });
+        // A refusal lists who the agent may mention instead.
+        const refusedWith = (person: string, threadId?: string, instance?: string) =>
+          Effect.flip(agentMention(person, threadId, instance)).pipe(
+            Effect.map((error) =>
+              error._tag === "AgentMentionUnknownPersonErrorFork" ? error.participants : error._tag,
+            ),
+          );
+        assert.deepStrictEqual(yield* refusedWith("Stranger"), ["Sam", HOST]);
+        // The host alone is no audience: an unshared thread has nobody to mention.
+        assert.strictEqual(
+          yield* refusedWith(HOST, "thread-unshared"),
+          "AgentMentionUnavailableErrorFork",
+        );
+        assert.strictEqual(
+          yield* refusedWith("Sam", shared, "gone"),
+          "AgentMentionProviderMissingErrorFork",
+        );
+        // A running turn to anchor at, so the mention is recorded for the named participant only.
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`CREATE TABLE IF NOT EXISTS orchestration_v2_projection_runs (run_id TEXT PRIMARY KEY, status TEXT)`;
+        yield* sql`CREATE TABLE IF NOT EXISTS orchestration_v2_projection_messages (
+          message_id TEXT PRIMARY KEY, thread_id TEXT, created_at TEXT, run_id TEXT
+        )`;
+        yield* sql`INSERT INTO orchestration_v2_projection_runs VALUES ('turn', 'running')`;
+        yield* sql`INSERT INTO orchestration_v2_projection_messages
+          VALUES ('answer', ${shared}, '2026-06-20T00:00:00.000Z', 'turn')`;
+        assert.strictEqual((yield* agentMention(" sam ")).mentioned, "Sam");
+        assert.deepStrictEqual(
+          yield* sql`SELECT recipient_subject, sender_name, driver FROM fork_agent_mentions`,
+          [{ recipient_subject: "colleague:sam", sender_name: "Codex", driver: "codex" }],
+        );
         yield* shareSam(service, shared, "approve");
         const sam = service.messageHandlers("colleague:sam");
         const mentionHost = [{ contextId: "mention_host", subject: "host", name: "Spoof" }];

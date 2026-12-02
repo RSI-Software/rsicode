@@ -44,8 +44,12 @@ import {
 } from "./storedAttachments.fork.ts";
 
 // Model-facing: evals/shared-thread-quiet grades this text; rerun it after any change.
+// A name in a reply marks nothing for its person; the tool's own text loads too late to say so.
+const MENTION_HINT = `To need one person's answer or decision, @mention them with t3_mention_person; their name in your reply notifies no one. `;
+
 const sharedThreadRule = (people: string) =>
   `This thread is shared: ${people} read it and your replies live, and people here also talk to each other. ` +
+  MENTION_HINT +
   `A message is for the agent when it asks the agent to do, check, explain, change or decide something, even with no name ("can you...", "it should...", "let's add..." said to the room); ` +
   `when it passes a request to the agent through a person ("Jordan, can you get it to add a test?", "ask it to...", "have the agent..."); ` +
   `when it answers a question the agent just asked ("yes, option 2", "sounds good, go ahead"); ` +
@@ -59,6 +63,7 @@ const FORCED_END = `never reply with ${QUIET_MARKER}.`;
 // "Ask the agent": the writer chose the agent, so no judgement; earlier quiet turns made Haiku stay quiet.
 const forcedRule = (people: string) =>
   `This thread is shared: ${people} read it and your replies live. ` +
+  MENTION_HINT +
   `The writer chose to ask you directly, so this message is for you: answer it in words, even if it is addressed to a person or is only thanks or small talk, and ${FORCED_END}`;
 
 const PREFIX_ENDS = [`${QUIET_MARKER} and nothing else.]\n\n`, `${FORCED_END}]\n\n`];

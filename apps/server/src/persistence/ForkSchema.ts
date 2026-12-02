@@ -50,6 +50,18 @@ const FORK_TABLES = [
     message_id TEXT NOT NULL,
     PRIMARY KEY (recipient_subject, thread_id, message_id)
   )`,
+  // An agent's mention of a thread participant, at the newest message of its turn then.
+  `CREATE TABLE IF NOT EXISTS fork_agent_mentions (
+    recipient_subject TEXT NOT NULL,
+    thread_id TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    provider_instance_id TEXT NOT NULL,
+    driver TEXT NOT NULL,
+    sender_name TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    read_at TEXT,
+    PRIMARY KEY (recipient_subject, thread_id, message_id)
+  )`,
   `CREATE INDEX IF NOT EXISTS fork_person_mention_messages_idx
     ON orchestration_v2_projection_messages (created_at)
     WHERE role = 'user' AND instr(payload_json, '"person-fork"') > 0`,
