@@ -46,6 +46,9 @@ Each row shows **both directions**: **they → you** is their app on your machin
 One direction can work **while the other fails**, for example when your network can't reach their machine.
 **Remove** ends their access on both sides; if their machine is unreachable, it still lists you until it is removed there too.
 
+**GitHub account**, in the same section, is optional: **Use this account** links the GitHub account your machine is signed in to, and colleagues see **its picture** beside your name.
+**Unlink** removes it for them too.
+
 ## Team projects
 
 Turn on **Team** in a project's settings, or run **Mark as team project** from the command palette.

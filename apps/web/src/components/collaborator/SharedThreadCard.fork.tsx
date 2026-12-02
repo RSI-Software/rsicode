@@ -9,7 +9,7 @@ import { ArrowDownLeftIcon, LinkIcon, UserRoundIcon, UsersIcon } from "lucide-re
 import type { ReactNode } from "react";
 
 import { colleagueNamesAtomFork } from "~/state/colleagues.fork";
-import { ColleagueMarkFork } from "./ColleagueInbox.fork";
+import { PersonAvatarFork } from "./PersonAvatar.fork";
 import { hostNamesAtomFork, sharedWithAtomFork, type SharedWithFork } from "./colleagueShare.fork";
 
 export const SHARED_THREAD_CARD_CLASS_FORK =
@@ -181,7 +181,7 @@ export function ThreadHoverCardSharingFork({
         />
         {!share.viaTeam && share.from === null && share.host !== null ? (
           <span className="inline-flex min-w-0 items-center gap-1.5 text-foreground/75">
-            <ColleagueMarkFork name={share.host} />
+            <PersonAvatarFork name={share.host} />
             <span className="truncate">{share.host}</span>
           </span>
         ) : (
@@ -214,10 +214,10 @@ export function ThreadHoverCardSharingFork({
           >
             {guest ? (
               <BadgedFork badge={<LinkIcon strokeWidth={3} className={HOVER_BADGE_CLASS} />}>
-                <ColleagueMarkFork name={name} />
+                <PersonAvatarFork name={name} />
               </BadgedFork>
             ) : (
-              <ColleagueMarkFork name={name} />
+              <PersonAvatarFork name={name} />
             )}
             <span className="min-w-0 truncate">{name}</span>
           </span>

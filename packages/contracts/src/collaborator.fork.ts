@@ -35,6 +35,11 @@ export const isCollaboratorGrantFork = (
 // A letter or digit keeps every name a distinct identity once punctuation folds away.
 export const CollaboratorNameFork = TrimmedNonEmptyString.check(Schema.isPattern(/[\p{L}\p{N}]/u));
 
+/** A GitHub login a person links for their picture; a label only, nothing keys on it. */
+export const GitHubLoginFork = Schema.String.check(
+  Schema.isPattern(/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i),
+);
+
 /** `send`: messages run as the host's would. `approve`: each waits for the host to send it. */
 export const CollaboratorAccessFork = Schema.Literals(["send", "approve"]);
 export type CollaboratorAccessFork = typeof CollaboratorAccessFork.Type;
@@ -427,6 +432,8 @@ export const ColleagueFork = Schema.Struct({
   savedAt: IsoDateTime,
   /** The threads shared live with them from here. */
   threadIds: Schema.Array(ThreadId),
+  /** The GitHub login they linked, for their picture; absent when they linked none. */
+  githubLogin: Schema.optional(GitHubLoginFork),
 });
 export type ColleagueFork = typeof ColleagueFork.Type;
 
@@ -578,6 +585,8 @@ export class ColleagueStorageErrorFork extends Schema.TaggedError<ColleagueStora
         "read-outbox",
         "rename",
         "rename-colleague",
+        "link-colleague-github",
+        "read-own-github",
         "read-shares",
       ]),
     ),
@@ -796,8 +805,14 @@ export const COLLEAGUE_FORGET_ROUTE_FORK = "/api/fork/colleague/forget";
 /** Each side tells the other the name it goes by, and hears theirs back. */
 export const COLLEAGUE_NAME_ROUTE_FORK = "/api/fork/colleague/name";
 
-/** The caller's name on the way in; the answering server's on the way back. */
-export const ColleagueNameFork = Schema.Struct({ name: Schema.optional(CollaboratorNameFork) });
+/**
+ * The caller's name on the way in; the answering server's on the way back. An absent login means
+ * none is linked, which is all an older server can say.
+ */
+export const ColleagueNameFork = Schema.Struct({
+  name: Schema.optional(CollaboratorNameFork),
+  githubLogin: Schema.optional(GitHubLoginFork),
+});
 export type ColleagueNameFork = typeof ColleagueNameFork.Type;
 
 /** Query param on a `t3code://pair` link naming the thread to open after pairing. */
