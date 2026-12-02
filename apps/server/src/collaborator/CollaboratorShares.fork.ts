@@ -330,13 +330,15 @@ const make = Effect.gen(function* () {
     subject: string,
     name: string,
     access: CollaboratorAccessFork | null,
+    fresh: CollaboratorAccessFork = "approve",
   ) {
     const createdAt = DateTime.formatIso(yield* DateTime.now);
     yield* sql`
       INSERT INTO fork_colleague_shares (subject, thread_id, colleague_name, created_at, access)
-      VALUES (${subject}, ${threadId}, ${name}, ${createdAt}, ${access ?? "approve"})
+      VALUES (${subject}, ${threadId}, ${name}, ${createdAt}, ${access ?? fresh})
       ON CONFLICT (subject, thread_id) DO UPDATE
-      SET frozen_shell_json = NULL, access = COALESCE(${access}, access)
+      SET frozen_shell_json = NULL,
+        access = COALESCE(${access}, CASE WHEN frozen_shell_json IS NULL THEN access ELSE ${fresh} END)
     `.pipe(
       Effect.mapError(
         (cause) => new CollaboratorShareErrorFork({ operation: "record-share", threadId, cause }),
@@ -501,7 +503,8 @@ const make = Effect.gen(function* () {
     "CollaboratorSharesFork.shareWith",
   )(function* (input) {
     const thread = yield* readThread(ThreadId.make(input.threadId));
-    yield* record(thread.id, input.subject, input.name, input.access ?? null);
+    // The host picking a saved colleague trusts them; a link guest anyone may hold still waits.
+    yield* record(thread.id, input.subject, input.name, input.access ?? null, "send");
   });
 
   // A collaborator sees who reads this thread, never the host's whole list of people, and the
