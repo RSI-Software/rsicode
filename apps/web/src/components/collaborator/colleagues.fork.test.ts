@@ -29,5 +29,5 @@ it("canceling the machine picker keeps the paired invite for a retry", async () 
   // Before: canceling returned silently; the link was already spent, so the save needed a new one.
   await useSaveColleagueFork()(EnvironmentId.make("sharer"), "invite", "Jordan");
   const toast = vi.mocked(toastManager.add).mock.calls[0]?.[0];
-  expect(toast).toMatchObject({ type: "error", actionProps: { children: "Retry" } });
+  expect(toast).toMatchObject({ type: "error", actionProps: { onClick: expect.any(Function) } });
 });
