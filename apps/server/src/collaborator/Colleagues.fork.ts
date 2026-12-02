@@ -203,6 +203,7 @@ export interface ColleagueCaller {
 }
 
 const encodeGrant = Schema.encodeSync(ColleagueGrantFork);
+const isStorageError = Schema.is(ColleagueStorageErrorFork);
 
 export class ColleaguesFork extends Context.Service<
   ColleaguesFork,
@@ -265,14 +266,14 @@ export class ColleaguesFork extends Context.Service<
     ) => Effect.Effect<ColleagueNameFork, ColleagueErrorFork>;
     /** The person this server belongs to: a grouping key only, never proof. */
     readonly person: Effect.Effect<string>;
-    /** Keeps the smaller of the two ids, as each of my proven machines does; true when it changed. */
-    readonly adoptPerson: (other: string) => Effect.Effect<boolean, ColleagueErrorFork>;
+    /** Keeps the smaller of the two ids, as each of my proven machines does. */
+    readonly adoptPerson: (other: string) => Effect.Effect<void, ColleagueErrorFork>;
     /** Each colleague machine saved here, for another of my machines to join. */
     readonly machines: Effect.Effect<ReadonlyArray<ColleagueMachineFork>>;
     /** For a colleague's server: who its grant here is, so a vouched grant can be checked. */
     readonly probe: (
       caller: ColleagueCaller,
-    ) => Effect.Effect<typeof ColleagueProbeAnswerFork.Type>;
+    ) => Effect.Effect<typeof ColleagueProbeAnswerFork.Type, ColleagueErrorFork>;
     /**
      * For a saved colleague machine vouching for another machine of its person: probes that
      * machine's grant at its address, then files it under the caller's subject, merging a
@@ -400,12 +401,16 @@ const make = Effect.gen(function* () {
   });
 
   /** Removed here after `savedAt`: a save on another of my machines since then invites them back. */
-  const removedMachine = (environmentId: string, savedAt: string) =>
-    sql`SELECT 1 FROM fork_colleague_removed_machines
+  const removedMachine = Effect.fn("ColleaguesFork.removedMachine")(function* (
+    environmentId: string,
+    savedAt: string,
+  ) {
+    const rows = yield* sql`SELECT 1 FROM fork_colleague_removed_machines
       WHERE environment_id = ${environmentId} AND removed_at >= ${savedAt}`.pipe(
-      Effect.map((rows) => rows.length > 0),
-      Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })),
+      storage({ environmentId }),
     );
+    return rows.length > 0;
+  });
 
   // Saves, removals and the lapse sweep take turns, so a sweep never judges a half-saved row.
   const exclusive = (yield* Semaphore.make(1)).withPermits(1);
@@ -542,7 +547,11 @@ const make = Effect.gen(function* () {
         }),
       )
       .pipe(
-        Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })),
+        Effect.mapError((cause) =>
+          isStorageError(cause)
+            ? cause
+            : new ColleagueStorageErrorFork({ environmentId: grant.environmentId, cause }),
+        ),
         Effect.onError(() => secrets.remove(secretName).pipe(Effect.ignore)),
       );
     yield* Effect.forEach(replaced, (row) =>
@@ -901,8 +910,10 @@ const make = Effect.gen(function* () {
    */
   const applyName = Effect.fn("ColleaguesFork.applyName")(function* (
     subject: string,
-    { name, person }: ColleagueNameFork,
+    { name, person, subject: theirSubject }: ColleagueNameFork,
     speaker?: string,
+    // Only a reply to this server's own call says which subject that machine holds it under.
+    told?: ColleagueRow,
   ) {
     const rows = yield* rowsOf(subject);
     const renamed = name !== undefined && rows.some((row) => row.name !== name);
@@ -925,7 +936,16 @@ const make = Effect.gen(function* () {
         storage({ environmentId: machine.environment_id }),
       );
     }
-    if (renamed || machine !== undefined) {
+    // Rows saved before `their_subject` was kept learn it here.
+    const learned =
+      told !== undefined && theirSubject !== undefined && told.their_subject !== theirSubject;
+    if (learned) {
+      yield* sql`UPDATE fork_colleagues SET their_subject = ${theirSubject}
+        WHERE environment_id = ${told.environment_id} AND secret_name = ${told.secret_name}`.pipe(
+        storage({ environmentId: told.environment_id }),
+      );
+    }
+    if (renamed || machine !== undefined || learned) {
       yield* reload({ operation: "rename-colleague", subject });
     }
   });
@@ -949,24 +969,11 @@ const make = Effect.gen(function* () {
     subject: string,
     answer: ColleagueNameFork,
     speaker?: string,
+    told?: ColleagueRow,
   ) {
-    yield* applyName(subject, answer, speaker);
+    yield* applyName(subject, answer, speaker, told);
     yield* applyLogin(subject, answer.githubLogin);
   }, exclusive);
-
-
-  /** Rows saved before `their_subject` was kept learn it from the name exchange. */
-  const applyTheirSubject = Effect.fn("ColleaguesFork.applyTheirSubject")(function* (
-    row: ColleagueRow,
-    theirSubject: string,
-  ) {
-    if (row.their_subject === theirSubject) return;
-    yield* sql`UPDATE fork_colleagues SET their_subject = ${theirSubject}
-        WHERE environment_id = ${row.environment_id} AND secret_name = ${row.secret_name}`.pipe(
-      storage({ environmentId: row.environment_id }),
-    );
-    yield* reload();
-  });
 
   const ownName = Effect.all([shares.hostName, ownLogin.current]).pipe(
     Effect.mapError(
@@ -999,14 +1006,7 @@ const make = Effect.gen(function* () {
           Effect.flatMap(decodeFrom(row, ColleagueNameFork)),
           // The reply too, so a stalled body never holds the tell lock.
           Effect.timeout(REMOTE_TIMEOUT),
-          Effect.flatMap((answer) =>
-            Effect.andThen(
-              applyAnswer(row.subject, answer),
-              answer.subject === undefined
-                ? Effect.void
-                : exclusive(applyTheirSubject(row, answer.subject)),
-            ),
-          ),
+          Effect.flatMap((answer) => applyAnswer(row.subject, answer, undefined, row)),
           Effect.ignore,
         ),
       { concurrency: "unbounded", discard: true },
@@ -1138,10 +1138,9 @@ const make = Effect.gen(function* () {
   const adoptPerson: ColleaguesFork["Service"]["adoptPerson"] = Effect.fn(
     "ColleaguesFork.adoptPerson",
   )(function* (other) {
-    if (other >= (yield* person)) return false;
+    if (other >= (yield* person)) return;
     yield* sql`UPDATE fork_person SET person_id = ${other} WHERE id = 1`.pipe(storage({}));
     yield* SubscriptionRef.set(personRef, other);
-    return true;
   });
 
   const machines = SubscriptionRef.get(ref).pipe(
@@ -1158,14 +1157,13 @@ const make = Effect.gen(function* () {
 
   // The grant each running join minted, by session, for the machine it goes to.
   const joining = new Map<string, EnvironmentId>();
-  const probe: ColleaguesFork["Service"]["probe"] = ({ subject, sessionId }) =>
-    selfId.pipe(
-      Effect.map((environmentId) => ({
-        environmentId,
-        subject,
-        recipient: joining.get(sessionId) ?? null,
-      })),
-    );
+  const probe: ColleaguesFork["Service"]["probe"] = Effect.fn("ColleaguesFork.probe")(function* ({
+    subject,
+    sessionId,
+  }) {
+    if (!isCollaboratorSubject(subject)) return yield* new ColleagueNotInvitedErrorFork();
+    return { environmentId: yield* selfId, subject, recipient: joining.get(sessionId) ?? null };
+  });
 
   /** Whether the grant's token answers at its address as that machine, under that subject. */
   const probeGrant = Effect.fn("ColleaguesFork.probeGrant")(function* (grant: ColleagueGrantFork) {
@@ -1180,6 +1178,11 @@ const make = Effect.gen(function* () {
         Effect.flatMap(HttpClientResponse.filterStatusOk),
         Effect.flatMap(HttpClientResponse.schemaBodyJson(ColleagueProbeAnswerFork)),
         Effect.timeout(REMOTE_TIMEOUT),
+        Effect.tapError((error) =>
+          Effect.logWarning("A vouched colleague machine's probe failed").pipe(
+            Effect.annotateLogs({ environmentId: grant.environmentId, error: error._tag }),
+          ),
+        ),
         Effect.option,
       );
     if (

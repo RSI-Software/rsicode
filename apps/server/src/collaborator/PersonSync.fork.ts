@@ -2,6 +2,7 @@
 // all. Two machines join only over full-access peer links both ways, Labs on at both ends, each
 // marked "this is my machine" on the other. Each side pulls from the other; a sync only adds.
 import {
+  type ColleagueErrorFork,
   ColleagueGrantFork,
   type ColleagueMarkMineInputFork,
   ColleagueStorageErrorFork,
@@ -9,8 +10,8 @@ import {
   PERSON_SYNC_ROUTE_FORK,
   PERSON_VOUCH_ROUTE_FORK,
   PersonSyncAnswerFork,
-  PersonSyncInputFork,
-  PersonVouchInputFork,
+  type PersonSyncInputFork,
+  type PersonVouchInputFork,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -26,7 +27,6 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -43,7 +43,6 @@ export class PersonSyncRefusedErrorFork extends Schema.TaggedError<PersonSyncRef
 ) {}
 
 const encodeGrant = Schema.encodeSync(ColleagueGrantFork);
-const encodeAnswer = Schema.encodeSync(PersonSyncAnswerFork);
 
 export class PersonSyncFork extends Context.Service<
   PersonSyncFork,
@@ -60,12 +59,15 @@ export class PersonSyncFork extends Context.Service<
     readonly answer: (
       caller: EnvironmentAuth.McpClientSession,
       input: typeof PersonSyncInputFork.Type,
-    ) => Effect.Effect<typeof PersonSyncAnswerFork.Type, PersonSyncRefusedErrorFork>;
+    ) => Effect.Effect<
+      typeof PersonSyncAnswerFork.Type,
+      PersonSyncRefusedErrorFork | ColleagueErrorFork
+    >;
     /** For one of my machines: carries its grant to a colleague machine saved here. */
     readonly carry: (
       caller: EnvironmentAuth.McpClientSession,
       input: typeof PersonVouchInputFork.Type,
-    ) => Effect.Effect<ColleagueGrantFork, PersonSyncRefusedErrorFork>;
+    ) => Effect.Effect<ColleagueGrantFork, PersonSyncRefusedErrorFork | ColleagueErrorFork>;
   }
 >()("t3/collaborator/PersonSync.fork/PersonSyncFork") {}
 
@@ -81,11 +83,18 @@ const make = Effect.gen(function* () {
   const selfId = environment.getDescriptor.pipe(Effect.map((self) => self.environmentId));
   const serviceScope = yield* Effect.scope;
 
-  const marked = (environmentId: string) =>
-    sql`SELECT 1 FROM fork_my_machines WHERE environment_id = ${environmentId}`.pipe(
-      Effect.map((rows) => rows.length > 0),
-      Effect.orElseSucceed(() => false),
-    );
+  const linkOf = (environmentId: EnvironmentId) =>
+    peerLinks
+      .get(environmentId)
+      .pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ environmentId, cause })));
+
+  const marked = Effect.fn("PersonSyncFork.marked")(function* (environmentId: string) {
+    const rows =
+      yield* sql`SELECT 1 FROM fork_my_machines WHERE environment_id = ${environmentId}`.pipe(
+        Effect.mapError((cause) => new ColleagueStorageErrorFork({ environmentId, cause })),
+      );
+    return rows.length > 0;
+  });
 
   /** Labs on here, my mark on that machine, and my own full-access link to it. */
   const provenHere = Effect.fn("PersonSyncFork.provenHere")(function* (
@@ -93,7 +102,7 @@ const make = Effect.gen(function* () {
   ) {
     if (!(yield* peerLinks.enabled)) return false;
     if (!(yield* marked(environmentId))) return false;
-    const link = yield* peerLinks.get(environmentId).pipe(Effect.orElseSucceed(Option.none));
+    const link = yield* linkOf(environmentId);
     return Option.isSome(link) && link.value.access === "full-access";
   });
 
@@ -117,9 +126,7 @@ const make = Effect.gen(function* () {
   const answer: PersonSyncFork["Service"]["answer"] = Effect.fn("PersonSyncFork.answer")(
     function* (caller, input) {
       yield* refuseUnlessMine(caller, input.environmentId);
-      const link = yield* peerLinks
-        .get(input.environmentId)
-        .pipe(Effect.orElseSucceed(Option.none));
+      const link = yield* linkOf(input.environmentId);
       return {
         environmentId: yield* selfId,
         person: yield* colleagues.person,
@@ -132,16 +139,17 @@ const make = Effect.gen(function* () {
   const carry: PersonSyncFork["Service"]["carry"] = Effect.fn("PersonSyncFork.carry")(
     function* (caller, input) {
       yield* refuseUnlessMine(caller, input.environmentId);
-      return yield* colleagues
-        .vouch(input.colleague, input.grant)
-        .pipe(
-          Effect.mapError((error) => new PersonSyncRefusedErrorFork({ reason: error.message })),
-        );
+      return yield* colleagues.vouch(input.colleague, input.grant);
     },
   );
 
-  const post = <A>(url: string, token: string, body: object, schema: Schema.Codec<A, unknown>) =>
-    httpClient
+  const post = Effect.fn("PersonSyncFork.post")(function* <A>(
+    url: string,
+    token: string,
+    body: object,
+    schema: Schema.Codec<A, unknown>,
+  ) {
+    return yield* httpClient
       .execute(
         HttpClientRequest.post(url).pipe(
           HttpClientRequest.bearerToken(token),
@@ -153,6 +161,7 @@ const make = Effect.gen(function* () {
         Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)),
         Effect.timeout(REMOTE_TIMEOUT),
       );
+  });
 
   const syncWith = Effect.fn("PersonSyncFork.syncWith")(function* (environmentId: EnvironmentId) {
     if (!(yield* provenHere(environmentId))) return;
@@ -184,9 +193,9 @@ const make = Effect.gen(function* () {
             theirs.url ?? undefined,
           )
           .pipe(
-            Effect.catch((cause) =>
-              Effect.logWarning("Could not join a colleague machine of mine", cause).pipe(
-                Effect.annotateLogs({ environmentId: seen.environmentId }),
+            Effect.catch((error) =>
+              Effect.logWarning("Could not join a colleague machine of mine").pipe(
+                Effect.annotateLogs({ environmentId: seen.environmentId, error: error._tag }),
               ),
             ),
           ),
@@ -198,20 +207,26 @@ const make = Effect.gen(function* () {
   const syncNow = one(
     Effect.gen(function* () {
       if (!(yield* peerLinks.enabled)) return;
-      const names = yield* peerLinks.names.pipe(Effect.orElseSucceed(() => []));
+      const names = yield* peerLinks.names;
       yield* Effect.forEach(
         names,
         ({ environmentId }) =>
           syncWith(environmentId).pipe(
-            Effect.catch((cause) =>
-              Effect.logWarning("Person sync with a machine of mine failed", cause).pipe(
-                Effect.annotateLogs({ environmentId }),
+            Effect.catch((error) =>
+              Effect.logWarning("Person sync with a machine of mine failed").pipe(
+                Effect.annotateLogs({ environmentId, error: error._tag }),
               ),
             ),
           ),
         { discard: true },
       );
-    }),
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("Could not list machines to sync").pipe(
+          Effect.annotateLogs({ error: error._tag }),
+        ),
+      ),
+    ),
   ).pipe(Effect.withSpan("PersonSyncFork.syncNow"));
 
   const markMine: PersonSyncFork["Service"]["markMine"] = Effect.fn("PersonSyncFork.markMine")(
@@ -222,7 +237,7 @@ const make = Effect.gen(function* () {
           ? sql`INSERT OR IGNORE INTO fork_my_machines (environment_id, marked_at)
               VALUES (${environmentId}, ${markedAt})`
           : sql`DELETE FROM fork_my_machines WHERE environment_id = ${environmentId}`
-      ).pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })));
+      ).pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ environmentId, cause })));
       if (mine) yield* Effect.forkIn(syncNow, serviceScope);
     },
   );
@@ -231,7 +246,8 @@ const make = Effect.gen(function* () {
     SELECT environment_id FROM fork_my_machines ORDER BY environment_id
   `.pipe(
     Effect.map((rows) => rows.map((row) => EnvironmentId.make(row.environment_id))),
-    Effect.orElseSucceed(() => []),
+    // Its RPC carries no storage error an older client could decode; a fault is no empty list.
+    Effect.orDie,
   );
 
   // On start, on each slow re-list, and whenever a colleague machine is saved or moves here.
@@ -253,50 +269,3 @@ export const layer = Layer.effect(PersonSyncFork, make);
 
 /** For the server: layers memoize by reference, so both services are the server's own. */
 export const layerFork = layer.pipe(Layer.provide(Layer.merge(Colleagues.layer, PeerLinks.layer)));
-
-const json = (body: unknown, status = 200) =>
-  HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
-
-const route = <I, A>(
-  path: `/${string}`,
-  input: Schema.Codec<I, unknown>,
-  answer: (
-    sync: PersonSyncFork["Service"],
-    caller: EnvironmentAuth.McpClientSession,
-    input: I,
-  ) => Effect.Effect<A, PersonSyncRefusedErrorFork>,
-) =>
-  HttpRouter.add(
-    "POST",
-    path,
-    Effect.gen(function* () {
-      const request = yield* HttpServerRequest.HttpServerRequest;
-      // A browser never holds a link's token, as on upstream's link routes.
-      if (request.headers.origin !== undefined) return json({ error: "No browser requests." }, 403);
-      const auth = yield* EnvironmentAuth.EnvironmentAuth;
-      const sync = yield* PersonSyncFork;
-      const caller = yield* auth.authenticateMcpClient(request).pipe(Effect.option);
-      if (caller._tag === "None")
-        return json({ error: "Only a linked environment's session." }, 401);
-      const body = yield* request.json.pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(input)),
-        Effect.option,
-      );
-      if (body._tag === "None") return json({ error: "Unknown request shape." }, 400);
-      return yield* answer(sync, caller.value, body.value).pipe(
-        Effect.map((result) => json(result)),
-        Effect.catchTags({
-          PersonSyncRefusedErrorFork: (error) => Effect.succeed(json({ error: error.reason }, 403)),
-        }),
-      );
-    }),
-  );
-
-export const routeLayerFork = Layer.mergeAll(
-  route(PERSON_SYNC_ROUTE_FORK, PersonSyncInputFork, (sync, caller, input) =>
-    sync.answer(caller, input).pipe(Effect.map(encodeAnswer)),
-  ),
-  route(PERSON_VOUCH_ROUTE_FORK, PersonVouchInputFork, (sync, caller, input) =>
-    sync.carry(caller, input).pipe(Effect.map(encodeGrant)),
-  ),
-);

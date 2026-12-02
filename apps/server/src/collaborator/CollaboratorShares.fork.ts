@@ -588,7 +588,8 @@ const make = Effect.gen(function* () {
       );
       yield* reload;
     },
-    Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })),
+    (effect, from) =>
+      Effect.mapError(effect, (cause) => new ColleagueStorageErrorFork({ subject: from, cause })),
   );
 
   const unshareAll = Effect.fn("CollaboratorSharesFork.unshareAll")(function* (subject: string) {

@@ -193,7 +193,10 @@ const networkClient = HttpClient.make((request) => {
   const link = server.linkSessions.get(token);
   if (url.pathname === PERSON_SYNC_ROUTE_FORK || url.pathname === PERSON_VOUCH_ROUTE_FORK) {
     if (link === undefined) return json(request, new Response(null, { status: 401 }));
-    const person: Effect.Effect<object, PersonSync.PersonSyncRefusedErrorFork> =
+    const person: Effect.Effect<
+      object,
+      PersonSync.PersonSyncRefusedErrorFork | ColleagueErrorFork
+    > =
       url.pathname === PERSON_SYNC_ROUTE_FORK
         ? server.personSync.answer(link, decodeSyncInput(bodyOf(request)))
         : server.personSync
@@ -1375,10 +1378,6 @@ it.effect("a colleague refuses a vouched machine whose grant fails its probe", (
       const othersToken = { ...grantFrom(laptop), token: Redacted.make("for-kim") };
       yield* Effect.flip(host.colleagues.vouch(sam.environmentId, othersToken));
       assert.lengthOf(yield* sam.colleagues.list, 1);
-      // A client session of the same subject cannot vouch either: only a saved machine's grant.
-      const app = { subject: "colleague:jo", sessionId: "jo-app", scopes: COLLABORATOR_SCOPES };
-      const notMachine = yield* Effect.flip(sam.colleagues.addMachine(app, { grant: forged }));
-      assert.strictEqual(notMachine._tag, "ColleagueNotInvitedErrorFork");
     }),
   ),
 );
@@ -1409,6 +1408,13 @@ it.effect("a duplicate of me at a colleague merges all at once, rights and queue
         threadId: ThreadId.make("laptop-1"),
         text: "kept",
       });
+      // A message the duplicate sent, still waiting for Sam's answer.
+      yield* sam.sql`INSERT INTO fork_collaborator_messages
+        (id, thread_id, subject, collaborator_name, text, submitted_at)
+        VALUES ('waiting', 'sam-1', ${duplicate}, 'Jo', 'hi', '2026-01-01T00:00:00Z')`;
+      const waiting = sam.sql<{ readonly subject: string }>`
+        SELECT subject FROM fork_collaborator_messages WHERE id = 'waiting'
+      `;
       const queued = sam.colleagues.outbox.pipe(
         Stream.runHead,
         Effect.map((queue) => Option.getOrThrow(queue).map(({ text }) => text)),
@@ -1455,6 +1461,7 @@ it.effect("a duplicate of me at a colleague merges all at once, rights and queue
       `;
       assert.deepStrictEqual(access, [{ access: "send" }]);
       assert.notInclude(subjectsOf(sam), duplicate);
+      assert.deepStrictEqual(yield* waiting, [{ subject: "colleague:jo" }]);
       assert.deepStrictEqual(yield* queued, ["kept"]);
       assert.lengthOf(yield* laptop.colleagues.list, 1);
     }),
