@@ -110,6 +110,7 @@ import {
 } from "./collaborator/colleagueForkDialogState.fork"; // fork-hook: colleague-collab/sidebar-fork-menu-import
 import { collaboratorRowControlsFork } from "./collaborator/collaboratorAccess.fork"; // fork-hook: colleague-collab/sidebar-row-controls-import
 import { useSharedCardPropsFork } from "./collaborator/SharedThreadCard.fork"; // fork-hook: colleague-collab/shared-card-import
+import { useMentionRouteFork } from "./collaborator/MentionAttention.fork"; // fork-hook: colleague-collab/mention-open-import
 import {
   ColleagueInboxSwitchFork,
   useColleagueInboxFork,
@@ -1733,6 +1734,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return mapping;
   })();
 
+  const mentionRouteFork = useMentionRouteFork(); // fork-hook: colleague-collab/mention-open
   const navigateToThread = (threadRef: ScopedThreadRef) => {
     if (useThreadSelectionStore.getState().selectedThreadKeys.size > 0) {
       clearSelection();
@@ -1743,6 +1745,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return router.navigate({
       to: "/$environmentId/$threadId",
       params: buildThreadRouteParams(threadRef),
+      ...mentionRouteFork(threadRef), // fork-hook: colleague-collab/mention-open
     });
   };
 
