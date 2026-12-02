@@ -1,5 +1,5 @@
 // Fork-owned MCP tools (colleague-collab): an agent reads its user's saved colleagues' threads, as
-// that user's colleague grant on each colleague's server. `McpHttpServer.ts` registers them through
+// that user's colleague grant on each colleague's server, and mentions a person in its thread. `McpHttpServer.ts` registers them through
 // the marked `colleague-collab/mcp-colleague-toolkit` hook.
 import {
   ColleagueThreadOfInputFork,
@@ -8,10 +8,15 @@ import {
   ColleaguesThreadsResultFork,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
+import { McpSchema } from "effect/ai";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
 
+import * as CollaboratorShares from "../../../collaborator/CollaboratorShares.fork.ts";
 import * as Colleagues from "../../../collaborator/Colleagues.fork.ts";
+import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as ProviderInstanceRegistry from "../../../provider/ProviderInstanceRegistry.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
 const dependencies = [McpInvocationContext.McpInvocationContext, Colleagues.ColleaguesFork];
@@ -46,4 +51,29 @@ const ColleagueThreadReadTool = Tool.make("t3_colleague_thread_read", {
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true);
 
-export const ColleagueToolkitFork = Toolkit.make(ColleagueThreadsTool, ColleagueThreadReadTool);
+const MentionPersonTool = Tool.make("t3_mention_person", {
+  description:
+    "@mention a person who shares this thread, like a teammate's @mention: they get a mention mark that opens this turn. Use it to ask for their answer, review, or decision; never for routine progress. `person`: their name. Then say in your reply what you need from them.",
+  parameters: Schema.Struct({ person: Schema.String.check(Schema.isMaxLength(200)) }),
+  success: Schema.Struct({ mentioned: Schema.String, messageId: Schema.String }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    CollaboratorShares.CollaboratorSharesFork,
+    ProviderInstanceRegistry.ProviderInstanceRegistry,
+    ThreadManagement.ThreadManagementService,
+  ],
+})
+  .annotate(Tool.Title, "Mention a person")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+export const ColleagueToolkitFork = Toolkit.make(
+  ColleagueThreadsTool,
+  ColleagueThreadReadTool,
+  MentionPersonTool,
+);

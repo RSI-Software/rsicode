@@ -13,6 +13,8 @@ import {
   type OrchestrationV2ThreadStreamItem,
   ORCHESTRATION_V2_WS_METHODS,
   ProjectId,
+  ProviderDriverKind,
+  ProviderInstanceId,
   RpcScopeAuthorization,
   ThreadId,
   WS_METHODS,
@@ -1762,6 +1764,21 @@ database("CollaboratorSessionFork", (it) => {
           ),
         );
         assert.isTrue(Exit.isFailure(invalid));
+        const agentMention = (person: string) =>
+          Effect.flip(
+            service.mentionAsAgent({
+              threadId: shared,
+              person,
+              providerInstanceId: ProviderInstanceId.make("codex"),
+              driver: ProviderDriverKind.make("codex"),
+              senderName: "Codex",
+            }),
+          );
+        const stranger = yield* agentMention("Stranger");
+        assert.strictEqual(stranger._tag, "AgentMentionRefusedErrorFork");
+        assert.include(stranger.message, `Participants: Sam, ${HOST}.`);
+        // A participant gets past the access check to the turn lookup.
+        assert.strictEqual((yield* agentMention(" sam "))._tag, "CollaboratorMentionErrorFork");
         yield* shareSam(service, shared, "approve");
         const sam = service.messageHandlers("colleague:sam");
         const mentionHost = [{ contextId: "mention_host", subject: "host", name: "Spoof" }];

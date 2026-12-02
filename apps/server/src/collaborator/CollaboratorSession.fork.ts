@@ -60,7 +60,11 @@ import {
   personMentionRecordsFromTransportFork,
   personMentionTransportFork,
 } from "@t3tools/shared/personMentions.fork";
-import { makeCollaboratorMentions } from "./CollaboratorMentions.fork.ts";
+import {
+  type AgentMentionFork,
+  AgentMentionRefusedErrorFork,
+  makeCollaboratorMentions,
+} from "./CollaboratorMentions.fork.ts";
 import { makeTeamThreads } from "./TeamThreads.fork.ts";
 
 // Every host session is one person, so a host never sees their own other device.
@@ -510,18 +514,40 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
   const ownName = yield* makeOwnNameFork;
   const hostName = ownName.current;
   const mentions = yield* makeCollaboratorMentions;
+  /** Who may be mentioned in a thread: the host and each live share, by subject. */
+  const participants = Effect.fn("CollaboratorSharesFork.participants")(function* (
+    threadId: string,
+  ) {
+    const names = new Map(
+      [...current()].flatMap(([subject, share]) =>
+        share.threadIds.has(threadId) ? [[subject, share.name] as const] : [],
+      ),
+    );
+    return names.set("host", (yield* hostName) ?? "Owner");
+  });
+  const mentionAsAgent = Effect.fn("CollaboratorSharesFork.mentionAsAgent")(function* (
+    input: Omit<AgentMentionFork, "recipient"> & { readonly person: string },
+  ) {
+    const names = yield* participants(input.threadId);
+    const fold = (name: string) => name.normalize("NFKC").trim().toLocaleLowerCase();
+    const matches = [...names].filter(([, name]) => fold(name) === fold(input.person));
+    const [match] = matches;
+    if (match === undefined || matches.length > 1) {
+      return yield* new AgentMentionRefusedErrorFork({
+        asked: input.person,
+        participants: [...names.values()],
+      });
+    }
+    const messageId = yield* mentions.mentionAsAgent({ ...input, recipient: match[0] });
+    return { mentioned: match[1], messageId };
+  });
   const validateMentions = Effect.fn("CollaboratorSharesFork.validateMentions")(function* (
     threadId: string,
     sender: string,
     selected: readonly PersonMentionFork[] | undefined,
   ) {
     if (selected === undefined || selected.length === 0) return [];
-    const names = new Map(
-      [...current()].flatMap(([subject, share]) =>
-        share.threadIds.has(threadId) ? [[subject, share.name] as const] : [],
-      ),
-    );
-    names.set("host", (yield* hostName) ?? "Owner");
+    const names = yield* participants(threadId);
     const result: PersonMentionFork[] = [];
     for (const mention of selected) {
       if (mention.subject === sender) continue;
@@ -1130,6 +1156,7 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
       guardRpc,
       wrapHandlers,
       canRead,
+      mentionAsAgent,
       colleaguesChanged: teamThreads.touch,
       hostName,
       hostNameDefault: ownName.fallback,

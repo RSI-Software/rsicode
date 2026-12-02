@@ -27,6 +27,7 @@ import {
   OrchestrationV2ThreadShell,
   type RpcScopeAuthorization,
   ThreadId,
+  type CollaboratorMentionErrorFork,
 } from "@t3tools/contracts";
 import { isPrivateNetworkHost } from "@t3tools/shared/hostClassification";
 import * as Context from "effect/Context";
@@ -50,6 +51,10 @@ import { failEnvironmentScopeRequired } from "../auth/http.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerConfig from "../config.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import type {
+  AgentMentionFork,
+  AgentMentionRefusedErrorFork,
+} from "./CollaboratorMentions.fork.ts";
 import {
   buildPairingUrl,
   isLoopbackHost,
@@ -183,6 +188,13 @@ export class CollaboratorSharesFork extends Context.Service<
      * a team project's thread, whose messages wait for the host.
      */
     readonly canRead: (subject: string, threadId: string) => Effect.Effect<boolean>;
+    /** A thread's agent mentions one of its participants by name, at its turn's newest message. */
+    readonly mentionAsAgent: (
+      input: Omit<AgentMentionFork, "recipient"> & { readonly person: string },
+    ) => Effect.Effect<
+      { readonly mentioned: string; readonly messageId: string },
+      AgentMentionRefusedErrorFork | CollaboratorMentionErrorFork
+    >;
     /** Rechecks team access after a colleague is saved or forgotten. */
     readonly colleaguesChanged: Effect.Effect<void>;
     /** Each subject's live shared threads, now and on every change. */

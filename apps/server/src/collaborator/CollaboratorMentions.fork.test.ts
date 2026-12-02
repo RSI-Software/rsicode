@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ThreadId } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -110,5 +110,59 @@ layer("personal mentions", (it) => {
           2,
         );
       }),
+  );
+
+  it.effect("an agent's mention reaches only its recipient, at its turn, until read", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`CREATE TABLE IF NOT EXISTS orchestration_v2_projection_messages (
+    message_id TEXT PRIMARY KEY, thread_id TEXT, role TEXT, created_at TEXT, payload_json TEXT, run_id TEXT
+  )`;
+      yield* sql`CREATE TABLE IF NOT EXISTS orchestration_v2_projection_runs (run_id TEXT PRIMARY KEY, status TEXT, payload_json TEXT)`;
+      yield* sql`CREATE TABLE IF NOT EXISTS orchestration_v2_projection_threads (thread_id TEXT PRIMARY KEY, deleted_at TEXT, project_id TEXT, payload_json TEXT)`;
+      yield* sql`CREATE TABLE IF NOT EXISTS orchestration_events (sequence INTEGER PRIMARY KEY)`;
+      yield* ensureForkSchema();
+      yield* sql`INSERT INTO orchestration_v2_projection_runs VALUES ('turn', 'running', '{}')`;
+      yield* sql`INSERT INTO orchestration_v2_projection_messages VALUES
+        ('ask', 'agent-thread', 'user', '2026-12-01T00:00:00.000Z', '{}', 'turn'),
+        ('answer', 'agent-thread', 'assistant', '2026-12-01T00:00:01.000Z', '{}', 'turn')`;
+      const mentions = yield* makeCollaboratorMentions;
+      const inThread = (subject: string) =>
+        mentions
+          .subscribe(subject, () => Effect.succeed(true), Stream.never)
+          .pipe(
+            Stream.runHead,
+            Effect.map(Option.getOrThrow),
+            Effect.map((rows) => rows.filter((row) => row.threadId === "agent-thread")),
+          );
+      const mention = {
+        threadId: "agent-thread",
+        recipient: "colleague:sam",
+        providerInstanceId: ProviderInstanceId.make("claude-work"),
+        driver: ProviderDriverKind.make("claudeAgent"),
+        senderName: "Claude",
+      };
+      assert.strictEqual(yield* mentions.mentionAsAgent(mention), "answer");
+      const [row, ...more] = yield* inThread("colleague:sam");
+      assert.deepStrictEqual(more, []);
+      assert.strictEqual(row?.messageId, "answer");
+      assert.strictEqual(row?.senderName, "Claude");
+      assert.deepStrictEqual(row?.sender, {
+        kind: "agent",
+        providerInstanceId: mention.providerInstanceId,
+        driver: mention.driver,
+      });
+      assert.deepStrictEqual(yield* inThread("colleague:ana"), []);
+      assert.deepStrictEqual(yield* inThread("host"), []);
+      yield* mentions.read("colleague:sam", {
+        threadId: ThreadId.make("agent-thread"),
+        messageId: "answer",
+      });
+      assert.deepStrictEqual(yield* inThread("colleague:sam"), []);
+      // Outside a running turn there is nothing of the agent's to point at.
+      yield* sql`UPDATE orchestration_v2_projection_runs SET status = 'completed' WHERE run_id = 'turn'`;
+      const idle = yield* Effect.flip(mentions.mentionAsAgent(mention));
+      assert.strictEqual(idle._tag, "AgentMentionRefusedErrorFork");
+    }),
   );
 });
