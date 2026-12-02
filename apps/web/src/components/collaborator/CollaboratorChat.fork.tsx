@@ -66,6 +66,7 @@ import {
   releaseDraftAttachments,
   startAttachmentUpload,
 } from "~/lib/attachmentUploadQueue";
+import { colleagueNamesAtomFork } from "~/state/colleagues.fork";
 import { useEnvironments } from "~/state/environments";
 import { useProject, useQuietThreadShell, useServerConfigs } from "~/state/entities";
 import { useEnvironmentQuery, useEnvironmentQuerySelector } from "~/state/query";
@@ -92,6 +93,7 @@ import {
   typingSubscription,
 } from "./CollaboratorPresence.fork";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
+import { handLeaveServedFork, setJoinedFork } from "./leaveThread.fork";
 import { FrozenNoCopyFork, useFrozenWithoutCopyFork } from "./FrozenNoCopy.fork";
 import {
   QueuedForColleagueFork,
@@ -109,11 +111,6 @@ import { WaitingAttachmentsFork } from "./WaitingAttachments.fork";
 const resolveMessageCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "resolve collaborator message",
   tag: WS_METHODS.collaboratorResolveMessageFork,
-});
-
-const setJoinedCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
-  label: "join or leave team thread",
-  tag: WS_METHODS.collaboratorSetJoinedFork,
 });
 
 const NO_MESSAGES: ReadonlyArray<CollaboratorMessageFork> = [];
@@ -240,18 +237,20 @@ export function useCollaboratorChatFork(
   const team =
     useProject(thread == null ? null : scopeProjectRef(thread.environmentId, thread.projectId))
       ?.teamFork === true;
-  const setJoined = useAtomCommand(setJoinedCommand);
-  // A live share is a joined thread; a team thread is joined and left here.
+  const colleagueNames = useAtomValue(colleagueNamesAtomFork);
+  // Only a saved colleague joins or leaves; a team thread is joined and left here, a hand share left.
   const joinAction =
-    thread != null && team && (access === "approve" || access === "send") ? (
+    thread != null &&
+    (access === "approve" || access === "send") &&
+    colleagueNames.has(thread.environmentId) &&
+    (team ||
+      (shared &&
+        handLeaveServedFork(configs.get(thread.environmentId)?.environment.capabilities))) ? (
       <Button
         size="xs"
         variant="ghost"
         onClick={() =>
-          void setJoined({
-            environmentId: thread.environmentId,
-            input: { threadId: thread.id, joined: !shared },
-          })
+          void setJoinedFork({ environmentId: thread.environmentId, threadId: thread.id }, !shared)
         }
       >
         {shared ? <LogOutIcon /> : <LogInIcon />}

@@ -802,20 +802,30 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
     yield* messages.submit({ ...input, subject, name: agentName(name, agentFork) });
   });
 
-  // Only a team thread: a hand share outside the team is the host's to stop.
+  // A team thread joins and leaves; a hand share only leaves, as only the host shares it again.
+  // Only a saved colleague leaves a hand share: the host's share list never offers a one-time guest again.
   const setJoined = Effect.fn("CollaboratorSharesFork.setJoined")(function* (
     subject: string,
     { threadId, joined }: CollaboratorSetJoinedInputFork,
   ) {
     const name = yield* teamThreads.colleagueName(subject, threadId);
-    if (name === undefined) return yield* notShared(AuthOrchestrationOperateScope);
+    const handLeave = !joined && isShared(subject, threadId);
+    if (name === undefined && !(handLeave && (yield* teamThreads.savedName(subject)))) {
+      return yield* notShared(AuthOrchestrationOperateScope);
+    }
     if (joined === isShared(subject, threadId)) return;
-    if (joined) return yield* state.join(subject, threadId, name);
+    if (joined && name !== undefined) return yield* state.join(subject, threadId, name);
     // Inside `exclusive`, so the host's grant of the ask lands before the leave or not at all.
+    // A team reader keeps reading, so only their ask goes; a hand share's leave drops all, as unshare does.
     yield* messages.exclusive(
-      messages.drop(subject, threadId, true).pipe(
+      messages.drop(subject, threadId, name !== undefined).pipe(
         Effect.mapError(
-          (cause) => new CollaboratorShareErrorFork({ operation: "drop-ask", threadId, cause }),
+          (cause) =>
+            new CollaboratorShareErrorFork({
+              operation: name === undefined ? "drop-messages" : "drop-ask",
+              threadId,
+              cause,
+            }),
         ),
         Effect.andThen(state.leave(subject, threadId)),
       ),

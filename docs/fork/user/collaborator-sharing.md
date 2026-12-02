@@ -71,7 +71,7 @@ Only **someone with sharing rights** on that machine sees these controls; an age
 Every saved colleague then **reads all its threads**, past and **archived** ones included, with no share.
 A thread they read **only** through it shows **Team project** on hover; their messages there **wait for your approval**.
 They **Join** a thread from its banner, or by **sending** there, and then show in your **Collaborators**, where you can **raise them** to Can send.
-**Leave** takes them off the list; they still read the thread.
+**Leave**, on the banner, card, or menu, takes them off the list; they still read the thread.
 You each see **who is typing** there; the draft itself shows once they join.
 A thread they joined, or you share by hand, follows **that share's access**.
 Turning **Team** off ends their access at once, **except** to threads they **joined** or you shared; **Stop sharing** ends those.
@@ -146,6 +146,10 @@ For a saved colleague, **pick their checked name** under **Share with** again.
 Their waiting messages are dropped, and their copy **freezes**, marked **Disconnected from host**.
 That copy stays **only where they opened the thread before**; any other device or browser shows **No copy on this device**.
 Sharing again brings it back to live.
+
+A colleague can **Leave** a thread you share with them, from its card in place of Settle, or its menu.
+It leaves their inbox and your **Collaborators**; only you can share it again.
+In a **team project**, they can also **Join** it again themselves.
 
 To **cut all access**, revoke their session in **Settings → Connections**.
 For a saved colleague, **Remove** them under **Colleagues** instead: **every machine** of theirs goes, for good.
