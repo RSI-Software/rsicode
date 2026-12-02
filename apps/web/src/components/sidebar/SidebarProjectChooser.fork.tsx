@@ -47,7 +47,7 @@ export function useSidebarProjectChooserFork<Group extends ProjectChooserGroup>(
   // Upstream's combobox leads with "Add project"; its row renders from the shared value.
   const addProjectItem: ProjectChooserItem = {
     value: ADD_PROJECT_SCOPE_ITEM_VALUE,
-    label: gt("Add project"),
+    label: gt`Add project`,
     unavailable: false,
   };
   const onValueChange = (items: ReadonlyArray<ProjectChooserItem>) => {
@@ -119,7 +119,7 @@ export function ProjectChooserRowMarksFork({ excluded }: { readonly excluded: bo
       <span aria-hidden className="flex-1" />
       {excluded ? (
         <span className={PROJECT_CHOOSER_MARK_CLASS_FORK}>
-          <EyeOffIcon aria-label={gt("Excluded")} role="img" className="size-3.5" />
+          <EyeOffIcon aria-label={gt`Excluded`} role="img" className="size-3.5" />
         </span>
       ) : null}
     </>

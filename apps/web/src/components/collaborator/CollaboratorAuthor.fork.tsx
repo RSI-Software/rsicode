@@ -15,7 +15,7 @@ type Attribution = ReturnType<typeof resolveUserMessagePresentation>["attributio
 function useHostLabel(environmentId: EnvironmentId) {
   const gt = useGT();
   const name = useSharerNamesFork().get(environmentId);
-  return { name, label: name === undefined ? gt("The host") : gt("{name} (host)", { name }) };
+  return { name, label: name === undefined ? gt`The host` : gt`${{ name }} (host)` };
 }
 
 /** Above the host's message on a collaborator's copy. `announce` reads it out where no heading does. */
@@ -55,7 +55,7 @@ export function useHostHeadingFork(heading: string) {
   const gt = useGT();
   const environmentId = use(TimelineRowCtx).activeThreadEnvironmentId;
   const collaborator = useCollaboratorSessionFork(environmentId);
-  return collaborator && heading === gt("You", { $context: "author of the user's own message" }) ? (
+  return collaborator && heading === gt({ context: "author of the user's own message" })`You` ? (
     <HostHeading environmentId={environmentId} />
   ) : null;
 }
