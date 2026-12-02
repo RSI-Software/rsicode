@@ -1133,6 +1133,7 @@ const make = Effect.gen(function* () {
   );
 
   /** The thread and the saved colleague whose server lets this side read it. */
+  // Untraced: only threadOf and queueFromAgent call it, and their spans cover it.
   const holderOf = Effect.fnUntraced(function* ({
     colleague,
     ...input

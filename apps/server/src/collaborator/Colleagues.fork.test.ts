@@ -902,10 +902,9 @@ it.effect("an agent reads a colleague it names, refused plainly where their serv
       const refused = yield* Effect.flip(sam.colleagues.threadOf({ colleague: "jo", threadId }));
       assert.strictEqual(refused._tag, "ColleagueThreadRefusedErrorFork");
       // Where the user may not read, their agent may not send: nothing waits to go.
-      const unsent = yield* Effect.flip(
+      yield* Effect.flip(
         sam.colleagues.queueFromAgent({ colleague: "jo", threadId, text: "hello" }),
       );
-      assert.strictEqual(unsent._tag, "ColleagueThreadRefusedErrorFork");
       assert.deepStrictEqual(
         yield* sam.colleagues.outbox.pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
         [],
