@@ -73,10 +73,17 @@ export async function setJoinedFork(threadRef: ScopedThreadRef, joined: boolean)
     { reportFailure: false },
   );
   if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
+  const error = squashAtomCommandFailure(result);
+  // The share error's copy says "Could not share", which contradicts the title here.
+  const shareError =
+    typeof error === "object" && error !== null && "_tag" in error
+      ? error._tag === "CollaboratorShareErrorFork"
+      : false;
   toastManager.add({
     type: "error",
     title: joined ? m(msg("Could not join the thread")) : m(msg("Could not leave the thread")),
-    description:
-      collaboratorErrorTextFork(squashAtomCommandFailure(result)) ?? m(msg("An error occurred.")),
+    ...(shareError
+      ? {}
+      : { description: collaboratorErrorTextFork(error) ?? m(msg("An error occurred.")) }),
   });
 }
