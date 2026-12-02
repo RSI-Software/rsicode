@@ -7,12 +7,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  COLLABORATOR_SHARE_SCOPES,
-  type ColleagueFork,
-  EnvironmentId,
-  WS_METHODS,
-} from "@t3tools/contracts";
+import { type ColleagueFork, EnvironmentId, WS_METHODS } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import * as Schema from "effect/Schema";
@@ -25,6 +20,7 @@ import { connectionAtomRuntime } from "~/connection/runtime";
 import { getLocalStorageItem, setLocalStorageItem } from "~/hooks/useLocalStorage";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
+  canSaveColleaguesFork,
   chooseColleagueHomeFork,
   colleagueAttachFailuresAtomFork,
   colleagueHomeAtomFork,
@@ -35,7 +31,7 @@ import {
 import { useEnvironments } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import { environmentServerConfigsAtom } from "~/state/server";
-import { environmentSession, readPreparedConnection, sessionHasScope } from "~/state/session";
+import { environmentSession, readPreparedConnection } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { waitForAtomValue } from "~/state/waitForAtomValue";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -164,7 +160,7 @@ export function useSaveColleagueFork() {
       );
     }
     const session = appAtomRegistry.get(environmentSession.sessionStateAtom(own));
-    if (!COLLABORATOR_SHARE_SCOPES.every((scope) => sessionHasScope(session, scope))) {
+    if (!canSaveColleaguesFork(session)) {
       return fail(gt("Saving colleagues needs full access to your machine."), false);
     }
     if (!sharerKnown) return fail(gt("{name} did not answer in time.", { name }));

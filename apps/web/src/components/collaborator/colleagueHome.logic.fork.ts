@@ -13,9 +13,8 @@ export type ColleagueHomeFork =
 
 /**
  * The machine chosen before, else this desktop's own server, else the only machine that can keep
- * colleagues; several leave the choice to the user. A machine keeps them when it is reachable, its
- * server serves colleagues and this client holds `access:read` plus the share grant, which a
- * colleague's grant never holds: listing, attaching, saving and forking all need it.
+ * colleagues; several leave the choice to the user. `keepers` holds only machines that can save:
+ * reachable, serving colleagues, and granting this client `access:read` plus the share grant.
  */
 export function pickColleagueHomeFork(input: {
   readonly chosen: EnvironmentId | null;
