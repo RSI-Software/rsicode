@@ -444,7 +444,11 @@ const make = Effect.fn("makeHostResources")(function* () {
     const agents = linux ? yield* agentScope.controlGroups : undefined;
     const memoryPsi = linux ? yield* readFile("/proc/pressure/memory") : "";
     const cpuPsi = linux ? yield* readFile("/proc/pressure/cpu") : "";
-    const ioPsi = linux ? yield* readFile("/proc/pressure/io") : "";
+    // Host PSI counts any thread parked in an io_uring wait as stalled, so an idle terminal reads
+    // as a 40% disk stall. Where the agents slice exists, its own stall decides.
+    const agentsIoPsi =
+      agents === undefined ? "" : yield* readFile(`/sys/fs/cgroup${agents.slice}/io.pressure`);
+    const ioPsi = agentsIoPsi || (linux ? yield* readFile("/proc/pressure/io") : "");
     const agentsPsi =
       agents === undefined ? "" : yield* readFile(`/sys/fs/cgroup${agents.slice}/memory.pressure`);
     const meminfo = agents === undefined ? "" : yield* readFile("/proc/meminfo");
