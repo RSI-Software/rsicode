@@ -174,6 +174,7 @@ import * as ProjectCloneTracker from "./project/ProjectCloneTracker.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as ThreadGroupsFork from "./orchestration-v2/ThreadGroupsService.fork.ts"; // fork-hook: thread-ordering/server-thread-groups-import
 import * as ColleaguesFork from "./collaborator/Colleagues.fork.ts"; // fork-hook: colleague-collab/server-shares-import
+import * as PersonSyncFork from "./collaborator/PersonSync.fork.ts"; // fork-hook: colleague-collab/server-person-sync-import
 import * as ColleagueThreadFork from "./collaborator/ColleagueThreadFork.fork.ts"; // fork-hook: colleague-collab/server-thread-fork-import
 import { routeLayerFork as colleagueRoutesFork } from "./collaborator/ColleaguesHttp.fork.ts"; // fork-hook: colleague-collab/server-routes-import
 import * as ReviewService from "./review/ReviewService.ts";
@@ -821,6 +822,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   ArtifactWatchReactorFork.layer, // fork-hook: thread-artifacts/server-artifact-watch-reactor
   ThreadGroupsFork.layer, // fork-hook: thread-ordering/server-thread-groups-service
   ColleaguesFork.layer, // fork-hook: colleague-collab/server-shares-service
+  PersonSyncFork.layerFork, // fork-hook: colleague-collab/server-person-sync
   ColleagueThreadFork.layer, // fork-hook: colleague-collab/server-thread-fork-service
 ).pipe(
   Layer.provideMerge(layerOrchestrationApplication),
