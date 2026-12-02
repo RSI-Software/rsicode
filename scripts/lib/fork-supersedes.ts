@@ -414,7 +414,8 @@ export const assessForkSupersedes = (
       counterpartText === undefined ? new Set<string>() : new Set(testCaseTitles(counterpartText));
     const baseText = baseTexts.get(counterpart);
     const baseBodies = new Map<string, ReadonlyArray<string>>();
-    if (baseText !== undefined) {
+    // The pinned base and target can be identical, so no case could have been renamed.
+    if (baseText !== undefined && baseText !== counterpartText) {
       for (const title of testCaseTitles(baseText)) {
         const body = caseBodyForRename(baseText, title);
         if (body !== null) baseBodies.set(title, body);
