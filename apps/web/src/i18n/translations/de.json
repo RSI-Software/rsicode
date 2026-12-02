@@ -22779,5 +22779,29 @@
   "c8b0051538df22c3": "Dieses Konto verwenden",
   "eb0ccd7dfd7cabc6": "Melde dich zuerst mit gh bei GitHub an.",
   "0ec6f6043ed0e233": [["name"], " hostet"],
-  "e516791741ce5e80": ["auf ", ["machine"], " von ", ["name"]]
+  "e516791741ce5e80": ["auf ", ["machine"], " von ", ["name"]],
+  "da45823b2a30c060": "Welcher Rechner speichert diesen Kollegen?",
+  "90f05080bac39d7d": "Mehrere deiner Rechner können Kollegen speichern. Neue werden auf dem gewählten gespeichert.",
+  "851798a4c85015c2": "Wird geprüft",
+  "946ade4965446f01": "Zum Verbinden mit Kollegen brauchst du vollen Zugriff auf diesen Rechner.",
+  "f89e9068d31035b0": "Diese App erreicht diesen Rechner nicht oder kann seine Kollegen nicht lesen.",
+  "6a80f3a09295fb1c": "Neue Kollegen hier speichern",
+  "ca9c4901e760bdfd": "Neue Kollegen und dein Kollegen-Posteingang nutzen einen deiner Rechner.",
+  "239cc55d0f32eb63": "Diesen Rechner verwenden",
+  "f991d7ef25b2894b": "Kollegen werden geladen…",
+  "b148d7136141f428": "Kein Rechner von dir, der Kollegen speichert, ist verbunden. Verbinde einen mit vollem Zugriff.",
+  "0c27ae59d8fb5e92": [
+    ["machine"],
+    " ist nicht erreichbar (",
+    ["status"],
+    "). Kollegen-Verbindungen erscheinen, sobald er verbunden ist."
+  ],
+  "966b07111e100d1a": [
+    ["machine"],
+    " ist unter Umgebungen ausgeschaltet. Kollegen-Verbindungen erscheinen, sobald du ihn einschaltest."
+  ],
+  "375503bb9855e7d5": ["Deine Kollegen konnten nicht geladen werden: ", ["error"]],
+  "272ea2df723bf64f": "Wähle einen Rechner, der sie behält, und versuche es dann erneut.",
+  "a333a601374a1a11": "Deine Rechner haben nicht rechtzeitig geantwortet.",
+  "e4f371d8f09c18d0": "Zum Speichern von Kollegen brauchst du vollen Zugriff auf deinen Rechner."
 }
