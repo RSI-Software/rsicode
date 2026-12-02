@@ -14,7 +14,7 @@ import {
   PullRequestUnavailableError,
 } from "./pullRequest.ts";
 
-import { NonNegativeInt, ThreadId } from "./baseSchemas.ts";
+import { EnvironmentId, NonNegativeInt, ThreadId } from "./baseSchemas.ts";
 import { IssueOperationError, IssueRef, IssueSummary, IssueUnavailableError } from "./issue.ts";
 
 /** A chat chip's title and state; the server batches every chip's read into one tracker call. */
@@ -159,6 +159,7 @@ import {
   ColleagueShareThreadInputFork,
   ColleagueSubjectInputFork,
   ColleagueMachineInputFork,
+  ColleagueMarkMineInputFork,
   ColleagueUnqueueMessageInputFork,
 } from "./collaborator.fork.ts";
 
@@ -190,6 +191,8 @@ export const collaboratorRpcFork = {
     colleagueQueueMessageFork: "colleague.queueMessageFork",
     colleagueUnqueueMessageFork: "colleague.unqueueMessageFork",
     colleagueClaimMessageFork: "colleague.claimMessageFork",
+    colleagueMarkMineFork: "colleague.markMineFork",
+    colleagueMyMachinesFork: "colleague.myMachinesFork",
     colleagueForkThreadFork: "colleague.forkThreadFork",
   } as const,
   rpcs: [
@@ -338,6 +341,18 @@ export const collaboratorRpcFork = {
     Rpc.make("colleague.claimMessageFork", {
       payload: ColleagueClaimMessageInputFork,
       success: Schema.Boolean,
+      error: Schema.Union([ColleagueErrorFork, EnvironmentAuthorizationError]),
+    }),
+    // "This is my machine": with full-access links both ways, the two share one person.
+    Rpc.make("colleague.markMineFork", {
+      payload: ColleagueMarkMineInputFork,
+      success: Schema.Void,
+      error: Schema.Union([ColleagueErrorFork, EnvironmentAuthorizationError]),
+    }),
+    // The linked environments this server holds marked as the user's own.
+    Rpc.make("colleague.myMachinesFork", {
+      payload: Schema.Struct({}),
+      success: Schema.Array(EnvironmentId),
       error: Schema.Union([ColleagueErrorFork, EnvironmentAuthorizationError]),
     }),
     // Forks a colleague's thread, from this client's copy of it, into a project on this server.

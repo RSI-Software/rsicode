@@ -147,6 +147,7 @@ layer("ForkSchema columns", (it) => {
           saved_at: "a",
           grant_session_id: "g",
           github_login: "sam-gh",
+          their_subject: null,
         },
       ]);
       // Keyed by machine now: a second machine of Sam's saves beside the first.

@@ -34,7 +34,14 @@ You each save the other as a **colleague**, and both apps say so: **Saved Jordan
 The sharer's app names them by **the name they typed**; theirs names the sharer by **their git `user.name`**, else by their machine.
 Your app saves them on **this computer's server**, with Local environment on or off; with none and several machines of yours, it **asks which one**.
 A machine you **pick wins** on later saves; switch it with **Save new colleagues here → Use this machine** in **Settings → Sharing & access**.
-Colleagues saved on **any of your machines** connect.
+Colleagues saved on **any of your machines** connect, once those machines **know each other**:
+
+1. On each, open **Settings**, then **Labs**
+2. Turn on **Linked environments**
+3. **Link each** to the other: **Full access**
+4. On each link, tick **<machine> is my machine**
+
+Each machine then **brings over the other's colleagues**, with no new invite.
 In a browser with no T3 Code of its own, they stay a **one-time guest**.
 
 A saved colleague **reads**:
