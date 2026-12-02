@@ -64,7 +64,8 @@ const cap = (text: string) =>
 /** Removes credentials, query, and fragment from URL text, a blob's inner URL included. */
 const stripUrl = (text: string): string => {
   const url = URL.parse(text);
-  if (url === null) return /^[a-z][a-z\d+.-]*:/i.test(text) ? text.split(/[?#]/, 1)[0]! : text;
+  // A malformed URL can still carry credentials, so it is dropped.
+  if (url === null) return /^[a-z][a-z\d+.-]*:/i.test(text) ? "" : text;
   if (url.protocol === "blob:") return `blob:${stripUrl(url.pathname)}`;
   // Invokers such as "TimerHandler:setTimeout" parse too; with nothing to remove they stay as written.
   if (url.username === "" && url.password === "" && url.search === "" && url.hash === "") {

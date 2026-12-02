@@ -65,10 +65,10 @@ describe("main-thread stalls", () => {
 
   it.each([
     ["https://user:pw@host.test/assets/app.js?token=x#frag", "https://host.test/assets/app.js"],
-    ["blob:https://host.test/0f3c#frag", "blob:https://host.test/0f3c"],
+    ["blob:https://user:pw@host.test/0f3c#frag", "blob:https://host.test/0f3c"],
     ["t3code://app/assets/app.js?token=x", "t3code://app/assets/app.js"],
-    ["blob:https://user:pw@host.test/0f3c", "blob:https://host.test/0f3c"],
     ["https:host.test/app.js?token=x", "https://host.test/app.js"],
+    ["https://user:pw@[bad/app.js", ""],
   ])("drops credentials, query, and fragment from %s", (sourceURL, expected) => {
     const span = toStallSpan(stallOf([frame(0, 1_200, [script(0, 1_200, sourceURL)])]).open)!;
     expect(span.scripts[0]?.attributes["script.source_url"]).toBe(expected);
