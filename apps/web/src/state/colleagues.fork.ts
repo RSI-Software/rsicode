@@ -69,7 +69,11 @@ const readChosenHome = () => {
 };
 // Follows writes from this window's handler and other windows' `storage` events alike.
 const chosenHomeAtom = Atom.make((get) => {
-  get.addFinalizer(subscribeLocalStorageKey(CHOSEN_HOME_KEY, () => get.setSelf(readChosenHome())));
+  if (typeof window !== "undefined") {
+    get.addFinalizer(
+      subscribeLocalStorageKey(CHOSEN_HOME_KEY, () => get.setSelf(readChosenHome())),
+    );
+  }
   return readChosenHome();
 }).pipe(Atom.keepAlive, Atom.withLabel("colleague-home:chosen"));
 
