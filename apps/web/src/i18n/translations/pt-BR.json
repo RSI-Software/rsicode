@@ -13536,5 +13536,10 @@
   "14e720c87bf3b519": "Não foi possível acessar {machine} ({status}). Os vínculos com colegas aparecem quando ela se conectar.",
   "48cd7113d223e32a": "{machine} está desligada em Ambientes. Os vínculos com colegas aparecem quando você a ligar.",
   "b7391e4b4027d62d": "Não foi possível carregar seus colegas: {error}",
-  "8fac4316d8f7808a": "Carregando colegas…"
+  "8fac4316d8f7808a": "Carregando colegas…",
+  "47a79db46fe8799b": "{target} marcada como sua apenas em {source}",
+  "764154e1ae99117e": "Em {target}, abra Ambientes vinculados e marque {source} como sua também.",
+  "431512bb6309e996": "{target} é minha máquina",
+  "ab43eab5940d026d": "{target} ainda não marca {source} como sua.",
+  "efb21fabdaa37ed9": "Marcadas uma na outra e com acesso total nos dois sentidos, as duas máquinas compartilham seus colegas."
 }

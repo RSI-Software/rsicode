@@ -38,6 +38,8 @@ const FORK_COLUMNS: ReadonlyArray<{
   { table: "fork_colleagues", column: "github_login", definition: "TEXT" },
   // The machine a colleague invite saved first; only it saves with the invite again.
   { table: "fork_colleague_invites", column: "environment_id", definition: "TEXT" },
+  // The subject a colleague machine's grant names this side by there; null for older rows.
+  { table: "fork_colleagues", column: "their_subject", definition: "TEXT" },
 ];
 
 // Saved colleagues (colleague-collab), one row per machine: a subject repeats for each machine of
@@ -52,7 +54,8 @@ const colleaguesTable = (name: string) => `CREATE TABLE IF NOT EXISTS ${name} (
     secret_name TEXT NOT NULL,
     saved_at TEXT NOT NULL,
     grant_session_id TEXT,
-    github_login TEXT
+    github_login TEXT,
+    their_subject TEXT
   )`;
 
 /**
@@ -137,10 +140,25 @@ const FORK_TABLES = [
     PRIMARY KEY (subject, thread_id)
   )`,
   colleaguesTable("fork_colleagues"),
+  // The person this server belongs to (colleague-collab): one row, a grouping key only.
+  `CREATE TABLE IF NOT EXISTS fork_person (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    person_id TEXT NOT NULL
+  )`,
   // Colleagues removed as a person (colleague-collab): nothing saves under the subject again.
   `CREATE TABLE IF NOT EXISTS fork_colleague_removals (
     subject TEXT PRIMARY KEY,
     removed_at TEXT NOT NULL
+  )`,
+  // Their machines (colleague-collab): none comes back through another of my machines.
+  `CREATE TABLE IF NOT EXISTS fork_colleague_removed_machines (
+    environment_id TEXT PRIMARY KEY,
+    removed_at TEXT NOT NULL
+  )`,
+  // Linked environments the user marked as their own machine (colleague-collab).
+  `CREATE TABLE IF NOT EXISTS fork_my_machines (
+    environment_id TEXT PRIMARY KEY,
+    marked_at TEXT NOT NULL
   )`,
   // Colleague invites a link carries (colleague-collab), by token digest; a save binds one.
   `CREATE TABLE IF NOT EXISTS fork_colleague_invites (
@@ -270,9 +288,9 @@ const rebuildColleaguesByMachine = Effect.fn("rebuildColleaguesByMachine")(funct
       yield* sql`
         INSERT OR IGNORE INTO fork_colleagues_by_machine
           (environment_id, subject, name, url, secret_name, saved_at, grant_session_id,
-            github_login)
+            github_login, their_subject)
         SELECT environment_id, subject, name, url, secret_name, saved_at, grant_session_id,
-          github_login
+          github_login, their_subject
         FROM fork_colleagues ORDER BY saved_at DESC
       `;
       yield* sql`DROP TABLE fork_colleagues`;
@@ -361,7 +379,7 @@ export const ensureForkSchema = Effect.fn("ensureForkSchema")(function* () {
     added.push(`${table}.${column}`);
   }
 
-  // After the columns, so the rebuild copies `github_login` from a table saved before it.
+  // After the columns, so the rebuild copies each column a table saved before them lacked.
   if (yield* colleaguesKeyedBySubject(sql)) {
     yield* rebuildColleaguesByMachine(sql);
     added.push("fork_colleagues.person_id");

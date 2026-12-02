@@ -156,6 +156,15 @@ export class CollaboratorSharesFork extends Context.Service<
       readonly name: string;
       readonly access?: CollaboratorAccessFork | undefined;
     }) => Effect.Effect<void, CollaboratorShareErrorFork | CollaboratorThreadMissingErrorFork>;
+    /**
+     * A duplicate subject of one colleague merged into `to`: its live shares and waiting messages
+     * move there, each thread keeping the broader access of the two.
+     */
+    readonly mergeSubject: (
+      from: string,
+      to: string,
+      name: string,
+    ) => Effect.Effect<void, ColleagueStorageErrorFork>;
     /** Stops every live share with the subject, as `unshare` does one. */
     readonly unshareAll: (subject: string) => Effect.Effect<void, CollaboratorUnshareErrorFork>;
     /** The collaborator's name, from their first share; undefined when nothing was shared. */
@@ -553,6 +562,34 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const mergeSubject = Effect.fn("CollaboratorSharesFork.mergeSubject")(
+    function* (from: string, to: string, name: string) {
+      yield* sql.withTransaction(
+        Effect.gen(function* () {
+          // A stopped share on `to` keeps no Can send, as on a rejoin.
+          yield* sql`
+            INSERT INTO fork_colleague_shares (subject, thread_id, colleague_name, created_at, access)
+            SELECT ${to}, thread_id, ${name}, created_at, access FROM fork_colleague_shares
+            WHERE subject = ${from} AND frozen_shell_json IS NULL
+            ON CONFLICT (subject, thread_id) DO UPDATE SET
+              frozen_shell_json = NULL,
+              access = CASE
+                WHEN fork_colleague_shares.frozen_shell_json IS NULL
+                  AND fork_colleague_shares.access = 'send' THEN 'send'
+                ELSE excluded.access
+              END
+          `;
+          yield* sql`
+            DELETE FROM fork_colleague_shares WHERE subject = ${from} AND frozen_shell_json IS NULL
+          `;
+          yield* session.moveMessages(from, to);
+        }),
+      );
+      yield* reload;
+    },
+    Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })),
+  );
+
   const unshareAll = Effect.fn("CollaboratorSharesFork.unshareAll")(function* (subject: string) {
     for (const threadId of current.get(subject)?.threadIds.keys() ?? []) {
       yield* unshare({ subject, threadId: ThreadId.make(threadId) });
@@ -579,6 +616,7 @@ const make = Effect.gen(function* () {
     colleagueInvite,
     bindColleagueInvite,
     shareWith,
+    mergeSubject,
     unshareAll,
     nameOf: (subject) => current.get(subject)?.name,
     publicBaseUrl: pairingBaseUrl,

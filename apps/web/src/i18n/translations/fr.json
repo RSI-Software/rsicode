@@ -13536,5 +13536,10 @@
   "14e720c87bf3b519": "Impossible de joindre {machine} ({status}). Les liens avec les collègues s'affichent dès qu'elle se connecte.",
   "48cd7113d223e32a": "{machine} est désactivée dans Environnements. Les liens avec les collègues s'affichent dès que vous l'activez.",
   "b7391e4b4027d62d": "Impossible de charger vos collègues : {error}",
-  "8fac4316d8f7808a": "Chargement des collègues…"
+  "8fac4316d8f7808a": "Chargement des collègues…",
+  "47a79db46fe8799b": "{target} marquée comme la vôtre sur {source} seulement",
+  "764154e1ae99117e": "Sur {target}, ouvrez Environnements liés et marquez aussi {source} comme la vôtre.",
+  "431512bb6309e996": "{target} est ma machine",
+  "ab43eab5940d026d": "{target} ne marque pas encore {source} comme la vôtre.",
+  "efb21fabdaa37ed9": "Marquées l'une sur l'autre avec un accès complet dans les deux sens, les deux machines partagent vos collègues."
 }

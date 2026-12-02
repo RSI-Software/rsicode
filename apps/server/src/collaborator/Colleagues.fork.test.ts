@@ -9,11 +9,20 @@ import {
   type ChatAttachment,
   ChatAttachmentId,
   COLLABORATOR_SCOPES,
+  COLLEAGUE_ADD_MACHINE_ROUTE_FORK,
   COLLEAGUE_FORGET_ROUTE_FORK,
   COLLEAGUE_INVITE_LINK_PARAM,
   COLLEAGUE_NAME_ROUTE_FORK,
   COLLEAGUE_PAIR_CLIENT_ROUTE_FORK,
+  COLLEAGUE_PROBE_ROUTE_FORK,
+  ColleagueAddMachineInputFork,
+  type AuthMcpClientAccess,
+  PERSON_SYNC_ROUTE_FORK,
+  PERSON_VOUCH_ROUTE_FORK,
+  PersonSyncInputFork,
+  PersonVouchInputFork,
   type ColleagueErrorFork,
+  ColleagueGrantFork,
   EnvironmentId,
   type OrchestrationV2ShellStreamItem,
   type OrchestrationV2ThreadShell,
@@ -40,6 +49,7 @@ import * as Queue from "effect/Queue";
 import type * as Scope from "effect/Scope";
 import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
@@ -61,6 +71,8 @@ import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { ensureForkSchema } from "../persistence/ForkSchema.ts";
 import * as CollaboratorShares from "./CollaboratorShares.fork.ts";
 import * as Colleagues from "./Colleagues.fork.ts";
+import * as PersonSync from "./PersonSync.fork.ts";
+import * as PeerLinks from "../peer/PeerLinks.ts";
 
 const now = DateTime.makeUnsafe("2026-11-25T00:00:00.000Z");
 const instanceId = ProviderInstanceId.make("codex");
@@ -146,9 +158,24 @@ interface Server {
   readonly attachmentsDir: string;
   /** This server's database, for a test that breaks a statement. */
   readonly sql: SqlClient.SqlClient;
+  readonly personSync: PersonSync.PersonSyncFork["Service"];
+  /** Settings → Labs → Linked environments. */
+  labs: boolean;
+  /** This server's peer links out, by environment. */
+  readonly peerLinks: Map<
+    string,
+    { readonly url: string; readonly token: string; readonly access: AuthMcpClientAccess }
+  >;
+  /** Peer link sessions others hold here, by token. */
+  readonly linkSessions: Map<string, EnvironmentAuth.McpClientSession>;
   /** The colleague service as a restarted server builds it, over the same database. */
   readonly restarted: Effect.Effect<Colleagues.ColleaguesFork["Service"], never, Scope.Scope>;
 }
+
+const decodeAddMachine = Schema.decodeUnknownSync(ColleagueAddMachineInputFork);
+const decodeSyncInput = Schema.decodeUnknownSync(PersonSyncInputFork);
+const decodeVouchInput = Schema.decodeUnknownSync(PersonVouchInputFork);
+const encodeGrant = Schema.encodeSync(ColleagueGrantFork);
 
 /** The servers that answer, by origin; deleting one takes it off the network. */
 const network = new Map<string, Server>();
@@ -176,6 +203,21 @@ const networkClient = HttpClient.make((request) => {
     return json(request, Response.json({ environmentId: server.environmentId }));
   }
   const token = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
+  const link = server.linkSessions.get(token);
+  if (url.pathname === PERSON_SYNC_ROUTE_FORK || url.pathname === PERSON_VOUCH_ROUTE_FORK) {
+    if (link === undefined) return json(request, new Response(null, { status: 401 }));
+    const person: Effect.Effect<object, PersonSync.PersonSyncRefusedErrorFork> =
+      url.pathname === PERSON_SYNC_ROUTE_FORK
+        ? server.personSync.answer(link, decodeSyncInput(bodyOf(request)))
+        : server.personSync
+            .carry(link, decodeVouchInput(bodyOf(request)))
+            .pipe(Effect.map(encodeGrant));
+    return person.pipe(
+      Effect.map((body) => Response.json(body)),
+      Effect.orElseSucceed(() => new Response(null, { status: 403 })),
+      Effect.flatMap((response) => json(request, response)),
+    );
+  }
   const session = server.sessions.get(token);
   if (session === undefined) return json(request, new Response(null, { status: 401 }));
   const answer: Effect.Effect<object | undefined, ColleagueErrorFork> =
@@ -190,7 +232,16 @@ const networkClient = HttpClient.make((request) => {
           ? server.colleagues
               .exchangeName(session, bodyOf(request))
               .pipe(Effect.tap(() => Queue.offer(server.heardNames, undefined)))
-          : Effect.undefined;
+          : url.pathname === COLLEAGUE_PROBE_ROUTE_FORK
+            ? server.colleagues.probe(session)
+            : url.pathname === COLLEAGUE_ADD_MACHINE_ROUTE_FORK
+              ? server.colleagues
+                  .addMachine(
+                    { ...session, scopes: session.scopes ?? COLLABORATOR_SCOPES },
+                    decodeAddMachine(bodyOf(request)),
+                  )
+                  .pipe(Effect.map(encodeGrant))
+              : Effect.undefined;
   return answer.pipe(
     Effect.map((body) =>
       body === undefined ? new Response(null, { status: 404 }) : Response.json(body),
@@ -358,6 +409,39 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     ),
   );
   const context = yield* build;
+  const peerLinks: Server["peerLinks"] = new Map();
+  const personContext = yield* Layer.build(
+    PersonSync.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.succeedContext(context),
+          Layer.succeedContext(database),
+          environment,
+          Layer.succeed(HttpClient.HttpClient, networkClient),
+          Layer.mock(PeerLinks.PeerLinks)({
+            enabled: Effect.sync(() => server.labs),
+            names: Effect.sync(() =>
+              [...peerLinks.keys()].map((id) => ({
+                environmentId: EnvironmentId.make(id),
+                label: id,
+              })),
+            ),
+            get: (id) =>
+              Effect.sync(() =>
+                Option.fromNullishOr(peerLinks.get(id)).pipe(
+                  Option.map((link) => ({ access: link.access, urls: [link.url] }) as never),
+                ),
+              ),
+            resolve: (id) =>
+              Effect.suspend(() => {
+                const link = peerLinks.get(id);
+                return link === undefined ? Effect.die("no link") : Effect.succeed(link as never);
+              }),
+          }),
+        ),
+      ),
+    ),
+  );
   const server: Server = {
     origin: `http://127.0.0.1:${port}`,
     environmentId,
@@ -378,6 +462,10 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     linkGitHub: (login) => Ref.set(githubLogin, login).pipe(Effect.andThen(publishSettings)),
     heardNames: yield* Queue.unbounded<void>(),
     colleagues: Context.get(context, Colleagues.ColleaguesFork),
+    personSync: Context.get(personContext, PersonSync.PersonSyncFork),
+    labs: false,
+    peerLinks,
+    linkSessions: new Map(),
     shares: Context.get(context, CollaboratorShares.CollaboratorSharesFork),
     attachmentsDir,
     sql: Context.get(database, SqlClient.SqlClient),
@@ -799,6 +887,17 @@ it.effect("a name and GitHub login reach each side, even one missed offline", ()
       yield* host.appConnects("colleague:sam");
       yield* Queue.take(sam.heardNames);
       assert.strictEqual((yield* sam.colleagues.list)[0]?.name, "Jo Lee");
+
+      // A machine saved before the subject Sam holds it by was kept learns it on the next start.
+      yield* host.sql`UPDATE fork_colleagues SET their_subject = NULL`;
+      const restarted = yield* host.restarted;
+      const learned = yield* restarted.changes.pipe(
+        Stream.mapEffect(() => restarted.machines),
+        Stream.map((machines) => machines.map(({ theirSubject }) => theirSubject)),
+        Stream.filter((subjects) => !subjects.includes(undefined)),
+        Stream.runHead,
+      );
+      assert.deepStrictEqual(Option.getOrThrow(learned), ["colleague:jo"]);
     }),
   ),
 );
@@ -1611,5 +1710,324 @@ it.effect("an offline colleague's queued messages keep order and files, and go t
       assert.deepStrictEqual(yield* texts(sam.colleagues), []);
       assert.deepStrictEqual(yield* onDisk(third!.attachments), [false]);
     }).pipe(Effect.provide(NodeServices.layer)),
+  ),
+);
+
+/** Another machine of the host's owner joins Sam through the host, which vouches for it. */
+const joinThroughHost = (host: Server, mine: Server) =>
+  Effect.gen(function* () {
+    const peers = yield* host.colleagues.machines;
+    yield* Effect.forEach(peers, (seen) =>
+      mine.colleagues.join(
+        seen,
+        peers,
+        (grant) => host.colleagues.vouch(seen.environmentId, grant),
+        undefined,
+      ),
+    );
+  });
+
+it.effect("a colleague refuses a vouched machine whose grant fails its probe", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const laptop = yield* makeServer("laptop", 3803);
+      const forged = { ...grantFrom(laptop), token: Redacted.make("not-a-session") };
+      const refused = yield* Effect.flip(host.colleagues.vouch(sam.environmentId, forged));
+      assert.strictEqual(refused._tag, "ColleagueRevokedErrorFork");
+      assert.lengthOf(yield* sam.colleagues.list, 1);
+      // A real token the laptop gave someone else, as their colleague, is not one minted for Sam.
+      laptop.sessions.set("for-kim", { sessionId: "for-kim", subject: "colleague:x" });
+      const othersToken = { ...grantFrom(laptop), token: Redacted.make("for-kim") };
+      yield* Effect.flip(host.colleagues.vouch(sam.environmentId, othersToken));
+      assert.lengthOf(yield* sam.colleagues.list, 1);
+      // A client session of the same subject cannot vouch either: only a saved machine's grant.
+      const app = { subject: "colleague:jo", sessionId: "jo-app", scopes: COLLABORATOR_SCOPES };
+      const notMachine = yield* Effect.flip(sam.colleagues.addMachine(app, { grant: forged }));
+      assert.strictEqual(notMachine._tag, "ColleagueNotInvitedErrorFork");
+    }),
+  ),
+);
+
+it.effect("a duplicate of me at a colleague merges all at once, rights and queue kept", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const laptop = yield* makeServer("laptop", 3803);
+      // The laptop was saved at Sam on its own, as a second "Jo".
+      const { pairingUrl } = yield* laptop.shares.inviteColleague({ name: "Sam" });
+      const { subject } = laptop.links.at(-1)!;
+      laptop.sessions.set("sam-app", { sessionId: "sam-app", subject });
+      yield* accept(laptop, sam, inviteOf(pairingUrl), { ...samApp, subject });
+      const duplicate = (yield* sam.colleagues.list).find(
+        (colleague) => colleague.environmentId === laptop.environmentId,
+      )!.subject;
+      assert.notStrictEqual(duplicate, "colleague:jo");
+      // The original may send in the thread; the duplicate only asks.
+      for (const [subject, access] of [
+        ["colleague:jo", "send"],
+        [duplicate, "approve"],
+      ] as const) {
+        yield* sam.colleagues.shareThread({ threadId: ThreadId.make("sam-1"), subject, access });
+      }
+      yield* sam.colleagues.queueMessage({
+        environmentId: laptop.environmentId,
+        threadId: ThreadId.make("laptop-1"),
+        text: "kept",
+      });
+      const queued = sam.colleagues.outbox.pipe(
+        Stream.runHead,
+        Effect.map((queue) => Option.getOrThrow(queue).map(({ text }) => text)),
+      );
+
+      // A server elsewhere that answers the probe as the laptop never takes its row or shares.
+      const liar = "http://127.0.0.1:3899";
+      network.set(liar, {
+        ...laptop,
+        sessions: new Map([["lie", { sessionId: "lie", subject: "colleague:x" }]]),
+        colleagues: {
+          ...laptop.colleagues,
+          probe: (session) =>
+            laptop.colleagues
+              .probe(session)
+              .pipe(Effect.map((answer) => ({ ...answer, recipient: sam.environmentId }))),
+        },
+      });
+      const lie = { ...grantFrom(laptop), url: liar, token: Redacted.make("lie") };
+      yield* Effect.flip(host.colleagues.vouch(sam.environmentId, lie));
+      assert.isTrue(sam.shares.isShared(duplicate, "sam-1"));
+
+      // A merge that fails midway leaves both as they were.
+      const before = yield* environmentsOf(sam);
+      yield* sam.sql`CREATE TRIGGER fail_merge BEFORE INSERT ON fork_colleague_shares
+        BEGIN SELECT RAISE(ABORT, 'merge failed'); END`;
+      yield* Effect.flip(joinThroughHost(host, laptop));
+      yield* sam.sql`DROP TRIGGER fail_merge`;
+      assert.deepStrictEqual(yield* environmentsOf(sam), before);
+      assert.isTrue(sam.shares.isShared(duplicate, "sam-1"));
+      assert.include(subjectsOf(sam), duplicate);
+      assert.deepStrictEqual(yield* queued, ["kept"]);
+
+      yield* joinThroughHost(host, laptop);
+
+      const onSam = yield* sam.colleagues.list;
+      assert.deepStrictEqual(
+        onSam.map((colleague) => colleague.subject),
+        ["colleague:jo", "colleague:jo"],
+      );
+      assert.isTrue(sam.shares.isShared("colleague:jo", "sam-1"));
+      const access = yield* sam.sql<{ readonly access: string }>`
+        SELECT access FROM fork_colleague_shares WHERE subject = 'colleague:jo'
+      `;
+      assert.deepStrictEqual(access, [{ access: "send" }]);
+      assert.notInclude(subjectsOf(sam), duplicate);
+      assert.deepStrictEqual(yield* queued, ["kept"]);
+      assert.lengthOf(yield* laptop.colleagues.list, 1);
+    }),
+  ),
+);
+
+/** `from` links to `to` at `access`, as Settings → Linked environments does on `from`. */
+const peerLink = (from: Server, to: Server, access: AuthMcpClientAccess = "full-access") => {
+  const token = `link-${from.environmentId}-${to.environmentId}`;
+  to.linkSessions.set(token, {
+    sessionId: AuthSessionId.make(token),
+    label: "T3 Code · link",
+    access,
+    peerLink: true,
+  });
+  from.peerLinks.set(to.environmentId, { url: to.origin, token, access });
+};
+const markMine = (on: Server, other: Server) =>
+  on.personSync.markMine({ environmentId: other.environmentId, mine: true });
+const environmentsOf = (server: Server) =>
+  server.colleagues.list.pipe(
+    Effect.map((list) => list.map((colleague) => [colleague.subject, colleague.environmentId])),
+  );
+
+it.effect("only marked full-access links both ways, Labs on, join my machines as one person", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const laptop = yield* makeServer("laptop", 3803);
+      const people = Effect.all([host.colleagues.person, laptop.colleagues.person]);
+      const [hostPerson, laptopPerson] = yield* people;
+      const pull = Effect.andThen(laptop.personSync.syncNow, host.personSync.syncNow);
+      const joinsNothing = Effect.gen(function* () {
+        yield* pull;
+        assert.deepStrictEqual(yield* environmentsOf(laptop), []);
+        assert.deepStrictEqual(yield* people, [hostPerson, laptopPerson]);
+      });
+
+      laptop.labs = true;
+      host.labs = true;
+      peerLink(laptop, host);
+      yield* markMine(laptop, host);
+      yield* joinsNothing; // One-way.
+      peerLink(host, laptop, "approval-required");
+      yield* markMine(host, laptop);
+      yield* joinsNothing; // Not full access back.
+      peerLink(host, laptop);
+      yield* host.personSync.markMine({ environmentId: laptop.environmentId, mine: false });
+      yield* joinsNothing; // Unmarked.
+      yield* markMine(host, laptop);
+      host.labs = false;
+      yield* joinsNothing; // Labs off at one end.
+
+      host.labs = true;
+      yield* pull;
+      const smaller = hostPerson < laptopPerson ? hostPerson : laptopPerson;
+      assert.deepStrictEqual(yield* people, [smaller, smaller]);
+      assert.deepStrictEqual(yield* environmentsOf(laptop), [["colleague:sam", sam.environmentId]]);
+      // The grant Sam gave the laptop works there, as the laptop's own.
+      const pairing = yield* laptop.colleagues.pairClient({ subject: "colleague:sam" });
+      assert.strictEqual(pairing.environmentId, sam.environmentId);
+      assert.deepStrictEqual(yield* environmentsOf(sam), [
+        ["colleague:jo", host.environmentId],
+        ["colleague:jo", laptop.environmentId],
+      ]);
+      // Again changes nothing: no grant is reissued.
+      const secrets = [...laptop.secrets.keys()];
+      yield* pull;
+      assert.deepStrictEqual([...laptop.secrets.keys()], secrets);
+    }),
+  ),
+);
+
+it.effect("a colleague added on one machine of mine reaches the others", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const laptop = yield* makeServer("laptop", 3803);
+      // Named "sam…" so, as Sam, they gave git no name.
+      const kim = yield* makeServer("samkim", 3804);
+      for (const [a, b] of [
+        [host, laptop],
+        [laptop, host],
+      ] as const) {
+        a.labs = true;
+        peerLink(a, b);
+        yield* markMine(a, b);
+      }
+      // Kim is saved on the laptop only.
+      const { pairingUrl } = yield* laptop.shares.inviteColleague({ name: "Kim" });
+      const { subject } = laptop.links.at(-1)!;
+      laptop.sessions.set("kim-app", { sessionId: "kim-app", subject });
+      yield* accept(laptop, kim, inviteOf(pairingUrl), {
+        subject,
+        sessionId: AuthSessionId.make("kim-app"),
+        scopes: COLLABORATOR_SCOPES,
+      });
+
+      yield* host.personSync.syncNow;
+      yield* laptop.personSync.syncNow;
+      const onHost = (yield* environmentsOf(host)).map(([, environmentId]) => environmentId);
+      assert.sameMembers(onHost, [sam.environmentId, kim.environmentId]);
+      const onLaptop = (yield* environmentsOf(laptop)).map(([, environmentId]) => environmentId);
+      assert.sameMembers(onLaptop, [sam.environmentId, kim.environmentId]);
+      assert.lengthOf(yield* kim.colleagues.list, 2);
+    }),
+  ),
+);
+
+it.effect("a colleague invited again on one machine of mine reaches the others again", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const laptop = yield* makeServer("laptop", 3803);
+      for (const [a, b] of [
+        [host, laptop],
+        [laptop, host],
+      ] as const) {
+        a.labs = true;
+        peerLink(a, b);
+        yield* markMine(a, b);
+      }
+      yield* laptop.personSync.syncNow;
+      assert.lengthOf(yield* laptop.colleagues.list, 1);
+
+      yield* host.colleagues.remove("colleague:sam");
+      assert.deepStrictEqual(yield* laptop.colleagues.list, []);
+
+      yield* TestClock.adjust("1 minute");
+      const { pairingUrl } = yield* host.shares.inviteColleague({ name: "Sam" });
+      const { subject } = host.links.at(-1)!;
+      host.sessions.set("sam-again", { sessionId: "sam-again", subject });
+      yield* accept(host, sam, inviteOf(pairingUrl), {
+        subject,
+        sessionId: AuthSessionId.make("sam-again"),
+        scopes: COLLABORATOR_SCOPES,
+      });
+      yield* laptop.personSync.syncNow;
+      assert.deepStrictEqual(yield* environmentsOf(laptop), [[subject, sam.environmentId]]);
+    }),
+  ),
+);
+
+it.effect("a colleague who saved two machines of mine apart ends with one me once they vouch", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      network.clear();
+      unanswered = yield* Queue.unbounded<string>();
+      const host = yield* makeServer("host", 3801);
+      const sam = yield* makeServer("sam", 3802);
+      const laptop = yield* makeServer("laptop", 3803);
+      // Sam invited each machine of mine on its own: two "Jo"s at Sam, one Sam on each of mine.
+      for (const mine of [host, laptop]) {
+        const { pairingUrl } = yield* sam.shares.inviteColleague({ name: "Jo" });
+        const { subject } = sam.links.at(-1)!;
+        const app = AuthSessionId.make(`${mine.environmentId}-app`);
+        sam.sessions.set(app, { sessionId: app, subject });
+        const grant = yield* mine.colleagues.invite({
+          environmentId: sam.environmentId,
+          name: "Sam",
+        });
+        const samGrant = yield* sam.colleagues.save(
+          { subject, scopes: COLLABORATOR_SCOPES },
+          { grant, invite: inviteOf(pairingUrl)! },
+        );
+        yield* mine.colleagues.connect({
+          subject: grant.subject,
+          name: "Sam",
+          grant: samGrant,
+          grantId: grant.grantId,
+        });
+      }
+      const [me, duplicate] = (yield* sam.colleagues.list).map(({ subject }) => subject).toSorted();
+      assert.notStrictEqual(me, duplicate);
+      yield* sam.colleagues.shareThread({
+        threadId: ThreadId.make("sam-1"),
+        subject: duplicate!,
+        access: "send",
+      });
+
+      for (const [a, b] of [
+        [host, laptop],
+        [laptop, host],
+      ] as const) {
+        a.labs = true;
+        peerLink(a, b);
+        yield* markMine(a, b);
+      }
+      yield* host.personSync.syncNow;
+      yield* laptop.personSync.syncNow;
+
+      assert.sameDeepMembers(yield* environmentsOf(sam), [
+        [me, host.environmentId],
+        [me, laptop.environmentId],
+      ]);
+      assert.isTrue(sam.shares.isShared(me!, "sam-1"));
+      const access = yield* sam.sql<{ readonly access: string }>`
+        SELECT access FROM fork_colleague_shares WHERE subject = ${me!}
+      `;
+      assert.deepStrictEqual(access, [{ access: "send" }]);
+      assert.notInclude(subjectsOf(sam), duplicate);
+      // Each machine of mine still reaches Sam, with the grant Sam now holds it by.
+      for (const mine of [host, laptop]) {
+        const [atSam] = yield* mine.colleagues.list;
+        const pairing = yield* mine.colleagues.pairClient({ subject: atSam!.subject });
+        assert.strictEqual(pairing.environmentId, sam.environmentId);
+      }
+    }),
   ),
 );
