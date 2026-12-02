@@ -39,8 +39,12 @@ const REMOTE_TIMEOUT = Duration.seconds(10);
 
 export class PersonSyncRefusedErrorFork extends Schema.TaggedError<PersonSyncRefusedErrorFork>()(
   "PersonSyncRefusedErrorFork",
-  { reason: Schema.String },
-) {}
+  { environmentId: EnvironmentId },
+) {
+  override get message(): string {
+    return "Only a machine marked as mine, linked full-access both ways, syncs here.";
+  }
+}
 
 const encodeGrant = Schema.encodeSync(ColleagueGrantFork);
 
@@ -83,11 +87,6 @@ const make = Effect.gen(function* () {
   const selfId = environment.getDescriptor.pipe(Effect.map((self) => self.environmentId));
   const serviceScope = yield* Effect.scope;
 
-  const linkOf = (environmentId: EnvironmentId) =>
-    peerLinks
-      .get(environmentId)
-      .pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ environmentId, cause })));
-
   const marked = Effect.fn("PersonSyncFork.marked")(function* (environmentId: string) {
     const rows =
       yield* sql`SELECT 1 FROM fork_my_machines WHERE environment_id = ${environmentId}`.pipe(
@@ -96,14 +95,15 @@ const make = Effect.gen(function* () {
     return rows.length > 0;
   });
 
-  /** Labs on here, my mark on that machine, and my own full-access link to it. */
+  /** Labs on here, my mark on that machine, and my own full-access link to it, if all hold. */
   const provenHere = Effect.fn("PersonSyncFork.provenHere")(function* (
     environmentId: EnvironmentId,
   ) {
-    if (!(yield* peerLinks.enabled)) return false;
-    if (!(yield* marked(environmentId))) return false;
-    const link = yield* linkOf(environmentId);
-    return Option.isSome(link) && link.value.access === "full-access";
+    if (!(yield* peerLinks.enabled) || !(yield* marked(environmentId))) return Option.none();
+    const link = yield* peerLinks
+      .get(environmentId)
+      .pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ environmentId, cause })));
+    return Option.filter(link, (proven) => proven.access === "full-access");
   });
 
   // A full-access link already runs as this user, so trusting the id its body names adds no power;
@@ -112,26 +112,22 @@ const make = Effect.gen(function* () {
     caller: EnvironmentAuth.McpClientSession,
     environmentId: EnvironmentId,
   ) {
-    if (
-      !caller.peerLink ||
-      caller.access !== "full-access" ||
-      !(yield* provenHere(environmentId))
-    ) {
-      return yield* new PersonSyncRefusedErrorFork({
-        reason: "Only a machine marked as mine, linked full-access both ways, syncs here.",
-      });
-    }
+    const link =
+      caller.peerLink && caller.access === "full-access"
+        ? yield* provenHere(environmentId)
+        : Option.none();
+    if (Option.isNone(link)) return yield* new PersonSyncRefusedErrorFork({ environmentId });
+    return link.value;
   });
 
   const answer: PersonSyncFork["Service"]["answer"] = Effect.fn("PersonSyncFork.answer")(
     function* (caller, input) {
-      yield* refuseUnlessMine(caller, input.environmentId);
-      const link = yield* linkOf(input.environmentId);
+      const link = yield* refuseUnlessMine(caller, input.environmentId);
       return {
         environmentId: yield* selfId,
         person: yield* colleagues.person,
         machines: yield* colleagues.machines,
-        url: Option.isSome(link) ? (link.value.urls[0] ?? null) : null,
+        url: link.urls[0] ?? null,
       };
     },
   );
@@ -164,7 +160,7 @@ const make = Effect.gen(function* () {
   });
 
   const syncWith = Effect.fn("PersonSyncFork.syncWith")(function* (environmentId: EnvironmentId) {
-    if (!(yield* provenHere(environmentId))) return;
+    if (Option.isNone(yield* provenHere(environmentId))) return;
     const self = yield* selfId;
     const { url, token } = yield* peerLinks.resolve(environmentId);
     const theirs = yield* post(
