@@ -9,10 +9,10 @@ import { type ReactNode, useState } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
-import { usePrimaryEnvironmentId } from "~/state/environments";
 import {
   colleagueGitHubLoginByEnvironmentAtomFork,
   colleagueGitHubLoginsAtomFork,
+  colleagueListHomeIdAtomFork,
 } from "~/state/colleagues.fork";
 import {
   resolveSidebarRowLayout,
@@ -47,10 +47,10 @@ export function useCardClusterFork(environmentId: EnvironmentId, threadId: Threa
   const hostName =
     useAtomValue(hostNamesAtomFork).get(environmentId) ??
     gt({ context: "noun, person hosting a shared thread" })`Host`;
-  // Each server allocates its own subjects, so only this app's own server's colleagues match.
-  const ownLogins = useAtomValue(colleagueGitHubLoginsAtomFork);
-  const primary = usePrimaryEnvironmentId();
-  const logins = environmentId === primary ? ownLogins : NO_LOGINS;
+  // Each server allocates its own subjects, so the logins match only cards on my colleague machine.
+  const homeLogins = useAtomValue(colleagueGitHubLoginsAtomFork);
+  const home = useAtomValue(colleagueListHomeIdAtomFork);
+  const logins = environmentId === home ? homeLogins : NO_LOGINS;
   const hostLogin = useAtomValue(colleagueGitHubLoginByEnvironmentAtomFork).get(environmentId);
   // The cluster stands in for the provider icon, so hiding Provider hides it on every row layout.
   const providerShown = useClientSettings(
