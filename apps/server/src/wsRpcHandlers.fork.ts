@@ -65,6 +65,8 @@ export const makeWsRpcHandlersFork = Effect.fn("makeWsRpcHandlersFork")(function
       collaborators.typingHandlers(null)["collaborator.setTypingFork"](input),
     "collaborator.subscribeTypingFork": (input) =>
       collaborators.typingHandlers(null)["collaborator.subscribeTypingFork"](input),
+    "collaborator.subscribePresenceFork": () =>
+      collaborators.typingHandlers(null)["collaborator.subscribePresenceFork"](),
     "colleague.inviteFork": (input) => colleagues.invite(input),
     "colleague.inviteLinkFork": (input) => collaborators.inviteColleague(input),
     "colleague.saveFork": (input) => colleagues.save(session, input),
