@@ -197,7 +197,7 @@ export type CollaboratorMessageFork = typeof CollaboratorMessageFork.Type;
 // As long as the host may send, less room for the attribution the agent reads with it.
 const COLLABORATOR_MESSAGE_MAX_LENGTH = PROVIDER_SEND_TURN_MAX_INPUT_CHARS - 1_000;
 
-const CollaboratorMessageText = TrimmedNonEmptyString.check(
+export const CollaboratorMessageText = TrimmedNonEmptyString.check(
   Schema.isMaxLength(COLLABORATOR_MESSAGE_MAX_LENGTH),
 );
 
@@ -211,6 +211,8 @@ export const CollaboratorSubmitMessageInputFork = Schema.Union([
     /** Pending uploads to the host; the host stores them with the message. */
     attachments: Schema.optional(Schema.Array(ChatAttachment)),
     mentionsFork: Schema.optional(PersonMentionsFork),
+    /** The collaborator's agent wrote it; the host names it as theirs. */
+    agentFork: Schema.optional(Schema.Literal(true)),
   }),
   /** Asks the host for Can send on the thread; it waits once, as a message does. */
   Schema.Struct({ threadId: ThreadId, asksAccessFork: Schema.Literal("send") }),
@@ -341,6 +343,8 @@ export const CollaboratorAttributionFork = Schema.Struct({
   host: Schema.optional(Schema.Literal(true)),
   /** The host's reply to a waiting message, which the agent never got: its author and words. */
   replyTo: Schema.optional(Schema.Struct({ name: Schema.String, text: Schema.String })),
+  /** A collaborator's client claims its agent wrote it; the server names that agent instead. */
+  agent: Schema.optional(Schema.Literal(true)),
 });
 export type CollaboratorAttributionFork = typeof CollaboratorAttributionFork.Type;
 
@@ -585,6 +589,8 @@ export const ColleagueQueuedMessageFork = Schema.Struct({
   /** Stored on this server; a flush copies them to the colleague's. */
   attachments: Schema.optional(Schema.Array(ChatAttachment)),
   mentionsFork: Schema.optional(PersonMentionsFork),
+  /** Queued by the user's agent (`t3_colleague_thread_send`), so it goes out as theirs. */
+  agentFork: Schema.optional(Schema.Literal(true)),
 });
 export type ColleagueQueuedMessageFork = typeof ColleagueQueuedMessageFork.Type;
 

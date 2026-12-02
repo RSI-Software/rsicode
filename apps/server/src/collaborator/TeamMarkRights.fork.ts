@@ -1,4 +1,4 @@
-// Fork-only (colleague-collab): whose rights a thread's agent holds, for marking a team project.
+// Fork-only (colleague-collab): whether a thread's agent holds its host's colleague rights.
 import type {
   OrchestrationMessageContext,
   OrchestrationV2ThreadShell,
@@ -6,6 +6,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -19,7 +20,9 @@ export class TeamMarkRightsFork extends Context.Service<
   {
     /**
      * The agent acts for the host only when the host wrote every message of its run, steering
-     * included, and of each run up its delegation lineage that started it.
+     * included, of each run up its delegation lineage that started it, and of each thread whose
+     * agent sent it one. A run nobody wrote needs every run of its thread to be the host's. A
+     * scheduled task or an edited message never acts for the host.
      */
     readonly actsForHost: (thread: ThreadRef) => Effect.Effect<boolean, OrchestratorV2Error>;
   }
@@ -32,33 +35,60 @@ const fromHost = (context: OrchestrationMessageContext | undefined) =>
 const make = Effect.gen(function* () {
   const threads = yield* ThreadManagement.ThreadManagementService;
 
-  const runFromHost = Effect.fn("TeamMarkRightsFork.runFromHost")(function* (
-    threadId: ThreadId,
-    runId: RunId,
-  ) {
-    const { messages } = yield* threads.getThreadRecords(threadId, ["messages"], {
-      messageRunIds: [runId],
-      messageRoles: ["user"],
-    });
-    return messages.every((message) => fromHost(message.context));
-  });
+  // `runId` undefined reads every run: another thread's agent lends the host's rights only when
+  // nobody else ever wrote in that thread, so a guest cannot borrow them through a send.
+  const walk: (
+    thread: Pick<ThreadRef, "id" | "lineage">,
+    runId: RunId | null | undefined,
+    seen: Set<ThreadId>,
+  ) => Effect.Effect<boolean, OrchestratorV2Error> = Effect.fn("TeamMarkRightsFork.walk")(
+    function* (thread, runId, seen) {
+      let threadId = thread.id;
+      let lineage = thread.lineage;
+      while (true) {
+        // Only a full read settles a thread; a run's own follow-ups still need one.
+        if (runId === undefined) seen.add(threadId);
+        const delegator =
+          lineage.relationshipToParent === "subagent" ? lineage.parentThreadId : null;
+        const { messages } =
+          runId === null
+            ? { messages: [] }
+            : yield* threads.getThreadRecords(threadId, ["messages"], {
+                ...(runId === undefined ? {} : { messageRunIds: [runId] }),
+                messageRoles: ["user"],
+              });
+        for (const message of messages) {
+          if (!fromHost(message.context) || message.linkedSender !== undefined) return false;
+          // A scheduled task keeps no record of who last wrote its prompt.
+          if (message.scheduledTaskId !== undefined) return false;
+          // A queued edit keeps the author, and anyone's agent may make one.
+          if (!DateTime.Equivalence(message.createdAt, message.updatedAt)) return false;
+          const sender = message.senderThreadId;
+          // A run nobody wrote, such as a wake, is driven by the thread's earlier runs.
+          if (message.createdBy !== "user" && sender === undefined) {
+            if (runId !== undefined && !(yield* walk({ id: threadId, lineage }, undefined, seen)))
+              return false;
+            continue;
+          }
+          // The delegating run is checked below, run by run.
+          if (sender === undefined || sender === delegator || seen.has(sender)) continue;
+          const shell = yield* threads.getThreadShell(sender);
+          if (shell === null || !(yield* walk(shell, undefined, seen))) return false;
+        }
+        if (delegator === null) return true;
+        const childId = threadId;
+        const parent = yield* threads.getThreadRecords(delegator, ["subagents"], {
+          subagentChildThreadIds: [childId],
+        });
+        runId = parent.subagents.find((task) => task.childThreadId === childId)?.runId ?? null;
+        threadId = delegator;
+        lineage = parent.thread.lineage;
+      }
+    },
+  );
 
   const actsForHost = Effect.fn("TeamMarkRightsFork.actsForHost")(function* (thread: ThreadRef) {
-    let threadId = thread.id;
-    let lineage = thread.lineage;
-    let runId = thread.activeRunId ?? thread.latestRunId;
-    while (true) {
-      if (runId !== null && !(yield* runFromHost(threadId, runId))) return false;
-      const parentId = lineage.parentThreadId;
-      if (parentId === null || lineage.relationshipToParent !== "subagent") return true;
-      const childId = threadId;
-      const parent = yield* threads.getThreadRecords(parentId, ["subagents"], {
-        subagentChildThreadIds: [childId],
-      });
-      runId = parent.subagents.find((task) => task.childThreadId === childId)?.runId ?? null;
-      threadId = parentId;
-      lineage = parent.thread.lineage;
-    }
+    return yield* walk(thread, thread.activeRunId ?? thread.latestRunId, new Set());
   });
 
   return TeamMarkRightsFork.of({ actsForHost });

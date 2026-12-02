@@ -58,7 +58,10 @@ database((it) => {
           assert.deepStrictEqual(ids(found), [shared]);
           assert.strictEqual(found.threads[0]?.match?.snippet, "login timeout");
 
-          const read = yield* reads.read("colleague:alex", { threadId: shared });
+          const read = yield* reads.read("colleague:alex", { threadId: shared }, true);
+          // A team thread takes approval; a grant that only reads may not send at all.
+          assert.strictEqual(read.access, "approve");
+          assert.isNull((yield* reads.read("colleague:alex", { threadId: shared })).access);
           // The link opens in the colleague's app, which has this environment attached.
           assert.include(read.thread.link, "t3-thread://v2/env-host/shared");
           assert.deepStrictEqual(
