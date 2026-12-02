@@ -4121,7 +4121,9 @@ export const make = Effect.gen(function* () {
                   if (!mayHaveWritten(exit)) return Effect.void;
                   bumpRefEpoch(ref);
                   listingsEpoch = ++epochCounter;
-                  return SubscriptionRef.set(pullRequestRefreshes, listingsEpoch);
+                  return SubscriptionRef.set(pullRequestRefreshes, listingsEpoch).pipe(
+                    Effect.andThen(pullRequestActivityRefreshesFork.publish(listingsEpoch)),
+                  ); // fork-hook: upstream-fixes/pr-activity-refresh-mutation
                 }),
               ),
             ),
@@ -4262,7 +4264,6 @@ export const make = Effect.gen(function* () {
     bumpRefEpoch({ ...ref, repository });
     listingsEpoch = ++epochCounter;
     yield* SubscriptionRef.set(pullRequestRefreshes, listingsEpoch);
-    yield* pullRequestActivityRefreshesFork.publish(listingsEpoch); // fork-hook: upstream-fixes/pr-activity-refresh-mutation
     yield* pullRequestActivityRefreshesFork.publish(listingsEpoch); // fork-hook: upstream-fixes/pr-activity-refresh-action
     if (input.action === "merge") {
       // A successful merge action can merely enqueue the PR or enable auto-merge.
