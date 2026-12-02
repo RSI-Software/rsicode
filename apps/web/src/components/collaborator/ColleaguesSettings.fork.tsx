@@ -12,6 +12,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthAccessReadScope,
+  AuthAccessWriteScope,
   type AuthClientSession,
   AuthSettingsWriteScope,
   type ColleagueFork,
@@ -73,6 +74,7 @@ import { offersColleagueHomeFork } from "./colleagueHome.logic.fork";
 import {
   colleagueListStatusFork,
   colleagueSectionHiddenFork,
+  colleaguesNotAttachedFork,
 } from "./colleaguesSettings.logic.fork";
 
 const removeColleagueCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
@@ -353,13 +355,19 @@ function outboundLink(
 /** Why this app does not attach the colleagues saved on `environmentId`, or null when it does. */
 function useNotAttachedReason(environmentId: EnvironmentId): LinkStatus | null {
   const gt = useGT();
-  const keeps = useAtomValue(colleagueKeepersAtomFork).get(environmentId);
-  if (keeps === "yes") return null;
-  if (keeps === "pending") return { tone: "pending", label: gt("Checking") };
+  const reason = colleaguesNotAttachedFork({
+    keeps: useAtomValue(colleagueKeepersAtomFork).get(environmentId),
+    writeDenied: useEnvironmentScopeDenied(environmentId, AuthAccessWriteScope),
+  });
+  if (reason === null) return null;
+  if (reason === "checking") return { tone: "pending", label: gt("Checking") };
   return {
     tone: "idle",
     label: gt("Not connected"),
-    tooltip: gt("This app cannot reach this machine or read its colleagues."),
+    tooltip:
+      reason === "write-denied"
+        ? gt("Connecting to colleagues needs full access to this machine.")
+        : gt("This app cannot reach this machine or read its colleagues."),
   };
 }
 

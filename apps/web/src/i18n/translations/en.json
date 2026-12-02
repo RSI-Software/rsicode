@@ -13535,6 +13535,7 @@
   "1be833ea6b8df5a1": "Save new colleagues here",
   "25ebf0716dc8c02d": "New colleagues and your colleague inbox use one of your machines.",
   "edabc85969e825bb": "Saving colleagues needs full access to your machine.",
+  "8e54c3ce2659df32": "Connecting to colleagues needs full access to this machine.",
   "862541ac2e3ee1c2": "Several of your machines can keep colleagues. New ones are saved on the one you pick.",
   "14e720c87bf3b519": "Cannot reach {machine} ({status}). Colleague links show once it connects.",
   "48cd7113d223e32a": "{machine} is off in Environments. Colleague links show once you turn it on.",

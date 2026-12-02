@@ -13527,6 +13527,7 @@
   "1be833ea6b8df5a1": "Enregistrer les nouveaux collègues ici",
   "25ebf0716dc8c02d": "Les nouveaux collègues et ta boîte des collègues utilisent une de tes machines.",
   "edabc85969e825bb": "Enregistrer des collègues demande un accès complet à ta machine.",
+  "8e54c3ce2659df32": "Se connecter aux collègues demande un accès complet à cette machine.",
   "862541ac2e3ee1c2": "Plusieurs de tes machines peuvent garder des collègues. Les nouveaux sont enregistrés sur celle que tu choisis.",
   "14e720c87bf3b519": "Impossible de joindre {machine} ({status}). Les liens avec les collègues s'affichent dès qu'elle se connecte.",
   "48cd7113d223e32a": "{machine} est désactivée dans Environnements. Les liens avec les collègues s'affichent dès que vous l'activez.",

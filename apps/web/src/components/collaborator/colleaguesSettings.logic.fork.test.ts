@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   colleagueListStatusFork,
   colleagueSectionHiddenFork,
+  colleaguesNotAttachedFork,
 } from "./colleaguesSettings.logic.fork";
 
 describe("colleagueListStatusFork", () => {
@@ -33,5 +34,15 @@ describe("colleagueSectionHiddenFork", () => {
     expect(hidden(true, false)).toBe(true);
     expect(hidden(true, true)).toBe(false);
     expect(hidden(false, false, true)).toBe(true);
+  });
+});
+
+describe("colleaguesNotAttachedFork", () => {
+  it("blames missing access:write, not reach or read, when the list still shows", () => {
+    // Before: a readable machine said this app could not reach it or read its colleagues.
+    expect(colleaguesNotAttachedFork({ keeps: "no", writeDenied: true })).toBe("write-denied");
+    expect(colleaguesNotAttachedFork({ keeps: "no", writeDenied: false })).toBe("unreachable");
+    expect(colleaguesNotAttachedFork({ keeps: "pending", writeDenied: false })).toBe("checking");
+    expect(colleaguesNotAttachedFork({ keeps: "yes", writeDenied: false })).toBe(null);
   });
 });
