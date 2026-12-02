@@ -42,7 +42,6 @@ import { useProjects, useQuietThreadShell, useServerConfigs } from "~/state/enti
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentQuery } from "~/state/query";
 import {
-  environmentSession,
   readPreparedConnection,
   useEnvironmentScope,
   useEnvironmentScopeDenied,
@@ -61,11 +60,11 @@ import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
 import { GitHubAccountRowFork } from "./GitHubAccountRow.fork";
 import { PersonAvatarFork } from "./PersonAvatar.fork";
 import {
-  canSaveColleaguesFork,
   chooseColleagueHomeFork,
   colleagueAttachFailuresAtomFork,
   colleagueHomeAtomFork,
   colleagueKeepersAtomFork,
+  colleagueSaversAtomFork,
   colleaguesAtom,
   colleaguesServedFork,
 } from "~/state/colleagues.fork";
@@ -526,12 +525,8 @@ function ColleagueListNotice(props: { readonly role: "status" | "alert"; readonl
 function ColleagueHomeRow(props: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const home = useAtomValue(colleagueHomeAtomFork);
-  const keeps = useAtomValue(colleagueKeepersAtomFork).get(props.environmentId);
-  const canSave = useAtomValue(
-    environmentSession.sessionStateAtom(props.environmentId),
-    canSaveColleaguesFork,
-  );
-  if (keeps !== "yes" || !canSave || !canKeepHere(home, props.environmentId)) return null;
+  const saves = useAtomValue(colleagueSaversAtomFork).get(props.environmentId);
+  if (saves !== "yes" || !canKeepHere(home, props.environmentId)) return null;
   return (
     <SettingsRow
       title={gt("Save new colleagues here")}
