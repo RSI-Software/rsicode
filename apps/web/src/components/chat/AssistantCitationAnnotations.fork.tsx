@@ -538,7 +538,7 @@ function AnnotationMarker({
         closeDelay={140}
         aria-label={
           editable
-            ? gt`Edit citation comment`
+            ? gt`Edit comment`
             : owner !== null
               ? gt`Cited by ${{ name: owner }}`
               : gt`View cited assistant text: ${{ label: assistantCitationLabel(citation) }}`
@@ -626,7 +626,7 @@ function AnnotationMarker({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  aria-label={gt`Edit citation comment`}
+                  aria-label={gt`Edit comment`}
                   onClick={() => {
                     onOpenChange({ key, editing: true, fromText: false });
                     requestAnimationFrame(() => inputRef.current?.focus());
