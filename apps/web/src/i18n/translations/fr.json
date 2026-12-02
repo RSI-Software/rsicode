@@ -13517,5 +13517,21 @@
   "e3588d60727537d6": "Impossible de déplacer le message en file d’attente vers le stash",
   "4cc9772e657ae667": "Le message est toujours en file d’attente.",
   "f4a74612e25a59b9": "Hébergé par {name}",
-  "b680707a6b0ba4ce": "sur la machine {machine} de {name}"
+  "b680707a6b0ba4ce": "sur la machine {machine} de {name}",
+  "79e4d73c1bc8cf45": "Vérification",
+  "c78d2ffa07dfddb4": "Utiliser cette machine",
+  "763bc5d6925cdcad": "Tes machines n'ont pas répondu à temps.",
+  "11146f5dcb8f27ef": "Aucune de tes machines qui garde des collègues n'est connectée. Connectes-en une avec un accès complet.",
+  "56605101c631444f": "Quelle machine garde ce collègue ?",
+  "e894c6c6a199d80b": "Cette app ne peut pas joindre cette machine ni lire ses collègues.",
+  "1be833ea6b8df5a1": "Enregistrer les nouveaux collègues ici",
+  "25ebf0716dc8c02d": "Les nouveaux collègues et ta boîte des collègues utilisent une de tes machines.",
+  "edabc85969e825bb": "Enregistrer des collègues demande un accès complet à ta machine.",
+  "32444628c2b2bd55": "Choisis une machine qui les garde, puis réessaie.",
+  "8e54c3ce2659df32": "Se connecter aux collègues demande un accès complet à cette machine.",
+  "862541ac2e3ee1c2": "Plusieurs de tes machines peuvent garder des collègues. Les nouveaux sont enregistrés sur celle que tu choisis.",
+  "14e720c87bf3b519": "Impossible de joindre {machine} ({status}). Les liens avec les collègues s'affichent dès qu'elle se connecte.",
+  "48cd7113d223e32a": "{machine} est désactivée dans Environnements. Les liens avec les collègues s'affichent dès que vous l'activez.",
+  "b7391e4b4027d62d": "Impossible de charger vos collègues : {error}",
+  "8fac4316d8f7808a": "Chargement des collègues…"
 }

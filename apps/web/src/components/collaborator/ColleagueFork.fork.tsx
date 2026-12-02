@@ -24,14 +24,17 @@ import {
 } from "@t3tools/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react";
 import { useEffect, useState } from "react";
 
+import { environmentCatalog } from "~/connection/catalog";
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { newThreadId } from "~/lib/utils";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useProjects, useThreadShell } from "~/state/entities";
-import { useEnvironment, usePrimaryEnvironmentId } from "~/state/environments";
+import { useEnvironment } from "~/state/environments";
 import { environmentSession } from "~/state/session";
 import { forkTitleFork, waitForChildShellFork } from "~/state/threadFork.fork";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -50,7 +53,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
 import { copyColleagueAttachmentFork } from "./colleagueForkAttachments.fork";
 import { colleagueForkDialogThreadAtom } from "./colleagueForkDialogState.fork";
-import { matchingProjectFork } from "./colleagueFork.logic.fork";
+import { forkDestinationsFork, matchingProjectFork } from "./colleagueFork.logic.fork";
 import { useSharerNamesFork } from "./SharedThreadCard.fork";
 
 interface ReadInput {
@@ -92,6 +95,17 @@ const forkCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   tag: WS_METHODS.colleagueForkThreadFork,
 });
 
+/** This client's session on each machine, which says where a fork may land. */
+const sessionsAtom = Atom.make(
+  (get) =>
+    new Map(
+      [...get(environmentCatalog.catalogValueAtom).entries.keys()].map((environmentId) => [
+        environmentId,
+        AsyncResult.getOrElse(get(environmentSession.sessionStateAtom(environmentId)), () => null),
+      ]),
+    ),
+).pipe(Atom.withLabel("colleague-fork:sessions"));
+
 export function ColleagueForkDialogHostFork() {
   const threadRef = useAtomValue(colleagueForkDialogThreadAtom);
   if (threadRef === null) return null;
@@ -124,11 +138,9 @@ function ColleagueForkDialog({
   const machine = useEnvironment(threadRef.environmentId)?.label;
   const host = sharer ?? machine ?? gt("the host");
   const you = thread?.collaboratorSubjectFork ?? null;
-  const primary = usePrimaryEnvironmentId();
   const projects = useProjects();
-  const local = projects.filter(
-    (project) => project.environmentId === primary && project.archivedAt == null,
-  );
+  const local = forkDestinationsFork(projects, useAtomValue(sessionsAtom));
+  const machines = new Set(local.map((project) => project.environmentId)).size;
   const source = projects.find(
     (project) =>
       project.environmentId === threadRef.environmentId && project.id === thread?.projectId,
@@ -163,17 +175,18 @@ function ColleagueForkDialog({
 
   const submit = async () => {
     if (state.status !== "ready" && state.status !== "failed") return;
-    if (thread === null || primary === null || project === undefined) return;
+    if (thread === null || project === undefined) return;
+    const to = project.environmentId;
     setState({ status: "forking", read: state.read });
     const copied = await copy({
       read: state.read,
       from: threadRef.environmentId,
-      to: primary,
+      to,
       people: { host, you },
     });
     if (copied._tag === "Failure") return setState({ status: "ready", read: state.read });
     const result = await fork({
-      environmentId: primary,
+      environmentId: to,
       input: {
         threadId,
         projectId: project.id,
@@ -199,7 +212,7 @@ function ColleagueForkDialog({
           collaboratorErrorTextFork(cause) ?? gt("Could not fork the thread to this machine."),
       });
     }
-    const childRef = { environmentId: primary, threadId };
+    const childRef = { environmentId: to, threadId };
     await waitForChildShellFork(childRef);
     onClose();
     await navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(childRef) });
@@ -258,15 +271,20 @@ function ColleagueForkDialog({
               >
                 <SelectTrigger aria-label={gt("Project")}>
                   <SelectValue>
-                    {(value: ProjectId | null) =>
-                      local.find((candidate) => candidate.id === value)?.title ?? gt("Project")
-                    }
+                    {(value: ProjectId | null) => {
+                      const shown = local.find((candidate) => candidate.id === value);
+                      return shown === undefined ? (
+                        gt("Project")
+                      ) : (
+                        <ForkProjectLabel project={shown} withMachine={machines > 1} />
+                      );
+                    }}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectPopup>
                   {local.map((candidate) => (
                     <SelectItem key={candidate.id} value={candidate.id}>
-                      {candidate.title}
+                      <ForkProjectLabel project={candidate} withMachine={machines > 1} />
                     </SelectItem>
                   ))}
                 </SelectPopup>
@@ -302,6 +320,22 @@ function ColleagueForkDialog({
         </DialogFooter>
       </DialogPopup>
     </Dialog>
+  );
+}
+
+/** A destination project, with its machine once several machines offer projects. */
+function ForkProjectLabel(props: {
+  readonly project: { readonly environmentId: EnvironmentId; readonly title: string };
+  readonly withMachine: boolean;
+}) {
+  const machine = useEnvironment(props.project.environmentId)?.label;
+  return (
+    <>
+      {props.project.title}
+      {props.withMachine && machine !== undefined ? (
+        <span className="text-muted-foreground"> · {machine}</span>
+      ) : null}
+    </>
   );
 }
 

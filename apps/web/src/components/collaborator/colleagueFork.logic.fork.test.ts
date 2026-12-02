@@ -9,6 +9,8 @@ import {
 } from "@t3tools/client-runtime/state/colleague-thread-read";
 import { ThreadSnapshotLoader } from "@t3tools/client-runtime/state/threads";
 import {
+  type AuthEnvironmentScope,
+  COLLABORATOR_SCOPES,
   ChatAttachmentId,
   type CollaboratorAttributionFork,
   EnvironmentId,
@@ -25,7 +27,7 @@ import * as Option from "effect/Option";
 import { HttpClient } from "effect/http";
 
 import { makeThreadProjectionFixture } from "../../test-fixtures";
-import { matchingProjectFork } from "./colleagueFork.logic.fork";
+import { forkDestinationsFork, matchingProjectFork } from "./colleagueFork.logic.fork";
 
 const TARGET = new PrimaryConnectionTarget({
   environmentId: EnvironmentId.make("alex"),
@@ -313,5 +315,29 @@ describe("forking a colleague's thread", () => {
     expect(
       matchingProjectFork(undefined, [project("launch", "github.com/acme/launch")]),
     ).toBeNull();
+  });
+
+  it("offers projects on every machine of mine that allows the fork, whichever saves colleagues", () => {
+    // Before: only the save machine's projects showed, so saving on an empty machine hid them all.
+    const at = (environmentId: string, archivedAt: string | null = null) => ({
+      environmentId: EnvironmentId.make(environmentId),
+      archivedAt,
+    });
+    const grant = (...permissions: AuthEnvironmentScope[]) => ({
+      authenticated: true,
+      permissions,
+    });
+    const destinations = forkDestinationsFork(
+      [at("laptop"), at("laptop", "2026-11-27T00:00:00.000Z"), at("reader"), at("logan")],
+      new Map([
+        [
+          EnvironmentId.make("laptop"),
+          grant("orchestration:read", "orchestration:operate", "access:read"),
+        ],
+        [EnvironmentId.make("reader"), grant("orchestration:read")],
+        [EnvironmentId.make("logan"), grant(...COLLABORATOR_SCOPES)],
+      ]),
+    );
+    expect(destinations).toEqual([at("laptop")]);
   });
 });

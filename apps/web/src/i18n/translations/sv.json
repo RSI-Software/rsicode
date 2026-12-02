@@ -13524,5 +13524,21 @@
   "e3588d60727537d6": "Det gick inte att flytta det köade meddelandet till stashen",
   "4cc9772e657ae667": "Meddelandet ligger fortfarande i kön.",
   "f4a74612e25a59b9": "{name} är värd",
-  "b680707a6b0ba4ce": "på {name}s {machine}"
+  "b680707a6b0ba4ce": "på {name}s {machine}",
+  "79e4d73c1bc8cf45": "Kontrollerar",
+  "c78d2ffa07dfddb4": "Använd den här datorn",
+  "763bc5d6925cdcad": "Dina datorer svarade inte i tid.",
+  "11146f5dcb8f27ef": "Ingen av dina datorer som håller kollegor är ansluten. Anslut en med full åtkomst.",
+  "56605101c631444f": "Vilken maskin sparar den här kollegan?",
+  "e894c6c6a199d80b": "Appen når inte den här maskinen eller kan inte läsa dess kollegor.",
+  "1be833ea6b8df5a1": "Spara nya kollegor här",
+  "25ebf0716dc8c02d": "Nya kollegor och din kollegeinkorg använder en av dina maskiner.",
+  "edabc85969e825bb": "Att spara kollegor kräver full åtkomst till din maskin.",
+  "32444628c2b2bd55": "Välj en maskin som sparar dem och försök igen.",
+  "8e54c3ce2659df32": "Att ansluta till kollegor kräver full åtkomst till den här maskinen.",
+  "862541ac2e3ee1c2": "Flera av dina maskiner kan spara kollegor. Nya sparas på den du väljer.",
+  "14e720c87bf3b519": "Når inte {machine} ({status}). Kollegakopplingar visas när den ansluter.",
+  "48cd7113d223e32a": "{machine} är avstängd under Miljöer. Kollegakopplingar visas när du slår på den.",
+  "b7391e4b4027d62d": "Kunde inte läsa in dina kollegor: {error}",
+  "8fac4316d8f7808a": "Läser in kollegor…"
 }

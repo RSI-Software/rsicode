@@ -13525,5 +13525,21 @@
   "e3588d60727537d6": "Nie udało się przenieść wiadomości z kolejki do schowka",
   "4cc9772e657ae667": "Wiadomość nadal jest w kolejce.",
   "f4a74612e25a59b9": "Hostuje {name}",
-  "b680707a6b0ba4ce": "na maszynie {machine} użytkownika {name}"
+  "b680707a6b0ba4ce": "na maszynie {machine} użytkownika {name}",
+  "79e4d73c1bc8cf45": "Sprawdzanie",
+  "c78d2ffa07dfddb4": "Użyj tego komputera",
+  "763bc5d6925cdcad": "Twoje komputery nie odpowiedziały na czas.",
+  "11146f5dcb8f27ef": "Żaden twój komputer przechowujący współpracowników nie jest połączony. Połącz jeden z pełnym dostępem.",
+  "56605101c631444f": "Która maszyna przechowuje tego współpracownika?",
+  "e894c6c6a199d80b": "Ta aplikacja nie łączy się z tą maszyną lub nie może odczytać jej współpracowników.",
+  "1be833ea6b8df5a1": "Zapisuj tu nowych współpracowników",
+  "25ebf0716dc8c02d": "Nowi współpracownicy i skrzynka współpracowników korzystają z jednej z Twoich maszyn.",
+  "edabc85969e825bb": "Zapisywanie współpracowników wymaga pełnego dostępu do Twojej maszyny.",
+  "32444628c2b2bd55": "Wybierz maszynę, która ich zachowa, i spróbuj ponownie.",
+  "8e54c3ce2659df32": "Łączenie ze współpracownikami wymaga pełnego dostępu do tej maszyny.",
+  "862541ac2e3ee1c2": "Kilka Twoich maszyn może przechowywać współpracowników. Nowi są zapisywani na wybranej.",
+  "14e720c87bf3b519": "Nie można połączyć się z {machine} ({status}). Połączenia ze współpracownikami pojawią się po połączeniu.",
+  "48cd7113d223e32a": "{machine} jest wyłączona w Środowiskach. Połączenia ze współpracownikami pojawią się po jej włączeniu.",
+  "b7391e4b4027d62d": "Nie udało się wczytać współpracowników: {error}",
+  "8fac4316d8f7808a": "Wczytywanie współpracowników…"
 }

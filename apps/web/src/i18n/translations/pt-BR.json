@@ -13517,5 +13517,21 @@
   "e3588d60727537d6": "Não foi possível mover a mensagem da fila para o stash",
   "4cc9772e657ae667": "A mensagem ainda está na fila.",
   "f4a74612e25a59b9": "Hospedado por {name}",
-  "b680707a6b0ba4ce": "em {machine} de {name}"
+  "b680707a6b0ba4ce": "em {machine} de {name}",
+  "79e4d73c1bc8cf45": "Verificando",
+  "c78d2ffa07dfddb4": "Usar esta máquina",
+  "763bc5d6925cdcad": "Suas máquinas não responderam a tempo.",
+  "11146f5dcb8f27ef": "Nenhuma máquina sua que guarda colegas está conectada. Conecte uma com acesso total.",
+  "56605101c631444f": "Qual máquina guarda este colega?",
+  "e894c6c6a199d80b": "Este app não consegue acessar esta máquina nem ler os colegas dela.",
+  "1be833ea6b8df5a1": "Salvar novos colegas aqui",
+  "25ebf0716dc8c02d": "Novos colegas e sua caixa de colegas usam uma das suas máquinas.",
+  "edabc85969e825bb": "Salvar colegas exige acesso total à sua máquina.",
+  "32444628c2b2bd55": "Escolha uma máquina para guardá-los e tente de novo.",
+  "8e54c3ce2659df32": "Conectar a colegas exige acesso total a esta máquina.",
+  "862541ac2e3ee1c2": "Várias das suas máquinas podem guardar colegas. Os novos são salvos na que você escolher.",
+  "14e720c87bf3b519": "Não foi possível acessar {machine} ({status}). Os vínculos com colegas aparecem quando ela se conectar.",
+  "48cd7113d223e32a": "{machine} está desligada em Ambientes. Os vínculos com colegas aparecem quando você a ligar.",
+  "b7391e4b4027d62d": "Não foi possível carregar seus colegas: {error}",
+  "8fac4316d8f7808a": "Carregando colegas…"
 }
