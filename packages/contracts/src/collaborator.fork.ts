@@ -645,6 +645,8 @@ export class ColleagueStorageErrorFork extends Schema.TaggedError<ColleagueStora
         "read-step-one-grants",
         "end-step-one-grant",
         "clear-step-one-grant",
+        "merge-shares",
+        "move-messages",
       ]),
     ),
     threadId: Schema.optional(ThreadId),

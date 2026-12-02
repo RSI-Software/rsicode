@@ -164,7 +164,13 @@ interface Server {
   /** This server's peer links out, by environment. */
   readonly peerLinks: Map<
     string,
-    { readonly url: string; readonly token: string; readonly access: AuthMcpClientAccess }
+    {
+      readonly url: string;
+      readonly token: string;
+      readonly access: AuthMcpClientAccess;
+      /** Every saved address, when not just `url`, which is the one that answers. */
+      readonly urls?: ReadonlyArray<string>;
+    }
   >;
   /** Peer link sessions others hold here, by token. */
   readonly linkSessions: Map<string, EnvironmentAuth.McpClientSession>;
@@ -437,7 +443,9 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
             get: (id) =>
               Effect.sync(() =>
                 Option.fromNullishOr(peerLinks.get(id)).pipe(
-                  Option.map((link) => ({ access: link.access, urls: [link.url] }) as never),
+                  Option.map(
+                    (link) => ({ access: link.access, urls: link.urls ?? [link.url] }) as never,
+                  ),
                 ),
               ),
             resolve: (id) =>
@@ -1285,23 +1293,30 @@ it.effect(
   () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const { sam } = yield* acceptedInvite;
+        const { host, sam } = yield* acceptedInvite;
         const refused = yield* Effect.flip(
           sam.colleagues.forget({ subject: "colleague:jo", sessionId: "jo-browser" }),
         );
         assert.strictEqual(refused._tag, "ColleagueMissingErrorFork");
+        const [hostOnSam] = yield* sam.colleagues.machines;
 
         // Sam's server stopped after recording a removal, before forgetting anyone.
         yield* sam.sql`INSERT INTO fork_colleague_removals (subject, removed_at)
         VALUES ('colleague:jo', '2026-12-02T00:00:00.000Z')`;
         // Its restart cannot read removals: it still starts, and the next sweep finishes the removal.
         yield* sam.sql`ALTER TABLE fork_colleague_removals RENAME TO removals_away`;
-        yield* sam.restarted;
+        const restarted = yield* sam.restarted;
         yield* sam.sql`ALTER TABLE removals_away RENAME TO fork_colleague_removals`;
         assert.include(subjectsOf(sam), "colleague:jo");
         yield* TestClock.adjust("5 minutes");
         assert.notInclude(subjectsOf(sam), "colleague:jo");
         assert.deepStrictEqual(yield* sam.sql`SELECT subject FROM fork_colleagues`, []);
+        // Its machine stays removed: another machine of Sam's that still holds it never brings it back.
+        const back = yield* Effect.flip(
+          restarted.join(hostOnSam!, [], () => Effect.fail({ _tag: "Asked" as const }), undefined),
+        );
+        assert.strictEqual(back._tag, "ColleagueNotInvitedErrorFork");
+        assert.strictEqual(host.environmentId, hostOnSam!.environmentId);
       }),
     ),
 );
@@ -1821,12 +1836,25 @@ it.effect("a duplicate of me at a colleague merges all at once, rights and queue
       yield* Effect.flip(host.colleagues.vouch(sam.environmentId, lie));
       assert.isTrue(sam.shares.isShared(duplicate, "sam-1"));
 
-      // A merge that fails midway leaves both as they were.
+      // A merge that fails midway leaves both as they were, and names the stage that failed.
       const before = yield* environmentsOf(sam);
       yield* sam.sql`CREATE TRIGGER fail_merge BEFORE INSERT ON fork_colleague_shares
         BEGIN SELECT RAISE(ABORT, 'merge failed'); END`;
       yield* Effect.flip(joinThroughHost(host, laptop));
+      const shareStage = yield* Effect.flip(
+        sam.shares.mergeSubject(duplicate, "colleague:jo", "Jo"),
+      );
       yield* sam.sql`DROP TRIGGER fail_merge`;
+      yield* sam.sql`CREATE TRIGGER fail_move BEFORE UPDATE ON fork_collaborator_messages
+        BEGIN SELECT RAISE(ABORT, 'move failed'); END`;
+      const moveStage = yield* Effect.flip(
+        sam.shares.mergeSubject(duplicate, "colleague:jo", "Jo"),
+      );
+      yield* sam.sql`DROP TRIGGER fail_move`;
+      assert.deepStrictEqual(
+        [shareStage.operation, moveStage.operation],
+        ["merge-shares", "move-messages"],
+      );
       assert.deepStrictEqual(yield* environmentsOf(sam), before);
       assert.isTrue(sam.shares.isShared(duplicate, "sam-1"));
       assert.include(subjectsOf(sam), duplicate);
@@ -1848,6 +1876,30 @@ it.effect("a duplicate of me at a colleague merges all at once, rights and queue
       assert.deepStrictEqual(yield* waiting, [{ subject: "colleague:jo" }]);
       assert.deepStrictEqual(yield* queued, ["kept"]);
       assert.lengthOf(yield* laptop.colleagues.list, 1);
+    }),
+  ),
+);
+
+it.effect("a machine removed at a colleague never comes back through my other machine", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const laptop = yield* makeServer("laptop", 3803);
+      // The laptop was saved at Sam on its own, as a second "Jo"; Sam removes it while it is off.
+      const { pairingUrl } = yield* laptop.shares.inviteColleague({ name: "Sam" });
+      const { subject } = laptop.links.at(-1)!;
+      laptop.sessions.set("sam-app", { sessionId: "sam-app", subject });
+      yield* accept(laptop, sam, inviteOf(pairingUrl), { ...samApp, subject });
+      const duplicate = (yield* sam.colleagues.list).find(
+        (colleague) => colleague.environmentId === laptop.environmentId,
+      )!.subject;
+      network.delete(laptop.origin);
+      yield* sam.colleagues.remove(duplicate);
+      network.set(laptop.origin, laptop);
+
+      // The host, saved at Sam before that removal, vouches for the laptop: Sam refuses it.
+      yield* joinThroughHost(host, laptop).pipe(Effect.ignore);
+      assert.deepStrictEqual(yield* environmentsOf(sam), [["colleague:jo", host.environmentId]]);
     }),
   ),
 );
@@ -1944,6 +1996,18 @@ it.effect("only marked full-access links both ways, Labs on, join my machines as
       const secrets = [...laptop.secrets.keys()];
       yield* pull;
       assert.deepStrictEqual([...laptop.secrets.keys()], secrets);
+
+      // Of the host's addresses for the laptop, it names the one that answers, not the first.
+      const toLaptop = host.peerLinks.get(laptop.environmentId)!;
+      host.peerLinks.set(laptop.environmentId, {
+        ...toLaptop,
+        urls: ["http://127.0.0.1:3898", laptop.origin],
+      });
+      const answer = yield* host.personSync.answer(
+        host.linkSessions.get(`link-${laptop.environmentId}-${host.environmentId}`)!,
+        { environmentId: laptop.environmentId },
+      );
+      assert.strictEqual(answer.url, laptop.origin);
     }),
   ),
 );
@@ -1978,6 +2042,60 @@ it.effect("a colleague invited again on one machine of mine reaches the others a
       });
       yield* laptop.personSync.syncNow;
       assert.deepStrictEqual(yield* environmentsOf(laptop), [[subject, sam.environmentId]]);
+    }),
+  ),
+);
+
+it.effect("a colleague who removed me while one machine was off reaches it again by invite", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const laptop = yield* makeServer("laptop", 3803);
+      for (const [a, b] of [
+        [host, laptop],
+        [laptop, host],
+      ] as const) {
+        a.labs = true;
+        peerLink(a, b);
+        yield* markMine(a, b);
+      }
+      yield* laptop.personSync.syncNow;
+      assert.lengthOf(yield* sam.colleagues.list, 2);
+
+      // Sam removes me while the laptop is off; the laptop keeps its grant there.
+      network.delete(laptop.origin);
+      yield* sam.colleagues.remove("colleague:jo");
+      network.set(laptop.origin, laptop);
+      assert.lengthOf(yield* laptop.colleagues.list, 1);
+
+      // Sam invites the host again, under a fresh label there.
+      yield* TestClock.adjust("1 minute");
+      const { pairingUrl } = yield* sam.shares.inviteColleague({ name: "Jo" });
+      const { subject } = sam.links.at(-1)!;
+      sam.sessions.set("jo-again", { sessionId: "jo-again", subject });
+      const grant = yield* host.colleagues.invite({
+        environmentId: sam.environmentId,
+        name: "Sam",
+      });
+      const samGrant = yield* sam.colleagues.save(
+        { subject, scopes: COLLABORATOR_SCOPES },
+        { grant, invite: inviteOf(pairingUrl)! },
+      );
+      yield* host.colleagues.connect({
+        subject: grant.subject,
+        name: "Sam",
+        grant: samGrant,
+        grantId: grant.grantId,
+      });
+
+      yield* laptop.personSync.syncNow;
+      assert.sameDeepMembers(yield* environmentsOf(sam), [
+        [subject, host.environmentId],
+        [subject, laptop.environmentId],
+      ]);
+      const [atSam] = yield* laptop.colleagues.list;
+      const pairing = yield* laptop.colleagues.pairClient({ subject: atSam!.subject });
+      assert.strictEqual(pairing.environmentId, sam.environmentId);
     }),
   ),
 );

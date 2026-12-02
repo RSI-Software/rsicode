@@ -116,6 +116,8 @@ const sharesFromRows = (rows: ReadonlyArray<ShareRow>) => {
   return shares;
 };
 
+const isStorageError = Schema.is(ColleagueStorageErrorFork);
+
 /** Accepts a share's link base only as a non-loopback http(s) origin. */
 const publicOrigin = (url: string | undefined) => {
   if (url === undefined || !URL.canParse(url)) return undefined;
@@ -567,6 +569,12 @@ const make = Effect.gen(function* () {
     to: string,
     name: string,
   ) {
+    const failed = (operation?: "merge-shares" | "move-messages") =>
+      Effect.mapError((cause) =>
+        isStorageError(cause)
+          ? cause
+          : new ColleagueStorageErrorFork({ operation, subject: from, cause }),
+      );
     yield* sql
       .withTransaction(
         Effect.gen(function* () {
@@ -582,14 +590,14 @@ const make = Effect.gen(function* () {
                   AND fork_colleague_shares.access = 'send' THEN 'send'
                 ELSE excluded.access
               END
-          `;
+          `.pipe(failed("merge-shares"));
           yield* sql`
             DELETE FROM fork_colleague_shares WHERE subject = ${from} AND frozen_shell_json IS NULL
-          `;
-          yield* session.moveMessages(from, to);
+          `.pipe(failed("merge-shares"));
+          yield* session.moveMessages(from, to).pipe(failed("move-messages"));
         }),
       )
-      .pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ subject: from, cause })));
+      .pipe(failed());
     yield* reload.pipe(
       Effect.mapError(
         (cause) =>
