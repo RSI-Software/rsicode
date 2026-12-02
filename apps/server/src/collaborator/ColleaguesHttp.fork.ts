@@ -172,7 +172,7 @@ const personRoute = <I, A>(
         Effect.map((result) => json(result)),
         Effect.catch((error) =>
           error._tag === "PersonSyncRefusedErrorFork"
-            ? Effect.succeed(json({ error: error.reason }, 403))
+            ? Effect.succeed(json({ error: error.message }, 403))
             : colleagueFailure(error),
         ),
       );
