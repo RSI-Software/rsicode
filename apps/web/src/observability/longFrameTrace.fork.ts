@@ -150,8 +150,9 @@ const toEpochNanos = (ms: number) =>
 const MAX_WAITING_STALLS = 5;
 const waiting: Array<StallSpan> = [];
 
-function exportStall(stall: Stall): void {
-  const span = toStallSpan(stall);
+/** With no stall, only sends the stalls that waited for client tracing. */
+function exportStall(stall: Stall | undefined): void {
+  const span = stall === undefined ? undefined : toStallSpan(stall);
   if (span !== undefined) waiting.push(span);
   if (waiting.length > MAX_WAITING_STALLS) waiting.shift();
   if (!ClientTracer.hasDelegate()) return;
@@ -177,7 +178,7 @@ function sendStall(span: StallSpan): void {
 }
 
 // Chromium calls back only after a frame over 50 ms; an idle page runs nothing here. A stall
-// ends at the next idle period past the gap, on a later frame past the gap, or on page hide.
+// ends after two on-time idle periods past the gap, on a later frame past it, or on page hide.
 if (
   typeof PerformanceObserver !== "undefined" &&
   PerformanceObserver.supportedEntryTypes.includes("long-animation-frame")
@@ -195,7 +196,7 @@ if (
     add(observer.takeRecords());
     if (idleCallback !== undefined) cancelIdleCallback(idleCallback);
     idleCallback = undefined;
-    if (open !== undefined) exportStall(open);
+    exportStall(open);
     open = undefined;
   };
   // Unlike a timer, an idle period never falls inside a frame that is still running. A frame
