@@ -22504,5 +22504,30 @@
   "c8b0051538df22c3": "Usar esta cuenta",
   "eb0ccd7dfd7cabc6": "Primero inicia sesión en GitHub con gh.",
   "0ec6f6043ed0e233": ["Alojado por ", ["name"]],
-  "e516791741ce5e80": ["en ", ["machine"], " de ", ["name"]]
+  "e516791741ce5e80": ["en ", ["machine"], " de ", ["name"]],
+  "da45823b2a30c060": "¿Qué máquina guarda a este colega?",
+  "90f05080bac39d7d": "Varias de tus máquinas pueden guardar colegas. Los nuevos se guardan en la que elijas.",
+  "851798a4c85015c2": "Comprobando",
+  "946ade4965446f01": "Conectar con colegas requiere acceso completo a esta máquina.",
+  "f89e9068d31035b0": "Esta app no puede acceder a esta máquina ni leer sus colegas.",
+  "6a80f3a09295fb1c": "Guardar aquí los colegas nuevos",
+  "ca9c4901e760bdfd": "Los colegas nuevos y tu bandeja de colegas usan una de tus máquinas.",
+  "239cc55d0f32eb63": "Usar esta máquina",
+  "f991d7ef25b2894b": "Cargando colegas…",
+  "b148d7136141f428": "No hay conectada ninguna máquina tuya que guarde colegas. Conecta una con acceso completo.",
+  "0c27ae59d8fb5e92": [
+    "No se puede acceder a ",
+    ["machine"],
+    " (",
+    ["status"],
+    "). Los enlaces con colegas aparecen cuando se conecte."
+  ],
+  "966b07111e100d1a": [
+    ["machine"],
+    " está apagada en Entornos. Los enlaces con colegas aparecen cuando la enciendas."
+  ],
+  "375503bb9855e7d5": ["No se pudieron cargar tus colegas: ", ["error"]],
+  "272ea2df723bf64f": "Elige una máquina que los guarde y vuelve a intentarlo.",
+  "a333a601374a1a11": "Tus máquinas no respondieron a tiempo.",
+  "e4f371d8f09c18d0": "Guardar colegas requiere acceso completo a tu máquina."
 }

@@ -22367,5 +22367,30 @@
   "c8b0051538df22c3": "Använd det här kontot",
   "eb0ccd7dfd7cabc6": "Logga först in på GitHub med gh.",
   "0ec6f6043ed0e233": [["name"], " är värd"],
-  "e516791741ce5e80": ["på ", ["name"], "s ", ["machine"]]
+  "e516791741ce5e80": ["på ", ["name"], "s ", ["machine"]],
+  "da45823b2a30c060": "Vilken maskin sparar den här kollegan?",
+  "90f05080bac39d7d": "Flera av dina maskiner kan spara kollegor. Nya sparas på den du väljer.",
+  "851798a4c85015c2": "Kontrollerar",
+  "946ade4965446f01": "Att ansluta till kollegor kräver full åtkomst till den här maskinen.",
+  "f89e9068d31035b0": "Appen når inte den här maskinen eller kan inte läsa dess kollegor.",
+  "6a80f3a09295fb1c": "Spara nya kollegor här",
+  "ca9c4901e760bdfd": "Nya kollegor och din kollegeinkorg använder en av dina maskiner.",
+  "239cc55d0f32eb63": "Använd den här datorn",
+  "f991d7ef25b2894b": "Läser in kollegor…",
+  "b148d7136141f428": "Ingen av dina datorer som håller kollegor är ansluten. Anslut en med full åtkomst.",
+  "0c27ae59d8fb5e92": [
+    "Når inte ",
+    ["machine"],
+    " (",
+    ["status"],
+    "). Kollegakopplingar visas när den ansluter."
+  ],
+  "966b07111e100d1a": [
+    ["machine"],
+    " är avstängd under Miljöer. Kollegakopplingar visas när du slår på den."
+  ],
+  "375503bb9855e7d5": ["Kunde inte läsa in dina kollegor: ", ["error"]],
+  "272ea2df723bf64f": "Välj en maskin som sparar dem och försök igen.",
+  "a333a601374a1a11": "Dina datorer svarade inte i tid.",
+  "e4f371d8f09c18d0": "Att spara kollegor kräver full åtkomst till din maskin."
 }

@@ -24125,5 +24125,30 @@
   "c8b0051538df22c3": "Użyj tego konta",
   "eb0ccd7dfd7cabc6": "Najpierw zaloguj się do GitHub przez gh.",
   "0ec6f6043ed0e233": ["Hostuje ", ["name"]],
-  "e516791741ce5e80": ["na maszynie ", ["machine"], " użytkownika ", ["name"]]
+  "e516791741ce5e80": ["na maszynie ", ["machine"], " użytkownika ", ["name"]],
+  "da45823b2a30c060": "Która maszyna przechowuje tego współpracownika?",
+  "90f05080bac39d7d": "Kilka Twoich maszyn może przechowywać współpracowników. Nowi są zapisywani na wybranej.",
+  "851798a4c85015c2": "Sprawdzanie",
+  "946ade4965446f01": "Łączenie ze współpracownikami wymaga pełnego dostępu do tej maszyny.",
+  "f89e9068d31035b0": "Ta aplikacja nie łączy się z tą maszyną lub nie może odczytać jej współpracowników.",
+  "6a80f3a09295fb1c": "Zapisuj tu nowych współpracowników",
+  "ca9c4901e760bdfd": "Nowi współpracownicy i skrzynka współpracowników korzystają z jednej z Twoich maszyn.",
+  "239cc55d0f32eb63": "Użyj tego komputera",
+  "f991d7ef25b2894b": "Wczytywanie współpracowników…",
+  "b148d7136141f428": "Żaden twój komputer przechowujący współpracowników nie jest połączony. Połącz jeden z pełnym dostępem.",
+  "0c27ae59d8fb5e92": [
+    "Nie można połączyć się z ",
+    ["machine"],
+    " (",
+    ["status"],
+    "). Połączenia ze współpracownikami pojawią się po połączeniu."
+  ],
+  "966b07111e100d1a": [
+    ["machine"],
+    " jest wyłączona w Środowiskach. Połączenia ze współpracownikami pojawią się po jej włączeniu."
+  ],
+  "375503bb9855e7d5": ["Nie udało się wczytać współpracowników: ", ["error"]],
+  "272ea2df723bf64f": "Wybierz maszynę, która ich zachowa, i spróbuj ponownie.",
+  "a333a601374a1a11": "Twoje komputery nie odpowiedziały na czas.",
+  "e4f371d8f09c18d0": "Zapisywanie współpracowników wymaga pełnego dostępu do Twojej maszyny."
 }

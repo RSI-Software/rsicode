@@ -360,14 +360,14 @@ function useNotAttachedReason(environmentId: EnvironmentId): LinkStatus | null {
     writeDenied: useEnvironmentScopeDenied(environmentId, AuthAccessWriteScope),
   });
   if (reason === null) return null;
-  if (reason === "checking") return { tone: "pending", label: gt("Checking") };
+  if (reason === "checking") return { tone: "pending", label: gt`Checking` };
   return {
     tone: "idle",
-    label: gt("Not connected"),
+    label: gt`Not connected`,
     tooltip:
       reason === "write-denied"
-        ? gt("Connecting to colleagues needs full access to this machine.")
-        : gt("This app cannot reach this machine or read its colleagues."),
+        ? gt`Connecting to colleagues needs full access to this machine.`
+        : gt`This app cannot reach this machine or read its colleagues.`,
   };
 }
 
@@ -389,7 +389,7 @@ function useOutboundStatus(
           collaboratorErrorTextFork(failures.get(environmentId), m) ??
           gt`Their machine did not answer.`,
       };
-    return notAttached ?? { tone: "pending", label: gt("Connecting") };
+    return notAttached ?? { tone: "pending", label: gt`Connecting` };
   }
   const { connection } = environment;
   return {
@@ -461,14 +461,11 @@ function ColleagueRow(props: {
             <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
               {inbound === null ? null : (
                 <LinkStatusItem
-                  direction={gt("{name} → you", { name: colleague.name })}
+                  direction={gt`${{ name: colleague.name }} → you`}
                   status={inbound}
                 />
               )}
-              <LinkStatusItem
-                direction={gt("You → {name}", { name: colleague.name })}
-                status={outbound}
-              />
+              <LinkStatusItem direction={gt`You → ${{ name: colleague.name }}`} status={outbound} />
             </p>
           ) : null}
           <div className="text-xs text-muted-foreground">
@@ -536,15 +533,15 @@ function ColleagueHomeRow(props: { readonly environmentId: EnvironmentId }) {
     return null;
   return (
     <SettingsRow
-      title={gt("Save new colleagues here")}
-      description={gt("New colleagues and your colleague inbox use one of your machines.")}
+      title={gt`Save new colleagues here`}
+      description={gt`New colleagues and your colleague inbox use one of your machines.`}
       control={
         <Button
           size="xs"
           variant="outline"
           onClick={() => chooseColleagueHomeFork(props.environmentId)}
         >
-          {gt("Use this machine")}
+          {gt`Use this machine`}
         </Button>
       }
     />
@@ -563,10 +560,8 @@ export function NoColleagueHomeNoticeFork() {
         role="status"
         text={
           home.kind === "loading"
-            ? gt("Loading colleagues…")
-            : gt(
-                "No machine of yours that keeps colleagues is connected. Connect one with full access.",
-              )
+            ? gt`Loading colleagues…`
+            : gt`No machine of yours that keeps colleagues is connected. Connect one with full access.`
         }
       />
     </SettingsSection>
@@ -624,23 +619,18 @@ export function ColleaguesSettingsFork(props: {
           role="status"
           text={
             environment.entry.enabled
-              ? gt("Cannot reach {machine} ({status}). Colleague links show once it connects.", {
-                  machine: environment.label,
-                  status: connectionStatusText(environment.connection, m),
-                })
-              : gt("{machine} is off in Environments. Colleague links show once you turn it on.", {
-                  machine: environment.label,
-                })
+              ? gt`Cannot reach ${{ machine: environment.label }} (${{ status: connectionStatusText(environment.connection, m) }}). Colleague links show once it connects.`
+              : gt`${{ machine: environment.label }} is off in Environments. Colleague links show once you turn it on.`
           }
         />
       ) : status === "failed" ? (
         <ColleagueListNotice
           role="alert"
-          text={gt("Could not load your colleagues: {error}", { error: list.error ?? "" })}
+          text={gt`Could not load your colleagues: ${{ error: list.error ?? "" }}`}
         />
       ) : null}
       {status === "loading" ? (
-        <ColleagueListNotice role="status" text={gt("Loading colleagues…")} />
+        <ColleagueListNotice role="status" text={gt`Loading colleagues…`} />
       ) : status === "ready" && colleagues.length === 0 ? (
         <div className={ITEM_ROW_CLASSNAME}>
           <p className="text-xs text-muted-foreground/60">

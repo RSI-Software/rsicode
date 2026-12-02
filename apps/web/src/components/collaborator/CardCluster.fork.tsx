@@ -44,7 +44,9 @@ export function useCardClusterFork(environmentId: EnvironmentId, threadId: Threa
     (mention) => mention.threadId === threadId,
   );
   const participants = useThreadPresenceFork(environmentId, threadId);
-  const hostName = useAtomValue(hostNamesAtomFork).get(environmentId) ?? gt("Host");
+  const hostName =
+    useAtomValue(hostNamesAtomFork).get(environmentId) ??
+    gt({ context: "noun, person hosting a shared thread" })`Host`;
   // Each server allocates its own subjects, so the logins match only cards on my colleague machine.
   const homeLogins = useAtomValue(colleagueGitHubLoginsAtomFork);
   const home = useAtomValue(colleagueListHomeIdAtomFork);

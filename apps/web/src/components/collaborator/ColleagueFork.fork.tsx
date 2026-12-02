@@ -273,7 +273,7 @@ function ColleagueForkDialog({
                     {(value: ProjectId | null) => {
                       const shown = local.find((candidate) => candidate.id === value);
                       return shown === undefined ? (
-                        gt("Project")
+                        gt`Project`
                       ) : (
                         <ForkProjectLabel project={shown} withMachine={machines > 1} />
                       );

@@ -65,11 +65,9 @@ function MachineDialog({ request }: { readonly request: MachineRequest }) {
     >
       <DialogPopup className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{gt("Which machine keeps this colleague?")}</DialogTitle>
+          <DialogTitle>{gt`Which machine keeps this colleague?`}</DialogTitle>
           <DialogDescription>
-            {gt(
-              "Several of your machines can keep colleagues. New ones are saved on the one you pick.",
-            )}
+            {gt`Several of your machines can keep colleagues. New ones are saved on the one you pick.`}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -87,7 +85,7 @@ function MachineDialog({ request }: { readonly request: MachineRequest }) {
         </DialogPanel>
         <DialogFooter>
           <Button variant="ghost" onClick={() => answer()}>
-            {gt("Cancel")}
+            {gt`Cancel`}
           </Button>
         </DialogFooter>
       </DialogPopup>

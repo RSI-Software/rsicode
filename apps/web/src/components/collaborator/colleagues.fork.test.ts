@@ -4,10 +4,10 @@ import { expect, it, vi } from "vite-plus/test";
 import { toastManager } from "../ui/toast";
 import { useSaveColleagueFork } from "./colleagues.fork";
 
-vi.mock("gt-react", async (original) => ({
-  ...(await original<typeof import("gt-react")>()),
-  useGT: () => (text: string) => text,
-}));
+vi.mock("gt-react", async () => {
+  const testing = await import("gt-react/testing");
+  return { ...testing, useGT: () => testing.t };
+});
 vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: () => vi.fn() }));
 vi.mock("../ui/toast", () => ({
   stackedThreadToast: (toast: unknown) => toast,

@@ -141,7 +141,7 @@ export function useSaveColleagueFork() {
           ? await requestColleagueMachineFork(home.options)
           : null;
     // Canceled: the link is already paired, so Retry asks again instead of needing a new link.
-    if (own === undefined) return fail(gt("Pick a machine to keep them, then try again."));
+    if (own === undefined) return fail(gt`Pick a machine to keep them, then try again.`);
     if (home.kind === "choose" && own !== null) chooseColleagueHomeFork(own);
     const sharerKnown = await waitForAtomValue({
       registry: appAtomRegistry,
@@ -153,18 +153,16 @@ export function useSaveColleagueFork() {
     if (own === null || own === sharer) {
       return fail(
         home.kind === "loading"
-          ? gt("Your machines did not answer in time.")
-          : gt(
-              "No machine of yours that keeps colleagues is connected. Connect one with full access.",
-            ),
+          ? gt`Your machines did not answer in time.`
+          : gt`No machine of yours that keeps colleagues is connected. Connect one with full access.`,
         home.kind === "loading",
       );
     }
     const session = appAtomRegistry.get(environmentSession.sessionStateAtom(own));
     if (!canSaveColleaguesFork(session)) {
-      return fail(gt("Saving colleagues needs full access to your machine."), false);
+      return fail(gt`Saving colleagues needs full access to your machine.`, false);
     }
-    if (!sharerKnown) return fail(gt("{name} did not answer in time.", { name }));
+    if (!sharerKnown) return fail(gt`${{ name }} did not answer in time.`);
     if (!colleaguesServedFork(configs, sharer)) {
       return fail(gt`${{ name }} runs a T3 Code version that cannot save colleagues.`, false);
     }
