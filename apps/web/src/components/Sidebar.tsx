@@ -108,6 +108,7 @@ import {
   canForkColleagueThreadFork,
   openColleagueForkDialogFork,
 } from "./collaborator/colleagueForkDialogState.fork"; // fork-hook: colleague-collab/sidebar-fork-menu-import
+import { canLeaveThreadFork } from "./collaborator/leaveThread.fork"; // fork-hook: colleague-collab/sidebar-leave-menu-import
 import { collaboratorRowControlsFork } from "./collaborator/collaboratorAccess.fork"; // fork-hook: colleague-collab/sidebar-row-controls-import
 import { useSharedCardPropsFork } from "./collaborator/SharedThreadCard.fork"; // fork-hook: colleague-collab/shared-card-import
 import { useMentionRouteFork } from "./collaborator/MentionAttention.fork"; // fork-hook: colleague-collab/mention-open-import
@@ -3179,6 +3180,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               canShareWithCollaboratorFork: collaboratorShareOfferedFork(threadRef.environmentId), // fork-hook: colleague-collab/menu-share-state
               colleaguesFork, // fork-hook: colleague-collab/sidebar-colleague-menu-state
               colleagueForkFork: canForkColleagueThreadFork(thread), // fork-hook: colleague-collab/sidebar-fork-menu-state
+              leaveFork: canLeaveThreadFork(thread), // fork-hook: colleague-collab/sidebar-leave-menu-state
               supports: {
                 settlement: configLoaded,
                 autoSettleOptOut: supportsAutoSettleOptOut,

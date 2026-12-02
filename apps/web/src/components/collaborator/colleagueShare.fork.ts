@@ -36,6 +36,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { threadSharesSubscription } from "./collaboratorAccess.fork";
 import { canShareWithCollaboratorFork } from "./collaboratorShareDialogState.fork";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
+import { setJoinedFork } from "./leaveThread.fork";
 import {
   colleagueForMenuId,
   colleagueShareTargets,
@@ -246,12 +247,13 @@ async function toggleColleagueShareFork(
   );
 }
 
-/** Runs a thread menu's colleague entry; false for any other entry. */
+/** Runs a thread menu's colleague entry, Leave included; false for any other entry. */
 export function dispatchColleagueShareFork(
   threadRef: ScopedThreadRef,
   action: string,
   targets: ReadonlyArray<ColleagueShareTargetFork>,
 ): Promise<void> | false {
+  if (action === "leave-thread") return setJoinedFork(threadRef, false);
   const target = colleagueForMenuId(action, targets);
   if (target === null) return false;
   return target === undefined ? Promise.resolve() : toggleColleagueShareFork(threadRef, target);
