@@ -170,10 +170,10 @@ const networkClient = HttpClient.make((request) => {
           scopes: session.scopes ?? COLLABORATOR_SCOPES,
         })
       : url.pathname === COLLEAGUE_FORGET_ROUTE_FORK
-        ? server.colleagues.forget(session.subject).pipe(Effect.as({}))
+        ? server.colleagues.forget(session).pipe(Effect.as({}))
         : url.pathname === COLLEAGUE_NAME_ROUTE_FORK
           ? server.colleagues
-              .exchangeName(session.subject, bodyOf(request))
+              .exchangeName(session, bodyOf(request))
               .pipe(Effect.tap(() => Queue.offer(server.heardNames, undefined)))
           : Effect.undefined;
   return answer.pipe(
@@ -302,9 +302,10 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
             latestApplicationSequence: Effect.succeed(0),
             streamApplicationEvents: () => Stream.never,
           }),
-          // Every owner but Sam gave git the name Jo.
+          // Every owner but Sam, on any machine, gave git the name Jo.
           Layer.mock(GitVcsDriver.GitVcsDriver)({
-            execute: () => Effect.succeed({ stdout: name === "sam" ? "" : "Jo\n" } as never),
+            execute: () =>
+              Effect.succeed({ stdout: name.startsWith("sam") ? "" : "Jo\n" } as never),
           }),
           Layer.succeed(HttpClient.HttpClient, networkClient),
           settings,
@@ -467,7 +468,7 @@ it.effect("an accepted invite saves each side as the other's colleague, fenced p
       assert.isFalse(sam.links.some((link) => link.subject === "colleague:jo"));
 
       // The host's app attaches Sam's environment with a one-time code Sam's server mints.
-      const pairing = yield* host.colleagues.pairClient("colleague:sam");
+      const pairing = yield* host.colleagues.pairClient({ subject: "colleague:sam" });
       assert.strictEqual(pairing.environmentId, sam.environmentId);
       assert.strictEqual(pairing.url, sam.origin);
       assert.deepStrictEqual(sam.links.at(-1), {
@@ -704,7 +705,7 @@ it.effect("an unreachable colleague is still removed here, and says so", () =>
       const { host, sam } = yield* acceptedInvite;
       network.delete(sam.origin);
 
-      const pairing = yield* Effect.flip(host.colleagues.pairClient("colleague:sam"));
+      const pairing = yield* Effect.flip(host.colleagues.pairClient({ subject: "colleague:sam" }));
       assert.strictEqual(pairing._tag, "ColleagueRemoteErrorFork");
       assert.deepStrictEqual(yield* host.colleagues.remove("colleague:sam"), { endedThere: false });
       assert.deepStrictEqual(yield* host.colleagues.list, []);
@@ -738,23 +739,45 @@ it.effect("an agent reads a colleague it names, refused plainly where their serv
       yield* accept(kim, sam, inviteOf(kimLink.pairingUrl));
       host.sessions.clear();
       calls.length = 0;
+      // A broken outbox on Sam's side still leaves the drop whole.
+      yield* sam.sql`ALTER TABLE fork_colleague_outbox RENAME TO outbox_away`;
       const revoked = yield* Effect.flip(sam.colleagues.threadOf({ colleague: "Jo", threadId }));
+      yield* sam.sql`ALTER TABLE outbox_away RENAME TO fork_colleague_outbox`;
       assert.strictEqual(revoked._tag, "ColleagueRevokedErrorFork");
       assert.sameMembers(
         calls.map((call) => call.split(" ")[0]),
         [host.origin, kim.origin],
       );
 
-      network.delete(host.origin);
+      // The 401 dropped the host's machine here, and its grant; the person was never removed.
+      assert.deepStrictEqual(
+        (yield* sam.colleagues.list).map(({ environmentId }) => environmentId),
+        [kim.environmentId],
+      );
+      assert.notInclude(subjectsOf(sam), "colleague:jo");
       network.delete(kim.origin);
       const { colleagues } = yield* sam.colleagues.threadsOf({});
       assert.deepStrictEqual(
         colleagues.map(({ name, threads, error }) => [name, threads, error !== undefined]),
-        [
-          ["Jo", undefined, true],
-          ["Jo", undefined, true],
-        ],
+        [["Jo", undefined, true]],
       );
+    }),
+  ),
+);
+
+it.effect("a colleague removed mid re-accept saves again under a fresh subject", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const [hostOnSam] = yield* sam.colleagues.list;
+      // Sam's app started accepting again, then Sam removed the host, who was offline.
+      yield* sam.colleagues.invite({ environmentId: host.environmentId, name: "Jo" });
+      network.delete(host.origin);
+      yield* sam.colleagues.remove(hostOnSam!.subject);
+
+      network.set(host.origin, host);
+      const again = yield* accept(host, sam);
+      assert.notStrictEqual(again.subject, hostOnSam!.subject);
     }),
   ),
 );
@@ -774,6 +797,63 @@ it.effect("accepting again replaces each side's grant instead of adding one", ()
       assert.deepStrictEqual(subjectsOf(sam), ["colleague:jo"]);
       assert.strictEqual(host.secrets.size, 1);
       assert.strictEqual(sam.secrets.size, 1);
+    }),
+  ),
+);
+
+it.effect("a second machine keeps the first's grant; removal forgets every machine for good", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const sam2 = yield* makeServer("sam2", 3804);
+      const sam2App = { ...samApp, sessionId: AuthSessionId.make("sam2-app") };
+      host.sessions.set("sam2-app", { sessionId: "sam2-app", subject: samApp.subject });
+      const reinvite = () =>
+        host.shares
+          .share({
+            threadId: ThreadId.make("host-thread"),
+            collaboratorName: "Sam",
+            subject: samApp.subject,
+            colleague: true,
+          })
+          .pipe(Effect.map(({ pairingUrl }) => inviteOf(pairingUrl)));
+
+      // Only an invite adds a machine.
+      const unasked = yield* Effect.flip(accept(host, sam2, undefined, sam2App));
+      assert.strictEqual(unasked._tag, "ColleagueNotInvitedErrorFork");
+      yield* accept(host, sam2, yield* reinvite(), sam2App);
+      const machines = () =>
+        host.colleagues.list.pipe(
+          Effect.map((rows) => rows.map(({ subject, environmentId }) => [subject, environmentId])),
+        );
+      assert.sameDeepMembers(yield* machines(), [
+        [samApp.subject, sam.environmentId],
+        [samApp.subject, sam2.environmentId],
+      ]);
+      const ambiguous = yield* Effect.flip(host.colleagues.pairClient({ subject: samApp.subject }));
+      assert.strictEqual(ambiguous._tag, "ColleagueMissingErrorFork");
+      const second = yield* host.colleagues.pairClient({
+        subject: samApp.subject,
+        environmentId: sam2.environmentId,
+      });
+      assert.strictEqual(second.environmentId, sam2.environmentId);
+
+      // A 401 from the second drops only it: Sam's first machine still pairs on its first grant.
+      sam2.sessions.clear();
+      yield* Effect.flip(
+        host.colleagues.pairClient({ subject: samApp.subject, environmentId: sam2.environmentId }),
+      );
+      assert.deepStrictEqual(yield* machines(), [[samApp.subject, sam.environmentId]]);
+      const hostOnSam = (yield* sam.colleagues.list)[0]!;
+      yield* sam.colleagues.pairClient({ subject: hostOnSam.subject });
+
+      // Sam removes the host from one machine while the other is offline.
+      const unspent = yield* reinvite();
+      network.delete(sam2.origin);
+      assert.deepStrictEqual(yield* sam.colleagues.remove(hostOnSam.subject), { endedThere: true });
+      assert.deepStrictEqual(yield* host.colleagues.list, []);
+      const back = yield* Effect.flip(accept(host, sam2, unspent, sam2App));
+      assert.strictEqual(back._tag, "ColleagueNotInvitedErrorFork");
     }),
   ),
 );
@@ -811,7 +891,7 @@ it.effect("the sharer's app can attach the colleague before the accept's last st
       });
       yield* host.colleagues.save(samApp, { grant: samGrant, invite });
 
-      const pairing = yield* host.colleagues.pairClient("colleague:sam");
+      const pairing = yield* host.colleagues.pairClient({ subject: "colleague:sam" });
       assert.strictEqual(pairing.environmentId, sam.environmentId);
     }),
   ),
@@ -876,7 +956,9 @@ it.effect("a collaborator whose session is revoked loses the colleague grant the
       );
       assert.isTrue(Exit.isFailure(refused));
       assert.isFalse(host.links.some((link) => link.subject === "colleague:sam"));
-      assert.isTrue(Exit.isFailure(yield* Effect.exit(sam.colleagues.pairClient("colleague:jo"))));
+      assert.isTrue(
+        Exit.isFailure(yield* Effect.exit(sam.colleagues.pairClient({ subject: "colleague:jo" }))),
+      );
     }),
   ),
 );
@@ -904,8 +986,8 @@ it.effect("each client's pairing code survives another client's request", () =>
     Effect.gen(function* () {
       const { host, sam } = yield* acceptedInvite;
 
-      const first = yield* host.colleagues.pairClient("colleague:sam");
-      const second = yield* host.colleagues.pairClient("colleague:sam");
+      const first = yield* host.colleagues.pairClient({ subject: "colleague:sam" });
+      const second = yield* host.colleagues.pairClient({ subject: "colleague:sam" });
       assert.notStrictEqual(first.credential, second.credential);
       assert.strictEqual(sam.links.filter((link) => link.subject === "colleague:jo").length, 2);
     }),
@@ -922,7 +1004,7 @@ it.effect("a pairing code never carries more than the colleague's grant", () =>
         sam.sessions.set(token, { ...session, scopes: [AuthOrchestrationReadScope] });
       }
 
-      yield* host.colleagues.pairClient("colleague:sam");
+      yield* host.colleagues.pairClient({ subject: "colleague:sam" });
       assert.deepStrictEqual(sam.links.at(-1)?.scopes, [AuthOrchestrationReadScope]);
       const scopeless = yield* Effect.flip(
         sam.colleagues.issueClientPairing({ subject: "colleague:jo", scopes: [] }),
@@ -947,7 +1029,7 @@ it.effect("a colleague forgotten mid-request keeps no pairing code", () =>
         .pipe(Effect.exit, Effect.forkScoped);
       yield* Deferred.await(entered);
       const forgetting = yield* sam.colleagues
-        .forget("colleague:jo")
+        .forget({ subject: "colleague:jo", sessionId: "unknown" })
         .pipe(Effect.forkScoped({ startImmediately: true }));
       yield* Deferred.succeed(release, undefined);
       yield* Fiber.join(issuing);

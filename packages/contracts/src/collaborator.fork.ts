@@ -473,6 +473,8 @@ export const ColleagueFork = Schema.Struct({
   threadIds: Schema.Array(ThreadId),
   /** The GitHub login they linked, for their picture; absent when they linked none. */
   githubLogin: Schema.optional(GitHubLoginFork),
+  /** The person their server says it belongs to; one subject lists each of their machines. */
+  personId: Schema.optional(Schema.String),
 });
 export type ColleagueFork = typeof ColleagueFork.Type;
 
@@ -486,6 +488,8 @@ export const ColleagueGrantFork = Schema.Struct({
   token: Schema.RedactedFromValue(TrimmedNonEmptyString),
   /** The name the issuing server's owner goes by; absent from older servers. */
   name: Schema.optional(CollaboratorNameFork),
+  /** The person the issuing server belongs to; a grouping key only, never proof. */
+  person: Schema.optional(Schema.String),
 });
 export type ColleagueGrantFork = typeof ColleagueGrantFork.Type;
 
@@ -540,6 +544,13 @@ export type ColleagueConnectInputFork = typeof ColleagueConnectInputFork.Type;
 
 export const ColleagueSubjectInputFork = Schema.Struct({ subject: Schema.String });
 export type ColleagueSubjectInputFork = typeof ColleagueSubjectInputFork.Type;
+
+/** One machine of a colleague; `environmentId` may go only while they have one. */
+export const ColleagueMachineInputFork = Schema.Struct({
+  subject: Schema.String,
+  environmentId: Schema.optional(EnvironmentId),
+});
+export type ColleagueMachineInputFork = typeof ColleagueMachineInputFork.Type;
 
 export const ColleagueRemoveResultFork = Schema.Struct({
   /** Their server dropped this side too; false when it could not be reached. */
@@ -851,6 +862,8 @@ export const COLLEAGUE_NAME_ROUTE_FORK = "/api/fork/colleague/name";
 export const ColleagueNameFork = Schema.Struct({
   name: Schema.optional(CollaboratorNameFork),
   githubLogin: Schema.optional(GitHubLoginFork),
+  /** The person the sending server belongs to; a grouping key only, never proof. */
+  person: Schema.optional(Schema.String),
 });
 export type ColleagueNameFork = typeof ColleagueNameFork.Type;
 
