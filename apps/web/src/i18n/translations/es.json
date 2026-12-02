@@ -15516,6 +15516,7 @@
   "f9688fef8cc2ff10": "Etiqueta del cliente (opcional)",
   "f65d50129cd76fd7": "Limita lo que puede hacer el cliente emparejado.",
   "4e3d361728cb9b37": "Solo lectura",
+  "ba7211c5a3839e14": [["access"], " · Invitado"],
   "e9b142be5c4b1e9a": "Selecciona al menos un permiso.",
   "3ac47fc45cfe7327": "Este cliente puede crear o revocar el acceso de otros dispositivos.",
   "d7b3a54919b1e460": "No hay enlaces de emparejamiento ni sesiones de clientes.",

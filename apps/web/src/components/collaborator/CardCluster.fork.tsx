@@ -10,10 +10,6 @@ import { type ReactNode, useState } from "react";
 import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import {
-  colleagueGitHubLoginByEnvironmentAtomFork,
-  colleagueGitHubLoginsAtomFork,
-} from "~/state/colleagues.fork";
-import {
   resolveSidebarRowLayout,
   type SidebarRowLayout,
   type SidebarRowLine,
@@ -28,10 +24,9 @@ import {
   mentionRevisionFork,
 } from "./cardCluster.logic.fork";
 import { useThreadPresenceFork } from "./CollaboratorPresence.fork";
-import { colleagueLoginKeyFork } from "./colleaguePeople.logic.fork";
 import { hostNamesAtomFork } from "./colleagueShare.fork";
 import { useMentionsFork } from "./MentionAttention.fork";
-import { PersonAvatarFork } from "./PersonAvatar.fork";
+import { PersonAvatarFork, usePersonGitHubLoginFork } from "./PersonAvatar.fork";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 
 /**
@@ -47,8 +42,7 @@ export function useCardClusterFork(environmentId: EnvironmentId, threadId: Threa
   const hostName =
     useAtomValue(hostNamesAtomFork).get(environmentId) ??
     gt({ context: "noun, person hosting a shared thread" })`Host`;
-  const logins = useAtomValue(colleagueGitHubLoginsAtomFork);
-  const hostLogin = useAtomValue(colleagueGitHubLoginByEnvironmentAtomFork).get(environmentId);
+  const loginOf = usePersonGitHubLoginFork(environmentId);
   // The cluster stands in for the provider icon, so hiding Provider hides it on every row layout.
   const providerShown = useClientSettings(
     (settings) =>
@@ -77,7 +71,7 @@ export function useCardClusterFork(environmentId: EnvironmentId, threadId: Threa
       return line === "top" ? {} : { keepLines: [...layout.keepLines, line] };
     },
     render: (agents: ReactNode) => (
-      <CardClusterFork id={id} {...cluster} logins={logins} hostLogin={hostLogin} agents={agents} />
+      <CardClusterFork id={id} {...cluster} loginOf={loginOf} agents={agents} />
     ),
   };
 }
@@ -107,8 +101,7 @@ function CardClusterFork(props: {
   readonly environmentId: EnvironmentId;
   readonly people: readonly ClusterPersonFork[];
   readonly agentMention: CollaboratorMentionFork | null;
-  readonly logins: ReadonlyMap<string, string>;
-  readonly hostLogin: string | undefined;
+  readonly loginOf: (subject: string | null) => string | undefined;
   readonly agents: ReactNode;
 }) {
   const shown = props.people.slice(0, MAX_SHOWN);
@@ -149,13 +142,7 @@ function CardClusterFork(props: {
               environmentId={props.environmentId}
               key={person.key}
               person={person}
-              login={
-                person.subject === "host"
-                  ? props.hostLogin
-                  : person.subject === null
-                    ? undefined
-                    : props.logins.get(colleagueLoginKeyFork(props.environmentId, person.subject))
-              }
+              login={props.loginOf(person.subject)}
               z={shown.length - index}
             />
           ))}

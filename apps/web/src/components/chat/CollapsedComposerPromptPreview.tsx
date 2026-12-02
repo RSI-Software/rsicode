@@ -1,5 +1,6 @@
 import { isProviderSkillUserInvocable } from "@t3tools/client-runtime/providerSkills";
 import type { ServerProviderSkill } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts"; // fork-hook: colleague-collab/person-pictures-import
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import { fileDisplayName } from "@t3tools/shared/path";
@@ -26,6 +27,7 @@ import { ContextChip, ContextChipLabel } from "../ContextChip";
 import { ContextChipShell } from "../contextChipParts";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { SkillChipIcon } from "./SkillInlineText";
+import { MachineMentionChipFork, PersonMentionChipFork } from "../collaborator/personMentions.fork"; // fork-hook: colleague-collab/person-pictures-import
 
 type Theme = "light" | "dark";
 
@@ -65,6 +67,7 @@ export function CollapsedComposerPromptPreview(props: {
   skills: ReadonlyArray<ServerProviderSkill>;
   contextRecords: ComposerDraftContextRecords;
   theme: Theme;
+  environmentIdFork?: EnvironmentId | null; // fork-hook: colleague-collab/person-pictures
 }) {
   let offset = 0;
   return splitPromptIntoComposerSegments(props.prompt).map((segment) => {
@@ -98,13 +101,22 @@ export function CollapsedComposerPromptPreview(props: {
         const entry = resolvedContextRecord(props.contextRecords, segment.kind, segment.contextId);
         if (entry?.kind === "person-fork")
           return (
-            <ContextChipShell
+            <PersonMentionChipFork
               key={key}
-              kind="mention"
-              icon={<UserRoundIcon />}
               label={segment.label}
+              environmentId={props.environmentIdFork ?? null}
+              record={entry.record}
             />
           ); // fork-hook: colleague-collab/person-mentions
+        if (entry?.kind === "environment")
+          return (
+            <MachineMentionChipFork
+              key={key}
+              label={segment.label}
+              environmentId={entry.record.environmentId}
+              icon={CONTEXT_REFERENCE_ICONS.environment(segment.label, props.theme)}
+            />
+          ); // fork-hook: colleague-collab/person-pictures
         return entry ? (
           <ContextChipShell
             key={key}
