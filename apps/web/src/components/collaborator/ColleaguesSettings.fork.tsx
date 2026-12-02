@@ -568,6 +568,7 @@ export function ColleaguesSettingsFork(props: {
       : null,
   );
   const notAttached = useNotAttachedReason(props.environmentId);
+  const home = useAtomValue(colleagueHomeAtomFork);
   const status = colleagueListStatusFork({
     phase: environment?.connection.phase,
     loaded: list.data !== null,
@@ -575,6 +576,18 @@ export function ColleaguesSettingsFork(props: {
   });
   // A machine never reached this run has no config yet: say why only if it is not reachable.
   const unknown = !configs.has(props.environmentId) && status === "unreachable";
+  // With Local off, access can default to a colleague's machine; still say why none of mine shows.
+  if (readDenied && home.kind === "none")
+    return (
+      <SettingsSection {...searchableSetting("colleagues")}>
+        <ColleagueListNotice
+          role="status"
+          text={gt(
+            "No machine of yours that keeps colleagues is connected. Connect one with full access.",
+          )}
+        />
+      </SettingsSection>
+    );
   if (readDenied || !(served || unknown) || environment === null) return null;
   const colleagues = list.data ?? [];
   const sessions = access.data?.type === "snapshot" ? access.data.payload.clientSessions : null;

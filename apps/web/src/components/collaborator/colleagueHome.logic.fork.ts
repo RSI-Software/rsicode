@@ -14,8 +14,8 @@ export type ColleagueHomeFork =
 /**
  * The machine chosen before, else this desktop's own server, else the only machine that can keep
  * colleagues; several leave the choice to the user. A machine keeps them when it is reachable, its
- * server serves colleagues and this client may attach them: their client pairing needs
- * `access:write`, which a colleague's grant never holds. Saving checks its own, wider access.
+ * server serves colleagues and this client holds `access:read` plus the share grant, which a
+ * colleague's grant never holds: listing, attaching, saving and forking all need it.
  */
 export function pickColleagueHomeFork(input: {
   readonly chosen: EnvironmentId | null;
@@ -33,7 +33,3 @@ export function pickColleagueHomeFork(input: {
   if (options.length === 1) return { kind: "home", environmentId: options[0]! };
   return options.length === 0 ? { kind: "none" } : { kind: "choose", options };
 }
-
-/** The machine keeping my colleagues, or null while loading or undecided. */
-export const colleagueHomeIdFork = (home: ColleagueHomeFork) =>
-  home.kind === "home" ? home.environmentId : null;
