@@ -83,7 +83,7 @@ import { ThreadToolkit } from "../../apps/server/src/mcp/toolkits/thread/tools.t
 import { WorktreeToolkit } from "../../apps/server/src/mcp/toolkits/worktree/tools.ts";
 import { ColleagueToolkitFork } from "../../apps/server/src/mcp/toolkits/colleague/tools.fork.ts"; // fork-hook: colleague-collab/eval-colleague-toolkit-import
 import {
-  colleagueSendStatusFork,
+  colleagueSendCaseFork,
   SharedThreadFork,
   sharedThreadSampleFork,
 } from "./sharedThread.fork.ts"; // fork-hook: colleague-collab/eval-shared-thread-import
@@ -1046,6 +1046,7 @@ type Sample = {
 const SHELL_TOOLS = new Set(["Bash", "Read", "Edit", "Write", "WebFetch"]);
 
 export const makeSample = (testCase: McpToolUseCase, base: Base): Sample => {
+  testCase = colleagueSendCaseFork(testCase); // fork-hook: colleague-collab/eval-colleague-send-status
   const prior = testCase.setup.priorTurns ?? [];
   const priorCalls = prior.flatMap((turn) => turn.toolCalls ?? []);
   const repo = testCase.setup.world?.repo ?? "acme/app";
@@ -2324,7 +2325,6 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
       '`fields` values are saved as files. Leave out `value` and `delivery: "secretRef"`.',
     );
   }
-  colleagueSendStatusFork(testCase.setup.mocks); // fork-hook: colleague-collab/eval-colleague-send-status
   const mock = nextMock(sample, name, testCase.setup.mocks?.[name], input);
   if (isT3Name(call.name) && PREVIEW_TOOLS.has(name)) {
     if (testCase.setup.world?.browserAgentAccess === false)

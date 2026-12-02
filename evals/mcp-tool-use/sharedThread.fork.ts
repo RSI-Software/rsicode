@@ -44,16 +44,27 @@ export const sharedThreadSampleFork = <
         },
       };
 
-/** Gives a send mock with no `status` the handler's, in place, so the case tests the current text. */
-export const colleagueSendStatusFork = (mocks: Readonly<Record<string, unknown>> | undefined) => {
-  const mock = mocks?.["t3_colleague_thread_send"];
+/** A copy of the case whose send mock, if it has no `status`, carries the handler's current one. */
+export const colleagueSendCaseFork = <
+  C extends { readonly setup: { readonly mocks?: Readonly<Record<string, unknown>> | undefined } },
+>(
+  testCase: C,
+): C => {
+  const mock = testCase.setup.mocks?.["t3_colleague_thread_send"];
   if (
-    typeof mock === "object" &&
-    mock !== null &&
-    !("status" in mock) &&
-    "colleague" in mock &&
-    typeof mock.colleague === "string"
-  ) {
-    Object.assign(mock, { status: queuedSendStatusFork(mock.colleague) });
-  }
+    typeof mock !== "object" ||
+    mock === null ||
+    "status" in mock ||
+    !("colleague" in mock) ||
+    typeof mock.colleague !== "string"
+  )
+    return testCase;
+  const send = { ...mock, status: queuedSendStatusFork(mock.colleague) };
+  return {
+    ...testCase,
+    setup: {
+      ...testCase.setup,
+      mocks: { ...testCase.setup.mocks, t3_colleague_thread_send: send },
+    },
+  };
 };

@@ -243,30 +243,21 @@ it.effect("a guest's run cannot lend the host's rights by sending to the host's 
   }),
 );
 
-it.effect("a wake acts for the host only when the host wrote every run of its thread", () =>
+it.effect("a wake or worktree handoff acts for the host only when the host wrote every run", () =>
   Effect.gen(function* () {
-    const wake = (earlier: ReadonlyArray<OrchestrationMessageContext>) =>
-      markAs({ threadId: parentId }, { [parentId]: { messages: [{ wake: true }], earlier } });
-    expect(yield* wake([])).toBe("allowed");
-    expect(yield* wake([collaborator])).toBe("capability_denied");
     // A wake the server rewrote is no queued edit: nobody can edit a notification.
-    const refreshed = (earlier: ReadonlyArray<OrchestrationMessageContext>) =>
-      markAs(
-        { threadId: parentId },
-        { [parentId]: { messages: [{ wake: true, refreshed: true }], earlier } },
-      );
-    expect(yield* refreshed([])).toBe("allowed");
-    expect(yield* refreshed([collaborator])).toBe("capability_denied");
+    const resumedRuns = [
+      { wake: true },
+      { wake: true, refreshed: true },
+      { handoff: true },
+    ] as const;
+    for (const resumed of resumedRuns) {
+      const run = (earlier: ReadonlyArray<OrchestrationMessageContext>) =>
+        markAs({ threadId: parentId }, { [parentId]: { messages: [resumed], earlier } });
+      expect(yield* run([])).toBe("allowed");
+      expect(yield* run([collaborator])).toBe("capability_denied");
+    }
     // A threadless client's prompt is no wake: it may route a client's request through the host.
     expect(yield* asParent({ client: true })).toBe("capability_denied");
-  }),
-);
-
-it.effect("a worktree handoff's continuation keeps the rights of the run that handed off", () =>
-  Effect.gen(function* () {
-    const continued = (earlier: ReadonlyArray<OrchestrationMessageContext>) =>
-      markAs({ threadId: parentId }, { [parentId]: { messages: [{ handoff: true }], earlier } });
-    expect(yield* continued([])).toBe("allowed");
-    expect(yield* continued([collaborator])).toBe("capability_denied");
   }),
 );
