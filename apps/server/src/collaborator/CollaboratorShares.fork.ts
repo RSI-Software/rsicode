@@ -214,6 +214,11 @@ export class CollaboratorSharesFork extends Context.Service<
       | AgentMentionProviderMissingErrorFork
       | AgentMentionRecordErrorFork
     >;
+    /** How `canRead`'s subject may send there: a hand share's access, else a team's `approve`. */
+    readonly sendAccess: (
+      subject: string,
+      threadId: string,
+    ) => Effect.Effect<CollaboratorAccessFork | undefined>;
     /** Rechecks team access after a colleague is saved or forgotten. */
     readonly colleaguesChanged: Effect.Effect<void>;
     /** Each subject's live shared threads, now and on every change. */

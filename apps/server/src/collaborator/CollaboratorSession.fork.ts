@@ -331,16 +331,27 @@ const commandThreadId = (command: OrchestrationV2Command) =>
 const forcedReply = (command: { readonly context?: OrchestrationMessageContext | undefined }) =>
   command.context?.forceReplyFork === true;
 
+/** An agent's line names it as the collaborator's; claiming that only lowers the author. */
+const agentName = (name: string, agent: boolean | undefined) =>
+  agent === true ? `${name}'s agent` : name;
+
 /** Names the collaborator in the text the agent reads; their own words ride the context. */
 const attributed = <Command extends Extract<OrchestrationV2Command, { readonly text: string }>>(
-  author: { readonly name: string; readonly subject: string },
+  author: { readonly name: string; readonly subject: string; readonly agent?: true | undefined },
   command: Command,
 ): Command => {
-  const attribution = collaboratorAttribution(author, command.text, forcedReply(command));
+  const agent = author.agent ?? command.context?.collaboratorFork?.agent;
+  const attribution = collaboratorAttribution(
+    { subject: author.subject, name: agentName(author.name, agent) },
+    command.text,
+    forcedReply(command),
+  );
+  // Kept on the line, so an edit of the agent's queued message stays the agent's.
+  const collaboratorFork = { ...attribution.context.collaboratorFork, ...(agent && { agent }) };
   return {
     ...command,
     text: attribution.text,
-    context: { version: 1, records: [], ...command.context, ...attribution.context },
+    context: { version: 1, records: [], ...command.context, collaboratorFork },
   };
 };
 
@@ -658,9 +669,13 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
   };
 
   // Untraced: it gates every command output frame.
-  const canRead: Service["canRead"] = Effect.fnUntraced(function* (subject, threadId) {
-    return isShared(subject, threadId) || (yield* teamThreads.readable(subject, threadId));
+  const sendAccess: Service["sendAccess"] = Effect.fnUntraced(function* (subject, threadId) {
+    const shared = current().get(subject)?.threadIds.get(threadId);
+    if (shared !== undefined) return shared;
+    return (yield* teamThreads.readable(subject, threadId)) ? ("approve" as const) : undefined;
   });
+  const canRead: Service["canRead"] = (subject, threadId) =>
+    Effect.map(sendAccess(subject, threadId), (access) => access !== undefined);
 
   // A share or team mark changing hides or reveals waiting requests with no message changing.
   const accessTouched = Stream.zipLatest(changes, teamThreads.changes);
@@ -763,6 +778,7 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
     subject: string,
     input: CollaboratorSubmitMessageInputFork,
   ) {
+    const agentFork = "agentFork" in input ? input.agentFork : undefined;
     const share = current().get(subject);
     const access = share?.threadIds.get(input.threadId);
     if (access === undefined) {
@@ -777,12 +793,12 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
               new CollaboratorMessageDeliveryErrorFork({ threadId: input.threadId, cause }),
           ),
         );
-      return yield* messages.submit({ subject, name, ...input });
+      return yield* messages.submit({ ...input, subject, name: agentName(name, agentFork) });
     }
     if (access !== "approve" || share === undefined) {
       return yield* notShared(AuthOrchestrationOperateScope);
     }
-    yield* messages.submit({ subject, name: share.name, ...input });
+    yield* messages.submit({ ...input, subject, name: agentName(share.name, agentFork) });
   });
 
   // Only a team thread: a hand share outside the team is the host's to stop.
@@ -1072,15 +1088,19 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
         if (access === "approve") return Effect.fail(needsApproval);
         if (command.type === "queued-run.edit" || command.type === "queued-run.cancel") {
           return queuedAttribution(command).pipe(
-            Effect.flatMap((author) =>
-              // A line with no subject predates it; its author is unknown, so it stays the host's.
-              author?.subject === subject ? Effect.void : Effect.fail(hostOnly),
+            // A line with no subject predates it; its author is unknown, so it stays the host's.
+            Effect.filterOrFail(
+              (author) => author?.subject === subject,
+              () => hostOnly,
             ),
-            Effect.andThen(() =>
+            Effect.flatMap((author) =>
               command.type === "queued-run.edit"
                 ? validateCommandMentions(command, subject).pipe(
                     Effect.flatMap((validated) =>
-                      dispatch(attributed({ name: share.name, subject }, validated), options),
+                      dispatch(
+                        attributed({ name: share.name, subject, agent: author?.agent }, validated),
+                        options,
+                      ),
                     ),
                   )
                 : dispatch(command, options),
@@ -1179,6 +1199,7 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
       wrapHandlers,
       canRead,
       mentionAsAgent,
+      sendAccess,
       colleaguesChanged: teamThreads.touch,
       hostName,
       hostNameDefault: ownName.fallback,

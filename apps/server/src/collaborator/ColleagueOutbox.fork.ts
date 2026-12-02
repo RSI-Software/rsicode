@@ -1,5 +1,5 @@
 // Fork-only (colleague-collab): messages for a saved colleague's thread, kept here while their
-// machine is offline. A client delivers each one through the normal path once their environment
+// machine is offline, or until the user's app sends one their agent left. A client delivers each one through the normal path once their environment
 // reconnects, then removes it; the queued id makes a repeat delivery a no-op on their side.
 import {
   type ColleagueClaimMessageInputFork,
@@ -40,6 +40,7 @@ interface OutboxRow {
   readonly queued_at: string;
   readonly attachments_json: string | null;
   readonly mentions_json: string | null;
+  readonly agent: number | null;
 }
 
 const fromRow = (row: OutboxRow): ColleagueQueuedMessageFork => ({
@@ -53,6 +54,7 @@ const fromRow = (row: OutboxRow): ColleagueQueuedMessageFork => ({
     onNone: () => ({}),
     onSome: (mentionsFork) => ({ mentionsFork }),
   }),
+  ...(row.agent === 1 ? { agentFork: true as const } : {}),
 });
 
 export const makeColleagueOutbox = Effect.gen(function* () {
@@ -62,7 +64,7 @@ export const makeColleagueOutbox = Effect.gen(function* () {
 
   // Insertion order is send order.
   const read = sql<OutboxRow>`
-    SELECT id, environment_id, thread_id, text, queued_at, attachments_json, mentions_json
+    SELECT id, environment_id, thread_id, text, queued_at, attachments_json, mentions_json, agent
     FROM fork_colleague_outbox ORDER BY rowid
   `.pipe(Effect.map((rows) => rows.map(fromRow)));
   const ref = yield* SubscriptionRef.make(yield* read.pipe(Effect.orDie));
@@ -70,6 +72,7 @@ export const makeColleagueOutbox = Effect.gen(function* () {
 
   const queue = Effect.fn("ColleagueOutboxFork.queue")(function* (
     input: ColleagueQueueMessageInputFork,
+    agent = false,
   ) {
     const { threadId } = input;
     const fail = (operation: ColleagueStorageErrorFork["operation"]) => (cause: unknown) =>
@@ -84,8 +87,8 @@ export const makeColleagueOutbox = Effect.gen(function* () {
     );
     const attachmentsJson = attachmentsColumnFork(kept.attachments);
     yield* sql`
-      INSERT INTO fork_colleague_outbox (id, environment_id, thread_id, text, queued_at, attachments_json, mentions_json)
-      VALUES (${id}, ${input.environmentId}, ${threadId}, ${input.text}, ${queuedAt}, ${attachmentsJson}, ${input.mentionsFork === undefined ? null : mentionsJson})
+      INSERT INTO fork_colleague_outbox (id, environment_id, thread_id, text, queued_at, attachments_json, mentions_json, agent)
+      VALUES (${id}, ${input.environmentId}, ${threadId}, ${input.text}, ${queuedAt}, ${attachmentsJson}, ${input.mentionsFork === undefined ? null : mentionsJson}, ${agent ? 1 : null})
     `.pipe(
       Effect.onError(() => stored.removePaths(kept.claimedPaths)),
       Effect.mapError(fail("queue-message")),

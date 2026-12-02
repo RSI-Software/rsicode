@@ -901,6 +901,15 @@ it.effect("an agent reads a colleague it names, refused plainly where their serv
       // This harness serves no thread reads, so the host answers 404: a thread it will not show.
       const refused = yield* Effect.flip(sam.colleagues.threadOf({ colleague: "jo", threadId }));
       assert.strictEqual(refused._tag, "ColleagueThreadRefusedErrorFork");
+      // Where the user may not read, their agent may not send: nothing waits to go.
+      const unsent = yield* Effect.flip(
+        sam.colleagues.queueFromAgent({ colleague: "jo", threadId, text: "hello" }),
+      );
+      assert.strictEqual(unsent._tag, "ColleagueThreadRefusedErrorFork");
+      assert.deepStrictEqual(
+        yield* sam.colleagues.outbox.pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
+        [],
+      );
 
       // Jo revoked Sam, and a second Jo refuses: both are tried, and the revoke is the reason.
       const kim = yield* makeServer("kim", 3803);
@@ -1297,12 +1306,16 @@ it.effect("an offline colleague's queued messages keep order and files, and go t
       const texts = (colleagues: Server["colleagues"]) =>
         outbox(colleagues).pipe(Effect.map((queued) => queued.map(({ text }) => text)));
 
-      yield* sam.colleagues.queueMessage({
-        environmentId: host.environmentId,
-        threadId,
-        text: "first",
-        mentionsFork: [{ contextId: "host", subject: "host", name: "Owner" }],
-      });
+      // The agent's message goes out as its: the flag survives a restart.
+      yield* sam.colleagues.queueMessage(
+        {
+          environmentId: host.environmentId,
+          threadId,
+          text: "first",
+          mentionsFork: [{ contextId: "host", subject: "host", name: "Owner" }],
+        },
+        true,
+      );
       for (const text of ["second", "third", "fourth"]) {
         yield* sam.colleagues.queueMessage({
           environmentId: host.environmentId,
@@ -1333,6 +1346,10 @@ it.effect("an offline colleague's queued messages keep order and files, and go t
       assert.deepStrictEqual((yield* outbox(restarted))[0]!.mentionsFork, [
         { contextId: "host", subject: "host", name: "Owner" },
       ]);
+      assert.deepStrictEqual(
+        (yield* outbox(restarted)).map(({ agentFork }) => agentFork),
+        [true, undefined, undefined],
+      );
       assert.deepStrictEqual((yield* outbox(restarted))[1]!.attachments, third!.attachments);
       assert.deepStrictEqual(yield* onDisk(third!.attachments), [true]);
       assert.deepStrictEqual(
