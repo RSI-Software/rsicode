@@ -120,7 +120,10 @@ interface Server {
   readonly secrets: Map<string, Uint8Array>;
   /** Runs before each pairing code is recorded; a test holds it to interleave another call. */
   pairingGate: Effect.Effect<void>;
-  /** Runs before each secret write; a test holds it to stop a save just before it commits. */
+  /**
+   * Runs before each secret write or removal; a test holds it to stop a save just before it
+   * commits, or breaks a drop between its delete and its reload.
+   */
   secretGate: Effect.Effect<void>;
   /** Runs before each session revoke; a test fails it to break the auth store. */
   revokeGate: Effect.Effect<void, EnvironmentAuth.ServerAuthSessionRevocationError>;
@@ -286,7 +289,10 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
       Effect.suspend(() => server.secretGate).pipe(
         Effect.andThen(Effect.sync(() => void secrets.set(key, value))),
       ),
-    remove: (key) => Effect.sync(() => void secrets.delete(key)),
+    remove: (key) =>
+      Effect.suspend(() => server.secretGate).pipe(
+        Effect.andThen(Effect.sync(() => void secrets.delete(key))),
+      ),
   });
   const environment = Layer.mock(ServerEnvironment.ServerEnvironment)({
     getDescriptor: Effect.succeed({ environmentId, label: name } as never),
@@ -899,9 +905,20 @@ it.effect("a remote 401 never drops a machine; only its grant here going does", 
       yield* host.colleagues.pairClient({ subject: samApp.subject });
       assert.lengthOf(yield* host.colleagues.list, 1);
 
-      // Revoking the grant the host gave Sam's machine drops it; the last one ends Sam here.
-      yield* host.revoke(yield* grantIdOf(host, sam.environmentId));
-      yield* listsMachines(host, 0);
+      // The grant the host gave Sam's machine going drops it; the last one ends Sam here. The
+      // drop's reload fails after its delete, so the next sweep serves the table.
+      const grantId = yield* grantIdOf(host, sam.environmentId);
+      for (const [token, { sessionId }] of host.sessions) {
+        if (sessionId === grantId) host.sessions.delete(token);
+      }
+      host.secretGate =
+        host.sql`ALTER TABLE fork_colleagues RENAME COLUMN github_login TO away`.pipe(Effect.orDie);
+      yield* TestClock.adjust("5 minutes");
+      host.secretGate = Effect.void;
+      yield* host.sql`ALTER TABLE fork_colleagues RENAME COLUMN away TO github_login`;
+      assert.lengthOf(yield* host.colleagues.list, 1);
+      yield* TestClock.adjust("5 minutes");
+      assert.deepStrictEqual(yield* host.colleagues.list, []);
       assert.notInclude(subjectsOf(host), samApp.subject);
       assert.isFalse(host.shares.isShared(samApp.subject, "host-thread"));
       assert.isFalse(host.links.some((link) => link.subject === samApp.subject));

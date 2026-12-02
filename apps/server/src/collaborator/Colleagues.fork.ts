@@ -66,6 +66,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Fiber from "effect/Fiber";
 import * as Hex from "effect/encoding/Hex";
 import * as Layer from "effect/Layer";
@@ -812,9 +813,19 @@ const make = Effect.gen(function* () {
    * Only local facts drop a machine: the grant given to it is gone here. Callers hold `exclusive`.
    */
   const forgetLapsed = Effect.fn("ColleaguesFork.forgetLapsed")(function* () {
+    const rows = yield* readRows.pipe(storage({}));
+    // A reload that failed after its write left the served rows behind the table; the table wins.
+    const served = yield* SubscriptionRef.get(ref);
+    if (!Equal.equals(rows, served)) {
+      yield* reload();
+      const kept = new Set(rows.map((row) => row.environment_id));
+      yield* Effect.forEach(
+        served.filter((row) => !kept.has(row.environment_id)),
+        (row) => outbox.drop(row.environment_id),
+      );
+    }
     const sessions = yield* auth.listSessions().pipe(storage({}));
     const live = new Set<string>(sessions.map((session) => session.sessionId));
-    const rows = yield* readRows.pipe(storage({}));
     yield* Effect.forEach(
       rows.filter((row) => row.grant_session_id !== null && !live.has(row.grant_session_id)),
       dropMachine,
