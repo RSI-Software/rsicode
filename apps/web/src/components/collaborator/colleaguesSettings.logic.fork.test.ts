@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { colleagueListStatusFork } from "./colleaguesSettings.logic.fork";
+import {
+  colleagueListStatusFork,
+  colleagueSectionHiddenFork,
+} from "./colleaguesSettings.logic.fork";
 
 describe("colleagueListStatusFork", () => {
   it("never reads as empty or live while the list's machine is loading or away", () => {
@@ -18,5 +21,17 @@ describe("colleagueListStatusFork", () => {
     expect(colleagueListStatusFork({ phase: "connected", loaded: true, failed: false })).toBe(
       "ready",
     );
+  });
+});
+
+describe("colleagueSectionHiddenFork", () => {
+  it("shows the section until the server config says it keeps no colleagues", () => {
+    // Before: a cold connect hid the section, so "Loading colleagues…" never showed.
+    const hidden = (configKnown: boolean, served: boolean, readDenied = false) =>
+      colleagueSectionHiddenFork({ readDenied, configKnown, served });
+    expect(hidden(false, false)).toBe(false);
+    expect(hidden(true, false)).toBe(true);
+    expect(hidden(true, true)).toBe(false);
+    expect(hidden(false, false, true)).toBe(true);
   });
 });
