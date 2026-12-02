@@ -28,7 +28,7 @@ interface FixtureThread {
   /**
    * The user messages of `runId`, first one starting it; `sender` is a thread's agent,
    * `scheduled` a scheduled task's, `edited` a queued edit's, `wake` a provider wake's, `client`
-   * a threadless MCP client's.
+   * a threadless MCP client's, `handoff` a worktree handoff's continuation.
    */
   readonly messages: ReadonlyArray<
     | OrchestrationMessageContext
@@ -38,6 +38,7 @@ interface FixtureThread {
     | { readonly edited: true }
     | { readonly wake: true }
     | { readonly client: true }
+    | { readonly handoff: true }
   >;
   /** User messages of an earlier run, read only when every run is. */
   readonly earlier?: ReadonlyArray<OrchestrationMessageContext>;
@@ -64,7 +65,11 @@ const threadsOf = (fixtures: Record<ThreadId, FixtureThread>) => {
   });
   const messages = (id: ThreadId) =>
     (fixtures[id]?.messages ?? []).map((message, index) => ({
-      id: MessageId.make(`${id}-message-${index}`),
+      id: MessageId.make(
+        message !== undefined && "handoff" in message
+          ? "message:mcp:session-1:worktree-continuation:uuid-1"
+          : `${id}-message-${index}`,
+      ),
       runId,
       role: "user",
       createdAt: sent,
@@ -75,7 +80,7 @@ const threadsOf = (fixtures: Record<ThreadId, FixtureThread>) => {
           ? { createdBy: "user", scheduledTaskId: "task-1" }
           : message !== undefined && "wake" in message
             ? { createdBy: "agent", creationSource: "provider" }
-            : message !== undefined && "client" in message
+            : message !== undefined && ("client" in message || "handoff" in message)
               ? { createdBy: "agent", creationSource: "mcp" }
               : {
                   createdBy: "user",
@@ -238,5 +243,14 @@ it.effect("a wake acts for the host only when the host wrote every run of its th
     expect(yield* wake([collaborator])).toBe("capability_denied");
     // A threadless client's prompt is no wake: it may route a client's request through the host.
     expect(yield* asParent({ client: true })).toBe("capability_denied");
+  }),
+);
+
+it.effect("a worktree handoff's continuation keeps the rights of the run that handed off", () =>
+  Effect.gen(function* () {
+    const continued = (earlier: ReadonlyArray<OrchestrationMessageContext>) =>
+      markAs({ threadId: parentId }, { [parentId]: { messages: [{ handoff: true }], earlier } });
+    expect(yield* continued([])).toBe("allowed");
+    expect(yield* continued([collaborator])).toBe("capability_denied");
   }),
 );
