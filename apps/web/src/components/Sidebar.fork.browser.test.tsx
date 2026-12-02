@@ -286,13 +286,17 @@ it("a compact group card keeps its colleague cluster", async () => {
     ],
   });
   // A working member under a quiet parent stays in the inbox as a compact card.
-  await using screen = await renderSidebar({ working: "Alex's thread" });
-
-  const cluster = screen.card("Alex's thread").getByTestId("card-cluster");
-  await expect.element(cluster).toBeVisible();
+  {
+    await using screen = await renderSidebar({ working: "Alex's thread" });
+    await expect.element(screen.card("Alex's thread").getByTestId("card-cluster")).toBeVisible();
+  }
   // The cluster stands in for the provider icon, so hiding Provider hides it here too.
+  // The test setter notifies no subscriber, so the hidden layout needs a fresh render.
   withSettings(stack, { sidebarRowLayout: { hidden: ["agents"] } });
-  await expect.element(cluster).not.toBeInTheDocument();
+  await using screen = await renderSidebar({ working: "Alex's thread" });
+  const card = screen.card("Alex's thread");
+  await expect.element(card).toBeVisible();
+  expect(card.getByTestId("card-cluster").query()).toBeNull();
 });
 
 it("with Environment hidden, the cluster keeps its line under the title", async () => {
