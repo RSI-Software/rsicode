@@ -565,7 +565,7 @@ export function useCollaboratorChatFork(
       return sendMenu;
     },
     /** Nothing will load into a frozen thread this device never kept. */
-    syncPhase: noCopy ? { syncPhase: null } : {},
+    footerStatus: noCopy ? { footerStatus: null } : {},
     footer: (footer: ReactNode) =>
       thread == null || (!noCopy && waiting.length === 0 && outbox.queued.length === 0)
         ? {}
