@@ -39,20 +39,19 @@ const group = (projects: Project[]) =>
   })[0]!;
 
 describe("own checkouts in a project group", () => {
-  it("Unpin no longer sticks: a colleague's pin is not my group's pin", () => {
-    const theirsPinned = group([checkout(mine), checkout(colleague, { pinnedAt: at })]);
-    expect(theirsPinned.pinned).toBe(false);
-    expect(theirsPinned.memberProjects).toHaveLength(2);
-    expect(ownMembersFork(theirsPinned.memberProjects).map((m) => m.environmentId)).toEqual([mine]);
-  });
+  it("shows pin and archive as my checkouts have them, never a colleague's", () => {
+    const minePinned = group([
+      checkout(mine, { pinnedAt: at }),
+      checkout(colleague, { archivedAt: at }),
+    ]);
+    expect([minePinned.pinned, minePinned.archived]).toEqual([true, false]);
 
-  it("shows pin and archive as my checkouts have them", () => {
-    const minePinned = group([checkout(mine, { pinnedAt: at }), checkout(colleague)]);
-    expect(minePinned.pinned).toBe(true);
-
-    const mineArchived = group([checkout(mine, { archivedAt: at }), checkout(colleague)]);
-    expect(mineArchived.archived).toBe(true);
-    expect(group([checkout(mine), checkout(colleague, { archivedAt: at })]).archived).toBe(false);
+    const mineArchived = group([
+      checkout(mine, { archivedAt: at }),
+      checkout(colleague, { pinnedAt: at }),
+    ]);
+    expect([mineArchived.pinned, mineArchived.archived]).toEqual([false, true]);
+    expect(ownMembersFork(mineArchived.memberProjects).map((m) => m.environmentId)).toEqual([mine]);
   });
 
   it("reads a colleague-only group from their checkouts, but offers no Pin there", () => {
@@ -66,7 +65,7 @@ describe("own checkouts in a project group", () => {
   it("puts back only what a refused update changed", async () => {
     const writes: unknown[] = [];
     await restoreProjectGroupFork(
-      group([checkout(mine, { archivedAt: at })]).memberProjects,
+      [checkout(mine, { archivedAt: at })],
       { pinned: true },
       async (command) => void writes.push(command),
     );
