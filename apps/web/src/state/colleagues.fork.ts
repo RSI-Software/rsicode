@@ -62,8 +62,8 @@ export const colleagueAttachFailuresAtomFork = Atom.make<ReadonlyMap<Environment
 const CHOSEN_HOME_KEY = "t3code:colleague-home-fork";
 const ChosenHome = Schema.NullOr(EnvironmentId);
 const readChosenHome = () => readLocalStorageValue(CHOSEN_HOME_KEY, null, ChosenHome);
-// Follows writes from this window and other windows alike.
-const chosenHomeAtom = Atom.make((get) => {
+/** The machine picked to keep my colleagues on this device, if any; it follows other windows too. */
+export const chosenColleagueHomeAtomFork = Atom.make((get) => {
   if (typeof window !== "undefined") {
     get.addFinalizer(
       subscribeLocalStorageKey(CHOSEN_HOME_KEY, () => get.setSelf(readChosenHome())),
@@ -128,7 +128,7 @@ export const colleagueSaversAtomFork = Atom.make((get) => {
 /** The machine that saves new colleagues and holds the inbox; every keeper is attached. */
 export const colleagueHomeAtomFork = Atom.make((get) =>
   pickColleagueHomeFork({
-    chosen: get(chosenHomeAtom),
+    chosen: get(chosenColleagueHomeAtomFork),
     local: get(localEnvironmentIdAtom),
     keepers: get(colleagueSaversAtomFork),
   }),

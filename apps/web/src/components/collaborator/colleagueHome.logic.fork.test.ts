@@ -1,7 +1,11 @@
 import { EnvironmentId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { type ColleagueKeeperFork, pickColleagueHomeFork } from "./colleagueHome.logic.fork";
+import {
+  type ColleagueKeeperFork,
+  offersColleagueHomeFork,
+  pickColleagueHomeFork,
+} from "./colleagueHome.logic.fork";
 
 const desktop = EnvironmentId.make("desktop");
 const laptop = EnvironmentId.make("laptop");
@@ -83,5 +87,18 @@ describe("pickColleagueHomeFork", () => {
     expect(
       pickColleagueHomeFork({ chosen: null, local: null, keepers: keepers([[logan, "no"]]) }),
     ).toEqual({ kind: "none" });
+  });
+});
+
+describe("offersColleagueHomeFork", () => {
+  it("offers to pin the fallback while the chosen machine is away", () => {
+    // Before: the fallback hid Use this machine, so saves went back once the old choice returned.
+    const home = { kind: "home", environmentId: desktop } as const;
+    const offers = (chosen: EnvironmentId | null, environmentId: EnvironmentId) =>
+      offersColleagueHomeFork({ home, chosen, environmentId });
+    expect(offers(laptop, desktop)).toBe(true);
+    expect(offers(desktop, desktop)).toBe(false);
+    expect(offers(null, desktop)).toBe(false);
+    expect(offers(null, laptop)).toBe(true);
   });
 });

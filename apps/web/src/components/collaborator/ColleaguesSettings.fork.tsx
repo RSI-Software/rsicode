@@ -61,6 +61,7 @@ import { GitHubAccountRowFork } from "./GitHubAccountRow.fork";
 import { PersonAvatarFork } from "./PersonAvatar.fork";
 import {
   chooseColleagueHomeFork,
+  chosenColleagueHomeAtomFork,
   colleagueAttachFailuresAtomFork,
   colleagueHomeAtomFork,
   colleagueKeepersAtomFork,
@@ -68,7 +69,7 @@ import {
   colleaguesAtom,
   colleaguesServedFork,
 } from "~/state/colleagues.fork";
-import type { ColleagueHomeFork } from "./colleagueHome.logic.fork";
+import { offersColleagueHomeFork } from "./colleagueHome.logic.fork";
 import {
   colleagueListStatusFork,
   colleagueSectionHiddenFork,
@@ -503,11 +504,6 @@ function ColleagueRow(props: {
   );
 }
 
-const canKeepHere = (home: ColleagueHomeFork, environmentId: EnvironmentId) =>
-  home.kind === "choose"
-    ? home.options.includes(environmentId)
-    : home.kind === "home" && home.environmentId !== environmentId;
-
 /** Why the list cannot show now: its machine is off or unreachable, or its read failed. */
 function ColleagueListNotice(props: { readonly role: "status" | "alert"; readonly text: string }) {
   return (
@@ -528,8 +524,13 @@ function ColleagueListNotice(props: { readonly role: "status" | "alert"; readonl
 function ColleagueHomeRow(props: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const home = useAtomValue(colleagueHomeAtomFork);
+  const chosen = useAtomValue(chosenColleagueHomeAtomFork);
   const saves = useAtomValue(colleagueSaversAtomFork).get(props.environmentId);
-  if (saves !== "yes" || !canKeepHere(home, props.environmentId)) return null;
+  if (
+    saves !== "yes" ||
+    !offersColleagueHomeFork({ home, chosen, environmentId: props.environmentId })
+  )
+    return null;
   return (
     <SettingsRow
       title={gt("Save new colleagues here")}

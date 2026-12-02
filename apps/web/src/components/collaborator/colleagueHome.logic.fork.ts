@@ -35,3 +35,18 @@ export function pickColleagueHomeFork(input: {
   if (options.length === 1) return { kind: "home", environmentId: options[0]! };
   return options.length === 0 ? { kind: "none" } : { kind: "choose", options };
 }
+
+/**
+ * Whether Settings offers to save new colleagues on `environmentId` from now on: a fallback for an
+ * away choice is offered too, so it can stay once that choice returns.
+ */
+export const offersColleagueHomeFork = (input: {
+  readonly home: ColleagueHomeFork;
+  readonly chosen: EnvironmentId | null;
+  readonly environmentId: EnvironmentId;
+}) =>
+  input.home.kind === "choose"
+    ? input.home.options.includes(input.environmentId)
+    : input.home.kind === "home" &&
+      (input.home.environmentId !== input.environmentId ||
+        (input.chosen !== null && input.chosen !== input.environmentId));
