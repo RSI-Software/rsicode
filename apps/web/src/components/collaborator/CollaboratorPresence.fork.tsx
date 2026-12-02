@@ -1,7 +1,8 @@
-// Fork-only (colleague-collab): each other person's unsent draft, read-only, above a shared thread's
-// composer. Each side sends its draft while editing it; nobody edits another's. A team thread
-// nobody joined shows only who is typing.
-import { RegistryContext } from "@effect/atom-react";
+// Fork-only (colleague-collab): presence in shared threads. The open thread's composer reports
+// viewing and typing, and shows each other person's unsent draft, read-only, above it; a team
+// thread nobody joined shows only who is typing. One feed per environment says who views or
+// types in every thread, for the sidebar.
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   createEnvironmentRpcCommand,
@@ -10,12 +11,15 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   type CollaboratorDraftFork,
+  type CollaboratorParticipantFork,
   type CollaboratorTypistFork,
   type EnvironmentId,
   type OrchestrationV2ThreadShell,
   type ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
+import * as Stream from "effect/Stream";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, useGT, useMessages } from "gt-react";
 import { useContext, useEffect, useRef } from "react";
 
@@ -44,6 +48,38 @@ export const typingSubscription = createEnvironmentRpcSubscriptionAtomFamily(
   },
 );
 
+const presenceSubscription = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
+  label: "environment-data:collaborator:presence",
+  tag: WS_METHODS.collaboratorSubscribePresenceFork,
+  transform: Stream.map(
+    (feed) => new Map(feed.map(({ threadId, people }) => [threadId, people] as const)),
+  ),
+});
+
+const NO_PEOPLE: ReadonlyArray<CollaboratorParticipantFork> = [];
+const NO_PEOPLE_ATOM = Atom.make(NO_PEOPLE);
+
+// One atom per thread, so a change in one thread re-renders only the cards that read it.
+const threadPresenceAtom = Atom.family((key: string) => {
+  const [environmentId, threadId] = JSON.parse(key) as [EnvironmentId, ThreadId];
+  return Atom.make((get) => {
+    const feed = get(presenceSubscription({ environmentId, input: {} }));
+    return AsyncResult.isSuccess(feed) ? (feed.value.get(threadId) ?? NO_PEOPLE) : NO_PEOPLE;
+  }).pipe(Atom.withEquality((a, b) => JSON.stringify(a) === JSON.stringify(b)));
+});
+
+/**
+ * @public Every other participant in the thread and whether they view, type or are away; one
+ * feed per environment, re-sent only when someone's state changes. Excludes the viewer.
+ */
+export function useThreadPresenceFork(environmentId: EnvironmentId, threadId: ThreadId) {
+  const served =
+    useServerConfigs().get(environmentId)?.environment?.capabilities.collaboratorsFork === true;
+  return useAtomValue(
+    served ? threadPresenceAtom(JSON.stringify([environmentId, threadId])) : NO_PEOPLE_ATOM,
+  );
+}
+
 const setTypingCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "share typing",
   tag: WS_METHODS.collaboratorSetTypingFork,
@@ -61,6 +97,15 @@ export const HOST_KEY = "";
 const THROTTLE_MS = 250;
 // The server forgets a typist after five seconds without one, so a paused draft stays shown.
 const KEEPALIVE_MS = 2_000;
+// The server forgets a viewer after 45 seconds without one.
+const VIEWING_KEEPALIVE_MS = 20_000;
+// Someone who leaves the window open untouched this long is away.
+const IDLE_MS = 120_000;
+const ACTIVITY_EVENTS = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
+
+/** Viewing: the thread is open in a visible, focused window used within `IDLE_MS`. */
+const viewingNow = (activeAt: number) =>
+  document.visibilityState === "visible" && document.hasFocus() && Date.now() - activeAt < IDLE_MS;
 
 interface TypingThread {
   readonly environmentId: EnvironmentId;
@@ -72,7 +117,7 @@ interface TypingThread {
 export const typingServedFork = (access: OrchestrationV2ThreadShell["collaboratorFork"]) =>
   access !== "frozen" && access !== "read";
 
-/** One idle subscription per open thread; heartbeats only while the server says someone sees it. */
+/** One subscription per open thread; heartbeats only while the server says someone sees it. */
 export function CollaboratorTypingFork({
   thread,
   draftTarget,
@@ -81,7 +126,7 @@ export function CollaboratorTypingFork({
   readonly draftTarget: ComposerThreadTarget;
 }) {
   const served =
-    useServerConfigs().get(thread.environmentId)?.environment.capabilities.collaboratorsFork ===
+    useServerConfigs().get(thread.environmentId)?.environment?.capabilities.collaboratorsFork ===
     true;
   return served && typingServedFork(thread.collaboratorFork) ? (
     <ThreadTyping
@@ -111,14 +156,14 @@ function ThreadTyping({
   // Survives the restart when someone joins, so a draft being written shows at once.
   const editedAtRef = useRef(Number.NEGATIVE_INFINITY);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sends the draft from the store outside React, so keystrokes never re-render; unsharing or unmount stops
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sends presence and the draft from outside React, so keystrokes never re-render; unsharing or unmount stops
   useEffect(() => {
     if (seen === null) return;
     const target = editDraftId ?? scopeThreadRef(environmentId, threadId);
     const readDraft = () => useComposerDraftStore.getState().getComposerDraft(target);
     // This composer's own slot, so a person's other devices never replace or stop its draft.
     const device = randomUUID();
-    const send = (input: { typing: boolean; draft?: CollaboratorDraftFork }) =>
+    const send = (input: { typing: boolean; viewing?: boolean; draft?: CollaboratorDraftFork }) =>
       runAtomCommand(
         registry,
         setTypingCommand,
@@ -128,6 +173,9 @@ function ThreadTyping({
     let source = readDraft();
     // Whether the server holds this draft, so emptying it must say so.
     let open = false;
+    let activeAt = Date.now();
+    // Whether the server holds this composer as viewing.
+    let viewing = false;
     let sentAt = Number.NEGATIVE_INFINITY;
     let sending = false;
     let pending = false;
@@ -157,19 +205,26 @@ function ThreadTyping({
         seen === "draft" || active === null || active.text !== "" || active.chips.length > 0
           ? active
           : null;
-      if (draft === null && !open) return;
+      const nowViewing = viewingNow(activeAt);
+      if (draft === null && !open && !nowViewing && !viewing) return;
       open = draft !== null;
+      viewing = nowViewing;
       sending = true;
       sentAt = Date.now();
-      const input = seen === "draft" && draft !== null ? { typing: true, draft } : { typing: open };
+      const input =
+        seen === "draft" && draft !== null
+          ? { typing: true, viewing, draft }
+          : { typing: open, viewing };
       void send(input).then(() => {
         sending = false;
         if (closed) return;
         if (pending) {
           pending = false;
           flushAfter(throttled());
-        } else if (open) {
-          flushAfter(KEEPALIVE_MS);
+        } else if (open || viewing) {
+          // Wakes at the idle deadline too, so going idle reads as away on time.
+          const idleIn = viewing ? Math.max(0, activeAt + IDLE_MS - Date.now()) : Infinity;
+          flushAfter(Math.min(open ? KEEPALIVE_MS : VIEWING_KEEPALIVE_MS, idleIn));
         }
       });
     };
@@ -180,13 +235,30 @@ function ThreadTyping({
       editedAtRef.current = Date.now();
       flushAfter(throttled());
     });
+    // Only a change between viewing and away sends at once; the keepalive renews the rest.
+    const recheck = () => {
+      if (viewingNow(activeAt) !== viewing) flushAfter(throttled());
+    };
+    const onActivity = () => {
+      activeAt = Date.now();
+      recheck();
+    };
+    for (const type of ACTIVITY_EVENTS)
+      window.addEventListener(type, onActivity, { passive: true });
+    window.addEventListener("focus", recheck);
+    window.addEventListener("blur", recheck);
+    document.addEventListener("visibilitychange", recheck);
     // A draft already open, as after a reload, shares its citations without waiting for an edit.
     flush();
     return () => {
       closed = true;
       clearTimeout(timer);
       unsubscribe();
-      if (open) void send({ typing: false });
+      for (const type of ACTIVITY_EVENTS) window.removeEventListener(type, onActivity);
+      window.removeEventListener("focus", recheck);
+      window.removeEventListener("blur", recheck);
+      document.removeEventListener("visibilitychange", recheck);
+      if (open || viewing) void send({ typing: false });
     };
   }, [registry, environmentId, threadId, editDraftId, seen]);
 
