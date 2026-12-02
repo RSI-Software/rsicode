@@ -223,7 +223,10 @@ const networkClient = HttpClient.make((request) => {
   }
   const session = server.sessions.get(token);
   if (session === undefined) return json(request, new Response(null, { status: 401 }));
-  const answer: Effect.Effect<object | undefined, ColleagueErrorFork> =
+  const answer: Effect.Effect<
+    object | undefined,
+    ColleagueErrorFork | Colleagues.ColleagueProbeFailedErrorFork
+  > =
     url.pathname === COLLEAGUE_PAIR_CLIENT_ROUTE_FORK
       ? server.colleagues.issueClientPairing({
           ...session,
