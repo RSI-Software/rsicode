@@ -40,6 +40,8 @@ const FORK_COLUMNS: ReadonlyArray<{
   { table: "fork_colleague_invites", column: "environment_id", definition: "TEXT" },
   // The subject a colleague machine's grant names this side by there; null for older rows.
   { table: "fork_colleagues", column: "their_subject", definition: "TEXT" },
+  // 1 when the user's agent queued it, so it goes out as theirs; null for the user's own.
+  { table: "fork_colleague_outbox", column: "agent", definition: "INTEGER" },
 ];
 
 // Saved colleagues (colleague-collab), one row per machine: a subject repeats for each machine of
