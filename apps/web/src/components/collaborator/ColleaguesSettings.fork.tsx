@@ -12,7 +12,6 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthAccessReadScope,
-  AuthAccessWriteScope,
   type AuthClientSession,
   AuthSettingsWriteScope,
   type ColleagueFork,
@@ -43,6 +42,7 @@ import { useProjects, useQuietThreadShell, useServerConfigs } from "~/state/enti
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentQuery } from "~/state/query";
 import {
+  environmentSession,
   readPreparedConnection,
   useEnvironmentScope,
   useEnvironmentScopeDenied,
@@ -61,6 +61,7 @@ import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
 import { GitHubAccountRowFork } from "./GitHubAccountRow.fork";
 import { PersonAvatarFork } from "./PersonAvatar.fork";
 import {
+  canSaveColleaguesFork,
   chooseColleagueHomeFork,
   colleagueAttachFailuresAtomFork,
   colleagueHomeAtomFork,
@@ -525,8 +526,12 @@ function ColleagueListNotice(props: { readonly role: "status" | "alert"; readonl
 function ColleagueHomeRow(props: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const home = useAtomValue(colleagueHomeAtomFork);
-  const canWrite = useEnvironmentScope(props.environmentId, AuthAccessWriteScope);
-  if (!canWrite || !canKeepHere(home, props.environmentId)) return null;
+  const keeps = useAtomValue(colleagueKeepersAtomFork).get(props.environmentId);
+  const canSave = useAtomValue(
+    environmentSession.sessionStateAtom(props.environmentId),
+    canSaveColleaguesFork,
+  );
+  if (keeps !== "yes" || !canSave || !canKeepHere(home, props.environmentId)) return null;
   return (
     <SettingsRow
       title={gt("Save new colleagues here")}
@@ -576,8 +581,9 @@ export function ColleaguesSettingsFork(props: {
   });
   // A machine never reached this run has no config yet: say why only if it is not reachable.
   const unknown = !configs.has(props.environmentId) && status === "unreachable";
-  // With Local off, access can default to a colleague's machine; still say why none of mine shows.
-  if (readDenied && home.kind === "none")
+  const hidden = readDenied || !(served || unknown);
+  // With Local off, access can default to a colleague's or stock machine; still say why none shows.
+  if (hidden && home.kind === "none")
     return (
       <SettingsSection {...searchableSetting("colleagues")}>
         <ColleagueListNotice
@@ -588,7 +594,7 @@ export function ColleaguesSettingsFork(props: {
         />
       </SettingsSection>
     );
-  if (readDenied || !(served || unknown) || environment === null) return null;
+  if (hidden || environment === null) return null;
   const colleagues = list.data ?? [];
   const sessions = access.data?.type === "snapshot" ? access.data.payload.clientSessions : null;
   return (
