@@ -22829,5 +22829,30 @@
   "c8b0051538df22c3": "Utiliser ce compte",
   "eb0ccd7dfd7cabc6": "Connectez-vous d'abord à GitHub avec gh.",
   "0ec6f6043ed0e233": ["Hébergé par ", ["name"]],
-  "e516791741ce5e80": ["sur la machine ", ["machine"], " de ", ["name"]]
+  "e516791741ce5e80": ["sur la machine ", ["machine"], " de ", ["name"]],
+  "da45823b2a30c060": "Quelle machine garde ce collègue ?",
+  "90f05080bac39d7d": "Plusieurs de tes machines peuvent garder des collègues. Les nouveaux sont enregistrés sur celle que tu choisis.",
+  "851798a4c85015c2": "Vérification",
+  "946ade4965446f01": "Se connecter aux collègues demande un accès complet à cette machine.",
+  "f89e9068d31035b0": "Cette app ne peut pas joindre cette machine ni lire ses collègues.",
+  "6a80f3a09295fb1c": "Enregistrer les nouveaux collègues ici",
+  "ca9c4901e760bdfd": "Les nouveaux collègues et ta boîte des collègues utilisent une de tes machines.",
+  "239cc55d0f32eb63": "Utiliser cette machine",
+  "f991d7ef25b2894b": "Chargement des collègues…",
+  "b148d7136141f428": "Aucune de tes machines qui garde des collègues n'est connectée. Connectes-en une avec un accès complet.",
+  "0c27ae59d8fb5e92": [
+    "Impossible de joindre ",
+    ["machine"],
+    " (",
+    ["status"],
+    "). Les liens avec les collègues s'affichent dès qu'elle se connecte."
+  ],
+  "966b07111e100d1a": [
+    ["machine"],
+    " est désactivée dans Environnements. Les liens avec les collègues s'affichent dès que vous l'activez."
+  ],
+  "375503bb9855e7d5": ["Impossible de charger vos collègues : ", ["error"]],
+  "272ea2df723bf64f": "Choisis une machine qui les garde, puis réessaie.",
+  "a333a601374a1a11": "Tes machines n'ont pas répondu à temps.",
+  "e4f371d8f09c18d0": "Enregistrer des collègues demande un accès complet à ta machine."
 }
