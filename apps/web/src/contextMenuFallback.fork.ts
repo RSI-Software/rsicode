@@ -28,4 +28,10 @@ export const forkIconPaths: Record<
     { tag: "path", attrs: { d: "M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9" } },
     { tag: "path", attrs: { d: "M12 12v3" } },
   ],
+  // Lucide `log-out`: the glyph for Leave thread.
+  "log-out": [
+    { tag: "path", attrs: { d: "m16 17 5-5-5-5" } },
+    { tag: "path", attrs: { d: "M21 12H9" } },
+    { tag: "path", attrs: { d: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" } },
+  ],
 };
