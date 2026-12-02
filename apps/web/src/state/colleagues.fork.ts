@@ -195,6 +195,11 @@ export const colleaguePeopleAtomFork = Atom.make((get) =>
 ).pipe(Atom.withLabel("colleague-people"));
 provideColleaguePeopleFork(colleaguePeopleAtomFork);
 
+/** Every colleague machine, one list per people list, so a failed attach waits for a change. */
+export const colleagueMachinesAtomFork = Atom.make((get) =>
+  get(colleaguePeopleAtomFork).flatMap((person) => person.machines),
+).pipe(Atom.withLabel("colleague-machines"));
+
 /** Each colleague machine mapped to an entry, as a map kept stable while its entries hold. */
 const peopleMap = <K, V>(
   entries: (person: ColleaguePersonFork) => ReadonlyArray<readonly [K, V]>,
