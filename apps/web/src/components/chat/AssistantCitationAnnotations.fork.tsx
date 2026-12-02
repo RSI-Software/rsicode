@@ -515,7 +515,7 @@ function AnnotationMarker({
     if (!isOpen) actionsRef.current?.close();
   }, [isOpen]);
   const { citation, draftNumber, key, hue } = annotation;
-  const owner = annotation.owner === HOST_KEY ? gt("Host") : annotation.owner;
+  const owner = annotation.owner === HOST_KEY ? gt`Host` : annotation.owner;
   const isDraft = draftNumber !== null;
   // Only your own draft's citations edit; everyone else's are read-only.
   const editable = isDraft && owner === null;
@@ -538,12 +538,10 @@ function AnnotationMarker({
         closeDelay={140}
         aria-label={
           editable
-            ? gt("Edit citation comment")
+            ? gt`Edit citation comment`
             : owner !== null
-              ? gt("Cited by {name}", { name: owner })
-              : gt("View cited assistant text: {label}", {
-                  label: assistantCitationLabel(citation),
-                })
+              ? gt`Cited by ${{ name: owner }}`
+              : gt`View cited assistant text: ${{ label: assistantCitationLabel(citation) }}`
         }
         render={
           <button
@@ -608,7 +606,7 @@ function AnnotationMarker({
                     aria-hidden="true"
                     className="size-2 shrink-0 rounded-full bg-(--annotation-peer)"
                   />
-                  {gt("Cited by {name}", { name: owner })}
+                  {gt`Cited by ${{ name: owner }}`}
                 </p>
               ) : null}
               {comment || editable ? (
@@ -619,7 +617,7 @@ function AnnotationMarker({
                   )}
                   dir="auto"
                 >
-                  {comment || gt("Add a comment")}
+                  {comment || gt`Add a comment`}
                 </p>
               ) : null}
             </div>
@@ -628,7 +626,7 @@ function AnnotationMarker({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  aria-label={gt("Edit citation comment")}
+                  aria-label={gt`Edit citation comment`}
                   onClick={() => {
                     onOpenChange({ key, editing: true, fromText: false });
                     requestAnimationFrame(() => inputRef.current?.focus());
@@ -639,7 +637,7 @@ function AnnotationMarker({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  aria-label={gt("Remove {name}", { name: assistantCitationLabel(citation) })}
+                  aria-label={gt`Remove ${{ name: assistantCitationLabel(citation) }}`}
                   onClick={onRemove}
                 >
                   <Trash2Icon aria-hidden="true" />

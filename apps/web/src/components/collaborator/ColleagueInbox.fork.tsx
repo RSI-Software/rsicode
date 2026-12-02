@@ -139,9 +139,9 @@ export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueI
   const browse = useAtomSet(colleagueInboxAtom);
   if (!inbox.sharedAvailable) return null;
   const items: Record<string, string> = {
-    mine: gt("My inbox"),
-    shared: gt("Shared"),
-    all: gt("All"),
+    mine: gt`My inbox`,
+    shared: gt`Shared`,
+    all: gt`All`,
     ...Object.fromEntries(
       inbox.colleagues.map((colleague) => [colleague.environmentId, colleague.name]),
     ),
@@ -167,7 +167,7 @@ export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueI
         <SelectTrigger
           size="sm"
           variant="ghost"
-          aria-label={gt("Switch inbox")}
+          aria-label={gt`Switch inbox`}
           className="w-full justify-start"
         >
           <SelectValue>{(value: string) => label(value)}</SelectValue>
@@ -180,7 +180,7 @@ export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueI
             <>
               <Separator className="my-1" />
               <SelectGroup>
-                <SelectGroupLabel>{gt("Colleagues")}</SelectGroupLabel>
+                <SelectGroupLabel>{gt`Colleagues`}</SelectGroupLabel>
                 {inbox.colleagues.map((colleague) => option(colleague.environmentId))}
               </SelectGroup>
             </>

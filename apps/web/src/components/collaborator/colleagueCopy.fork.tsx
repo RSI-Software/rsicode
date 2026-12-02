@@ -169,11 +169,11 @@ export function useColleagueOfflineBannerFork(
       item.id === `environment-unavailable:${environmentId}`
         ? {
             ...item,
-            title: gt("{environment} is offline", { environment: host }),
+            title: gt`${{ environment: host }} is offline`,
             description:
               time === null
-                ? gt("You are reading your copy of this thread.")
-                : gt("You are reading your copy, last synced {time}.", { time }),
+                ? gt`You are reading your copy of this thread.`
+                : gt`You are reading your copy, last synced ${{ time }}.`,
           }
         : item,
     );
