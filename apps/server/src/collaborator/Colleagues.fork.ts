@@ -915,8 +915,8 @@ const make = Effect.gen(function* () {
   );
 
   /**
-   * Keeps the name a colleague goes by, and the person the machine holding grant `speaker` says it
-   * belongs to. Callers hold `exclusive`.
+   * Keeps the name a colleague goes by, and the person the machine holding grant `speaker`, or the
+   * `told` machine answering this server's call, says it belongs to. Callers hold `exclusive`.
    */
   const applyName = Effect.fn("ColleaguesFork.applyName")(function* (
     subject: string,
@@ -928,9 +928,13 @@ const make = Effect.gen(function* () {
     const rows = yield* rowsOf(subject);
     const renamed = name !== undefined && rows.some((row) => row.name !== name);
     const machine =
-      person === undefined || speaker === undefined
+      person === undefined
         ? undefined
-        : rows.find((row) => row.grant_session_id === speaker && row.person_id !== person);
+        : speaker !== undefined
+          ? rows.find((row) => row.grant_session_id === speaker && row.person_id !== person)
+          : told !== undefined && told.person_id !== person
+            ? told
+            : undefined;
     if (renamed) {
       yield* sql`UPDATE fork_colleagues SET name = ${name} WHERE subject = ${subject}`.pipe(
         Effect.mapError(
@@ -941,8 +945,9 @@ const make = Effect.gen(function* () {
       yield* shares.rename(subject, name);
     }
     if (machine !== undefined) {
+      // Only while that machine's row still holds the same grant: a save since replaced it.
       yield* sql`UPDATE fork_colleagues SET person_id = ${person}
-        WHERE environment_id = ${machine.environment_id}`.pipe(
+        WHERE environment_id = ${machine.environment_id} AND secret_name = ${machine.secret_name}`.pipe(
         storage({ environmentId: machine.environment_id }),
       );
     }
