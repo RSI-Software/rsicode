@@ -12,6 +12,7 @@ import {
   CollaboratorMessageDeliveryErrorFork,
   type CollaboratorMessageErrorFork,
   type CollaboratorMessageFork,
+  type CollaboratorPresenceFeedFork,
   type CollaboratorResolveMessageInputFork,
   type CollaboratorSetJoinedInputFork,
   type CollaboratorSetTypingInputFork,
@@ -52,7 +53,7 @@ import {
   makeCollaboratorMessages,
 } from "./CollaboratorMessages.fork.ts";
 import { makeCollaboratorArtifacts } from "./CollaboratorArtifacts.fork.ts";
-import { makeCollaboratorTyping } from "./CollaboratorTyping.fork.ts";
+import { HOST_SUBJECT, makeCollaboratorPresence } from "./CollaboratorPresence.fork.ts";
 import { isCollaboratorSubject } from "./collaboratorSubject.fork.ts";
 import { makeOwnNameFork } from "./ownName.fork.ts";
 import {
@@ -62,8 +63,8 @@ import {
 import { makeCollaboratorMentions } from "./CollaboratorMentions.fork.ts";
 import { makeTeamThreads } from "./TeamThreads.fork.ts";
 
-// Every host session types as one typist, so a host never sees their own other device.
-const HOST_TYPIST: CollaboratorTypistFork = { subject: "host" };
+// Every host session is one person, so a host never sees their own other device.
+const HOST_TYPIST: CollaboratorTypistFork = { subject: HOST_SUBJECT };
 
 type Shares = ReadonlyMap<string, CollaboratorShare>;
 type Service = CollaboratorSharesFork["Service"];
@@ -233,6 +234,7 @@ const {
   collaboratorSetJoinedFork: SET_JOINED,
   collaboratorSetTypingFork: SET_TYPING,
   collaboratorSubscribeTypingFork: TYPING,
+  collaboratorSubscribePresenceFork: PRESENCE,
 } = WS_METHODS;
 
 type MessageError = CollaboratorMessageErrorFork | EnvironmentAuthorizationError;
@@ -261,14 +263,18 @@ export interface CollaboratorMessageHandlersFork {
   ) => Effect.Effect<void, CollaboratorShareErrorFork | EnvironmentAuthorizationError>;
 }
 
-/** The typing RPCs, answered per session: `null` is the host. */
+/** The presence RPCs, answered per session: `null` is the host. */
 export interface CollaboratorTypingHandlersFork {
   readonly [SET_TYPING]: (
     input: CollaboratorSetTypingInputFork,
   ) => Effect.Effect<void, EnvironmentAuthorizationError>;
   readonly [TYPING]: (input: {
-    readonly threadId: string;
+    readonly threadId: ThreadId;
   }) => Stream.Stream<CollaboratorTypingStateFork, EnvironmentAuthorizationError>;
+  readonly [PRESENCE]: () => Stream.Stream<
+    CollaboratorPresenceFeedFork,
+    EnvironmentAuthorizationError
+  >;
 }
 
 // `options: never` accepts each upstream handler whatever its RPC options type.
@@ -425,6 +431,7 @@ const COLLABORATOR_OPEN_RPCS: ReadonlySet<string> = new Set([
   THREAD,
   MESSAGES,
   MENTIONS,
+  PRESENCE,
   // Accepting a colleague invite saves the host; `ColleaguesFork.save` refuses any other caller.
   WS_METHODS.colleagueSaveFork,
 ]);
@@ -497,7 +504,7 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
     [...current().values()]
       .filter((share) => share.threadIds.has(threadId))
       .map((share) => share.name);
-  const typing = yield* makeCollaboratorTyping;
+  const presence = yield* makeCollaboratorPresence;
   const teamThreads = yield* makeTeamThreads;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const ownName = yield* makeOwnNameFork;
@@ -751,7 +758,7 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
         Effect.andThen(state.leave(subject, threadId)),
       ),
     );
-    yield* typing.drop(threadId, subject);
+    yield* presence.drop(threadId, subject);
   });
 
   const collaboratorMessageHandlers = (subject: string): CollaboratorMessageHandlersFork => ({
@@ -797,15 +804,51 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
       Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),
     );
 
+  /** Each visible shared thread's people by subject: the host, and everyone it is shared with. */
+  const sharedPeople = (shares: Shares, visible: (threadId: string) => boolean) => {
+    const threads = new Map<ThreadId, Map<string, string | undefined>>();
+    for (const [subject, share] of shares) {
+      for (const id of share.threadIds.keys()) {
+        if (!visible(id)) continue;
+        // Share maps key by the `ThreadId` each share was made with.
+        const threadId = id as ThreadId;
+        const people = threads.get(threadId) ?? new Map([[HOST_SUBJECT, undefined]]);
+        people.set(subject, share.name);
+        threads.set(threadId, people);
+      }
+    }
+    return threads;
+  };
+  const presenceFeed = (
+    viewer: string,
+    touches: Stream.Stream<readonly [Shares, unknown]>,
+    visible: (shares: Shares) => (threadId: string) => boolean,
+    reads: (threadId: ThreadId) => Effect.Effect<boolean>,
+  ) =>
+    presence.feed(
+      viewer,
+      touches.pipe(
+        Stream.mapEffect(([shares]) =>
+          Effect.map(hostName, (name) => ({
+            participants: sharedPeople(shares, visible(shares)),
+            hostName: name,
+          })),
+        ),
+      ),
+      reads,
+    );
+
   const typingHandlers: Service["typingHandlers"] = (subject) => {
     if (subject === null || !isCollaboratorSubject(subject)) {
       return {
-        [SET_TYPING]: ({ threadId, typing: on, ...writing }) => {
+        [SET_TYPING]: ({ threadId, typing: on, viewing, ...writing }) => {
           const typist = { ...HOST_TYPIST, ...writing };
-          return on ? typing.start(threadId, typist) : typing.stop(threadId, typist);
+          return on || viewing === true
+            ? presence.set(threadId, typist, { typing: on, viewing: viewing === true })
+            : presence.stop(threadId, typist);
         },
         [TYPING]: ({ threadId }) =>
-          typing.state(
+          presence.state(
             threadId,
             HOST_TYPIST.subject,
             typingContext(
@@ -820,28 +863,42 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
               () => undefined,
             ),
           ),
+        // The host reads every thread; a colleague present on a team thread shows too.
+        [PRESENCE]: () =>
+          presenceFeed(
+            HOST_SUBJECT,
+            accessTouched,
+            () => () => true,
+            () => Effect.succeed(true),
+          ),
       };
     }
     return {
       // Untraced: a composer heartbeat, every 2s per typist; a span each would flood traces.
-      [SET_TYPING]: Effect.fnUntraced(function* ({ threadId, typing: on, draft, ...slot }) {
-        if (!on) return yield* typing.stop(threadId, { subject, ...slot });
+      [SET_TYPING]: Effect.fnUntraced(function* ({
+        threadId,
+        typing: on,
+        viewing,
+        draft,
+        ...slot
+      }) {
+        if (!on && viewing !== true) return yield* presence.stop(threadId, { subject, ...slot });
+        const state = { typing: on, viewing: viewing === true };
         const share = current().get(subject);
         if (share?.threadIds.has(threadId)) {
-          return yield* typing.start(threadId, {
-            subject,
-            name: share.name,
-            ...slot,
-            ...(draft === undefined ? {} : { draft }),
-          });
+          return yield* presence.set(
+            threadId,
+            { subject, name: share.name, ...slot, ...(draft === undefined ? {} : { draft }) },
+            state,
+          );
         }
-        // Team access shows only that they type; their draft waits until they join.
+        // Team access shows only that they are there; their draft waits until they join.
         const name = yield* teamThreads.colleagueName(subject, threadId);
         if (name === undefined) return yield* notShared(AuthOrchestrationOperateScope);
-        yield* typing.start(threadId, { subject, name, ...slot });
+        yield* presence.set(threadId, { subject, name, ...slot }, state);
       }),
       [TYPING]: ({ threadId }) =>
-        typing.state(
+        presence.state(
           threadId,
           subject,
           typingContext(
@@ -853,6 +910,14 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
               ),
             (shares) => shares.get(subject)?.name,
           ),
+        ),
+      // Only the threads shared with them; on a team thread, whoever is present.
+      [PRESENCE]: () =>
+        presenceFeed(
+          subject,
+          Stream.zipLatest(changes, teamMarks(subject)),
+          (shares) => (threadId) => shares.get(subject)?.threadIds.has(threadId) === true,
+          (threadId) => canRead(subject, threadId),
         ),
     };
   };
@@ -1055,7 +1120,7 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
         Effect.andThen(persist),
       ),
     );
-    yield* typing.drop(threadId, subject);
+    yield* presence.drop(threadId, subject);
   });
 
   return {

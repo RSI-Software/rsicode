@@ -25,7 +25,7 @@ import type { TimelineEntry } from "../../session-logic";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { useCollaboratorCitationsFork } from "../collaborator/CollaboratorChat.fork";
-import { HOST_KEY } from "../collaborator/CollaboratorTyping.fork";
+import { HOST_KEY } from "../collaborator/CollaboratorPresence.fork";
 import { AssistantCitationCommentEditor } from "./AssistantCitationCommentEditor";
 import {
   layOutMarkerLine,
