@@ -440,7 +440,8 @@ export const makeCollaboratorMessages = Effect.fn("makeCollaboratorMessages")(fu
 
   /**
    * A merged duplicate's messages go to the subject it merged into. Outside the lock: its caller's
-   * transaction holds the database, which a locked submit may be waiting for.
+   * transaction holds the database, which a locked submit may be waiting for. Untraced: the
+   * caller's `CollaboratorSharesFork.mergeSubject` span covers it.
    */
   const move = Effect.fnUntraced(function* (from: string, to: string) {
     yield* sql`UPDATE fork_collaborator_messages SET subject = ${to} WHERE subject = ${from}`;
