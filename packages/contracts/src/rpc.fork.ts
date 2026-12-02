@@ -124,6 +124,7 @@ import {
   CollaboratorReadMentionInputFork,
   CollaboratorMessageErrorFork,
   CollaboratorMessageFork,
+  CollaboratorPresenceFeedFork,
   CollaboratorResolveMessageInputFork,
   CollaboratorSetAccessInputFork,
   CollaboratorSetJoinedInputFork,
@@ -175,6 +176,7 @@ export const collaboratorRpcFork = {
     collaboratorResolveMessageFork: "collaborator.resolveMessageFork",
     collaboratorSetTypingFork: "collaborator.setTypingFork",
     collaboratorSubscribeTypingFork: "collaborator.subscribeTypingFork",
+    collaboratorSubscribePresenceFork: "collaborator.subscribePresenceFork",
     colleagueInviteFork: "colleague.inviteFork",
     colleagueInviteLinkFork: "colleague.inviteLinkFork",
     colleagueSaveFork: "colleague.saveFork",
@@ -258,6 +260,13 @@ export const collaboratorRpcFork = {
     Rpc.make("collaborator.subscribeTypingFork", {
       payload: Schema.Struct({ threadId: ThreadId }),
       success: CollaboratorTypingStateFork,
+      error: EnvironmentAuthorizationError,
+      stream: true,
+    }),
+    // Who views or types in every thread this session reads, for the sidebar; drafts stay above.
+    Rpc.make("collaborator.subscribePresenceFork", {
+      payload: Schema.Struct({}),
+      success: CollaboratorPresenceFeedFork,
       error: EnvironmentAuthorizationError,
       stream: true,
     }),

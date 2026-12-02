@@ -90,7 +90,7 @@ import {
   HOST_KEY,
   typingServedFork,
   typingSubscription,
-} from "./CollaboratorTyping.fork";
+} from "./CollaboratorPresence.fork";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
 import { FrozenNoCopyFork, useFrozenWithoutCopyFork } from "./FrozenNoCopy.fork";
 import {
