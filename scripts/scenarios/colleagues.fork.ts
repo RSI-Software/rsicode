@@ -229,7 +229,8 @@ export async function makeColleaguesFork(
         },
       });
       const asInvited = yield* rpcClientAsFork(target, session.access_token);
-      const grant = yield* own["colleague.inviteFork"]({
+      // Step 1's grant id stays with this side's server, as the app keeps it.
+      const { grantId, ...grant } = yield* own["colleague.inviteFork"]({
         environmentId: EnvironmentId.make(yield* environmentId(target)),
         name: sharer.name,
         linkBaseUrl: accepter.origin,
@@ -248,6 +249,7 @@ export async function makeColleaguesFork(
         subject: grant.subject,
         name: saved.name ?? sharer.name,
         grant: saved,
+        ...(grantId === undefined ? {} : { grantId }),
       });
       return { atSharer: saved.subject, atAccepter: grant.subject };
     }).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer)),

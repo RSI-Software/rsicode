@@ -1,0 +1,59 @@
+import { assert, it } from "@effect/vitest";
+import { COLLEAGUE_FORGET_ROUTE_FORK, COLLEAGUE_THREADS_ROUTE_FORK } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { HttpRouter } from "effect/http";
+
+import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import * as ColleagueThreadReads from "./ColleagueThreadReads.fork.ts";
+import * as Colleagues from "./Colleagues.fork.ts";
+import { routeLayerFork } from "./ColleaguesHttp.fork.ts";
+
+const statusWhenAuth = (
+  failure: EnvironmentAuth.ServerAuthCredentialError | EnvironmentAuth.ServerAuthInternalError,
+) =>
+  Effect.acquireRelease(
+    Effect.sync(() =>
+      HttpRouter.toWebHandler(
+        routeLayerFork.pipe(
+          HttpRouter.provideRequest(
+            Layer.mergeAll(
+              Layer.mock(EnvironmentAuth.EnvironmentAuth)({
+                authenticateHttpRequest: () => Effect.fail(failure),
+              }),
+              Layer.mock(Colleagues.ColleaguesFork)({}),
+              Layer.mock(ColleagueThreadReads.ColleagueThreadReadsFork)({}),
+            ),
+          ),
+        ),
+        { disableLogger: true },
+      ),
+    ),
+    (web) => Effect.promise(() => web.dispose()),
+  ).pipe(
+    Effect.flatMap((web) =>
+      Effect.forEach([COLLEAGUE_FORGET_ROUTE_FORK, COLLEAGUE_THREADS_ROUTE_FORK], (path) =>
+        Effect.promise(() =>
+          web.handler(new Request(`http://host${path}`, { method: "POST", body: "{}" })),
+        ).pipe(Effect.map((response) => response.status)),
+      ),
+    ),
+  );
+
+// A 401 tells the calling server its grant is refused here; a fault here must not say so.
+it.effect("a colleague route answers 401 only for a refused credential", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      assert.deepStrictEqual(
+        yield* statusWhenAuth(new EnvironmentAuth.ServerAuthInvalidCredentialError({})),
+        [401, 401],
+      );
+      assert.deepStrictEqual(
+        yield* statusWhenAuth(
+          new EnvironmentAuth.ServerAuthSessionCredentialValidationError({ cause: "db busy" }),
+        ),
+        [500, 500],
+      );
+    }),
+  ),
+);
