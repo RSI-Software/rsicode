@@ -15445,6 +15445,7 @@
   "f9688fef8cc2ff10": "Klientetikett (valfritt)",
   "f65d50129cd76fd7": "Begränsa vad den parkopplade klienten kan göra.",
   "4e3d361728cb9b37": "Endast läsning",
+  "ba7211c5a3839e14": [["access"], " · Gäst"],
   "e9b142be5c4b1e9a": "Välj minst en behörighet.",
   "3ac47fc45cfe7327": "Den här klienten kan skapa eller återkalla åtkomst för andra enheter.",
   "d7b3a54919b1e460": "Inga parkopplingslänkar eller klientsessioner.",

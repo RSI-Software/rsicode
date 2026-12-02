@@ -8,7 +8,7 @@ describe("hostOfFork", () => {
   it("names the host only on a thread shared with me, so mine keep their machine", () => {
     expect(hostOfFork(undefined)).toBeNull();
     expect(
-      hostOfFork({ sharedWith: { colleagues: ["Logan"], guests: [] }, team: false }),
+      hostOfFork({ sharedWith: { colleagues: [{ name: "Logan" }], guests: [] }, team: false }),
     ).toBeNull();
     expect(hostOfFork({ ...received, from: null, host: null })).toBeNull();
     expect(hostOfFork({ ...received, from: "Logan", host: "logworc" })).toEqual({
