@@ -35,6 +35,7 @@ import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import { withWorkspaceLease } from "../workspace/workspaceLease.ts";
 import * as WorktrunkHookRunner from "../worktrunk/WorktrunkHookRunner.ts";
+import { makeWorktrunkRemovalFork } from "../worktrunk/worktreeRemoval.fork.ts"; // fork-hook: worktrunk-hooks/remove-import
 
 export class GitWorkflowService extends Context.Service<
   GitWorkflowService,
@@ -214,6 +215,7 @@ export const make = Effect.gen(function* () {
       Effect.flatMap((cwd) => withWorkspaceLease(cwd, effect)),
     );
   const worktrunkHookRunner = yield* WorktrunkHookRunner.WorktrunkHookRunner;
+  const removeWorktreeFork = yield* makeWorktrunkRemovalFork(git, worktrunkHookRunner); // fork-hook: worktrunk-hooks/remove-service
 
   const ensureGit = Effect.fn("GitWorkflowService.ensureGit")(function* (
     operation: string,
@@ -558,7 +560,7 @@ export const make = Effect.gen(function* () {
       },
     ),
     // A bare project has no work tree to resolve; the driver checks the worktree belongs to `cwd`.
-    removeWorktree: git.removeWorktree,
+    removeWorktree: removeWorktreeFork, // fork-hook: worktrunk-hooks/remove
     pruneWorktrees: Effect.fn("GitWorkflowService.pruneWorktrees")(function (input) {
       return ensureGitCommand("GitWorkflowService.pruneWorktrees", input.cwd).pipe(
         Effect.andThen(git.pruneWorktrees(input)),
