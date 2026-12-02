@@ -135,8 +135,8 @@ export function toStallSpan(stall: Stall): StallSpan | undefined {
 const toEpochNanos = (ms: number) =>
   BigInt(Math.round((performance.timeOrigin + ms) * 1_000)) * 1_000n;
 
-function exportStall(stall: Stall | undefined): void {
-  const span = stall === undefined ? undefined : toStallSpan(stall);
+function exportStall(stall: Stall): void {
+  const span = toStallSpan(stall);
   if (span === undefined) return;
   const tracer = Effect.runSync(Effect.tracer.pipe(Effect.provide(ClientTracer.layer)));
   const traced = tracer.span({
@@ -155,31 +155,56 @@ function exportStall(stall: Stall | undefined): void {
   traced.end(toEpochNanos(span.endMs), Exit.void);
 }
 
-// Chromium calls back only after a frame over 50 ms; the close timer exists only while a stall is open.
-if (
-  typeof PerformanceObserver !== "undefined" &&
-  PerformanceObserver.supportedEntryTypes.includes("long-animation-frame")
+/**
+ * Holds the open stall and closes it once no long frame follows. The close timer exists only
+ * while a stall is open.
+ */
+export function makeStallTracker(
+  report: (stall: Stall) => void,
+  now: () => number = () => performance.now(),
 ) {
   let open: Stall | undefined;
   let closeTimer: ReturnType<typeof setTimeout> | undefined;
   const close = () => {
     clearTimeout(closeTimer);
     closeTimer = undefined;
-    exportStall(open);
+    if (open !== undefined) report(open);
     open = undefined;
   };
-  const observer = new PerformanceObserver((list) => {
-    for (const entry of list.getEntries()) {
-      const next = addFrame(open, entry as unknown as LongAnimationFrameTiming);
-      open = next.open;
-      exportStall(next.closed);
-    }
+  const arm = () => {
     clearTimeout(closeTimer);
-    closeTimer = setTimeout(close, STALL_THRESHOLD_MS);
-  });
+    const due = now() + STALL_THRESHOLD_MS;
+    closeTimer = setTimeout(() => {
+      // A late timer means the thread was blocked meanwhile; that frame's entry is still to come.
+      if (now() - due > JOIN_GAP_MS) arm();
+      else close();
+    }, STALL_THRESHOLD_MS);
+  };
+  return {
+    add(frames: ReadonlyArray<LongAnimationFrameTiming>) {
+      for (const frame of frames) {
+        const next = addFrame(open, frame);
+        open = next.open;
+        if (next.closed !== undefined) report(next.closed);
+      }
+      arm();
+    },
+    close,
+  };
+}
+
+// Chromium calls back only after a frame over 50 ms; an idle page runs nothing here.
+if (
+  typeof PerformanceObserver !== "undefined" &&
+  PerformanceObserver.supportedEntryTypes.includes("long-animation-frame")
+) {
+  const tracker = makeStallTracker(exportStall);
+  const observer = new PerformanceObserver((list) =>
+    tracker.add(list.getEntries() as unknown as ReadonlyArray<LongAnimationFrameTiming>),
+  );
   observer.observe({ type: "long-animation-frame", buffered: true });
   import.meta.hot?.dispose(() => {
     observer.disconnect();
-    close();
+    tracker.close();
   });
 }

@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   addFrame,
   type LongAnimationFrameTiming,
+  makeStallTracker,
   type Stall,
   toStallSpan,
 } from "./longFrameTrace.fork";
@@ -68,6 +69,29 @@ describe("main-thread stalls", () => {
       "https://host.test/assets/app.js",
     );
     expect(span.scripts[0]?.attributes["script.invoker"]).toBe("TimerHandler:setTimeout");
+  });
+
+  it("waits for a frame that blocked the close timer, then reports one stall", () => {
+    vi.useFakeTimers();
+    try {
+      let clock = 600;
+      const reported: Array<number | undefined> = [];
+      const tracker = makeStallTracker(
+        (stall) => reported.push(toStallSpan(stall)?.endMs),
+        () => clock,
+      );
+      tracker.add([frame(0, 600)]);
+      // A 1,200 ms frame held the thread past the timer; its entry arrives after the timer runs.
+      clock = 1_810;
+      vi.runOnlyPendingTimers();
+      expect(reported).toEqual([]);
+      tracker.add([frame(610, 1_200)]);
+      clock = 2_810;
+      vi.runOnlyPendingTimers();
+      expect(reported).toEqual([1_810]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("splits frames after a gap and skips stalls under one second", () => {
