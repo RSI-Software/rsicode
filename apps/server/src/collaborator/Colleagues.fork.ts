@@ -1081,8 +1081,9 @@ const make = Effect.gen(function* () {
       yield* shares.rename(subject, name);
     }
     if (machine !== undefined) {
+      // Only while that machine's row still holds the same grant: a save since replaced it.
       yield* sql`UPDATE fork_colleagues SET person_id = ${person}
-        WHERE environment_id = ${machine.environment_id}`.pipe(
+        WHERE environment_id = ${machine.environment_id} AND secret_name = ${machine.secret_name}`.pipe(
         storage({ environmentId: machine.environment_id }),
       );
     }
