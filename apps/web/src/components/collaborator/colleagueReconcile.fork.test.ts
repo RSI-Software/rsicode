@@ -5,6 +5,7 @@ import { createColleagueReconcilerFork, type KnownColleagueFork } from "./collea
 
 const alex = { environmentId: EnvironmentId.make("alex"), name: "Alex" };
 const known = new Set([alex.environmentId]);
+const NONE: ReadonlySet<EnvironmentId> = new Set();
 
 const device = (list: ReadonlyArray<KnownColleagueFork>) => {
   let stored = list;
@@ -26,6 +27,7 @@ describe("createColleagueReconcilerFork", () => {
     const run = (removed: boolean) =>
       reconcile({
         current: [],
+        answered: NONE,
         known,
         remove: async () => removed,
         forgotten: (colleague) => forgotten.push(colleague.name),
@@ -48,6 +50,7 @@ describe("createColleagueReconcilerFork", () => {
     const run = (current: ReadonlyArray<KnownColleagueFork>) =>
       reconcile({
         current,
+        answered: NONE,
         known: new Set([laptop.environmentId, desktop.environmentId]),
         remove: async () => true,
         forgotten: (colleague, stays) => forgotten.push([colleague.environmentId, stays]),
@@ -70,6 +73,7 @@ describe("createColleagueReconcilerFork", () => {
     const step = (index: number, current: ReadonlyArray<KnownColleagueFork>, log: string[]) =>
       windows[index]!({
         current,
+        answered: NONE,
         known,
         remove: async () => (log.push(`window ${index}`), true),
         forgotten: () => {},
@@ -80,5 +84,30 @@ describe("createColleagueReconcilerFork", () => {
     await step(0, [], removed);
     await step(1, [], removed);
     expect(removed).toEqual(["window 0", "window 1"]);
+  });
+
+  it("forgets a machine only once every machine of mine that listed it drops it", async () => {
+    const a = EnvironmentId.make("my-a");
+    const c = EnvironmentId.make("my-c");
+    const onA = { ...alex, subject: "alex", server: a };
+    const onC = { ...alex, subject: "alex", server: c };
+    const reconcile = openWindow(device([onA, onC]));
+    const removed: string[] = [];
+    const run = (current: ReadonlyArray<KnownColleagueFork>, answered: EnvironmentId[]) =>
+      reconcile({
+        current,
+        answered: new Set(answered),
+        known,
+        remove: async (environmentId) => (removed.push(environmentId), true),
+        forgotten: () => {},
+      });
+
+    // My machine c went offline: its list is gone, but it never removed Alex.
+    await run([onA], [a]);
+    await run([], [a]);
+    expect(removed).toEqual([]);
+    // c answers again without them: every machine of mine removed Alex.
+    await run([], [a, c]);
+    expect(removed).toEqual(["alex"]);
   });
 });

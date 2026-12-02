@@ -1,0 +1,56 @@
+import { type ColleagueFork, EnvironmentId } from "@t3tools/contracts";
+import { describe, expect, it } from "vite-plus/test";
+
+import { colleaguePeopleFork } from "./colleaguePeople.logic.fork";
+
+const mine = { a: EnvironmentId.make("my-a"), c: EnvironmentId.make("my-c") };
+const row = (
+  environmentId: string,
+  name: string,
+  subject: string,
+  extra: Partial<ColleagueFork> = {},
+): ColleagueFork => ({
+  subject,
+  name,
+  environmentId: EnvironmentId.make(environmentId),
+  url: `https://${environmentId}.test`,
+  savedAt: `2026-12-0${environmentId.length % 9}T00:00:00.000Z`,
+  threadIds: [],
+  ...extra,
+});
+const shape = (people: ReturnType<typeof colleaguePeopleFork>) =>
+  people.map((person) => [person.name, person.machines.map((m) => m.environmentId).toSorted()]);
+
+describe("colleaguePeopleFork", () => {
+  it("shows a person once, their machines joined across my machines", () => {
+    const people = colleaguePeopleFork([
+      {
+        server: mine.a,
+        colleagues: [
+          row("logan-1", "Logan", "logan"),
+          row("logan-2", "Logan", "logan"),
+          row("alex-1", "Alex", "alex"),
+        ],
+      },
+      {
+        server: mine.c,
+        colleagues: [row("logan-1", "Logan", "logan-2nd"), row("logan-3", "Logan", "logan-2nd")],
+      },
+    ]);
+    expect(shape(people)).toEqual([
+      ["Alex", ["alex-1"]],
+      ["Logan", ["logan-1", "logan-2", "logan-3"]],
+    ]);
+  });
+
+  it("keeps people apart when only a subject string or a claimed person id matches", () => {
+    const people = colleaguePeopleFork([
+      { server: mine.a, colleagues: [row("sam-1", "Sam", "sam", { personId: "p" })] },
+      { server: mine.c, colleagues: [row("sam-2", "Sam", "sam", { personId: "p" })] },
+    ]);
+    expect(shape(people)).toEqual([
+      ["Sam", ["sam-1"]],
+      ["Sam", ["sam-2"]],
+    ]);
+  });
+});

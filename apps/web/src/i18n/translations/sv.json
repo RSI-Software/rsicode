@@ -5491,6 +5491,7 @@
   "bfdcbbacadf35247": "Öppna tråden som delats med dig från {origin} och spara dem som kollega? Dina meddelanden körs på deras dator.",
   "9402c5b36d1d961c": "Läser alla trådar i teamprojekt: {projects}",
   "5f8030f6ac48f642": "{name} → du",
+  "08b7cb1e9515e3ad": "Du → {name} ({machine})",
   "3d9eaf4c57c87f0e": "Du → {name}",
   "d3dbe06f2b0c83bf": "Deras dator svarade inte.",
   "d0a431ef79102e63": "Sparade kollegor läser alla dess trådar, även tidigare och arkiverade. Deras meddelanden väntar på ditt godkännande.",

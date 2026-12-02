@@ -1,4 +1,4 @@
-// Fork-only (colleague-collab): forgets the environment of a colleague who left the saved list.
+// Fork-only (colleague-collab): forgets the machine of a colleague my machines removed.
 import type { EnvironmentId } from "@t3tools/contracts";
 
 export interface KnownColleagueFork {
@@ -6,13 +6,14 @@ export interface KnownColleagueFork {
   readonly name: string;
   /** Absent on lists stored before machines shared a subject. */
   readonly subject?: string | undefined;
+  /** The machine of mine that listed them; absent on lists stored before lists joined. */
+  readonly server?: EnvironmentId | undefined;
 }
 
 /**
- * One window's reconciler. Each window cleans its own in-memory catalog, so it keeps its own last
- * list, seeded with the device's as the window started: a removal made while it was closed, or
- * handled by another window before this one's first list, still applies. A removal that fails
- * stays on the list and is retried with the next one.
+ * One window's reconciler, seeded with the device's last list, so a removal made while it was
+ * closed still applies; a failed removal is retried with the next list. A machine is forgotten
+ * once every machine of mine that listed it answers without it: one offline forgets no one.
  */
 export function createColleagueReconcilerFork(
   seed: ReadonlyArray<KnownColleagueFork>,
@@ -21,34 +22,46 @@ export function createColleagueReconcilerFork(
   let last = seed;
   let queue = Promise.resolve();
   return (input: {
+    /** One entry per machine of mine listing a colleague machine. */
     readonly current: ReadonlyArray<KnownColleagueFork>;
+    /** My machines whose colleague list answered. */
+    readonly answered: ReadonlySet<EnvironmentId>;
     readonly known: ReadonlySet<EnvironmentId>;
     readonly remove: (environmentId: EnvironmentId) => Promise<boolean>;
-    /** `stays`: the server still lists another machine of theirs, so only this one went. */
+    /** `stays`: a machine of mine still lists them on another machine, so only this one went. */
     readonly forgotten: (colleague: KnownColleagueFork, stays: boolean) => void;
   }) =>
     (queue = queue.then(async () => {
       const kept = new Set(input.current.map((colleague) => colleague.environmentId));
-      const people = new Set(input.current.map((colleague) => colleague.subject));
-      const failed: KnownColleagueFork[] = [];
+      const answered = (colleague: KnownColleagueFork) =>
+        colleague.server === undefined || input.answered.has(colleague.server);
+      // An unanswered machine of mine keeps what it listed until it answers.
+      const carried = last.filter(
+        (colleague) => !answered(colleague) && input.known.has(colleague.environmentId),
+      );
+      const handled = new Set<EnvironmentId>();
       for (const colleague of last) {
-        if (kept.has(colleague.environmentId) || !input.known.has(colleague.environmentId))
+        const { environmentId } = colleague;
+        if (kept.has(environmentId) || !input.known.has(environmentId)) continue;
+        if (handled.has(environmentId)) continue;
+        handled.add(environmentId);
+        const listings = last.filter((entry) => entry.environmentId === environmentId);
+        if (!listings.every(answered)) continue;
+        if (!(await input.remove(environmentId))) {
+          carried.push(...listings);
           continue;
-        if (await input.remove(colleague.environmentId)) {
-          input.forgotten(
-            colleague,
-            colleague.subject !== undefined && people.has(colleague.subject),
-          );
-        } else failed.push(colleague);
+        }
+        const stays = input.current.some((other) =>
+          listings.some(
+            (entry) =>
+              entry.subject !== undefined &&
+              other.subject === entry.subject &&
+              other.server === entry.server,
+          ),
+        );
+        input.forgotten(colleague, stays);
       }
-      last = [
-        ...input.current.map(({ environmentId, name, subject }) => ({
-          environmentId,
-          name,
-          subject,
-        })),
-        ...failed,
-      ];
+      last = [...input.current, ...carried];
       write(last);
     }));
 }
