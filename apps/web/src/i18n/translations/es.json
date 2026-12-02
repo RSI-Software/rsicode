@@ -6171,15 +6171,6 @@
     },
     " y trae los archivos locales que git no rastrea."
   ],
-  "8cc15a6f70507c21": "Compartido contigo",
-  "3b725f8fc56f81e0": [
-    "Compartido por ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "77494a56d6315a2e": "Clonar por",
   "1c7a3992dd8e38af": "Copiar archivos ignorados",
   "7d4bb884e519b298": "Los archivos se copian cuando termina la clonación. Las carpetas que git ignora por completo, como node_modules, se omiten.",
@@ -6204,7 +6195,6 @@
   "c9b52596d9e065c0": "Omitir",
   "3156e97be5954f86": "Worktree actual",
   "cd3933c4d1740135": "Worktree",
-  "beb2286a4d9c291d": "Checkout local",
   "b1c1e5a7e24221a9": ["Worktree anterior (", ["branch"], ")"],
   "f21a2cf51b1d4f5b": "Worktree anterior",
   "08313078e159e90b": "Seleccionar ref",
@@ -7664,7 +7654,6 @@
   "5e26a7ec14a66804": ["¿Eliminar el hilo \"", ["title"], "\"?"],
   "58be89b53188dea6": "Esto borra de forma permanente el historial de conversación de este hilo.",
   "2713f967f437f01d": "No se pudo eliminar el hilo",
-  "2a75a0477e58f02c": ["Proyectos: ", ["projects"]],
   "985e9f1dac7c604e": "Buscar proyectos",
   "c5411f9b4e5753a8": "Buscar proyectos...",
   "a39800db88f2d5c6": ["Ajustes del proyecto ", ["project"]],
@@ -11049,36 +11038,6 @@
   "d68b45e475008816": [["text"], " Más en el hilo."],
   "463fcb12d9b63828": "No se pudo aplicar la selección de modelo",
   "7e29ccd5cb6fa639": ["No se guardó esta selección de modelo. ", ["detail"]],
-  "47290c89be393cdb": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Actualizando ", ["count"], " máquina"],
-        "other": ["Actualizando ", ["count"], " máquinas"]
-      }
-    ]
-  ],
-  "347da191c68aa9ea": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["No se pudo actualizar ", ["count"], " máquina"],
-        "other": ["No se pudieron actualizar ", ["count"], " máquinas"]
-      }
-    ]
-  ],
-  "445a26f24b421c06": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Actualización disponible para ", ["count"], " máquina"],
-        "other": ["Actualización disponible para ", ["count"], " máquinas"]
-      }
-    ]
-  ],
   "661ddbd3ed65717d": [["title"], ". Ver máquinas"],
   "e7c6cc381ebae7f4": ["Lista para actualizar a ", ["version"]],
   "0a3e1d8a05d8e7be": "Vuelve a conectar esta máquina para actualizarla",
@@ -11356,10 +11315,6 @@
   "03f60bfa49fac05f": [["environment"], " no tiene conexión"],
   "231ebd12f91c2ba1": "Reintentar ahora",
   "79be67c8885af022": "Volver a conectar",
-  "48ce6c77a1a4c1a7": ["No se pudo actualizar el servidor ", ["environment"]],
-  "58c3051c49053aca": ["Actualizando el servidor ", ["environment"]],
-  "4ed36b1c42bbf339": "No se pudo actualizar el servidor",
-  "8ebd39a6456ca0d9": "Actualizando el servidor",
   "56f4a07d3a111330": "Reintentar",
   "9d743826a077a1dd": "Desconectar servidor",
   "ae38902a1e844e8a": "No se pudo cambiar de checkout",
@@ -11434,13 +11389,10 @@
     },
     "."
   ],
-  "bc1ebf16b72c9ce5": "Borrar mensaje descartado",
   "60b68a9c401acc81": "Descartado por el anfitrión",
   "1e358d7eaaf622b5": "El agente no respondió",
-  "f117327416f9e171": "No se pudo preguntar al agente",
   "4f113bb0bc732b3d": "Borrar",
   "0bbf2aafc8237b02": "Enviado por el anfitrión",
-  "24c8dfc068a42d78": "Mensajes descartados por el anfitrión",
   "3bd17825c03a079e": "Quitar de este dispositivo",
   "16a86ee8ddca9ea4": [
     "Vincula una cuenta de pago de T3 Chat para tener más túneles de T3 Connect: hasta ",
@@ -13098,32 +13050,6 @@
     "."
   ],
   "f9048e2ce643daba": "Prueba a:",
-  "d43b4cb93152ec22": "Compartir con",
-  "1769c79bc7874e0d": "Una respuesta solo admite texto",
-  "0e4bda2d2988268b": "El mensaje de {name} ya no está en espera",
-  "6287dd07811b8a57": "Quita los adjuntos para enviar esta respuesta.",
-  "464a49aad5d86598": "No se pudo enviar la respuesta",
-  "1b8a86f46f4a4d2f": "Respondiendo a {name}",
-  "e58c5d7f64cf9542": "Responder a {name}",
-  "58796398a662498a": "Responder",
-  "97e33748c177bbb4": "Responder a {name} en el hilo",
-  "1128ba70b2c59c51": [
-    "Respondido a ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "a3de37a9e34b6692": "Alguien nuevo…",
-  "0da38806c68e1f16": "No se pudo compartir con {name}",
-  "d85dfc66abf19ee9": "Colegas, sin enlace:",
-  "13c57da4b01e00a2": "{name} ya lo ve en su barra lateral. No hace falta enlace.",
-  "1afac27d8e35bb95": "Se dejó de compartir con {name}",
-  "4bab0b65fb678f6a": "Compartido con {name}",
-  "d94eb3883bdcc496": "Su copia se congela, marcada como Desconectado del anfitrión.",
-  "c901713eea9b05a6": "Ya aparece en su barra lateral. No hace falta enlace.",
-  "78fe178eaf25d514": "No se pudo dejar de compartir con {name}",
   "8b47fb7d2c864432": "Comprobar tu conexión",
   "6ed1357c34d130ae": "Confirmar que el servidor de desarrollo se está ejecutando",
   "8dde65fb15633837": "Abrirlo en el navegador del entorno, que accede a su red",
@@ -17483,8 +17409,6 @@
   "3ce0179b0a9e5c69": "No hay proveedores disponibles",
   "aee9e20e0eff89be": "Dónde empiezan los nuevos hilos de este proyecto.",
   "fe36b9c792852ca1": "Dónde empiezan los nuevos hilos. Los proyectos y su t3.json pueden anularlo.",
-  "7e8a1d4610743a59": "Restablecer el espacio de trabajo predeterminado al valor predeterminado",
-  "8a0d63098b57730b": "Espacio de trabajo predeterminado",
   "8c7ad7f810c97e18": "No disponible",
   "8ee7d7ae0ae8d019": "Se usa para los nuevos hilos cuando el proveedor del modelo predeterminado se queda sin uso.",
   "63e5ae80405f2664": "Restablecer el modelo alternativo al valor predeterminado",
@@ -22471,5 +22395,312 @@
         "other": [["count"], " más esperan fuera de este filtro."]
       }
     ]
-  ]
+  ],
+  "956a7b6b6f235643": "Compartir con un colaborador…",
+  "9a59103507140549": "Compartir con",
+  "e639b6c372b4dfaf": "Alguien nuevo…",
+  "d25604b5a71479ca": "Bifurcar a mi máquina…",
+  "7a94b9df115fc804": "Anfitrión",
+  "698cac328896b425": ["Citado por ", ["name"]],
+  "e109559ab8ad8cf9": "Colaboradores",
+  "bbb056dfb2f5537f": "Artefactos",
+  "5894c3be3dfba510": "El anfitrión",
+  "b37c698d34bea86f": [["name"], " (anfitrión)"],
+  "e58bff28ba693234": "Desconectado del anfitrión",
+  "dc15a73df59b4017": "El anfitrión dejó de compartir este hilo. Aún puedes leerlo y copiarlo.",
+  "8a7ed6725b05d1bb": "Este hilo está en un proyecto de equipo. Puedes leerlo y copiarlo.",
+  "2488bcb3485a155c": "Puedes enviar aquí",
+  "2dfa31f5940a35d4": "Tus mensajes van directo al agente.",
+  "15c0645b7dc911ac": "El anfitrión envía tus mensajes",
+  "806ae1bc3db3cd19": "Cada mensaje espera a que el anfitrión lo envíe al agente.",
+  "4618a27ff5782bed": "Salir",
+  "7ed257a17b4f0f13": "Unirse",
+  "7cd47ad5cecc14b4": [["name"], " envía tus solicitudes"],
+  "6959aa4b87dfe026": ["Cada solicitud espera a que ", ["name"], " la envíe al agente."],
+  "39244b291fbfa3c1": ["Tu solicitud se enviará cuando ", ["name"], " vuelva."],
+  "5dbe109959bf436c": "No se pudo entregar el mensaje.",
+  "05cb595547b057e0": "Pedir «Puede enviar»",
+  "c7b7ca24797cd800": "No se pudo pedir «Puede enviar»",
+  "d11f4996a8cc2e2d": "Los adjuntos no se subieron",
+  "8bb9bf4ed84c6d01": "Reintenta o quita las subidas fallidas y vuelve a enviar.",
+  "9196f789f0a5d74f": "No se pudo enviar a aprobación",
+  "3f5b1c51030d82e7": "No se pudo poner el mensaje en cola",
+  "bf5181ce71943d7f": "No se pudo enviar la respuesta",
+  "831c35efb630719a": "El anfitrión dejó de compartir este hilo.",
+  "b6361c5acfa37311": "Los hilos de los proyectos de equipo son de solo lectura.",
+  "e341a17eb34ed09b": ["El mensaje de ", ["name"], " ya no está en espera"],
+  "844f581f32518746": ["Respondiendo a ", ["name"]],
+  "5364b7b35600458d": "Aquí es de solo lectura. Cambia a Mi bandeja de entrada para responder.",
+  "b8d9b8b0dda27a31": ["Bandeja de entrada de ", ["name"]],
+  "b3eed3ed45bd61d2": "Pediste «Puede enviar»",
+  "87147b71f8547069": "Pide «Puede enviar»",
+  "6b0273043c36bdce": "Pregunta al agente",
+  "6bcf6692e0565d08": "Esperando al anfitrión",
+  "2e7c33cb9bcfe65d": ["Dar «Puede enviar» a ", ["name"]],
+  "aeb01164f1817aea": "Conceder",
+  "ef990227c2c409e3": "Sus mensajes llegan al agente al instante; acceso total a este hilo",
+  "947bf68b5d2456f8": ["Enviar el mensaje de ", ["name"]],
+  "3c1b66a2c683daa3": "Enviar",
+  "b7c775a76ddf1d23": "Enviar al agente",
+  "f67e3bc321c6dc1f": ["Responder a ", ["name"]],
+  "be686d11478d2fec": "Responder",
+  "865a85d0b8bd1a35": ["Responder a ", ["name"], " en el hilo"],
+  "9177f9699606dbaf": "Retirar mensaje",
+  "28f20a31015701f1": ["Rechazar la petición de ", ["name"]],
+  "b0a04389a281bed2": ["Descartar el mensaje de ", ["name"]],
+  "de4977dbf0ee93d5": "Retirar",
+  "b3b64259d6648e1d": "Rechazar",
+  "92532e1cb41bed87": [["name"], " pide «Puede enviar»"],
+  "ac3985f72cc782a3": [["name"], " envió un mensaje para aprobación"],
+  "80eea8bf570080ab": "Revisar",
+  "7b8b60c658a5d352": "Te han invitado como colega",
+  "dced3546288ff96b": "Abre este enlace en tu propia app de T3 Code. Os guardáis mutuamente y luego compartís hilos sin enlace.",
+  "485c9aa968ec657c": "Se compartió un hilo contigo",
+  "0a44d8c253a7e005": "Ábrelo en T3 Code o continúa en este navegador. Tus mensajes se ejecutan en la máquina de quien lo compartió.",
+  "c534366b9556edb7": "Continuar en este navegador",
+  "c75d5e2ffe2accb1": "Concedido por el anfitrión",
+  "508239637bd832ef": "Rechazado por el anfitrión",
+  "44d34e643dcafdd5": "Quitar respuesta",
+  "0dbdeeb088d6458f": "Borrar mensaje descartado",
+  "9c6da85cd4e708b7": "Respondido por el anfitrión",
+  "7a0ec299c64018a7": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " mensaje esperando al anfitrión"],
+        "other": [["count"], " mensajes esperando al anfitrión"]
+      }
+    ]
+  ],
+  "5b3421cf56f71b2c": [
+    "Respondido a ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "6afd6466ed91a990": ["No se pudo compartir con ", ["name"]],
+  "b06e64ba2db68a45": "Colegas, sin enlace:",
+  "e3d2fd30dc37ab00": [["name"], " ya lo ve en su barra lateral. No hace falta enlace."],
+  "a9dba25056e7809c": "enlace de colaborador",
+  "43cb34a7de57012e": "No se pudo crear un enlace de colaborador.",
+  "1438b6596a43bbf8": "Compartir con un colaborador",
+  "21ec1bb662631f3c": "Los colaboradores siguen este hilo en directo y escriben al agente con su nombre.",
+  "61f395f346ea79ae": "Nombre del colaborador",
+  "c5a080fccddc6e2f": "Compartiendo...",
+  "6a46665bf291e113": "Compartir",
+  "8ef5d5e6b5c7ecd2": "Guardar también como colega",
+  "130c1befa6c79ff5": "Compartido antes con:",
+  "f43d8c055a884871": [
+    "Envía este enlace a ",
+    ["name"],
+    ". Al abrirlo en T3 Code, se abre el hilo y os guarda como colegas mutuamente."
+  ],
+  "397051f63f3ed5a4": [
+    ["name"],
+    " ya lo ve en su barra lateral. Para otro dispositivo, envía este enlace."
+  ],
+  "1106fcecbfefc912": ["Envía este enlace a ", ["name"], " para abrir el hilo en T3 Code."],
+  "0e19635239f19b0a": "Enlace de colaborador",
+  "3b2edba07a8dc475": "No se encontró una dirección pública, así que este enlace solo funciona en tu red.",
+  "2ad8bd93c0b0aa64": "Actualiza T3 Code en este servidor para ver quién tiene acceso.",
+  "a2c51b539ee428c8": "Personas con acceso",
+  "4fb60d1f79908334": ["Acceso de ", ["name"]],
+  "41ec5d61088ba242": ["Dejar de compartir con ", ["name"]],
+  "cf022fee5e77cd2f": "Dejar de compartir",
+  "a2abf7c762846f68": "Imagen",
+  "191d679d77d4fa30": "Archivo",
+  "751fae71bb196603": "Respuesta",
+  "7f1425c500b77520": "Cita",
+  "128bb15a07de464b": "El anfitrión está escribiendo…",
+  "285f9d500fe29eaf": [["name"], " está escribiendo…"],
+  "adda6f17231e9671": "El anfitrión está redactando",
+  "b676b538ce71f172": [["name"], " está redactando"],
+  "291961412e568628": [["kind"], ": ", ["label"]],
+  "8abf9cef36446068": "el host",
+  "39ade15116a4560f": "No se pudo bifurcar el hilo a esta máquina.",
+  "ebe87c5009684835": "Leyendo el hilo…",
+  "48c77d0a828e9960": [
+    "Este dispositivo no tiene una copia y ",
+    ["host"],
+    " está desconectado, así que el nuevo hilo empieza vacío y enlaza al original."
+  ],
+  "78005bbcc7abaa8b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["host"],
+          " está desconectado, así que se copia el ",
+          0,
+          " mensaje que guardó tu dispositivo."
+        ],
+        "other": [
+          ["host"],
+          " está desconectado, así que se copian los ",
+          0,
+          " mensajes que guardó tu dispositivo."
+        ]
+      }
+    ]
+  ],
+  "c2b800d779d88d32": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Se copia el ", 0, " mensaje de ", ["host"], "."],
+        "other": ["Se copian los ", 0, " mensajes de ", ["host"], "."]
+      }
+    ]
+  ],
+  "338474145f05a3cb": "Bifurcar a mi máquina",
+  "ed097676e2e545ee": [
+    "Un nuevo hilo en tu proyecto continúa el hilo de ",
+    ["host"],
+    ". Tu agente empieza de cero, con los mensajes como contexto."
+  ],
+  "0cd559634f6c8b7a": "Primero añade un proyecto en esta máquina.",
+  "36261c64e6828f28": "No se incluyen sus mensajes más antiguos.",
+  "f262018e2a3d15ee": "Las imágenes y los archivos no se copian.",
+  "e13bad2621512451": "Bifurcando…",
+  "9d1aac49527a2227": "Bifurcar",
+  "b9a66af9a0c2c78d": "Mi bandeja de entrada",
+  "cc059f86f0920d11": "Compartidos",
+  "cc61c0e08d01bcfe": "Todos",
+  "aaae00a58a23ebc4": "Cambiar bandeja de entrada",
+  "dc793c7b8cba8092": "Colegas",
+  "33375d7faf57ac9c": "Nombrar a este colega",
+  "927cb92cad327f12": "Nombre del colega",
+  "3e23ada1ea0b2fc3": "Cómo te ven tus colegas. Si está vacío, se usa tu git user.name.",
+  "66ac6138671a861f": "Tus colegas ven el nombre de tu equipo hasta que elijas uno.",
+  "72382a7497df1fe3": "enlace de invitación de colega",
+  "3270dc9549b9a71e": "No se pudo crear una invitación de colega.",
+  "7af75ab4bcbbe94b": "Invitar a un colega",
+  "0ebccc7a0bbf6493": "Un enlace que os guarda como colegas mutuamente. No comparte ningún hilo.",
+  "955e87ad6103efbc": "Enlace de invitación de colega",
+  "98535236393edd3b": "Su equipo no respondió.",
+  "92f6264d039a8b69": [
+    "¿Quitar a ",
+    ["name"],
+    "?\nPierde todos los hilos compartidos y su equipo olvida el tuyo."
+  ],
+  "79e226c7681cf2c9": ["Quitado en ambos equipos: ", ["name"]],
+  "5bb4fc9e8e840958": ["Quitado aquí; el equipo de ", ["name"], " no respondió"],
+  "239162b3a55504ff": "Su acceso aquí terminó. Su equipo aún te tiene en la lista.",
+  "aa5f8fedf4019675": [["name"], " → tú"],
+  "f731bef72ca95d99": ["Tú → ", ["name"]],
+  "33536faf24cfae41": "Nada compartido",
+  "586c5d81aa0f9329": ["Lee todos los hilos de los proyectos de equipo: ", ["projects"]],
+  "b5cc93367b16a722": ["Hilos compartidos con ", ["name"]],
+  "46295e23baa3af8a": "Quitar",
+  "5f31184c44519403": "Los colegas aparecen aquí cuando alguien acepta tu invitación de colega.",
+  "d53647871c8ac6cf": "No hay copia en este dispositivo",
+  "68b337fca949d7de": "El anfitrión dejó de compartir este hilo. Solo se guarda una copia en los dispositivos que lo abrieron antes.",
+  "f365571c5adddbaa": "Descartar mención",
+  "e542f93a3fe868c1": "Marcar mención como leída",
+  "3b996df4f5da7f69": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " te mencionó"
+  ],
+  "9a74f17387a6bcbf": "No se pudo preguntar al agente",
+  "c11f30de6787dae8": "Preguntar al agente",
+  "447442165985cd76": ["Compartido con ", ["names"], " y todos los colegas"],
+  "fe55836f8099fab6": ["Compartido con ", ["names"]],
+  "dc3d3bd918a0f002": "Proyecto de equipo",
+  "9c953cea1df257ee": "Compartido contigo",
+  "aa373fd743c1c022": ["Compartido por ", ["name"]],
+  "fb02034b02d0bbbf": "Todos los colegas",
+  "bf1eaad21319e24e": "Equipo",
+  "9e188adb2d88c5ef": "Los colegas guardados leen todos sus hilos, también los anteriores y archivados. Sus mensajes esperan tu aprobación.",
+  "de51abe2c46e6a9c": "No se pudo marcar el proyecto de equipo",
+  "afed0cc3b17d0a70": "No se pudo desmarcar el proyecto de equipo",
+  "9601e39b26ac432c": "Desmarcar proyecto de equipo",
+  "8c61a28899909a40": "Marcar como proyecto de equipo",
+  "41c15a1810da15dd": ["Permitir que ", ["name"], " envíe sin aprobación"],
+  "3c4842a44164197e": "Desactívalo para aprobar cada mensaje antes",
+  "5c8c90e66038b9a8": "Actívalo para que los mensajes lleguen al agente de inmediato",
+  "777af47e2e999b6b": "Cada mensaje espera a que lo envíes",
+  "f930fb861cb0a137": "Puede enviar",
+  "392073f126f663c8": "Los mensajes van directo al agente",
+  "7fbfaf0f431908c0": "Este hilo ya no existe.",
+  "1e5d1fd552ca6231": "No se pudo compartir el hilo.",
+  "5040d4c513091966": "Ese mensaje ya se envió o se descartó.",
+  "f9ed023a5dc0f36f": "Espera a que el anfitrión responda a tus mensajes anteriores.",
+  "1f241763836b1c38": "Ese mensaje ya se está enviando.",
+  "928f5ff0ec09bc04": "No se pudo abrir el hilo compartido",
+  "8b2bacff7d58c46d": "No se pudo contactar con el anfitrión.",
+  "963c193705d368ca": [
+    "¿Guardar ",
+    ["origin"],
+    " como colega? Después compartiréis hilos entre vosotros sin enlace."
+  ],
+  "397c442dfb647015": [
+    "¿Abrir el hilo compartido contigo desde ",
+    ["origin"],
+    " y guardarlos como colega? Tus mensajes se ejecutan en su máquina."
+  ],
+  "7f8c59d980cbef54": [
+    "¿Abrir el hilo que compartieron contigo desde ",
+    ["origin"],
+    "? Tus mensajes se ejecutan en su máquina."
+  ],
+  "abf63d2753c195bd": "Hilo compartido añadido",
+  "ee8f21df28b7f8b1": "Aparece en tu barra lateral junto a tus propios hilos.",
+  "9d86a140b014e4ad": "Estás leyendo tu copia de este hilo.",
+  "029a5e8e862314fa": ["Estás leyendo tu copia, sincronizada por última vez ", ["time"], "."],
+  "5f121b77c1546f93": ["Vuelve a adjuntar ", ["name"], " para ponerlo en cola."],
+  "4bcfd9e5cbcba7b7": ["No se pudo copiar ", ["name"], "."],
+  "897af967925ec570": "No se pudo retirar el mensaje",
+  "d87189f4efe88d9a": "Vuelve a intentarlo en un momento.",
+  "fb497cd1db794eb2": ["Se envía cuando ", ["name"], " vuelva"],
+  "3a7f91da7f92baec": "No enviado: ya no se comparte",
+  "cc1c37eeca5b05e9": "No se pudo enviar, reintentando",
+  "be53fcb88a74fd09": "Editar",
+  "f730fb0960cde8e7": "Quitar mensaje",
+  "ada6bdee195caf09": "Quitar",
+  "0df81d451d435c3a": ["No se pudo enviar tu mensaje en cola a ", ["name"]],
+  "0c300484c8bb6edb": ["Se dejó de compartir con ", ["name"]],
+  "619a7c0fe738f8cc": ["Compartido con ", ["name"]],
+  "f80eff4b8a85a831": "Su copia se congela, marcada como Desconectado del anfitrión.",
+  "d4650e1f6bdff5ec": "Ya aparece en su barra lateral. No hace falta enlace.",
+  "7718ad6e99798c10": ["No se pudo dejar de compartir con ", ["name"]],
+  "8426aee5a9d2ad4b": ["No se pudo guardar a ", ["name"], " como colega"],
+  "16dc3cb09afb9295": [["name"], " no respondió a tiempo."],
+  "22eca2997cd739e7": [["name"], " usa una versión de T3 Code que no puede guardar colegas."],
+  "9ab4050f79328337": [["name"], " guardado, pero no puede contactarte"],
+  "cd3c20e4f70563d3": [
+    "El equipo de ",
+    ["name"],
+    " no puede abrir ",
+    ["url"],
+    ", así que los hilos que compartas no le llegarán."
+  ],
+  "012aa06a3b5054cc": [["name"], " guardado como colega"],
+  "228d04d184ee99a0": "Los hilos que compartáis ahora aparecen sin un enlace nuevo.",
+  "35ecace0c6663ca3": [["name"], " ya no es colega"],
+  "6bd15ef01db6cccd": "Los hilos compartidos entre ustedes ya no están en esta app.",
+  "8d6cd588836ab111": "No se pudo cargar el mensaje.",
+  "214a1321e5392f42": "No se pudo abrir el mensaje mencionado.",
+  "82e51b23022c7c0d": "Propietario",
+  "9322350663ff1535": "Personas",
+  "86729bc15c0095cc": "Más formas de enviar",
+  "92aba548183b6674": [
+    "T3 Connect está desactivado en esta compilación. Las apps en la nube como Claude y Poke no pueden acceder a ",
+    ["url"],
+    ". Usa una app en este ordenador o una ruta https como Tailscale HTTPS."
+  ],
+  "7d84cd9ce9fd253c": "Terminal: Focus",
+  "61e83e3746d221bf": "Window: New",
+  "c945f293e60c6e93": "Window: Open Project",
+  "f3545c165fed88f1": "Project Filter: Choose",
+  "e837dc30703d4a7b": "Chat: Focus Composer",
+  "1cf8e98bf433a2ab": "colegas guardados personas hilos compartidos quitar colaborador nombre visible",
+  "155f7678d0995d73": "Excluido",
+  "4bb3d77eb970e76e": ["Solicitado por ", ["name"]]
 }

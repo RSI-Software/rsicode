@@ -126,10 +126,10 @@ function AskAgentFork({ quiet }: { readonly quiet: OrchestrationV2TurnItem }) {
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       toastManager.add({
         type: "error",
-        title: gt("Could not ask the agent"),
+        title: gt`Could not ask the agent`,
         description:
           collaboratorErrorTextFork(squashAtomCommandFailure(result)) ??
-          gt("Could not deliver the message."),
+          gt`Could not deliver the message.`,
       });
     }
   };
@@ -137,7 +137,7 @@ function AskAgentFork({ quiet }: { readonly quiet: OrchestrationV2TurnItem }) {
   return (
     <Button size="xs" variant="ghost-muted" disabled={asking} onClick={() => void ask()}>
       <MessageCircleQuestionIcon />
-      {gt("Ask the agent")}
+      {gt`Ask the agent`}
     </Button>
   );
 }

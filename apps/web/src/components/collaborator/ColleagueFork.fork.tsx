@@ -24,7 +24,7 @@ import {
 } from "@t3tools/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
-import { useGT } from "gt-react";
+import { part, n, plural, useGT } from "gt-react";
 import { useEffect, useState } from "react";
 
 import { connectionAtomRuntime } from "~/connection/runtime";
@@ -122,7 +122,7 @@ function ColleagueForkDialog({
   const thread = useThreadShell(threadRef);
   const sharer = useSharerNamesFork().get(threadRef.environmentId);
   const machine = useEnvironment(threadRef.environmentId)?.label;
-  const host = sharer ?? machine ?? gt("the host");
+  const host = sharer ?? machine ?? gt`the host`;
   const you = thread?.collaboratorSubjectFork ?? null;
   const primary = usePrimaryEnvironmentId();
   const projects = useProjects();
@@ -195,8 +195,7 @@ function ColleagueForkDialog({
       return setState({
         status: "failed",
         read: state.read,
-        message:
-          collaboratorErrorTextFork(cause) ?? gt("Could not fork the thread to this machine."),
+        message: collaboratorErrorTextFork(cause) ?? gt`Could not fork the thread to this machine.`,
       });
     }
     const childRef = { environmentId: primary, threadId };
@@ -208,21 +207,24 @@ function ColleagueForkDialog({
   const busy = state.status === "reading" || state.status === "forking";
   const summary =
     state.status === "reading"
-      ? gt("Reading the thread…")
+      ? gt`Reading the thread…`
       : state.read.source === "none"
-        ? gt(
-            "This device has no copy of it and {host} is offline, so the new thread starts empty and links to the original.",
-            { host },
-          )
+        ? gt`This device has no copy of it and ${{ host }} is offline, so the new thread starts empty and links to the original.`
         : state.read.source === "copy"
-          ? gt(
-              "{count, plural, one {{host} is offline, so this copies the # message your device kept.} other {{host} is offline, so this copies the # messages your device kept.}}",
-              { host, count: state.read.messages.length },
-            )
-          : gt(
-              "{count, plural, one {This copies the # message from {host}.} other {This copies all # messages from {host}.}}",
-              { host, count: state.read.messages.length },
-            );
+          ? gt`${plural(
+              { count: state.read.messages.length },
+              {
+                one: part`${{ host }} is offline, so this copies the ${n} message your device kept.`,
+                other: part`${{ host }} is offline, so this copies the ${n} messages your device kept.`,
+              },
+            )}`
+          : gt`${plural(
+              { count: state.read.messages.length },
+              {
+                one: part`This copies the ${n} message from ${{ host }}.`,
+                other: part`This copies all ${n} messages from ${{ host }}.`,
+              },
+            )}`;
 
   return (
     <Dialog
@@ -233,19 +235,16 @@ function ColleagueForkDialog({
     >
       <DialogPopup className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{gt("Fork to my machine")}</DialogTitle>
+          <DialogTitle>{gt`Fork to my machine`}</DialogTitle>
           <DialogDescription>
-            {gt(
-              "A new thread in your project continues {host}'s thread. Your agent starts fresh, with the messages as context.",
-              { host },
-            )}
+            {gt`A new thread in your project continues ${{ host }}'s thread. Your agent starts fresh, with the messages as context.`}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
           <div className="flex flex-col gap-3">
             {local.length === 0 ? (
               <p role="alert" className="text-sm">
-                {gt("Add a project on this machine first.")}
+                {gt`Add a project on this machine first.`}
               </p>
             ) : (
               <Select
@@ -256,10 +255,10 @@ function ColleagueForkDialog({
                   if (next !== null) setPicked(next);
                 }}
               >
-                <SelectTrigger aria-label={gt("Project")}>
+                <SelectTrigger aria-label={gt`Project`}>
                   <SelectValue>
                     {(value: ProjectId | null) =>
-                      local.find((candidate) => candidate.id === value)?.title ?? gt("Project")
+                      local.find((candidate) => candidate.id === value)?.title ?? gt`Project`
                     }
                   </SelectValue>
                 </SelectTrigger>
@@ -275,12 +274,12 @@ function ColleagueForkDialog({
             <p role="status" className="text-muted-foreground text-sm">
               {summary}
               {state.status !== "reading" && state.read.partial
-                ? ` ${gt("Its oldest messages are not included.")}`
+                ? ` ${gt`Its oldest messages are not included.`}`
                 : ""}
               {state.status !== "reading" &&
               state.read.source !== "host" &&
               state.read.messages.some(({ attachments }) => attachments.length > 0)
-                ? ` ${gt("Images and files are not copied.")}`
+                ? ` ${gt`Images and files are not copied.`}`
                 : ""}
             </p>
             {state.status === "failed" ? (
@@ -292,12 +291,12 @@ function ColleagueForkDialog({
         </DialogPanel>
         <DialogFooter>
           <Button variant="ghost" disabled={state.status === "forking"} onClick={onClose}>
-            {gt("Cancel")}
+            {gt`Cancel`}
           </Button>
           <Button disabled={busy || project === undefined} onClick={() => void submit()}>
             {state.status === "forking"
-              ? gt("Forking…")
-              : gt("Fork", { $context: "verb, button that forks the thread" })}
+              ? gt`Forking…`
+              : gt({ context: "verb, button that forks the thread" })`Fork`}
           </Button>
         </DialogFooter>
       </DialogPopup>
@@ -321,7 +320,7 @@ export function ColleagueOriginLinkFork({
       params={buildThreadRouteParams(origin)}
       className="shrink-0 text-xs text-primary underline-offset-2 hover:underline"
     >
-      {gt("Open original")}
+      {gt`Open original`}
     </Link>
   );
 }
