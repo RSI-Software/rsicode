@@ -22598,14 +22598,6 @@
   "0ebccc7a0bbf6493": "Um link que salva vocês como colegas. Ele não compartilha nenhuma thread.",
   "955e87ad6103efbc": "Link de convite de colega",
   "98535236393edd3b": "A máquina da pessoa não respondeu.",
-  "92f6264d039a8b69": [
-    "Remover ",
-    ["name"],
-    "?\nA pessoa perde todas as threads compartilhadas, e a máquina dela esquece a sua."
-  ],
-  "79e226c7681cf2c9": ["Removido nas duas máquinas: ", ["name"]],
-  "5bb4fc9e8e840958": ["Removido aqui; a máquina de ", ["name"], " não respondeu"],
-  "239162b3a55504ff": "O acesso aqui terminou. A outra máquina ainda lista você.",
   "aa5f8fedf4019675": [["name"], " → você"],
   "f731bef72ca95d99": ["Você → ", ["name"]],
   "33536faf24cfae41": "Nada compartilhado",
@@ -22731,7 +22723,6 @@
   "946ade4965446f01": "Conectar a colegas exige acesso total a esta máquina.",
   "f89e9068d31035b0": "Este app não consegue acessar esta máquina nem ler os colegas dela.",
   "6a80f3a09295fb1c": "Salvar novos colegas aqui",
-  "ca9c4901e760bdfd": "Novos colegas e sua caixa de colegas usam uma das suas máquinas.",
   "239cc55d0f32eb63": "Usar esta máquina",
   "f991d7ef25b2894b": "Carregando colegas…",
   "b148d7136141f428": "Nenhuma máquina sua que guarda colegas está conectada. Conecte uma com acesso total.",
@@ -22749,5 +22740,31 @@
   "375503bb9855e7d5": ["Não foi possível carregar seus colegas: ", ["error"]],
   "272ea2df723bf64f": "Escolha uma máquina para guardá-los e tente de novo.",
   "a333a601374a1a11": "Suas máquinas não responderam a tempo.",
-  "e4f371d8f09c18d0": "Salvar colegas exige acesso total à sua máquina."
+  "e4f371d8f09c18d0": "Salvar colegas exige acesso total à sua máquina.",
+  "a25c5c6260be1da6": ["Você → ", ["name"], " (", ["machine"], ")"],
+  "93192586e6f2beab": [
+    "Remover ",
+    ["name"],
+    " desta máquina?\nA pessoa perde todas as threads que ela compartilha, em cada uma das máquinas dela, e cada uma é solicitada a esquecê-la. Suas outras máquinas que salvaram ",
+    ["name"],
+    " continuam compartilhando até você remover a pessoa nelas também."
+  ],
+  "61eb4b3061c7057d": ["Removido: ", ["name"]],
+  "578be8bd46845ebd": "As máquinas dela que responderam também esqueceram você.",
+  "eae57913e137282e": ["Removido aqui; nenhuma máquina de ", ["name"], " confirmou"],
+  "3c5e5eb9177956aa": "O acesso dessa pessoa aqui terminou. As máquinas dela ainda podem listar você.",
+  "559ed569d865be93": "Novos colegas são salvos em uma das suas máquinas.",
+  "b472a0c87554259f": ["Acesso removido de uma das máquinas de ", ["name"]],
+  "9cf1e0289d924425": [["name"], " continua colega nas outras máquinas."],
+  "d74e38ffba922d90": [["target"], " marcada como sua apenas em ", ["source"]],
+  "1ffaa1098e017461": [
+    "Em ",
+    ["target"],
+    ", abra Ambientes vinculados e marque ",
+    ["source"],
+    " como sua também."
+  ],
+  "8d8843e389ad7655": [["target"], " é minha máquina"],
+  "7a9f012d1991e03e": [["target"], " ainda não marca ", ["source"], " como sua."],
+  "340cc84f2e30b134": "Marcadas uma na outra e com acesso total nos dois sentidos, as duas máquinas compartilham seus colegas."
 }
