@@ -883,6 +883,18 @@ const make = Effect.gen(function* () {
     return { ...unbound, grant_session_id: sessionId };
   });
 
+  /** Whether step 1 issued this grant and no machine saved it yet. Callers hold `exclusive`. */
+  const pendingGrant = Effect.fn("ColleaguesFork.pendingGrant")(function* (sessionId: string) {
+    if ((yield* SubscriptionRef.get(ref)).some((row) => row.grant_session_id === sessionId)) {
+      return false;
+    }
+    const recorded =
+      yield* sql`SELECT 1 FROM fork_colleague_grants WHERE session_id = ${sessionId}`.pipe(
+        storage({ operation: "read-step-one-grants" }),
+      );
+    return recorded.length > 0;
+  });
+
   // Under `exclusive`, so a removal never lands between the eligibility check and the new code.
   const issueClientPairing: ColleaguesFork["Service"]["issueClientPairing"] = Effect.fn(
     "ColleaguesFork.issueClientPairing",
@@ -908,12 +920,22 @@ const make = Effect.gen(function* () {
         Effect.gen(function* () {
           const { recorded, machines } = yield* exclusive(
             Effect.gen(function* () {
-              // Only a saved machine's grant ends the person.
-              const asking = yield* machineOfGrant(caller);
-              const rows = yield* rowsOf(subject);
+              // Only a saved machine's grant ends the person, or step 1's grant while its accept
+              // is unfinished: a removal then reaches the link before connect saves it.
+              const asking = yield* machineOfGrant(caller).pipe(
+                Effect.catchTags({
+                  ColleagueMissingErrorFork: (missing) =>
+                    Effect.flatMap(pendingGrant(caller.sessionId), (pending) =>
+                      pending ? Effect.undefined : Effect.fail(missing),
+                    ),
+                }),
+              );
+              const rows = (yield* SubscriptionRef.get(ref)).filter(
+                (row) => row.subject === subject,
+              );
               return yield* recordRemoval(
                 subject,
-                rows.filter((row) => row.environment_id !== asking.environment_id),
+                rows.filter((row) => row.environment_id !== asking?.environment_id),
               );
             }),
           );

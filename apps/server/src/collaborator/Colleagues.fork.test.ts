@@ -1169,6 +1169,32 @@ it.effect(
     ),
 );
 
+it.effect("a removal between save and connect reaches the link before it is saved", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam, invite } = yield* servers;
+      const samGrant = yield* sam.colleagues.invite({
+        environmentId: host.environmentId,
+        name: "Jo",
+      });
+      const hostGrant = yield* host.colleagues.save(samApp, { grant: samGrant, invite });
+      assert.isTrue((yield* host.colleagues.remove(samApp.subject)).endedThere);
+      const late = yield* Effect.flip(
+        sam.colleagues.connect({
+          subject: samGrant.subject,
+          name: "Jo",
+          grant: hostGrant,
+          grantId: samGrant.grantId,
+        }),
+      );
+      assert.strictEqual(late._tag, "ColleagueNotInvitedErrorFork");
+      assert.deepStrictEqual(yield* sam.colleagues.list, []);
+      // The pending grant ended the accept; it never pairs a client.
+      assert.deepStrictEqual(subjectsOf(sam), []);
+    }),
+  ),
+);
+
 it.effect("accepting again replaces each side's grant instead of adding one", () =>
   Effect.scoped(
     Effect.gen(function* () {
