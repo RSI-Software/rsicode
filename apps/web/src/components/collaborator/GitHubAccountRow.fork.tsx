@@ -38,8 +38,8 @@ export function GitHubAccountRowFork(props: { readonly environmentId: Environmen
   const offered = linked === undefined ? signedInGitHubLoginFork(discovery.data) : null;
   return (
     <SettingsRow
-      title={gt("GitHub account")}
-      description={gt("Optional. Colleagues see its picture beside your name.")}
+      title={gt`GitHub account`}
+      description={gt`Optional. Colleagues see its picture beside your name.`}
       control={
         <div className="flex items-center gap-2 text-sm">
           <PersonAvatarFork name={name} githubLogin={linked} size={24} />
@@ -52,24 +52,24 @@ export function GitHubAccountRowFork(props: { readonly environmentId: Environmen
                 disabled={!canEdit}
                 onClick={() => updateSettings({ githubLoginFork: "" })}
               >
-                {gt("Unlink")}
+                {gt`Unlink`}
               </Button>
             </>
           ) : offered !== null ? (
             <>
               <span className="text-muted-foreground">
-                {gt("Signed in to GitHub as {login}.", { login: offered })}
+                {gt`Signed in to GitHub as ${{ login: offered }}.`}
               </span>
               <Button
                 size="xs"
                 variant="outline"
                 onClick={() => updateSettings({ githubLoginFork: offered })}
               >
-                {gt("Use this account")}
+                {gt`Use this account`}
               </Button>
             </>
           ) : discovery.isSuccess ? (
-            <span className="text-muted-foreground">{gt("Sign in to GitHub with gh first.")}</span>
+            <span className="text-muted-foreground">{gt`Sign in to GitHub with gh first.`}</span>
           ) : null}
         </div>
       }
