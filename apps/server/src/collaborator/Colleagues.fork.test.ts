@@ -50,6 +50,7 @@ import * as ServerConfig from "../config.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
+import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
@@ -295,6 +296,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
           config,
           threads,
           Layer.mock(ThreadSearch.ThreadSearch)({}),
+          Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({}),
           DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer)),
           Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({
             latestApplicationSequence: Effect.succeed(0),
