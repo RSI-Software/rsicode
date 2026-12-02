@@ -52,6 +52,7 @@ describe("main-thread stalls", () => {
     expect(span.scripts[0]?.attributes["script.duration_ms"]).toBe(1_200);
     expect(span.scripts[0]?.attributes["script.count"]).toBe(2);
     expect(span.scripts[0]?.attributes["script.function"]).toBe("saveShell");
+    expect(span.scripts[0]?.attributes["script.invoker"]).toBe("TimerHandler:setTimeout");
   });
 
   it("keeps callbacks at different source positions apart", () => {
@@ -66,10 +67,11 @@ describe("main-thread stalls", () => {
     ["https://user:pw@host.test/assets/app.js?token=x#frag", "https://host.test/assets/app.js"],
     ["blob:https://host.test/0f3c#frag", "blob:https://host.test/0f3c"],
     ["t3code://app/assets/app.js?token=x", "t3code://app/assets/app.js"],
+    ["blob:https://user:pw@host.test/0f3c", "blob:https://host.test/0f3c"],
+    ["https:host.test/app.js?token=x", "https://host.test/app.js"],
   ])("drops credentials, query, and fragment from %s", (sourceURL, expected) => {
     const span = toStallSpan(stallOf([frame(0, 1_200, [script(0, 1_200, sourceURL)])]).open)!;
     expect(span.scripts[0]?.attributes["script.source_url"]).toBe(expected);
-    expect(span.scripts[0]?.attributes["script.invoker"]).toBe("TimerHandler:setTimeout");
   });
 
   it("splits frames after a gap and skips stalls under one second", () => {

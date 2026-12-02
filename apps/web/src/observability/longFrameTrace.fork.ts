@@ -61,18 +61,22 @@ interface StallSpan {
 const cap = (text: string) =>
   text.length > MAX_TEXT_LENGTH ? text.slice(0, MAX_TEXT_LENGTH) : text;
 
-/** A URL loses its credentials, query, and fragment; one that cannot be parsed is dropped. */
-const safeText = (text: string) => {
-  // Invokers such as "TimerHandler:setTimeout" also parse as URLs, so only "scheme://" and blobs count.
-  if (!/^([a-z][a-z\d+.-]*:\/\/|blob:)/i.test(text)) return cap(text);
+/** Removes credentials, query, and fragment from URL text, a blob's inner URL included. */
+const stripUrl = (text: string): string => {
   const url = URL.parse(text);
-  if (url === null) return "";
+  if (url === null) return /^[a-z][a-z\d+.-]*:/i.test(text) ? text.split(/[?#]/, 1)[0]! : text;
+  if (url.protocol === "blob:") return `blob:${stripUrl(url.pathname)}`;
+  // Invokers such as "TimerHandler:setTimeout" parse too; with nothing to remove they stay as written.
+  if (url.username === "" && url.password === "" && url.search === "" && url.hash === "") {
+    return text;
+  }
   url.username = "";
   url.password = "";
   url.search = "";
   url.hash = "";
-  return cap(url.href);
+  return url.href;
 };
+const safeText = (text: string) => cap(stripUrl(text));
 
 /** Adds a frame to the open stall, or closes it and opens a new one after a gap. */
 export function addFrame(
