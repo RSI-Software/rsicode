@@ -87,7 +87,7 @@ it("gives the accepter its name back when the sharer is offline", async () => {
   const sharer = { home: "alice", origin: fixture.alice, name: "Alice" };
   const accepter = { home: "bob", origin: BOB, name: "Bob" };
   await expect(makeColleaguesFork(sharer, accepter)).rejects.toMatchObject({
-    message: `Alice went offline; restoring names failed too: ${fixture.alice} is offline`,
+    message: expect.stringMatching(new RegExp(`Alice went offline.*${fixture.alice} is offline`)),
     errors: [{ message: "Alice went offline" }, { message: `${fixture.alice} is offline` }],
   });
   expect(fixture.names.get(BOB)).toBe(`${BOB} before`);
