@@ -15,6 +15,7 @@ import {
   COLLEAGUE_NAME_ROUTE_FORK,
   COLLEAGUE_PAIR_CLIENT_ROUTE_FORK,
   COLLEAGUE_PROBE_ROUTE_FORK,
+  COLLEAGUE_THREAD_ROUTE_FORK,
   ColleagueAddMachineInputFork,
   type AuthMcpClientAccess,
   PERSON_SYNC_ROUTE_FORK,
@@ -168,6 +169,8 @@ const encodeGrant = Schema.encodeSync(ColleagueGrantFork);
 const network = new Map<string, Server>();
 /** Each colleague call made, as `origin path`. */
 const calls: Array<string> = [];
+/** Origins whose T3 Code predates the thread-read route. */
+const threadReadsMissing = new Set<string>();
 /** Takes each colleague call that found no server, as `origin path`; each `servers` makes it anew. */
 let unanswered: Queue.Queue<string>;
 
@@ -210,6 +213,10 @@ const networkClient = HttpClient.make((request) => {
   }
   const session = server.sessions.get(token);
   if (session === undefined) return json(request, new Response(null, { status: 401 }));
+  // Their read route refuses with a reason; this harness shares no thread to read.
+  if (url.pathname === COLLEAGUE_THREAD_ROUTE_FORK && !threadReadsMissing.has(url.origin)) {
+    return json(request, Response.json({ error: "Not shared." }, { status: 404 }));
+  }
   const answer: Effect.Effect<object | undefined, ColleagueErrorFork> =
     url.pathname === COLLEAGUE_PAIR_CLIENT_ROUTE_FORK
       ? server.colleagues.issueClientPairing({
@@ -837,9 +844,15 @@ it.effect("an agent reads a colleague it names, refused plainly where their serv
 
       const unknown = yield* Effect.flip(sam.colleagues.threadOf({ colleague: "Pat", threadId }));
       assert.strictEqual(unknown.message, 'No saved colleague is named "Pat". Saved: Jo.');
-      // This harness serves no thread reads, so the host answers 404: a thread it will not show.
       const refused = yield* Effect.flip(sam.colleagues.threadOf({ colleague: "jo", threadId }));
       assert.strictEqual(refused._tag, "ColleagueThreadRefusedErrorFork");
+      // A server too old to read threads is no refusal: the user can ask Jo to update.
+      threadReadsMissing.add(host.origin);
+      const outdated = yield* Effect.flip(
+        sam.colleagues.queueFromAgent({ colleague: "jo", threadId, text: "hello" }),
+      );
+      threadReadsMissing.delete(host.origin);
+      assert.include(outdated.message, "update");
       // Where the user may not read, their agent may not send: nothing waits to go.
       yield* Effect.flip(
         sam.colleagues.queueFromAgent({ colleague: "jo", threadId, text: "hello" }),

@@ -33,6 +33,18 @@ const fromHost = (context: OrchestrationMessageContext | undefined) =>
   context?.guest === undefined &&
   (context?.collaboratorFork === undefined || context.collaboratorFork.host === true);
 
+// `WorktreeMcpService.handoffIds` builds this id server-side; only the thread's own agent can
+// hand its thread off, so its continuation is that agent writing to its own thread.
+const isWorktreeContinuation = (id: MessageId) => {
+  const parts = id.split(":");
+  return (
+    parts.length === 5 &&
+    parts[0] === "message" &&
+    parts[1] === "mcp" &&
+    parts[3] === "worktree-continuation"
+  );
+};
+
 const make = Effect.gen(function* () {
   const threads = yield* ThreadManagement.ThreadManagementService;
 
@@ -65,7 +77,11 @@ const make = Effect.gen(function* () {
           if (message.scheduledTaskId !== undefined) return false;
           // A queued edit keeps the author, and anyone's agent may make one.
           if (!DateTime.Equivalence(message.createdAt, message.updatedAt)) return false;
-          const sender = message.senderThreadId;
+          const sender =
+            message.senderThreadId ??
+            (message.createdBy === "agent" && isWorktreeContinuation(message.id)
+              ? threadId
+              : undefined);
           // A run nobody wrote, such as a wake, is driven by the thread's earlier runs.
           if (message.createdBy !== "user" && sender === undefined) {
             // An MCP client's prompt names no thread, so nothing shows who drove it.
