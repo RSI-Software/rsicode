@@ -74,7 +74,7 @@ export const ColleagueToolkitHandlersLiveFork = McpToolAccess.toLayer(ColleagueT
         Effect.map(({ colleague }) => ({
           colleague,
           threadId: input.threadId,
-          status: `Queued. The user's open T3 Code app sends it to ${colleague}, straight in or for approval.`,
+          status: `Queued, not sent yet. Your user's own T3 Code app sends it to ${colleague} while open, straight in or for ${colleague}'s approval.`,
         })),
       ),
     // The guard refuses linked callers itself, with the send's own refusal.
