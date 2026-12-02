@@ -22409,7 +22409,6 @@
   "5f31184c44519403": "Os colegas aparecem aqui quando alguém aceita seu convite de colega.",
   "d53647871c8ac6cf": "Nenhuma cópia neste dispositivo",
   "68b337fca949d7de": "O anfitrião parou de compartilhar esta thread. Uma cópia fica só nos dispositivos que a abriram antes.",
-  "f365571c5adddbaa": "Dispensar menção",
   "e542f93a3fe868c1": "Marcar menção como lida",
   "3b996df4f5da7f69": [
     {
@@ -22420,11 +22419,8 @@
   ],
   "9a74f17387a6bcbf": "Não foi possível perguntar ao agente",
   "c11f30de6787dae8": "Perguntar ao agente",
-  "447442165985cd76": ["Compartilhado com ", ["names"], " e todos os colegas"],
-  "fe55836f8099fab6": ["Compartilhado com ", ["names"]],
   "dc3d3bd918a0f002": "Projeto de equipe",
   "9c953cea1df257ee": "Compartilhado com você",
-  "aa373fd743c1c022": ["Compartilhado por ", ["name"]],
   "fb02034b02d0bbbf": "Todos os colegas",
   "bf1eaad21319e24e": "Equipe",
   "9e188adb2d88c5ef": "Colegas salvos leem todas as conversas, inclusive as antigas e arquivadas. As mensagens deles aguardam sua aprovação.",
@@ -22512,5 +22508,15 @@
   "e837dc30703d4a7b": "Chat: Focus Composer",
   "1cf8e98bf433a2ab": "colegas salvos pessoas threads compartilhadas remover colaborador nome de exibição",
   "155f7678d0995d73": "Excluído",
-  "4bb3d77eb970e76e": ["Pedido de ", ["name"]]
+  "4bb3d77eb970e76e": ["Pedido de ", ["name"]],
+  "5ecf7f70a95c6397": "Anfitrião",
+  "6cc006eb8305a323": [["name"], " está vendo"],
+  "7e961304696ca5ab": [["name"], " está ausente"],
+  "19130e40b85bb7a5": "Conta do GitHub",
+  "7788ce357b45adbc": "Opcional. Seus colegas veem a foto dela ao lado do seu nome.",
+  "17610def15d93446": ["Conectado ao GitHub como ", ["login"], "."],
+  "c8b0051538df22c3": "Usar esta conta",
+  "eb0ccd7dfd7cabc6": "Primeiro entre no GitHub com o gh.",
+  "0ec6f6043ed0e233": ["Hospedado por ", ["name"]],
+  "e516791741ce5e80": ["em ", ["machine"], " de ", ["name"]]
 }

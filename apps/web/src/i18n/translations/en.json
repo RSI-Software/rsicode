@@ -22095,7 +22095,6 @@
   "5f31184c44519403": "Colleagues appear here once someone accepts your colleague invite.",
   "d53647871c8ac6cf": "No copy on this device",
   "68b337fca949d7de": "The host stopped sharing this thread. A copy is kept only on devices that opened it before.",
-  "f365571c5adddbaa": "Dismiss mention",
   "e542f93a3fe868c1": "Mark mention as read",
   "3b996df4f5da7f69": [
     {
@@ -22106,11 +22105,8 @@
   ],
   "9a74f17387a6bcbf": "Could not ask the agent",
   "c11f30de6787dae8": "Ask the agent",
-  "447442165985cd76": ["Shared with ", ["names"], " and all colleagues"],
-  "fe55836f8099fab6": ["Shared with ", ["names"]],
   "dc3d3bd918a0f002": "Team project",
   "9c953cea1df257ee": "Shared with you",
-  "aa373fd743c1c022": ["Shared by ", ["name"]],
   "fb02034b02d0bbbf": "All colleagues",
   "bf1eaad21319e24e": "Team",
   "9e188adb2d88c5ef": "Saved colleagues read all its threads, past and archived ones too. Their messages wait for your approval.",
@@ -22197,5 +22193,15 @@
   "e837dc30703d4a7b": "Chat: Focus Composer",
   "1cf8e98bf433a2ab": "saved colleagues people shared threads remove collaborator display name",
   "155f7678d0995d73": "Excluded",
-  "4bb3d77eb970e76e": ["Requested by ", ["name"]]
+  "4bb3d77eb970e76e": ["Requested by ", ["name"]],
+  "5ecf7f70a95c6397": "Host",
+  "6cc006eb8305a323": [["name"], " is viewing"],
+  "7e961304696ca5ab": [["name"], " is away"],
+  "19130e40b85bb7a5": "GitHub account",
+  "7788ce357b45adbc": "Optional. Colleagues see its picture beside your name.",
+  "17610def15d93446": ["Signed in to GitHub as ", ["login"], "."],
+  "c8b0051538df22c3": "Use this account",
+  "eb0ccd7dfd7cabc6": "Sign in to GitHub with gh first.",
+  "0ec6f6043ed0e233": [["name"], " hosts"],
+  "e516791741ce5e80": ["on ", ["name"], "'s ", ["machine"]]
 }
