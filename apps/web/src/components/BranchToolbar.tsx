@@ -33,6 +33,7 @@ import { flushSync } from "react-dom";
 
 import { useComposerDraftStore, type DraftId } from "../composerDraftStore";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
+import { MachineAvatarFork } from "./collaborator/PersonAvatar.fork"; // fork-hook: colleague-collab/person-pictures-import
 import { useProject, useThreadShellsForProjectRefs } from "../state/entities";
 import {
   ADD_TO_MACHINE_LABEL_CLASS,
@@ -266,6 +267,14 @@ const RunContextSelector = memo(function RunContextSelector({
       render={<span className="inline-flex shrink-0" />}
       label={autoEnvironmentLabel ?? activeEnvironment?.label ?? gt`Run on`}
     >
+      {/* fork-hook: colleague-collab/person-pictures */}
+      {!autoEnvironmentLabel && activeEnvironment ? (
+        <MachineAvatarFork
+          environmentId={activeEnvironment.environmentId}
+          size={isPanel ? 16 : 12}
+        />
+      ) : null}
+      {/* fork-hook-end */}
       {autoEnvironmentLabel ? (
         <ScaleIcon
           className={isPanel ? THREAD_DETAILS_PANEL_ICON_CLASS : "size-3 shrink-0"}
@@ -404,6 +413,9 @@ const RunContextSelector = memo(function RunContextSelector({
                     closeOnClick
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
+                      {/* fork-hook: colleague-collab/person-pictures */}
+                      <MachineAvatarFork environmentId={env.environmentId} size={12} />
+                      {/* fork-hook-end */}
                       <EnvironmentMachineIcon kind={env.machine} className="size-3" />
                       <span className="min-w-0 truncate">{env.label}</span>
                     </span>

@@ -37,7 +37,7 @@ export function PersonAvatarFork(props: {
       ? null
       : `https://github.com/${encodeURIComponent(props.githubLogin)}.png?size=${size * 2}`;
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const className = cn("shrink-0 rounded-full bg-foreground/12", SIZE_CLASS[size], props.className);
+  const base = cn("shrink-0 rounded-full bg-foreground/12", SIZE_CLASS[size]);
   if (src !== null && failedSrc !== src) {
     return (
       <img
@@ -46,7 +46,7 @@ export function PersonAvatarFork(props: {
         src={src}
         loading="lazy"
         referrerPolicy="no-referrer"
-        className={cn(className, "object-cover")}
+        className={cn(base, "object-cover", props.className)}
         onError={() => setFailedSrc(src)}
       />
     );
@@ -55,8 +55,9 @@ export function PersonAvatarFork(props: {
     <span
       aria-hidden
       className={cn(
-        className,
+        base,
         "grid place-items-center font-semibold leading-none text-foreground/80",
+        props.className,
       )}
     >
       {initialsOf(props.name)}

@@ -95,11 +95,14 @@ export function PersonMentionChipFork(props: {
     <ContextChipShell
       kind="mention"
       icon={
-        <PersonAvatarFork
-          name={props.label}
-          githubLogin={githubLogin}
-          className="size-[1em] self-center text-4xs"
-        />
+        // The box takes the chip's 1em, as its svg icons do; the initial inside stays small.
+        <span className="flex size-[1em] shrink-0 self-center">
+          <PersonAvatarFork
+            name={props.label}
+            githubLogin={githubLogin}
+            className="size-full text-4xs"
+          />
+        </span>
       }
       label={props.label}
     />
