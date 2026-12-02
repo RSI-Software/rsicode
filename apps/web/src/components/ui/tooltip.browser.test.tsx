@@ -129,29 +129,46 @@ it("keeps a fading shared tooltip in place when the combobox list scrolls", asyn
   const tooltip = page.getByText("Project path");
   await expect.element(tooltip).toBeVisible();
   const popup = tooltip.element().closest<HTMLElement>('[data-slot="tooltip-popup"]')!;
+  const positioner = popup.closest<HTMLElement>('[data-slot="tooltip-positioner"]')!;
   // toBeVisible passes during the fade-in; a scroll then would fade out from near zero opacity.
   await vi.waitFor(() => expect(getComputedStyle(popup).opacity).toBe("1"));
-  const opened = popup.getBoundingClientRect().top;
+  const opened = positioner.getBoundingClientRect().top;
+
+  // Pause on the close commit so a busy runner cannot miss the entire fade.
+  const exit = Promise.withResolvers<Animation[]>();
+  using cleanup = new DisposableStack();
+  const observer = new MutationObserver(() => {
+    if (!popup.hasAttribute("data-ending-style")) return;
+    const transitions = [...popup.getAnimations(), ...positioner.getAnimations()];
+    for (const transition of transitions) transition.pause();
+    exit.resolve(transitions);
+  });
+  cleanup.defer(() => observer.disconnect());
+  observer.observe(popup, { attributeFilter: ["data-ending-style"] });
 
   // A few pixels keep the pointer over the trigger, so only the scroll closes the tooltip.
   const viewport = trigger.element().closest<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
   viewport.scrollTop = 4;
   expect(viewport.scrollTop).toBe(4);
-  let fadingSamples = 0;
-  let movement = 0;
-  await vi.waitFor(
-    () => {
-      if (popup.isConnected && Number(getComputedStyle(popup).opacity) > 0.05) {
-        if (popup.hasAttribute("data-ending-style")) fadingSamples++;
-        movement = Math.max(movement, Math.abs(popup.getBoundingClientRect().top - opened));
-      }
-      expect(popup.isConnected).toBe(false);
-    },
-    { interval: 5 },
-  );
 
-  expect(fadingSamples, "The tooltip faded out visibly").toBeGreaterThan(0);
-  expect(movement, "The fading tooltip stays where it opened").toBeLessThan(1);
+  const transitions = await exit.promise;
+  const fade = transitions.find(
+    (transition) =>
+      transition instanceof CSSTransition && transition.transitionProperty === "opacity",
+  );
+  expect(fade, "The tooltip has an exit fade").toBeDefined();
+  const duration = Number(fade!.effect!.getComputedTiming().activeDuration);
+  for (const fraction of [0, 0.5, 0.95]) {
+    for (const transition of transitions) transition.currentTime = fraction * duration;
+    expect(Math.abs(positioner.getBoundingClientRect().top - opened)).toBeLessThan(1);
+    if (fraction === 0.5) {
+      const opacity = Number(getComputedStyle(popup).opacity);
+      expect(opacity).toBeGreaterThan(0);
+      expect(opacity).toBeLessThan(1);
+    }
+  }
+  for (const transition of transitions) transition.finish();
+  await vi.waitFor(() => expect(popup.isConnected).toBe(false));
 });
 
 it("refreshes an open shared tooltip's label and links aria-describedby on focus", async () => {
