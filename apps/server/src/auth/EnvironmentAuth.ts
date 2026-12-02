@@ -49,6 +49,7 @@ import * as SessionStore from "./SessionStore.ts";
 import { REUSABLE_DEV_SESSION_EXPIRES_AT, resolveReusableDevAuth } from "./ReusableDevAuth.ts";
 import { verifyRequestDpopProof } from "./dpop.ts";
 import { collaboratorSessionLifetimeFork } from "../collaborator/collaboratorSubject.fork.ts"; // fork-hook: colleague-collab/session-lifetime-import
+import { collaboratorSessionStateFork } from "../collaborator/collaboratorSubject.fork.ts"; // fork-hook: colleague-collab/session-kind
 import { DESKTOP_RENDERER_ORIGINS } from "../httpCors.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedLimits from "../policy/managedLimits.ts";
@@ -945,6 +946,7 @@ export const make = Effect.gen(function* () {
             sessionMethod: session.method,
             sessionId: session.sessionId,
             ...(session.expiresAt ? { expiresAt: DateTime.toUtc(session.expiresAt) } : {}),
+            ...collaboratorSessionStateFork(session.subject), // fork-hook: colleague-collab/session-kind
           }) satisfies AuthSessionState,
       ),
       Effect.catchIf(isServerAuthCredentialError, () =>
