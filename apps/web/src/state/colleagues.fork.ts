@@ -86,6 +86,8 @@ export const canSaveColleaguesFork = (
 
 const sameMap = <K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>) =>
   a.size === b.size && [...a].every(([key, value]) => b.get(key) === value);
+const sameSet = <T>(a: ReadonlySet<T>, b: ReadonlySet<T>) =>
+  a.size === b.size && [...a].every((item) => b.has(item));
 
 type Keepers = ReadonlyMap<EnvironmentId, ColleagueKeeperFork>;
 
@@ -99,11 +101,7 @@ export const refusedEnvironmentsAtomFork = Atom.make((get): ReadonlySet<Environm
     if (failure !== null && isHostCredentialRefusal(failure)) refused.add(environmentId);
   }
   const previous = Option.getOrNull(get.self<ReadonlySet<EnvironmentId>>());
-  return previous !== null &&
-    previous.size === refused.size &&
-    [...refused].every((id) => previous.has(id))
-    ? previous
-    : refused;
+  return previous !== null && sameSet(refused, previous) ? previous : refused;
 }).pipe(Atom.withLabel("colleague-refused-environments"));
 
 /** Whether each machine keeps colleagues and grants this client `scopes`; see `pickColleagueHomeFork`. */
@@ -211,4 +209,19 @@ export const namedIdentitiesAtomFork = Atom.make((get) => {
         ...identity,
         label: names.get(identity.environmentId) ?? identity.label,
       }));
+});
+
+/**
+ * The environments that belong to a colleague: each one saved here, and each this app reaches with
+ * a share link's session, as its server says; a pairing with the same scopes stays mine. Saved
+ * ones count while offline too. Stable while they hold.
+ */
+export const colleagueEnvironmentIdsAtomFork = Atom.make((get): ReadonlySet<EnvironmentId> => {
+  const ids = new Set(get(colleagueNamesAtomFork).keys());
+  for (const { environmentId } of get(environmentSummaries.identitiesAtom)) {
+    const session = get(environmentSession.sessionStateValueAtom(environmentId));
+    if (session?.collaboratorFork === true) ids.add(environmentId);
+  }
+  const previous = Option.getOrNull(get.self<ReadonlySet<EnvironmentId>>());
+  return previous !== null && sameSet(ids, previous) ? previous : ids;
 });

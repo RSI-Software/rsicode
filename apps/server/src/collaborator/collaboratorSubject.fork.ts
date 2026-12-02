@@ -8,6 +8,10 @@ const COLLABORATOR_SUBJECT_PREFIX = "colleague:";
 export const isCollaboratorSubject = (subject: string) =>
   subject.startsWith(COLLABORATOR_SUBJECT_PREFIX);
 
+/** Tells a client its session is a share link's, which a pairing with the same scopes is not. */
+export const collaboratorSessionStateFork = (subject: string) =>
+  isCollaboratorSubject(subject) ? { collaboratorFork: true as const } : {};
+
 // Mirrors `guardRpc`'s closed set: socket tickets and one shared thread's reads, whose handlers
 // check the share. Every other HTTP API endpoint, upstream's new ones included, refuses.
 const COLLABORATOR_HTTP_PATHS = [
