@@ -134,6 +134,7 @@ const toColleague = (
   threadIds: threadIds.get(row.subject) ?? [],
   ...(row.github_login === null ? {} : { githubLogin: row.github_login }),
   ...(row.person_id === null ? {} : { personId: row.person_id }),
+  ...(row.their_subject === null ? {} : { theirSubject: row.their_subject }),
 });
 
 const EnvironmentAnswer = Schema.Struct({ environmentId: EnvironmentId });

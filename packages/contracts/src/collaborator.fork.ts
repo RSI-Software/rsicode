@@ -475,6 +475,8 @@ export const ColleagueFork = Schema.Struct({
   githubLogin: Schema.optional(GitHubLoginFork),
   /** The person their server says it belongs to; one subject lists each of their machines. */
   personId: Schema.optional(Schema.String),
+  /** The subject their server holds this one under; a merge there changes it. */
+  theirSubject: Schema.optional(Schema.String),
 });
 export type ColleagueFork = typeof ColleagueFork.Type;
 
