@@ -553,7 +553,7 @@ export const ColleagueMachineInputFork = Schema.Struct({
 export type ColleagueMachineInputFork = typeof ColleagueMachineInputFork.Type;
 
 export const ColleagueRemoveResultFork = Schema.Struct({
-  /** Their server dropped this side too; false when it could not be reached. */
+  /** At least one of their machines confirmed it dropped this side; false when none did. */
   endedThere: Schema.Boolean,
 });
 export type ColleagueRemoveResultFork = typeof ColleagueRemoveResultFork.Type;
