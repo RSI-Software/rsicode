@@ -442,7 +442,8 @@ const make = Effect.gen(function* () {
       .pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })));
     const savedAt = DateTime.formatIso(yield* DateTime.now);
     const githubLogin =
-      rows.find((row) => row.subject === subject && row.github_login !== null)?.github_login ?? null;
+      rows.find((row) => row.subject === subject && row.github_login !== null)?.github_login ??
+      null;
     const replaced = yield* sql
       .withTransaction(
         Effect.gen(function* () {
@@ -631,8 +632,11 @@ const make = Effect.gen(function* () {
       .pipe(
         Effect.timeout(REMOTE_TIMEOUT),
         Effect.mapError((cause) => new ColleagueSilentErrorFork({ colleague: row.name, cause })),
+        // A re-invite in flight replaces this grant, so its 401 is no lapse.
         Effect.tap((response) =>
-          response.status === 401 ? exclusive(dropMachine(row)).pipe(Effect.ignore) : Effect.void,
+          response.status === 401 && !invited.has(row.environment_id)
+            ? exclusive(dropMachine(row)).pipe(Effect.ignore)
+            : Effect.void,
         ),
         Effect.filterOrFail(
           (response) => response.status < 300,
