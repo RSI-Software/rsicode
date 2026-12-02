@@ -108,28 +108,6 @@ export function useSaveColleagueFork() {
     colleagueInvite: string,
     name: string,
   ): Promise<void> => {
-    await waitForAtomValue({
-      registry: appAtomRegistry,
-      atom: colleagueHomeAtomFork,
-      predicate: (home) => home.kind !== "loading",
-      timeoutMs: SHARER_TIMEOUT_MS,
-    });
-    const home = appAtomRegistry.get(colleagueHomeAtomFork);
-    const own =
-      home.kind === "home"
-        ? home.environmentId
-        : home.kind === "choose"
-          ? await requestColleagueMachineFork(home.options)
-          : null;
-    if (own === undefined) return;
-    if (home.kind === "choose" && own !== null) chooseColleagueHomeFork(own);
-    const sharerKnown = await waitForAtomValue({
-      registry: appAtomRegistry,
-      atom: environmentServerConfigsAtom,
-      predicate: (configs) => configs.has(sharer),
-      timeoutMs: SHARER_TIMEOUT_MS,
-    });
-    const configs = appAtomRegistry.get(environmentServerConfigsAtom);
     const fail = (description: string, canRetry = true) => {
       const toastId = toastManager.add(
         stackedThreadToast({
@@ -149,6 +127,29 @@ export function useSaveColleagueFork() {
         }),
       );
     };
+    await waitForAtomValue({
+      registry: appAtomRegistry,
+      atom: colleagueHomeAtomFork,
+      predicate: (home) => home.kind !== "loading",
+      timeoutMs: SHARER_TIMEOUT_MS,
+    });
+    const home = appAtomRegistry.get(colleagueHomeAtomFork);
+    const own =
+      home.kind === "home"
+        ? home.environmentId
+        : home.kind === "choose"
+          ? await requestColleagueMachineFork(home.options)
+          : null;
+    // Canceled: the link is already paired, so Retry asks again instead of needing a new link.
+    if (own === undefined) return fail(gt("Pick a machine to keep them, then try again."));
+    if (home.kind === "choose" && own !== null) chooseColleagueHomeFork(own);
+    const sharerKnown = await waitForAtomValue({
+      registry: appAtomRegistry,
+      atom: environmentServerConfigsAtom,
+      predicate: (configs) => configs.has(sharer),
+      timeoutMs: SHARER_TIMEOUT_MS,
+    });
+    const configs = appAtomRegistry.get(environmentServerConfigsAtom);
     if (own === null || own === sharer) {
       return fail(
         home.kind === "loading"
