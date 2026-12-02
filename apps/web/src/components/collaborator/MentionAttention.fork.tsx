@@ -10,16 +10,16 @@ import {
   type ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
-import { useNavigate } from "@tanstack/react-router";
 import { T, Var, msg } from "gt-react";
+import { useState } from "react";
 import { AtSignIcon } from "lucide-react";
 import { useStableCallback } from "~/hooks/useStableCallback";
+import { cn } from "~/lib/utils";
 import { m } from "~/i18n/messages";
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { useServerConfigs } from "~/state/entities";
 import { createMergedEnvironmentQueryFork } from "~/state/pullRequests.fork";
-import { buildThreadRouteParams } from "~/threadRoutes";
-import { Button } from "../ui/button";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useThreadFamiliesFork } from "./useCollaboratorRequests.fork";
 
 export const readMentionFork = createEnvironmentRpcCommand(connectionAtomRuntime, {
@@ -44,7 +44,7 @@ export function useMentionsFork() {
   return new Map(useServedMentions(targets).values);
 }
 
-/** A sidebar card's mention attention: whether the card holds one, and the row that shows it. */
+/** A sidebar card's mention: whether the card holds one, and the mark that ends its title line. */
 export function useMentionCardFork(environmentId: EnvironmentId, threadId: ThreadId) {
   const mentions = (useMentionsFork().get(environmentId) ?? []).filter(
     (mention) => mention.threadId === threadId,
@@ -52,9 +52,7 @@ export function useMentionCardFork(environmentId: EnvironmentId, threadId: Threa
   const first = mentions[0];
   return {
     active: first !== undefined,
-    attention: first ? (
-      <MentionAttentionFork environmentId={environmentId} mention={first} count={mentions.length} />
-    ) : null,
+    mark: first ? <MentionMarkFork first={first} mentions={mentions} /> : null,
   };
 }
 
@@ -78,41 +76,68 @@ export function useMentionedFamiliesFork(
   useThreadFamiliesFork(requested, threads);
 }
 
-function MentionAttentionFork({
-  environmentId,
-  mention,
-  count,
-}: {
-  environmentId: EnvironmentId;
-  mention: CollaboratorMentionFork;
-  count: number;
+const loadedAtFork = Date.now();
+/** Mentions whose arrival already played, so a remounted card stays still. */
+const arrivedFork = new Set<string>();
+
+function MentionMarkFork(props: {
+  first: CollaboratorMentionFork;
+  mentions: readonly CollaboratorMentionFork[];
 }) {
-  const navigate = useNavigate();
+  const newest = props.mentions.reduce((a, b) => (b.createdAt > a.createdAt ? b : a));
+  // A newer mention remounts the mark, so its arrival plays.
+  return <MentionMarkBodyFork key={newest.messageId} newest={newest} {...props} />;
+}
+
+function MentionMarkBodyFork({
+  first,
+  mentions,
+  newest,
+}: {
+  first: CollaboratorMentionFork;
+  mentions: readonly CollaboratorMentionFork[];
+  newest: CollaboratorMentionFork;
+}) {
+  // Fixed for this mount, so a re-render mid-motion never cuts it short.
+  const [arriving] = useState(
+    () => Date.parse(newest.createdAt) > loadedAtFork && !arrivedFork.has(newest.messageId),
+  );
+  const label = (
+    <>
+      <T>
+        <Var>{first.senderName}</Var> mentioned you
+      </T>
+      {mentions.length > 1 ? ` +${mentions.length - 1}` : null}
+    </>
+  );
   return (
-    <div
-      className="flex h-6 min-w-0 items-center gap-1 text-xs text-primary"
-      onClick={(event) => event.stopPropagation()}
-      onKeyDown={(event) => event.stopPropagation()}
-    >
-      <AtSignIcon aria-hidden className="size-3.5 shrink-0" />
-      <span className="min-w-0 flex-1 truncate">
-        <Button
-          variant="link"
-          size="xs"
-          onClick={() => {
-            void navigate({
-              to: "/$environmentId/$threadId",
-              params: buildThreadRouteParams(scopeThreadRef(environmentId, mention.threadId)),
-              hash: new URLSearchParams({ message: mention.messageId }).toString(),
-            });
-          }}
-        >
-          <T>
-            <Var>{mention.senderName}</Var> mentioned you
-          </T>
-          {count > 1 ? ` +${count - 1}` : null}
-        </Button>
-      </span>
-    </div>
+    <span className="inline-flex shrink-0 items-center justify-center">
+      <SharedTooltipTrigger
+        render={
+          // Its click reaches the card, which opens the thread at the mentioned message.
+          <button
+            type="button"
+            className={cn(
+              "inline-flex size-4 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+              // The sidebar fades out an inert copy of a moving card; only the real card moves.
+              arriving && "motion-safe:not-inert:animate-mention-pop",
+            )}
+            onAnimationStart={() => arrivedFork.add(newest.messageId)}
+          />
+        }
+        label={label}
+      >
+        <AtSignIcon aria-hidden className="size-[11px]" strokeWidth={2.75} />
+        <span className="sr-only">{label}</span>
+      </SharedTooltipTrigger>
+      {arriving ? (
+        // A sibling, not a child: the pop's scale makes the button a containing block, which
+        // the title line's overflow clip would cut. Out here, only the card bounds it.
+        <span
+          aria-hidden
+          className="pointer-events-none absolute size-4 rounded-full border-2 border-primary opacity-0 motion-safe:not-inert:animate-mention-ring"
+        />
+      ) : null}
+    </span>
   );
 }

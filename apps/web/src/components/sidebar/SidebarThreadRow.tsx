@@ -556,10 +556,7 @@ export function sidebarCardHeightRem(input: {
   bottomFolds: boolean;
   titleLine: Exclude<SidebarRowLine, "hidden">;
   reservesWrappedTitle: boolean;
-  extraRemFork?: number; // fork-hook: colleague-collab/mention-card
 }): number {
-  if (input.extraRemFork)
-    return sidebarCardHeightRem({ ...input, extraRemFork: 0 }) + input.extraRemFork; // fork-hook: colleague-collab/mention-card
   return (
     (16 +
       20 +
@@ -1657,6 +1654,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         return (
           <>
             {title}
+            {mentionCardFork.mark /* fork-hook: colleague-collab/mention-card */}
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
                 <T>Regenerating title</T>
@@ -1777,7 +1775,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     bottomFolds,
     titleLine,
     reservesWrappedTitle: titleWraps && !titleGrows,
-    ...(mentionCardFork.active && { extraRemFork: 1.5 }), // fork-hook: colleague-collab/mention-card
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
 
@@ -1845,6 +1842,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
             {draftIndicator}
             {title}
+            {mentionCardFork.mark /* fork-hook: colleague-collab/mention-card */}
             {multiline ? titleLineItems : null}
             {pinIndicator}
             {hostPressureIcon}
@@ -2020,7 +2018,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {props.sweepAction !== null ? dragDestination : null}
           </div>
           {multiline ? metaLine : null}
-          {mentionCardFork.attention /* fork-hook: colleague-collab/mention-card */}
         </ThreadHoverCardTrigger>
       </li>
     );
@@ -2209,7 +2206,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             </div>
           )}
           {metaLine}
-          {mentionCardFork.attention /* fork-hook: colleague-collab/mention-card */}
         </div>
       </ThreadHoverCardTrigger>
     </li>
