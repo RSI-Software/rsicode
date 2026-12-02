@@ -156,10 +156,7 @@ const FORK_TABLES = [
     removed_at TEXT NOT NULL
   )`,
   // Linked environments the user marked as their own machine (colleague-collab).
-  `CREATE TABLE IF NOT EXISTS fork_my_machines (
-    environment_id TEXT PRIMARY KEY,
-    marked_at TEXT NOT NULL
-  )`,
+  `CREATE TABLE IF NOT EXISTS fork_my_machines (environment_id TEXT PRIMARY KEY)`,
   // Colleague invites a link carries (colleague-collab), by token digest; a save binds one.
   `CREATE TABLE IF NOT EXISTS fork_colleague_invites (
     token_hash TEXT PRIMARY KEY,

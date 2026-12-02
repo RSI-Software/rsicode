@@ -642,6 +642,8 @@ export class ColleagueStorageErrorFork extends Schema.TaggedError<ColleagueStora
         "link-colleague-github",
         "read-own-github",
         "read-shares",
+        "merge-shares",
+        "move-messages",
       ]),
     ),
     threadId: Schema.optional(ThreadId),

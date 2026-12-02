@@ -14,7 +14,6 @@ import {
   type PersonVouchInputFork,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
-import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -123,11 +122,16 @@ const make = Effect.gen(function* () {
   const answer: PersonSyncFork["Service"]["answer"] = Effect.fn("PersonSyncFork.answer")(
     function* (caller, input) {
       const link = yield* refuseUnlessMine(caller, input.environmentId);
+      // An address that answers as the caller now, so a colleague probes one that works.
+      const url = yield* peerLinks.resolve(input.environmentId).pipe(
+        Effect.map((resolved) => resolved.url),
+        Effect.orElseSucceed(() => link.urls[0] ?? null),
+      );
       return {
         environmentId: yield* selfId,
         person: yield* colleagues.person,
         machines: yield* colleagues.machines,
-        url: link.urls[0] ?? null,
+        url,
       };
     },
   );
@@ -227,11 +231,9 @@ const make = Effect.gen(function* () {
 
   const markMine: PersonSyncFork["Service"]["markMine"] = Effect.fn("PersonSyncFork.markMine")(
     function* ({ environmentId, mine }) {
-      const markedAt = DateTime.formatIso(yield* DateTime.now);
       yield* (
         mine
-          ? sql`INSERT OR IGNORE INTO fork_my_machines (environment_id, marked_at)
-              VALUES (${environmentId}, ${markedAt})`
+          ? sql`INSERT OR IGNORE INTO fork_my_machines (environment_id) VALUES (${environmentId})`
           : sql`DELETE FROM fork_my_machines WHERE environment_id = ${environmentId}`
       ).pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ environmentId, cause })));
       if (mine) yield* Effect.forkIn(syncNow, serviceScope);

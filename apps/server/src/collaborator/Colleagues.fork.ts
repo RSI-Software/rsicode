@@ -529,6 +529,7 @@ const make = Effect.gen(function* () {
     const { replaced, merged } = yield* sql
       .withTransaction(
         Effect.gen(function* () {
+          // Each caller saw a save since the removal: an invite, or a later one on another machine.
           yield* sql`DELETE FROM fork_colleague_removed_machines
             WHERE environment_id = ${grant.environmentId}`;
           const replaced = yield* sql<
@@ -1040,8 +1041,13 @@ const make = Effect.gen(function* () {
     SELECT DISTINCT subject FROM fork_colleagues
     WHERE subject IN (SELECT subject FROM fork_colleague_removals)
   `.pipe(Effect.orDie);
+  // Recorded again first: a restart between the person's record and their machines' keeps those
+  // machines from coming back through another of mine.
   yield* Effect.forEach(unfinished, ({ subject }) =>
-    forgetPerson(subject).pipe(Effect.ignore({ log: true })),
+    recordRemoval(subject).pipe(
+      Effect.andThen(forgetPerson(subject)),
+      Effect.ignore({ log: true }),
+    ),
   );
   yield* forgetLapsed().pipe(Effect.ignore({ log: true }));
   const ownChanges = Stream.merge(
@@ -1233,6 +1239,10 @@ const make = Effect.gen(function* () {
         const rows = yield* SubscriptionRef.get(ref);
         const held = rows.find((row) => row.environment_id === grant.environmentId);
         if ((savedUrl(rows) ?? grant.url) !== url) return yield* new ColleagueNotInvitedErrorFork();
+        // A machine removed here comes back only through a machine invited again since.
+        if (yield* removedMachine(grant.environmentId, voucher.saved_at)) {
+          return yield* new ColleagueNotInvitedErrorFork();
+        }
         const issued = yield* issueGrant(voucher.subject, voucher.name, undefined, scopes);
         yield* store(voucher.subject, voucher.name, vouched, issued.sessionId, {
           savedAt: held?.saved_at,
@@ -1252,11 +1262,7 @@ const make = Effect.gen(function* () {
       const response = yield* callRemote(row, COLLEAGUE_ADD_MACHINE_ROUTE_FORK, {
         grant: encodeGrant(grant),
       });
-      const theirs = yield* HttpClientResponse.schemaBodyJson(ColleagueGrantFork)(response).pipe(
-        Effect.mapError(
-          (cause) => new ColleagueUnknownShapeErrorFork({ colleague: row.name, cause }),
-        ),
-      );
+      const theirs = yield* decodeFrom(row, ColleagueGrantFork)(response);
       if (theirs.environmentId !== row.environment_id) {
         return yield* new ColleagueUnknownShapeErrorFork({
           colleague: row.name,
@@ -1299,6 +1305,14 @@ const make = Effect.gen(function* () {
     return here === undefined || fresh === seen.subject ? fresh : here.subject;
   });
 
+  /** Whether that colleague refuses this machine's grant there; any other failure says no. */
+  const refusedThere = (row: ColleagueRow) =>
+    callRemote(row, COLLEAGUE_PROBE_ROUTE_FORK).pipe(
+      Effect.as(false),
+      Effect.catchTags({ ColleagueRevokedErrorFork: () => Effect.succeed(true) }),
+      Effect.orElseSucceed(() => false),
+    );
+
   const join = Effect.fn("ColleaguesFork.join")(function* <E>(
     seen: ColleagueMachineFork,
     peers: ReadonlyArray<ColleagueMachineFork>,
@@ -1309,20 +1323,21 @@ const make = Effect.gen(function* () {
     const here = (yield* SubscriptionRef.get(ref)).find(
       (row) => row.environment_id === seen.environmentId,
     );
+    // The subjects that colleague holds this machine and my other one under.
+    const there = here?.their_subject ?? null;
+    const other = seen.theirSubject ?? null;
+    const known = there !== null && other !== null;
     // That colleague saved this machine and mine apart: the larger subject there joins the smaller.
-    const apartThere =
-      here !== undefined &&
-      here.their_subject !== null &&
-      seen.theirSubject !== undefined &&
-      seen.theirSubject < here.their_subject;
+    const apartThere = known && other < there;
     // A vouch moves this machine there to mine's subject, so a relabel here never takes the larger
     // one: it waits until my other machine joins the smaller subject there.
-    const largerThere =
-      here !== undefined &&
-      here.their_subject !== null &&
-      seen.theirSubject !== undefined &&
-      seen.theirSubject > here.their_subject;
-    if ((here?.subject === subject && !apartThere) || largerThere) return;
+    const largerThere = known && other > there;
+    if ((here?.subject === subject && !apartThere) || largerThere) {
+      // Unless that colleague ended the subject this machine's grant names, as a removal while it
+      // was offline does: a fresh invite on my other machine then carries it back.
+      const ended = known && other !== there && here !== undefined && (yield* refusedThere(here));
+      if (!ended) return;
+    }
     const issued = yield* issueGrant(subject, seen.name, linkBaseUrl);
     joining.set(issued.sessionId, seen.environmentId);
     const theirs = yield* ask(issued.grant).pipe(
