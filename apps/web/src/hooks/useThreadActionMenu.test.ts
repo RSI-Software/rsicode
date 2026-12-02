@@ -242,3 +242,6 @@ vi.mock("../components/collaborator/colleagueShare.fork", () => ({
   dispatchColleagueShareFork: () => false,
   useColleagueShareTargetsWarmFork: () => undefined,
 })); // fork-hook: colleague-collab/thread-menu-test
+vi.mock("../components/collaborator/leaveThread.fork", () => ({
+  canLeaveThreadFork: () => false,
+})); // fork-hook: colleague-collab/leave-menu-test

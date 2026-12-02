@@ -128,10 +128,11 @@ describe("collaboratorShareMenuItems", () => {
 });
 
 describe("colleagueForkMenuItemsFork", () => {
-  it("stays enabled while the colleague's host is offline, since the fork runs here", () => {
+  it("keeps Fork here and Leave enabled without operate, as both are the guest's own acts", () => {
     const items = buildThreadActionMenuItems({
       canOperate: false,
       colleagueForkFork: true,
+      leaveFork: true,
       branch: null,
       projectFilter: null,
       isPinned: false,
@@ -151,8 +152,10 @@ describe("colleagueForkMenuItemsFork", () => {
       },
       snoozePresets: [],
     });
-    const forkHere = items.find((item) => item.id === "fork-to-my-machine");
-    expect(forkHere).toBeDefined();
-    expect(forkHere?.disabled).not.toBe(true);
+    for (const id of ["fork-to-my-machine", "leave-thread"]) {
+      const item = items.find((candidate) => candidate.id === id);
+      expect(item).toBeDefined();
+      expect(item?.disabled).not.toBe(true);
+    }
   });
 });

@@ -155,3 +155,13 @@ export function colleagueForkMenuItemsFork(
     ? [{ id: "fork-to-my-machine", label: resolve(msg("Fork to my machine…")), icon: "git-fork" }]
     : [];
 }
+
+/** Fork (colleague-collab): leave a thread someone else hosts, where its Settle would sit. */
+export function leaveMenuItemsFork(
+  state: Pick<ThreadActionMenuState, "leaveFork">,
+  resolve: MessageResolver = m,
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  return state.leaveFork === true
+    ? [{ id: "leave-thread", label: resolve(msg("Leave thread")), icon: "log-out" }]
+    : [];
+}

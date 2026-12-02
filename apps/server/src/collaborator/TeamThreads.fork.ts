@@ -107,10 +107,9 @@ export const makeTeamThreads = Effect.gen(function* () {
     Effect.orElseSucceed(() => false),
   );
 
-  /** The saved colleague's name while they read the thread through a team project. */
-  const colleagueName = Effect.fn("TeamThreads.colleagueName")(
-    function* (subject: string, threadId: string) {
-      if (!(yield* readable(subject, threadId))) return undefined;
+  /** The saved colleague's name, or none for a one-time guest. */
+  const savedName = Effect.fn("TeamThreads.savedName")(
+    function* (subject: string) {
       const rows = yield* sql<{ readonly name: string }>`
         SELECT name FROM fork_colleagues WHERE subject = ${subject}
       `;
@@ -118,6 +117,14 @@ export const makeTeamThreads = Effect.gen(function* () {
     },
     Effect.orElseSucceed((): string | undefined => undefined),
   );
+
+  /** The saved colleague's name while they read the thread through a team project. */
+  const colleagueName = Effect.fn("TeamThreads.colleagueName")(function* (
+    subject: string,
+    threadId: string,
+  ) {
+    return (yield* readable(subject, threadId)) ? yield* savedName(subject) : undefined;
+  });
 
   return {
     /** Team project ids, now and on every event that may change access; not deduplicated. */
@@ -130,6 +137,7 @@ export const makeTeamThreads = Effect.gen(function* () {
     marksOf,
     readable,
     teamRead,
+    savedName,
     colleagueName,
   };
 });
