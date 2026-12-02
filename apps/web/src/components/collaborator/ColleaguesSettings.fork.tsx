@@ -11,6 +11,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  AuthAccessWriteScope,
   type AuthClientSession,
   AuthSettingsWriteScope,
   type ColleagueFork,
@@ -36,11 +37,7 @@ import {
   useUpdateEnvironmentSettings,
 } from "~/hooks/useSettings";
 import { authEnvironment } from "~/state/auth";
-import {
-  type EnvironmentPresentation,
-  useEnvironment,
-  usePrimaryEnvironmentId,
-} from "~/state/environments";
+import { type EnvironmentPresentation, useEnvironment } from "~/state/environments";
 import { useProjects, useQuietThreadShell, useServerConfigs } from "~/state/entities";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentQuery } from "~/state/query";
@@ -59,10 +56,14 @@ import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
 import { GitHubAccountRowFork } from "./GitHubAccountRow.fork";
 import { PersonAvatarFork } from "./PersonAvatar.fork";
 import {
+  chooseColleagueHomeFork,
   colleagueAttachFailuresAtomFork,
+  colleagueHomeAtomFork,
+  colleagueKeepersAtomFork,
   colleaguesAtom,
   colleaguesServedFork,
 } from "~/state/colleagues.fork";
+import type { ColleagueHomeFork } from "./colleagueHome.logic.fork";
 
 const removeColleagueCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "remove colleague",
@@ -339,11 +340,24 @@ function outboundLink(
   }
 }
 
-/**
- * This app to their server: its catalog connection once attached, else why attaching failed.
- * Only the primary environment's colleagues are attached automatically.
- */
-function useOutboundStatus(environmentId: EnvironmentId, attaches: boolean): LinkStatus {
+/** Why this app does not attach the colleagues saved on `environmentId`, or null when it does. */
+function useNotAttachedReason(environmentId: EnvironmentId): LinkStatus | null {
+  const gt = useGT();
+  const keeps = useAtomValue(colleagueKeepersAtomFork).get(environmentId);
+  if (keeps === "yes") return null;
+  if (keeps === "pending") return { tone: "pending", label: gt("Checking") };
+  return {
+    tone: "idle",
+    label: gt("Not connected"),
+    tooltip: gt("This app cannot reach this machine or read its colleagues."),
+  };
+}
+
+/** This app to their server: its catalog connection once attached, else why it is not. */
+function useOutboundStatus(
+  environmentId: EnvironmentId,
+  notAttached: LinkStatus | null,
+): LinkStatus {
   const gt = useGT();
   const m = useMessages();
   const environment = useEnvironment(environmentId);
@@ -357,9 +371,7 @@ function useOutboundStatus(environmentId: EnvironmentId, attaches: boolean): Lin
           collaboratorErrorTextFork(failures.get(environmentId), m) ??
           gt("Their machine did not answer."),
       };
-    return attaches
-      ? { tone: "pending", label: gt("Connecting") }
-      : { tone: "idle", label: gt("Not connected") };
+    return notAttached ?? { tone: "pending", label: gt("Connecting") };
   }
   const { connection } = environment;
   return {
@@ -379,14 +391,12 @@ function ColleagueRow(props: {
   readonly teamProjects: ReadonlyArray<string>;
   readonly sessions: ReadonlyArray<AuthClientSession> | null;
   readonly canRemove: boolean;
+  readonly notAttached: LinkStatus | null;
 }) {
   const gt = useGT();
   const { colleague } = props;
   const inbound = useInboundStatus(props.sessions, colleague.subject);
-  const outbound = useOutboundStatus(
-    colleague.environmentId,
-    props.environmentId === usePrimaryEnvironmentId(),
-  );
+  const outbound = useOutboundStatus(colleague.environmentId, props.notAttached);
   const removeColleague = useAtomCommand(removeColleagueCommand);
   const titles = useEnvironmentQuery(
     colleague.threadIds.length === 0
@@ -481,6 +491,34 @@ function ColleagueRow(props: {
   );
 }
 
+const canKeepHere = (home: ColleagueHomeFork, environmentId: EnvironmentId) =>
+  home.kind === "choose"
+    ? home.options.includes(environmentId)
+    : home.kind === "home" && home.environmentId !== environmentId;
+
+/** Saves new colleagues on this machine from now on; the reverse is the same row elsewhere. */
+function ColleagueHomeRow(props: { readonly environmentId: EnvironmentId }) {
+  const gt = useGT();
+  const home = useAtomValue(colleagueHomeAtomFork);
+  const canWrite = useEnvironmentScope(props.environmentId, AuthAccessWriteScope);
+  if (!canWrite || !canKeepHere(home, props.environmentId)) return null;
+  return (
+    <SettingsRow
+      title={gt("Save new colleagues here")}
+      description={gt("New colleagues and your colleague inbox use one of your machines.")}
+      control={
+        <Button
+          size="xs"
+          variant="outline"
+          onClick={() => chooseColleagueHomeFork(props.environmentId)}
+        >
+          {gt("Use this machine")}
+        </Button>
+      }
+    />
+  );
+}
+
 export function ColleaguesSettingsFork(props: {
   readonly environmentId: EnvironmentId;
   readonly canRemove: boolean;
@@ -498,6 +536,7 @@ export function ColleaguesSettingsFork(props: {
       ? authEnvironment.accessChanges({ environmentId: props.environmentId, input: null })
       : null,
   );
+  const notAttached = useNotAttachedReason(props.environmentId);
   if (!served) return null;
   const colleagues = data ?? [];
   const sessions = access.data?.type === "snapshot" ? access.data.payload.clientSessions : null;
@@ -506,6 +545,7 @@ export function ColleaguesSettingsFork(props: {
       <DisplayNameRow environmentId={props.environmentId} />
       <GitHubAccountRowFork environmentId={props.environmentId} />
       <InviteColleagueRow environmentId={props.environmentId} />
+      <ColleagueHomeRow environmentId={props.environmentId} />
       {colleagues.length === 0 ? (
         <div className={ITEM_ROW_CLASSNAME}>
           <p className="text-xs text-muted-foreground/60">
@@ -521,6 +561,7 @@ export function ColleaguesSettingsFork(props: {
             teamProjects={teamProjects}
             sessions={sessions}
             canRemove={props.canRemove}
+            notAttached={notAttached}
           />
         ))
       )}

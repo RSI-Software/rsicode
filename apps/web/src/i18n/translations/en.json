@@ -13525,5 +13525,15 @@
   "e3588d60727537d6": "Could not move the queued message to the stash",
   "4cc9772e657ae667": "The message is still queued.",
   "f4a74612e25a59b9": "{name} hosts",
-  "b680707a6b0ba4ce": "on {name}'s {machine}"
+  "b680707a6b0ba4ce": "on {name}'s {machine}",
+  "79e4d73c1bc8cf45": "Checking",
+  "c78d2ffa07dfddb4": "Use this machine",
+  "763bc5d6925cdcad": "Your machines did not answer in time.",
+  "11146f5dcb8f27ef": "No machine of yours that keeps colleagues is connected. Connect one with full access.",
+  "56605101c631444f": "Which machine keeps this colleague?",
+  "e894c6c6a199d80b": "This app cannot reach this machine or read its colleagues.",
+  "1be833ea6b8df5a1": "Save new colleagues here",
+  "25ebf0716dc8c02d": "New colleagues and your colleague inbox use one of your machines.",
+  "edabc85969e825bb": "Saving colleagues needs full access to your machine.",
+  "862541ac2e3ee1c2": "Several of your machines can keep colleagues. New ones are saved on the one you pick."
 }

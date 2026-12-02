@@ -31,7 +31,8 @@ import { connectionAtomRuntime } from "~/connection/runtime";
 import { newThreadId } from "~/lib/utils";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useProjects, useThreadShell } from "~/state/entities";
-import { useEnvironment, usePrimaryEnvironmentId } from "~/state/environments";
+import { colleagueHomeIdAtomFork } from "~/state/colleagues.fork";
+import { useEnvironment } from "~/state/environments";
 import { environmentSession } from "~/state/session";
 import { forkTitleFork, waitForChildShellFork } from "~/state/threadFork.fork";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -124,10 +125,10 @@ function ColleagueForkDialog({
   const machine = useEnvironment(threadRef.environmentId)?.label;
   const host = sharer ?? machine ?? gt("the host");
   const you = thread?.collaboratorSubjectFork ?? null;
-  const primary = usePrimaryEnvironmentId();
+  const home = useAtomValue(colleagueHomeIdAtomFork);
   const projects = useProjects();
   const local = projects.filter(
-    (project) => project.environmentId === primary && project.archivedAt == null,
+    (project) => project.environmentId === home && project.archivedAt == null,
   );
   const source = projects.find(
     (project) =>
@@ -163,17 +164,17 @@ function ColleagueForkDialog({
 
   const submit = async () => {
     if (state.status !== "ready" && state.status !== "failed") return;
-    if (thread === null || primary === null || project === undefined) return;
+    if (thread === null || home === null || project === undefined) return;
     setState({ status: "forking", read: state.read });
     const copied = await copy({
       read: state.read,
       from: threadRef.environmentId,
-      to: primary,
+      to: home,
       people: { host, you },
     });
     if (copied._tag === "Failure") return setState({ status: "ready", read: state.read });
     const result = await fork({
-      environmentId: primary,
+      environmentId: home,
       input: {
         threadId,
         projectId: project.id,
@@ -199,7 +200,7 @@ function ColleagueForkDialog({
           collaboratorErrorTextFork(cause) ?? gt("Could not fork the thread to this machine."),
       });
     }
-    const childRef = { environmentId: primary, threadId };
+    const childRef = { environmentId: home, threadId };
     await waitForChildShellFork(childRef);
     onClose();
     await navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(childRef) });
