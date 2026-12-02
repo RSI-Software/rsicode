@@ -18,6 +18,7 @@ import {
 import { ChatAttachment, PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "./chatAttachment.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { ProviderInteractionMode, RuntimeMode } from "./providerPolicy.ts";
+import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
 /** The whole grant a collaborator link pairs; the server narrows it further to shared threads. */
 export const COLLABORATOR_SCOPES = [AuthOrchestrationReadScope, AuthOrchestrationOperateScope];
@@ -90,11 +91,25 @@ export const PersonMentionFork = Schema.Struct({
 export type PersonMentionFork = typeof PersonMentionFork.Type;
 const PersonMentionsFork = Schema.Array(PersonMentionFork).check(Schema.isMaxLength(20));
 
+/** Who mentioned: a person, or a thread's agent and the provider instance it ran on. */
+export const CollaboratorMentionSenderFork = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("person") }),
+  Schema.Struct({
+    kind: Schema.Literal("agent"),
+    providerInstanceId: ProviderInstanceId,
+    driver: ProviderDriverKind,
+  }),
+]);
+export type CollaboratorMentionSenderFork = typeof CollaboratorMentionSenderFork.Type;
+
 export const CollaboratorMentionFork = Schema.Struct({
   threadId: ThreadId,
   messageId: TrimmedNonEmptyString,
+  /** The person's name, or the agent's provider name. */
   senderName: Schema.String,
   createdAt: IsoDateTime,
+  /** Absent from a server older than agent mentions: a person. */
+  sender: Schema.optional(CollaboratorMentionSenderFork),
 });
 export type CollaboratorMentionFork = typeof CollaboratorMentionFork.Type;
 export const CollaboratorReadMentionInputFork = Schema.Struct({
