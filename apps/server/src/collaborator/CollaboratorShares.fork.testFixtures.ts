@@ -109,6 +109,7 @@ const queuedAttributions: Record<string, object | undefined> = {
   "run-sam": { name: "Sam", subject: "colleague:sam" },
   // Sam's own line under their machine's label.
   "run-sam-machine": { name: "Sam's laptop", subject: "colleague:sam" },
+  "run-sam-agent": { name: "Sam's agent", subject: "colleague:sam", agent: true },
   // Another person called Sam.
   "run-sam-namesake": { name: "Sam", subject: "colleague:sam-2" },
   // Written before lines stored their author.

@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
+  GuestMessageId,
   MessageId,
   NodeId,
   type OrchestrationMessageContext,
@@ -8,6 +9,7 @@ import {
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -18,11 +20,25 @@ import { requireTeamMarkRightsFork } from "./teamMark.fork.ts";
 const parentId = ThreadId.make("thread-parent");
 const childId = ThreadId.make("thread-child");
 const runId = RunId.make("run-1");
+const sent = DateTime.makeUnsafe(0);
+const edited = DateTime.makeUnsafe(1);
 
 interface FixtureThread {
   readonly parent?: ThreadId;
-  /** The user messages of `runId`, first one starting it. */
-  readonly messages: ReadonlyArray<OrchestrationMessageContext | undefined>;
+  /**
+   * The user messages of `runId`, first one starting it; `sender` is a thread's agent,
+   * `scheduled` a scheduled task's, `edited` a queued edit's, `wake` a provider wake's.
+   */
+  readonly messages: ReadonlyArray<
+    | OrchestrationMessageContext
+    | undefined
+    | { readonly sender: ThreadId }
+    | { readonly scheduled: true }
+    | { readonly edited: true }
+    | { readonly wake: true }
+  >;
+  /** User messages of an earlier run, read only when every run is. */
+  readonly earlier?: ReadonlyArray<OrchestrationMessageContext>;
 }
 
 const attributed = (
@@ -45,19 +61,40 @@ const threadsOf = (fixtures: Record<ThreadId, FixtureThread>) => {
     },
   });
   const messages = (id: ThreadId) =>
-    (fixtures[id]?.messages ?? []).map((context, index) => ({
+    (fixtures[id]?.messages ?? []).map((message, index) => ({
       id: MessageId.make(`${id}-message-${index}`),
       runId,
       role: "user",
+      createdAt: sent,
+      updatedAt: message !== undefined && "edited" in message ? edited : sent,
+      ...(message !== undefined && "sender" in message
+        ? { createdBy: "agent", senderThreadId: message.sender }
+        : message !== undefined && "scheduled" in message
+          ? { createdBy: "user", scheduledTaskId: "task-1" }
+          : message !== undefined && "wake" in message
+            ? { createdBy: "agent" }
+            : {
+                createdBy: "user",
+                ...(message !== undefined && "edited" in message ? {} : { context: message }),
+              }),
+    }));
+  const earlier = (id: ThreadId) =>
+    (fixtures[id]?.earlier ?? []).map((context, index) => ({
+      id: MessageId.make(`${id}-earlier-${index}`),
+      runId: RunId.make("run-0"),
+      role: "user",
+      createdAt: sent,
+      updatedAt: sent,
+      createdBy: "user",
       context,
     }));
   return Layer.succeed(ThreadManagement.ThreadManagementService, {
     getThreadShell: (id: ThreadId) => Effect.succeed(shell(id)),
-    getThreadRecords: (id: ThreadId) =>
+    getThreadRecords: (id: ThreadId, _: unknown, options?: { messageRunIds?: unknown }) =>
       Effect.succeed({
         thread: shell(id),
         runs: [{ id: runId, userMessageId: messages(id)[0]?.id }],
-        messages: messages(id),
+        messages: [...(options?.messageRunIds === undefined ? earlier(id) : []), ...messages(id)],
         subagents: Object.entries(fixtures)
           .filter(([, child]) => child.parent === id)
           .map(([child]) => ({ id: NodeId.make("task-1"), runId, childThreadId: child })),
@@ -138,5 +175,54 @@ it.effect("a delegated agent holds the rights of the run that delegated it", () 
       );
     expect(yield* delegated([undefined])).toBe("allowed");
     expect(yield* delegated([collaborator])).toBe("capability_denied");
+  }),
+);
+
+it.effect("a guest's run cannot lend the host's rights by sending to the host's thread", () =>
+  Effect.gen(function* () {
+    const sentFrom = (senderMessages: FixtureThread["messages"]) =>
+      markAs(
+        { threadId: childId },
+        {
+          [parentId]: { messages: senderMessages },
+          [childId]: { messages: [{ sender: parentId }] },
+        },
+      );
+    expect(yield* sentFrom([undefined])).toBe("allowed");
+    expect(
+      yield* sentFrom([
+        attributed({
+          guest: { guestMessageId: GuestMessageId.make("guest-1"), name: "Pat", text: "go" },
+        }),
+      ]),
+    ).toBe("capability_denied");
+    expect(yield* sentFrom([collaborator])).toBe("capability_denied");
+    // A guest's earlier run can send a follow-up to its own thread.
+    const guest = attributed({
+      guest: { guestMessageId: GuestMessageId.make("guest-1"), name: "Pat", text: "go" },
+    });
+    expect(
+      yield* markAs(
+        { threadId: parentId },
+        { [parentId]: { messages: [{ sender: parentId }], earlier: [guest] } },
+      ),
+    ).toBe("capability_denied");
+  }),
+);
+
+it.effect("a wake acts for the host only when the host wrote every run of its thread", () =>
+  Effect.gen(function* () {
+    const wake = (earlier: ReadonlyArray<OrchestrationMessageContext>) =>
+      markAs({ threadId: parentId }, { [parentId]: { messages: [{ wake: true }], earlier } });
+    expect(yield* wake([])).toBe("allowed");
+    expect(yield* wake([collaborator])).toBe("capability_denied");
+  }),
+);
+
+it.effect("a scheduled task or an edited queued message never acts for the host", () =>
+  Effect.gen(function* () {
+    // An agent may have written either, and neither records who drove that agent.
+    expect(yield* asParent({ scheduled: true })).toBe("capability_denied");
+    expect(yield* asParent({ edited: true })).toBe("capability_denied");
   }),
 );
