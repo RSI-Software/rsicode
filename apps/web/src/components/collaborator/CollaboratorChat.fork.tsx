@@ -258,9 +258,11 @@ export function useCollaboratorChatFork(
         {shared ? gt`Leave` : gt`Join`}
       </Button>
     ) : null;
-  const browsing = useColleagueInboxFork().browsing;
+  const inbox = useColleagueInboxFork();
   const browsingName =
-    browsing !== null && browsing.environmentId === thread?.environmentId ? browsing.name : null;
+    inbox.browsing !== null && thread != null && inbox.browsed.has(thread.environmentId)
+      ? inbox.browsing.name
+      : null;
   const replying = access === undefined && replyingTo?.threadId === thread?.id ? replyingTo : null;
   // Its author may withdraw it, or another tab answer it; the draft must not then reach the agent.
   const replyGone =

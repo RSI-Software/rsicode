@@ -7,7 +7,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { type ColleagueFork, EnvironmentId, WS_METHODS } from "@t3tools/contracts";
+import { EnvironmentId, WS_METHODS } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import * as Schema from "effect/Schema";
@@ -26,12 +26,13 @@ import {
   colleagueAttachFailuresAtomFork,
   colleagueHomeAtomFork,
   colleagueKeepersAtomFork,
-  colleaguesAtom,
+  colleagueMachinesAtomFork,
+  colleaguePeopleAtomFork,
   colleaguesServedFork,
+  myColleagueListsAtomFork,
   refusedEnvironmentsAtomFork,
 } from "~/state/colleagues.fork";
 import { useEnvironments } from "~/state/environments";
-import { useEnvironmentQuery } from "~/state/query";
 import { environmentServerConfigsAtom } from "~/state/server";
 import { environmentSession, readPreparedConnection } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -45,7 +46,8 @@ import {
 import { ColleagueNameDialogHostFork } from "./ColleagueNameDialog.fork";
 import { ColleagueCopiesSyncFork } from "./colleagueCopy.fork";
 import { closeColleagueInboxFork } from "./colleagueInboxState.fork";
-import { createColleagueReconcilerFork, type KnownColleagueFork } from "./colleagueReconcile.fork";
+import type { ColleagueListFork, ColleagueMachineFork } from "./colleaguePeople.logic.fork";
+import { createColleagueReconcilerFork } from "./colleagueReconcile.fork";
 
 const pairClientCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "colleagues:pair-client",
@@ -244,17 +246,20 @@ const readPairedUnder = () => {
   }
 };
 const pairedUnder = new Map(Object.entries(readPairedUnder()) as Array<[EnvironmentId, string]>);
-const attachColleagues = createColleagueAttacherFork(pairedUnder, (environmentId, theirSubject) => {
-  try {
-    setLocalStorageItem(
-      PAIRED_UNDER_KEY,
-      { ...readPairedUnder(), [environmentId]: theirSubject },
-      PairedUnder,
-    );
-  } catch {
-    // Storage off: a merge still re-pairs live, only not across a reload.
-  }
-});
+const attachColleagues = createColleagueAttacherFork<ColleagueMachineFork>(
+  pairedUnder,
+  (environmentId, theirSubject) => {
+    try {
+      setLocalStorageItem(
+        PAIRED_UNDER_KEY,
+        { ...readPairedUnder(), [environmentId]: theirSubject },
+        PairedUnder,
+      );
+    } catch {
+      // Storage off: a merge still re-pairs live, only not across a reload.
+    }
+  },
+);
 
 // The device's last colleague list, so an app closed during a removal still forgets them.
 const LastColleagues = Schema.Array(
@@ -262,9 +267,11 @@ const LastColleagues = Schema.Array(
     environmentId: EnvironmentId,
     name: Schema.String,
     subject: Schema.optional(Schema.String),
+    server: Schema.optional(EnvironmentId),
   }),
 );
 const LAST_COLLEAGUES_PREFIX = "t3code:colleagues-fork:";
+const LAST_COLLEAGUES_KEY = `${LAST_COLLEAGUES_PREFIX}mine`;
 const readLastColleagues = (key: string) => {
   try {
     return getLocalStorageItem(key, LastColleagues) ?? [];
@@ -273,42 +280,48 @@ const readLastColleagues = (key: string) => {
   }
 };
 // Read as this window starts, before its catalog loads: its first colleague list can arrive after
-// another window has already cleaned up and rewritten the stored one.
+// another window has already cleaned up and rewritten the stored one. Lists stored per machine of
+// mine, before lists joined, name that machine in their key.
 const startupColleagues = (() => {
   try {
-    return new Map(
-      Object.keys(localStorage)
-        .filter((key) => key.startsWith(LAST_COLLEAGUES_PREFIX))
-        .map((key) => [key, readLastColleagues(key)] as const),
-    );
+    return Object.keys(localStorage)
+      .filter((key) => key.startsWith(LAST_COLLEAGUES_PREFIX))
+      .flatMap((key) => {
+        const server =
+          key === LAST_COLLEAGUES_KEY
+            ? undefined
+            : EnvironmentId.make(key.slice(LAST_COLLEAGUES_PREFIX.length));
+        return readLastColleagues(key).map((colleague) => ({ server, ...colleague }));
+      });
   } catch {
-    return new Map<string, ReadonlyArray<KnownColleagueFork>>();
+    return [];
   }
 })();
-// One per machine for the window's life: a remount after an outage keeps its last list.
-const reconcilers = new Map<EnvironmentId, ReturnType<typeof createColleagueReconcilerFork>>();
-const windowColleagueReconciler = (environmentId: EnvironmentId) => {
-  const key = `${LAST_COLLEAGUES_PREFIX}${environmentId}`;
-  const existing = reconcilers.get(environmentId);
-  if (existing !== undefined) return existing;
-  const reconciler = createColleagueReconcilerFork(startupColleagues.get(key) ?? [], (list) => {
+// One for the window's life: a remount after an outage keeps its last list.
+let windowReconciler: ReturnType<typeof createColleagueReconcilerFork> | null = null;
+const windowColleagueReconciler = () =>
+  (windowReconciler ??= createColleagueReconcilerFork(startupColleagues, (list) => {
     try {
-      setLocalStorageItem(key, list, LastColleagues);
+      setLocalStorageItem(LAST_COLLEAGUES_KEY, list, LastColleagues);
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith(LAST_COLLEAGUES_PREFIX) && key !== LAST_COLLEAGUES_KEY) {
+          localStorage.removeItem(key);
+        }
+      }
     } catch {
       // Storage off: removals still apply live, only not across a reload.
     }
-  });
-  reconcilers.set(environmentId, reconciler);
-  return reconciler;
-};
+  }));
 
-function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
+function AttachColleagues() {
   const gt = useGT();
-  const { data } = useEnvironmentQuery(colleaguesAtom(props.environmentId));
-  // Colleagues already saved when this app loaded; any other is new and confirmed with a toast.
-  const seen = useRef<Set<string> | null>(null);
-  const reconciled = useRef<ReadonlyArray<ColleagueFork> | null>(null);
-  const [reconcile] = useState(() => windowColleagueReconciler(props.environmentId));
+  const lists = useAtomValue(myColleagueListsAtomFork);
+  const people = useAtomValue(colleaguePeopleAtomFork);
+  const machines = useAtomValue(colleagueMachinesAtomFork);
+  // Each machine of mine's colleague machines when its list first came; any other is new.
+  const seen = useRef(new Map<EnvironmentId, ReadonlySet<EnvironmentId>>());
+  const reconciled = useRef<ReadonlyArray<ColleagueListFork> | null>(null);
+  const [reconcile] = useState(windowColleagueReconciler);
   const removeEnvironment = useAtomCommand(environmentCatalog.remove, { reportFailure: false });
   const { environments, isReady } = useEnvironments();
   const pairClient = useAtomCommand(pairClientCommand, { reportFailure: false });
@@ -317,9 +330,7 @@ function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
   const known = new Set(environments.map((environment) => environment.environmentId));
   const unattached =
     isReady &&
-    (data ?? []).some((colleague) =>
-      colleagueUnattachedFork(colleague, known, refused, pairedUnder),
-    );
+    machines.some((machine) => colleagueUnattachedFork(machine, known, refused, pairedUnder));
   const [retry, setRetry] = useState(0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a colleague's server gives no sign it is back, so an unattached one is tried again on a slow timer.
   useEffect(() => {
@@ -327,15 +338,21 @@ function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
     const timer = setInterval(() => setRetry((count) => count + 1), COLLEAGUE_RETRY_MS);
     return () => clearInterval(timer);
   }, [unattached]);
-  const attach = async (colleague: ColleagueFork) => {
+  const attach = async (colleague: ColleagueMachineFork) => {
     const noteFailure = (result: AtomCommandResult<unknown, unknown>) => {
       if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
       setAttachFailure(colleague.environmentId, squashAtomCommandFailure(result));
     };
-    const pairing = await pairClient({
-      environmentId: props.environmentId,
-      input: { subject: colleague.subject, environmentId: colleague.environmentId },
-    });
+    // Any machine of mine listing them can pair them; one that cannot leaves it to the next.
+    let pairing: Awaited<ReturnType<typeof pairClient>> | undefined;
+    for (const { server, subject } of colleague.listings) {
+      pairing = await pairClient({
+        environmentId: server,
+        input: { subject, environmentId: colleague.environmentId },
+      });
+      if (pairing._tag === "Success") break;
+    }
+    if (pairing === undefined) return false;
     if (pairing._tag === "Failure") {
       noteFailure(pairing);
       return false;
@@ -354,29 +371,49 @@ function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pairs the external environment catalog with saved colleagues: adds new ones, forgets removed ones.
   useEffect(() => {
-    if (data === null || !isReady) return;
-    const saves = data.map((colleague) => `${colleague.subject}:${colleague.savedAt}`);
-    for (const colleague of seen.current === null ? [] : data) {
-      if (seen.current?.has(`${colleague.subject}:${colleague.savedAt}`)) continue;
-      if (warnedSaves.delete(colleague.environmentId)) continue;
+    if (!isReady) return;
+    const before = seen.current;
+    const seenMachines = new Set([...before.values()].flatMap((ids) => [...ids]));
+    for (const person of people) {
+      const isNew = person.machines.every(
+        (machine) => before.has(machine.server) && !seenMachines.has(machine.environmentId),
+      );
+      if (!isNew) continue;
+      if (person.machines.some((machine) => warnedSaves.delete(machine.environmentId))) continue;
       toastManager.add({
         type: "success",
-        title: gt`Saved ${{ name: colleague.name }} as a colleague`,
+        title: gt("Saved {name} as a colleague", { name: person.name }),
         description: gt`Threads you share with each other now appear without a new link.`,
       });
     }
-    seen.current = new Set(saves);
-    void attachColleagues({ colleagues: data, known, refused, retry, attach });
-    if (reconciled.current === data) return;
-    reconciled.current = data;
+    // A machine of mine that went offline keeps its baseline, so its colleagues stay known.
+    seen.current = new Map([
+      ...before,
+      ...lists.map(
+        ({ server, colleagues }) =>
+          [server, new Set(colleagues.map((colleague) => colleague.environmentId))] as const,
+      ),
+    ]);
+    void attachColleagues({ colleagues: machines, known, refused, retry, attach });
+    if (reconciled.current === lists) return;
+    reconciled.current = lists;
+    const answered = lists.filter((list) => list.retained !== true);
     void reconcile({
-      current: data,
+      current: answered.flatMap(({ server, colleagues }) =>
+        colleagues.map(({ environmentId, name, subject }) => ({
+          environmentId,
+          name,
+          subject,
+          server,
+        })),
+      ),
+      answered: new Set(answered.map((list) => list.server)),
       known,
       remove: async (environmentId) => (await removeEnvironment(environmentId))._tag === "Success",
-      forgotten: (colleague, stays) => {
-        closeColleagueInboxFork(colleague.environmentId);
+      forgotten: (colleague, survivor) => {
+        closeColleagueInboxFork(colleague.environmentId, survivor);
         toastManager.add(
-          stays
+          survivor !== undefined
             ? {
                 type: "info",
                 title: gt("Removed access for one of {name}'s machines", { name: colleague.name }),
@@ -397,9 +434,9 @@ function AttachColleagues(props: { readonly environmentId: EnvironmentId }) {
 }
 
 /**
- * Adds each saved colleague's environment the catalog lacks, through a one-time client pairing,
- * and forgets one whose colleague was removed. Copies of shared threads follow any server, and so
- * does the dialog naming an invite's host.
+ * Adds each colleague machine saved on any machine of mine the catalog lacks, through a one-time
+ * client pairing, and forgets one my machines removed. Copies of shared threads follow any server,
+ * and so does the dialog naming an invite's host.
  */
 export function ColleaguesAttachSyncFork() {
   const keepers = useAtomValue(colleagueKeepersAtomFork);
@@ -409,10 +446,6 @@ export function ColleaguesAttachSyncFork() {
     createElement(ColleagueCopiesSyncFork),
     createElement(ColleagueNameDialogHostFork),
     createElement(ColleagueMachineDialogHostFork),
-    ...[...keepers]
-      .filter(([, keeps]) => keeps === "yes")
-      .map(([environmentId]) =>
-        createElement(AttachColleagues, { key: environmentId, environmentId }),
-      ),
+    [...keepers.values()].includes("yes") ? createElement(AttachColleagues) : null,
   );
 }

@@ -10,17 +10,48 @@ import {
   type EnvironmentId,
   type ProjectId,
 } from "@t3tools/contracts";
+import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import type { ColleaguePersonFork } from "./colleaguePeople.logic.fork";
 
-/** Mine, hand-shared, everything, or the environment of the colleague whose inbox the sidebar shows. */
+/** Mine, hand-shared, everything, or a machine of the colleague whose inbox the sidebar shows. */
 export type InboxViewFork = "mine" | "shared" | "all" | EnvironmentId;
 
 export const colleagueInboxAtom = Atom.make<InboxViewFork>("mine").pipe(
   Atom.keepAlive,
   Atom.withLabel("colleague-inbox-fork"),
 );
+
+const NO_MACHINES: ReadonlySet<EnvironmentId> = new Set();
+
+// `state/colleagues.fork` provides it as it loads: importing it here would cycle through `state/session`.
+let colleaguePeople: Atom.Atom<ReadonlyArray<ColleaguePersonFork>> = Atom.make([]);
+export const provideColleaguePeopleFork = (atom: typeof colleaguePeople) => {
+  colleaguePeople = atom;
+};
+
+/** Every machine of the colleague whose inbox the sidebar shows; none in my own views. */
+export const browsedMachinesAtomFork = Atom.make((get): ReadonlySet<EnvironmentId> => {
+  const view = get(colleagueInboxAtom);
+  const person = get(colleaguePeople).find((candidate) =>
+    candidate.machines.some((machine) => machine.environmentId === view),
+  );
+  // A machine no list names yet, such as one whose lists are offline, still stays read-only.
+  const next =
+    person !== undefined
+      ? new Set(person.machines.map((machine) => machine.environmentId))
+      : view === "mine" || view === "shared" || view === "all"
+        ? NO_MACHINES
+        : new Set([view]);
+  const previous = Option.getOrNull(get.self<ReadonlySet<EnvironmentId>>());
+  return previous !== null &&
+    previous.size === next.size &&
+    [...next].every((id) => previous.has(id))
+    ? previous
+    : next;
+}).pipe(Atom.withLabel("colleague-inbox-machines-fork"));
 
 export interface InboxThreadFork {
   readonly collaboratorFork?: string | undefined;
@@ -51,17 +82,19 @@ interface InboxProjectFork {
   readonly teamFork?: boolean | undefined;
 }
 
-/** The sidebar's project scope narrowed to a colleague's projects; other views filter threads, not projects. */
+/** The sidebar's project scope narrowed to a browsed colleague's machines; my views filter threads, not projects. */
 export const inboxProjectKeysFork = (
-  view: InboxViewFork,
+  browsed: ReadonlySet<EnvironmentId>,
   scopedProjectKeys: ReadonlySet<string> | null,
   projects: readonly InboxProjectFork[],
 ): ReadonlySet<string> | null => {
-  if (view === "mine" || view === "shared" || view === "all") return scopedProjectKeys;
+  if (browsed.size === 0) return scopedProjectKeys;
   return new Set(
     projects.flatMap((project) => {
       const key = scopedProjectKey(scopeProjectRef(project.environmentId, project.id));
-      return project.environmentId === view && (scopedProjectKeys?.has(key) ?? true) ? [key] : [];
+      return browsed.has(project.environmentId) && (scopedProjectKeys?.has(key) ?? true)
+        ? [key]
+        : [];
     }),
   );
 };
@@ -102,16 +135,17 @@ export const inboxEmptyFoldersFork = (
         };
 
 const vetoes = (
-  view: InboxViewFork,
+  browsed: ReadonlySet<EnvironmentId>,
   environmentId: EnvironmentId | null,
   scope: AuthEnvironmentScope,
-) => view === environmentId && scope === AuthOrchestrationOperateScope;
+) =>
+  environmentId !== null && browsed.has(environmentId) && scope === AuthOrchestrationOperateScope;
 
-/** True when browsing `environmentId`'s inbox withholds `scope` from my session there. */
+/** True when browsing the inbox of `environmentId`'s owner withholds `scope` from my session there. */
 export const useColleagueInboxVetoFork = (
   environmentId: EnvironmentId | null,
   scope: AuthEnvironmentScope,
-) => useAtomValue(colleagueInboxAtom, (view) => vetoes(view, environmentId, scope));
+) => useAtomValue(browsedMachinesAtomFork, (browsed) => vetoes(browsed, environmentId, scope));
 
 let liftedFork: EnvironmentId | null = null;
 
@@ -128,12 +162,18 @@ export const readColleagueInboxVetoFork = (
     liftedFork = null;
     return false;
   }
-  return vetoes(appAtomRegistry.get(colleagueInboxAtom), environmentId, scope);
+  return vetoes(appAtomRegistry.get(browsedMachinesAtomFork), environmentId, scope);
 };
 
-/** A forgotten colleague's inbox closes, so a later save of the same server starts in mine. */
-export const closeColleagueInboxFork = (environmentId: EnvironmentId) => {
+/**
+ * A forgotten machine's inbox moves to `survivor`, another machine of theirs, or closes with none,
+ * so a later save of the same server starts in mine.
+ */
+export const closeColleagueInboxFork = (
+  environmentId: EnvironmentId,
+  survivor?: EnvironmentId | undefined,
+) => {
   if (appAtomRegistry.get(colleagueInboxAtom) === environmentId) {
-    appAtomRegistry.set(colleagueInboxAtom, "mine");
+    appAtomRegistry.set(colleagueInboxAtom, survivor ?? "mine");
   }
 };

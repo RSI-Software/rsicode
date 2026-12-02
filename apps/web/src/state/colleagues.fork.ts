@@ -7,7 +7,6 @@ import {
   AuthAccessWriteScope,
   type AuthEnvironmentScope,
   type AuthSessionState,
-  type ColleagueFork,
   COLLABORATOR_SHARE_SCOPES,
   EnvironmentId,
   WS_METHODS,
@@ -18,10 +17,17 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 
 import {
-  colleagueListHomeFork,
   type ColleagueKeeperFork,
   pickColleagueHomeFork,
 } from "../components/collaborator/colleagueHome.logic.fork";
+import { provideColleaguePeopleFork } from "../components/collaborator/colleagueInboxState.fork";
+import {
+  type ColleagueListFork,
+  type ColleaguePersonFork,
+  colleagueLoginKeyFork,
+  colleaguePeopleFork,
+  keptColleagueListsFork,
+} from "../components/collaborator/colleaguePeople.logic.fork";
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
 import {
@@ -160,43 +166,82 @@ export const colleagueHomeIdAtomFork = Atom.make((get) => {
   return home.kind === "home" ? home.environmentId : null;
 }).pipe(Atom.withLabel("colleague-home-id"));
 
-/** The machine whose saved colleagues this app lists, as in the inbox; null while undecided. */
-export const colleagueListHomeIdAtomFork = Atom.make((get) =>
-  colleagueListHomeFork(get(colleagueHomeAtomFork), pickHome(get, get(colleagueReadersAtomFork))),
-).pipe(Atom.withLabel("colleague-list-home-id"));
+/**
+ * The colleague list of each machine of mine that lists colleagues. One that stops answering keeps
+ * its last list, so an outage neither hides nor unlocks a colleague's machines.
+ */
+export const myColleagueListsAtomFork = Atom.make((get): ReadonlyArray<ColleagueListFork> => {
+  const previous = Option.getOrNull(get.self<ReadonlyArray<ColleagueListFork>>());
+  const lists = keptColleagueListsFork(
+    previous ?? [],
+    [...get(colleagueReadersAtomFork)].map(([server, keeps]) => {
+      const result = keeps === "yes" ? get(colleaguesAtom(server)) : undefined;
+      return {
+        server,
+        colleagues:
+          result !== undefined && AsyncResult.isSuccess(result) ? result.value : undefined,
+      };
+    }),
+  );
+  return previous !== null &&
+    previous.length === lists.length &&
+    previous.every(
+      (list, index) =>
+        list.server === lists[index]!.server &&
+        list.colleagues === lists[index]!.colleagues &&
+        list.retained === lists[index]!.retained,
+    )
+    ? previous
+    : lists;
+}).pipe(Atom.withLabel("colleague-lists"));
 
-/** The colleagues saved on my colleague machine, as a map kept stable while its entries hold. */
-const homeColleaguesMap = <K, V>(entry: (colleague: ColleagueFork) => readonly [K, V] | null) =>
+/** Every colleague once, their machines joined from all my machines, live. */
+export const colleaguePeopleAtomFork = Atom.make((get) =>
+  colleaguePeopleFork(get(myColleagueListsAtomFork)),
+).pipe(Atom.withLabel("colleague-people"));
+provideColleaguePeopleFork(colleaguePeopleAtomFork);
+
+/** Every colleague machine, one list per people list, so a failed attach waits for a change. */
+export const colleagueMachinesAtomFork = Atom.make((get) =>
+  get(colleaguePeopleAtomFork).flatMap((person) => person.machines),
+).pipe(Atom.withLabel("colleague-machines"));
+
+/** Each colleague machine mapped to an entry, as a map kept stable while its entries hold. */
+const peopleMap = <K, V>(
+  entries: (person: ColleaguePersonFork) => ReadonlyArray<readonly [K, V]>,
+) =>
   Atom.make((get): ReadonlyMap<K, V> => {
-    const home = get(colleagueListHomeIdAtomFork);
-    const colleagues =
-      home === null ? [] : AsyncResult.getOrElse(get(colleaguesAtom(home)), () => []);
-    const next = new Map<K, V>();
-    for (const colleague of colleagues) {
-      const found = entry(colleague);
-      if (found !== null) next.set(...found);
-    }
+    const next = new Map(get(colleaguePeopleAtomFork).flatMap(entries));
     const previous = Option.getOrNull(get.self<ReadonlyMap<K, V>>());
     return previous !== null && sameMap(next, previous) ? previous : next;
   });
 
 /**
- * The name each colleague saved on my colleague machine goes by, by their environment. It names
- * them wherever their environment shows. Kept stable while the names hold, as server configs churn.
+ * The name each colleague goes by, by each of their machines. It names them wherever their
+ * environment shows. Kept stable while the names hold, as server configs churn.
  */
-export const colleagueNamesAtomFork = homeColleaguesMap<EnvironmentId, string>(
-  ({ environmentId, name }) => [environmentId, name],
+export const colleagueNamesAtomFork = peopleMap<EnvironmentId, string>((person) =>
+  person.machines.map((machine) => [machine.environmentId, person.name]),
 );
 
-/** The GitHub login each colleague on my colleague machine linked, by their subject. */
-export const colleagueGitHubLoginsAtomFork = homeColleaguesMap<string, string>(
-  ({ subject, githubLogin }) => (githubLogin === undefined ? null : [subject, githubLogin]),
+/** The GitHub login each colleague linked, by `colleagueLoginKeyFork`: each server has its own subjects. */
+export const colleagueGitHubLoginsAtomFork = peopleMap<string, string>(
+  ({ githubLogin, machines }) =>
+    githubLogin === undefined
+      ? []
+      : machines.flatMap((machine) =>
+          machine.listings.map(
+            ({ server, subject }) => [colleagueLoginKeyFork(server, subject), githubLogin] as const,
+          ),
+        ),
 );
 
-/** The GitHub login each colleague on my colleague machine linked, by their environment. */
-export const colleagueGitHubLoginByEnvironmentAtomFork = homeColleaguesMap<EnvironmentId, string>(
-  ({ environmentId, githubLogin }) =>
-    githubLogin === undefined ? null : [environmentId, githubLogin],
+/** The GitHub login each colleague linked, by each of their machines. */
+export const colleagueGitHubLoginByEnvironmentAtomFork = peopleMap<EnvironmentId, string>(
+  ({ githubLogin, machines }) =>
+    githubLogin === undefined
+      ? []
+      : machines.map((machine) => [machine.environmentId, githubLogin]),
 );
 
 /** The catalog's environment identities, each colleague's labelled with their name. */

@@ -15,7 +15,6 @@ import {
   AuthAccessWriteScope,
   type AuthClientSession,
   AuthSettingsWriteScope,
-  type ColleagueFork,
   type ColleagueInviteLinkResultFork,
   CollaboratorNameFork,
   type EnvironmentId,
@@ -41,6 +40,7 @@ import { authEnvironment } from "~/state/auth";
 import { type EnvironmentPresentation, useEnvironment } from "~/state/environments";
 import { useProjects, useQuietThreadShell, useServerConfigs } from "~/state/entities";
 import { orchestrationEnvironment } from "~/state/orchestration";
+import { useEnvironmentPresentation } from "~/state/presentation";
 import { useEnvironmentQuery } from "~/state/query";
 import {
   readPreparedConnection,
@@ -71,6 +71,11 @@ import {
   colleaguesServedFork,
 } from "~/state/colleagues.fork";
 import { offersColleagueHomeFork } from "./colleagueHome.logic.fork";
+import {
+  type ColleagueMachineFork,
+  type ColleaguePersonFork,
+  colleaguePeopleFork,
+} from "./colleaguePeople.logic.fork";
 import {
   colleagueListStatusFork,
   colleagueSectionHiddenFork,
@@ -403,9 +408,36 @@ function useOutboundStatus(
   };
 }
 
+/** This app to one machine of theirs, named by its machine once they have more than one. */
+function MachineStatus(props: {
+  readonly machine: ColleagueMachineFork;
+  readonly name: string;
+  readonly named: boolean;
+  readonly notAttached: LinkStatus | null;
+}) {
+  const gt = useGT();
+  const status = useOutboundStatus(props.machine.environmentId, props.notAttached);
+  // The catalog's own label: `useEnvironment` swaps in the colleague's name for every machine.
+  const label =
+    useEnvironmentPresentation(props.machine.environmentId).presentation?.entry.target.label ??
+    hostOf(props.machine.url);
+  const direction = props.named
+    ? gt("You → {name} ({machine})", { name: props.name, machine: label })
+    : gt("You → {name}", { name: props.name });
+  return <LinkStatusItem direction={direction} status={status} />;
+}
+
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+};
+
 function ColleagueRow(props: {
   readonly environmentId: EnvironmentId;
-  readonly colleague: ColleagueFork;
+  readonly person: ColleaguePersonFork;
   readonly teamProjects: ReadonlyArray<string>;
   readonly sessions: ReadonlyArray<AuthClientSession> | null;
   readonly canRemove: boolean;
@@ -413,9 +445,15 @@ function ColleagueRow(props: {
   readonly reachable: boolean;
 }) {
   const gt = useGT();
-  const { colleague } = props;
+  const { person } = props;
+  // Shares and removal key on the subject; one server lists every machine of a person under it.
+  const colleague = {
+    subject: person.machines[0]!.subject,
+    name: person.name,
+    githubLogin: person.githubLogin,
+    threadIds: [...new Set(person.machines.flatMap((machine) => machine.threadIds))],
+  };
   const inbound = useInboundStatus(props.sessions, colleague.subject);
-  const outbound = useOutboundStatus(colleague.environmentId, props.notAttached);
   const removeColleague = useAtomCommand(removeColleagueCommand);
   const titles = useEnvironmentQuery(
     colleague.threadIds.length === 0
@@ -428,7 +466,7 @@ function ColleagueRow(props: {
   const remove = async () => {
     const confirmed = await requestConfirmDialog(
       gt(
-        "Remove {name}?\nThey lose every thread shared with them, on every machine of theirs, and each one is asked to forget yours.",
+        "Remove {name} from this machine?\nThey lose every thread it shares with them, on every machine of theirs, and each one is asked to forget it. Your other machines that saved {name} keep sharing until you remove them there too.",
         { name: colleague.name },
       ),
       { variant: "destructive" },
@@ -469,7 +507,15 @@ function ColleagueRow(props: {
                   status={inbound}
                 />
               )}
-              <LinkStatusItem direction={gt`You → ${{ name: colleague.name }}`} status={outbound} />
+              {person.machines.map((machine) => (
+                <MachineStatus
+                  key={machine.environmentId}
+                  machine={machine}
+                  name={person.name}
+                  named={person.machines.length > 1}
+                  notAttached={props.notAttached}
+                />
+              ))}
             </p>
           ) : null}
           <div className="text-xs text-muted-foreground">
@@ -538,7 +584,7 @@ function ColleagueHomeRow(props: { readonly environmentId: EnvironmentId }) {
   return (
     <SettingsRow
       title={gt`Save new colleagues here`}
-      description={gt`New colleagues and your colleague inbox use one of your machines.`}
+      description={gt("New colleagues are saved on one of your machines.")}
       control={
         <Button
           size="xs"
@@ -642,11 +688,11 @@ export function ColleaguesSettingsFork(props: {
           </p>
         </div>
       ) : (
-        colleagues.map((colleague) => (
+        colleaguePeopleFork([{ server: props.environmentId, colleagues }]).map((person) => (
           <ColleagueRow
-            key={colleague.subject}
+            key={person.key}
             environmentId={props.environmentId}
-            colleague={colleague}
+            person={person}
             teamProjects={teamProjects}
             sessions={sessions}
             canRemove={props.canRemove}

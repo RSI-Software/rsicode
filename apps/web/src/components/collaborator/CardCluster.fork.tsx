@@ -12,7 +12,6 @@ import { cn } from "~/lib/utils";
 import {
   colleagueGitHubLoginByEnvironmentAtomFork,
   colleagueGitHubLoginsAtomFork,
-  colleagueListHomeIdAtomFork,
 } from "~/state/colleagues.fork";
 import {
   resolveSidebarRowLayout,
@@ -29,6 +28,7 @@ import {
   mentionRevisionFork,
 } from "./cardCluster.logic.fork";
 import { useThreadPresenceFork } from "./CollaboratorPresence.fork";
+import { colleagueLoginKeyFork } from "./colleaguePeople.logic.fork";
 import { hostNamesAtomFork } from "./colleagueShare.fork";
 import { useMentionsFork } from "./MentionAttention.fork";
 import { PersonAvatarFork } from "./PersonAvatar.fork";
@@ -47,10 +47,7 @@ export function useCardClusterFork(environmentId: EnvironmentId, threadId: Threa
   const hostName =
     useAtomValue(hostNamesAtomFork).get(environmentId) ??
     gt({ context: "noun, person hosting a shared thread" })`Host`;
-  // Each server allocates its own subjects, so the logins match only cards on my colleague machine.
-  const homeLogins = useAtomValue(colleagueGitHubLoginsAtomFork);
-  const home = useAtomValue(colleagueListHomeIdAtomFork);
-  const logins = environmentId === home ? homeLogins : NO_LOGINS;
+  const logins = useAtomValue(colleagueGitHubLoginsAtomFork);
   const hostLogin = useAtomValue(colleagueGitHubLoginByEnvironmentAtomFork).get(environmentId);
   // The cluster stands in for the provider icon, so hiding Provider hides it on every row layout.
   const providerShown = useClientSettings(
@@ -84,8 +81,6 @@ export function useCardClusterFork(environmentId: EnvironmentId, threadId: Threa
     ),
   };
 }
-
-const NO_LOGINS: ReadonlyMap<string, string> = new Map();
 
 function PersonLineFork({ person }: { readonly person: ClusterPersonFork }) {
   const gt = useGT();
@@ -159,7 +154,7 @@ function CardClusterFork(props: {
                   ? props.hostLogin
                   : person.subject === null
                     ? undefined
-                    : props.logins.get(person.subject)
+                    : props.logins.get(colleagueLoginKeyFork(props.environmentId, person.subject))
               }
               z={shown.length - index}
             />
