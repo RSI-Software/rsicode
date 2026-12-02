@@ -1910,6 +1910,9 @@ it.effect("only marked full-access links both ways, Labs on, join my machines as
         scopes: COLLABORATOR_SCOPES,
       });
 
+      // The host once removed another Kim under this label; it never blocks this one.
+      yield* host.sql`INSERT INTO fork_colleague_removals (subject, removed_at)
+        VALUES (${kimSubject}, '2026-01-01T00:00:00Z')`;
       // No pull by hand: the next re-list carries each colleague both ways.
       host.labs = true;
       yield* TestClock.adjust("10 minutes");
@@ -1926,7 +1929,8 @@ it.effect("only marked full-access links both ways, Labs on, join my machines as
       assert.deepStrictEqual(yield* people, [smaller, smaller]);
       assert.sameDeepMembers(yield* environmentsOf(laptop), [
         ["colleague:sam", sam.environmentId],
-        [kimSubject, kim.environmentId],
+        // The host's fresh label for Kim is the smaller, so the laptop takes it too.
+        ["colleague:kim", kim.environmentId],
       ]);
       assert.lengthOf(yield* kim.colleagues.list, 2);
       // The grant Sam gave the laptop works there, as the laptop's own.

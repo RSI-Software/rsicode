@@ -1461,11 +1461,9 @@ const make = Effect.gen(function* () {
     const rows = yield* SubscriptionRef.get(ref);
     const here = rows.find((row) => row.environment_id === seen.environmentId);
     if (here !== undefined && here.subject <= seen.subject) return here.subject;
-    // A machine removed here never comes back through another of mine, under any subject.
-    if (
-      (yield* removedSubject(seen.subject)) ||
-      (yield* removedMachine(seen.environmentId, seen.savedAt))
-    ) {
+    // A machine removed here never comes back through another of mine, under any subject. Another
+    // machine's label names no one here: a removed one only makes `freshSubject` pick another.
+    if (yield* removedMachine(seen.environmentId, seen.savedAt)) {
       if (here !== undefined) return here.subject;
       return yield* new ColleagueNotInvitedErrorFork();
     }
