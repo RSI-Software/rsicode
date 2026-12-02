@@ -9,12 +9,9 @@ import { UserPlusIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { cn } from "~/lib/utils";
-import {
-  colleagueGitHubLoginByEnvironmentAtomFork,
-  colleagueGitHubLoginsAtomFork,
-} from "~/state/colleagues.fork";
+import { colleaguesAtom, colleaguesServedFork } from "~/state/colleagues.fork";
 import { useQuietThreadShell, useServerConfigs } from "~/state/entities";
-import { useEnvironmentQuerySelector } from "~/state/query";
+import { useEnvironmentQuery, useEnvironmentQuerySelector } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { ThreadDetailsControl } from "../chat/ThreadDetailsControl";
 import { ThreadDetailsSection } from "../chat/ThreadDetailsSection";
@@ -23,12 +20,11 @@ import { ThreadDetailsArtifactRowsFork } from "../threadArtifacts/ThreadArtifact
 import { Switch } from "../ui/switch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ACCESS, setAccessCommand, threadSharesSubscription } from "./collaboratorAccess.fork";
-import { colleagueLoginKeyFork } from "./colleaguePeople.logic.fork";
 import {
   collaboratorsServedFork,
   openCollaboratorShareDialog,
 } from "./collaboratorShareDialogState.fork";
-import { PersonAvatarFork } from "./PersonAvatar.fork";
+import { PersonAvatarFork, usePersonGitHubLoginFork } from "./PersonAvatar.fork";
 
 interface ThreadCollaboratorsPanelProps {
   readonly environmentId: EnvironmentId;
@@ -82,8 +78,16 @@ function ThreadCollaboratorsList({
   const shares = useEnvironmentQuerySelector(sharesAtom, selectEnvironmentQueryData);
   const setAccess = useAtomCommand(setAccessCommand);
   const [busySubject, setBusySubject] = useState<string | null>(null);
-  const logins = useAtomValue(colleagueGitHubLoginsAtomFork);
-  const hostLogin = useAtomValue(colleagueGitHubLoginByEnvironmentAtomFork).get(environmentId);
+  const loginOf = usePersonGitHubLoginFork(environmentId);
+  // My own saved colleagues; anyone else I shared with holds a guest link. Unknown until it loads.
+  const configs = useServerConfigs();
+  const colleagues = useEnvironmentQuery(
+    !readOnly && colleaguesServedFork(configs, environmentId)
+      ? colleaguesAtom(environmentId)
+      : null,
+  ).data;
+  const isGuest = (subject: string) =>
+    colleagues != null && !colleagues.some((colleague) => colleague.subject === subject);
 
   const sharedWith = shares?.sharedWith ?? [];
   const host = readOnly ? shares?.host : undefined;
@@ -141,13 +145,15 @@ function ThreadCollaboratorsList({
       }
     >
       <ul className="m-0 list-none p-0">
-        {host === undefined ? null : person("host", host, hostLogin, gt`Host`)}
+        {host === undefined ? null : person("host", host, loginOf("host"), gt`Host`)}
         {sharedWith.map((collaborator) =>
           person(
             collaborator.subject,
             collaborator.name,
-            logins.get(colleagueLoginKeyFork(environmentId, collaborator.subject)),
-            messages(ACCESS[collaborator.access].label),
+            loginOf(collaborator.subject),
+            isGuest(collaborator.subject)
+              ? gt`${{ access: messages(ACCESS[collaborator.access].label) }} · Guest`
+              : messages(ACCESS[collaborator.access].label),
             readOnly ? null : (
               <Tooltip>
                 <TooltipTrigger

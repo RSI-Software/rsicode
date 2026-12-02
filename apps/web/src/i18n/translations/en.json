@@ -15268,6 +15268,7 @@
   "f9688fef8cc2ff10": "Client label (optional)",
   "f65d50129cd76fd7": "Limit what the paired client can do.",
   "4e3d361728cb9b37": "Read only",
+  "ba7211c5a3839e14": [["access"], " · Guest"],
   "e9b142be5c4b1e9a": "Select at least one permission.",
   "3ac47fc45cfe7327": "This client can create or revoke access for other devices.",
   "d7b3a54919b1e460": "No pairing links or client sessions.",

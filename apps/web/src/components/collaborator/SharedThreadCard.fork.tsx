@@ -7,11 +7,9 @@ import { useGT } from "gt-react";
 import { ArrowDownLeftIcon, LinkIcon, UserRoundIcon, UsersIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import {
-  colleagueGitHubLoginByEnvironmentAtomFork,
-  colleagueNamesAtomFork,
-} from "~/state/colleagues.fork";
+import { colleagueNamesAtomFork, personGitHubLoginsAtomFork } from "~/state/colleagues.fork";
 import { environmentSummaries } from "~/state/presentation";
+import { colleagueLoginKeyFork } from "./colleaguePeople.logic.fork";
 import { PersonAvatarFork } from "./PersonAvatar.fork";
 import { hostNamesAtomFork, sharedWithAtomFork, type SharedWithFork } from "./colleagueShare.fork";
 
@@ -45,7 +43,7 @@ const TEAM_ONLY: SharedCardFork = { sharedWith: { colleagues: [], guests: [] }, 
 export function useSharedCardPropsFork() {
   const nameByEnvironment = useSharerNamesFork();
   const hostByEnvironment = useAtomValue(hostNamesAtomFork);
-  const githubLoginByEnvironment = useAtomValue(colleagueGitHubLoginByEnvironmentAtomFork);
+  const githubLogins = useAtomValue(personGitHubLoginsAtomFork);
   // The catalog's own labels: the sidebar's labels name a colleague's machine after them.
   const machineByEnvironment = new Map(
     useAtomValue(environmentSummaries.identitiesAtom).map(
@@ -70,7 +68,7 @@ export function useSharedCardPropsFork() {
           from: nameByEnvironment.get(thread.environmentId) ?? null,
           host: hostByEnvironment.get(thread.environmentId) ?? null,
           machine: machineByEnvironment.get(thread.environmentId) ?? null,
-          githubLogin: githubLoginByEnvironment.get(thread.environmentId),
+          githubLogin: githubLogins.get(colleagueLoginKeyFork(thread.environmentId, "host")),
           viaTeam: thread.collaboratorViaTeamFork === true,
         },
       };

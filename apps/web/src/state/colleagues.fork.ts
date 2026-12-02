@@ -37,6 +37,7 @@ import {
 } from "../hooks/useLocalStorage";
 import { environmentPresentations, environmentSummaries } from "./presentation";
 import { localEnvironmentIdAtom } from "./primaryEnvironment";
+import { environmentServerConfigsAtom } from "./server";
 import { environmentSession, sessionHasScope } from "./session";
 
 const colleaguesFamily = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
@@ -224,30 +225,62 @@ export const colleagueNamesAtomFork = peopleMap<EnvironmentId, string>((person) 
   person.machines.map((machine) => [machine.environmentId, person.name]),
 );
 
-/** The GitHub login each colleague linked, by `colleagueLoginKeyFork`: each server has its own subjects. */
-export const colleagueGitHubLoginsAtomFork = peopleMap<string, string>(
-  ({ githubLogin, machines }) =>
-    githubLogin === undefined
-      ? []
-      : machines.flatMap((machine) =>
-          machine.listings.map(
-            ({ server, subject }) => [colleagueLoginKeyFork(server, subject), githubLogin] as const,
-          ),
-        ),
-);
+/**
+ * The GitHub login of each person a machine shows, by `colleagueLoginKeyFork(machine, subject)`:
+ * a colleague under each subject my machines list them by, as "host" on their own machines, and
+ * me under the subject their machines hold me by. Stable while the logins hold.
+ */
+export const personGitHubLoginsAtomFork = Atom.make((get): ReadonlyMap<string, string> => {
+  const configs = get(environmentServerConfigsAtom);
+  const next = new Map<string, string>();
+  for (const { githubLogin, machines } of get(colleaguePeopleAtomFork)) {
+    for (const machine of machines) {
+      if (githubLogin !== undefined) {
+        next.set(colleagueLoginKeyFork(machine.environmentId, "host"), githubLogin);
+        for (const { server, subject } of machine.listings) {
+          next.set(colleagueLoginKeyFork(server, subject), githubLogin);
+        }
+      }
+      const mine = configs.get(machine.server)?.settings.githubLoginFork;
+      if (machine.theirSubject !== undefined && mine) {
+        next.set(colleagueLoginKeyFork(machine.environmentId, machine.theirSubject), mine);
+      }
+    }
+  }
+  const previous = Option.getOrNull(get.self<ReadonlyMap<string, string>>());
+  return previous !== null && sameMap(next, previous) ? previous : next;
+}).pipe(Atom.withLabel("person-github-logins"));
 
-/** The GitHub login each colleague linked, by each of their machines. */
-export const colleagueGitHubLoginByEnvironmentAtomFork = peopleMap<EnvironmentId, string>(
-  ({ githubLogin, machines }) =>
-    githubLogin === undefined
-      ? []
-      : machines.map((machine) => [machine.environmentId, githubLogin]),
-);
+/**
+ * Each colleague machine's label: their name, then the machine's own, so two machines of one
+ * person read differently. Just their name until the catalog knows the machine.
+ */
+export const colleagueMachineLabelsAtomFork = Atom.make(
+  (get): ReadonlyMap<EnvironmentId, string> => {
+    const machines = new Map(
+      get(environmentSummaries.identitiesAtom).map(({ environmentId, label }) => [
+        environmentId,
+        label,
+      ]),
+    );
+    const next = new Map(
+      [...get(colleagueNamesAtomFork)].map(([environmentId, name]) => {
+        const machine = machines.get(environmentId);
+        return [
+          environmentId,
+          machine && machine !== name ? `${name} · ${machine}` : name,
+        ] as const;
+      }),
+    );
+    const previous = Option.getOrNull(get.self<ReadonlyMap<EnvironmentId, string>>());
+    return previous !== null && sameMap(next, previous) ? previous : next;
+  },
+).pipe(Atom.withLabel("colleague-machine-labels"));
 
-/** The catalog's environment identities, each colleague's labelled with their name. */
+/** The catalog's environment identities, each colleague's labelled with their name and machine. */
 export const namedIdentitiesAtomFork = Atom.make((get) => {
   const identities = get(environmentSummaries.identitiesAtom);
-  const names = get(colleagueNamesAtomFork);
+  const names = get(colleagueMachineLabelsAtomFork);
   return names.size === 0
     ? identities
     : identities.map((identity) => ({

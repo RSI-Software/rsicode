@@ -10,7 +10,7 @@ import * as Option from "effect/Option";
 import { useState } from "react";
 
 import { environmentCatalog } from "../connection/catalog";
-import { colleagueNamesAtomFork, namedIdentitiesAtomFork } from "./colleagues.fork"; // fork-hook: colleague-collab/environment-names
+import { colleagueMachineLabelsAtomFork, namedIdentitiesAtomFork } from "./colleagues.fork"; // fork-hook: colleague-collab/environment-names
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import {
   environmentPresentations,
@@ -31,7 +31,9 @@ export interface EnvironmentPresentation extends BaseEnvironmentPresentation {
 function projectEnvironmentPresentation(
   environmentId: EnvironmentId,
   presentation: BaseEnvironmentPresentation,
-  namesFork: ReadonlyMap<EnvironmentId, string> = appAtomRegistry.get(colleagueNamesAtomFork), // fork-hook: colleague-collab/environment-names
+  namesFork: ReadonlyMap<EnvironmentId, string> = appAtomRegistry.get(
+    colleagueMachineLabelsAtomFork,
+  ), // fork-hook: colleague-collab/environment-names
 ): EnvironmentPresentation {
   return {
     ...presentation,
@@ -46,7 +48,7 @@ export function useEnvironments() {
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
   const networkStatus = useAtomValue(environmentCatalog.networkStatusValueAtom);
   const presentationById = useAtomValue(environmentPresentations.presentationsAtom);
-  const namesFork = useAtomValue(colleagueNamesAtomFork); // fork-hook: colleague-collab/environment-names
+  const namesFork = useAtomValue(colleagueMachineLabelsAtomFork); // fork-hook: colleague-collab/environment-names
 
   const environments = [...presentationById.entries()].map(
     ([environmentId, presentation]) =>
@@ -92,7 +94,7 @@ export function useEnvironment(
   environmentId: EnvironmentId | null,
 ): EnvironmentPresentation | null {
   const { presentation } = useEnvironmentPresentation(environmentId);
-  const namesFork = useAtomValue(colleagueNamesAtomFork); // fork-hook: colleague-collab/environment-names
+  const namesFork = useAtomValue(colleagueMachineLabelsAtomFork); // fork-hook: colleague-collab/environment-names
   return environmentId === null || presentation === null
     ? null
     : projectEnvironmentPresentation(environmentId, presentation, namesFork); // fork-hook: colleague-collab/environment-names

@@ -1,4 +1,5 @@
 import { useGT } from "gt-react";
+import { GuestPictureFork } from "../collaborator/CollaboratorAuthor.fork"; // fork-hook: colleague-collab/person-pictures-import
 
 /** Bubble classes for a guest's message. A pending one has a dashed edge and no fill. */
 export function guestBubbleClassName(pending: boolean): string {
@@ -10,6 +11,9 @@ export function GuestMessageName({ name }: { readonly name: string }) {
   const gt = useGT();
   return (
     <p className="me-1 text-2xs text-guest-foreground">
+      {/* fork-hook: colleague-collab/person-pictures */}
+      <GuestPictureFork name={name} />
+      {/* fork-hook-end */}
       {name}
       <span className="sr-only">
         {" "}

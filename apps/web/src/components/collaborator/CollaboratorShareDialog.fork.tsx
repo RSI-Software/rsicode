@@ -19,7 +19,7 @@ import {
 import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, useGT, useMessages } from "gt-react";
-import { CheckIcon, CopyIcon, PlusIcon, UserIcon, XIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 
 import { connectionAtomRuntime } from "~/connection/runtime";
@@ -50,6 +50,7 @@ import { collaboratorShareDialogThreadAtom } from "./collaboratorShareDialogStat
 import { ColleagueForkDialogHostFork } from "./ColleagueFork.fork";
 import { colleagueShareThreadCommand, unshareThreadCommand } from "./colleagueShare.fork";
 import { shareSuggestions } from "./colleagueShare.logic.fork";
+import { PersonAvatarFork, usePersonGitHubLoginFork } from "./PersonAvatar.fork";
 import { colleaguesAtom, colleaguesServedFork } from "~/state/colleagues.fork";
 
 const isCollaboratorName = Schema.is(CollaboratorNameFork);
@@ -151,6 +152,7 @@ function CollaboratorShareDialog({
         ? colleaguesAtom(threadRef.environmentId)
         : null,
     ).data ?? [];
+  const loginOf = usePersonGitHubLoginFork(threadRef.environmentId);
   const unshare = useAtomCommand(unshareThreadCommand);
   const setAccess = useAtomCommand(setAccessCommand);
   const sharesAtom = threadSharesSubscription({
@@ -376,7 +378,10 @@ function CollaboratorShareDialog({
                 <ul className="flex flex-col">
                   {sharedWith.map((collaborator) => (
                     <li key={collaborator.subject} className="flex min-h-9 items-center gap-2">
-                      <UserIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                      <PersonAvatarFork
+                        name={collaborator.name}
+                        githubLogin={loginOf(collaborator.subject)}
+                      />
                       <span className="min-w-0 flex-1 truncate text-sm">{collaborator.name}</span>
                       <AccessSelect
                         value={collaborator.access}
