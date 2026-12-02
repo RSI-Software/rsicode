@@ -55,8 +55,12 @@ const authenticate = Effect.fnUntraced(function* (request: HttpServerRequest.Htt
     .pipe(Effect.mapError(authFailure("Authentication required.")), Effect.result);
 });
 
+type RouteErrorFork = ColleagueErrorFork | Colleagues.ColleagueProbeFailedErrorFork;
+
 /** Refusals answer 403; a fault here or at a colleague's server answers 500. */
-const failureStatus: Record<ColleagueErrorFork["_tag"], 403 | 500> = {
+const failureStatus: Record<RouteErrorFork["_tag"], 403 | 500> = {
+  // A vouched machine that does not answer its probe is refused, as one that answers wrongly.
+  ColleagueProbeFailedErrorFork: 403,
   ColleagueMissingErrorFork: 403,
   ColleagueSelfErrorFork: 403,
   ColleagueOwnGrantErrorFork: 403,
@@ -73,7 +77,7 @@ const failureStatus: Record<ColleagueErrorFork["_tag"], 403 | 500> = {
   ColleagueRemoteErrorFork: 500,
   ColleagueUnknownShapeErrorFork: 500,
 };
-const colleagueFailure = (error: ColleagueErrorFork) =>
+const colleagueFailure = (error: RouteErrorFork) =>
   Effect.succeed(json({ error: error.message }, failureStatus[error._tag]));
 
 const route = <A>(
@@ -82,7 +86,7 @@ const route = <A>(
     colleagues: Colleagues.ColleaguesFork["Service"],
     session: EnvironmentAuth.AuthenticatedSession,
     request: HttpServerRequest.HttpServerRequest,
-  ) => Effect.Effect<A, ColleagueErrorFork>,
+  ) => Effect.Effect<A, RouteErrorFork>,
 ) =>
   HttpRouter.add(
     "POST",

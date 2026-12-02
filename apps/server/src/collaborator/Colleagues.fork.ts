@@ -192,6 +192,16 @@ export class ColleagueUnknownNameErrorFork extends Schema.TaggedError<ColleagueU
   }
 }
 
+/** A vouched machine's probe got no readable answer; its caller hears only "not invited". */
+export class ColleagueProbeFailedErrorFork extends Schema.TaggedError<ColleagueProbeFailedErrorFork>()(
+  "ColleagueProbeFailedErrorFork",
+  { environmentId: Schema.String, cause: Schema.Defect() },
+) {
+  override get message() {
+    return new ColleagueNotInvitedErrorFork().message;
+  }
+}
+
 const isCollaboratorName = Schema.is(CollaboratorNameFork);
 const fold = (name: string) => name.normalize("NFKC").toLocaleLowerCase();
 
@@ -280,7 +290,7 @@ export class ColleaguesFork extends Context.Service<
     readonly addMachine: (
       caller: ColleagueCaller & { readonly scopes: ReadonlyArray<AuthEnvironmentScope> },
       input: ColleagueAddMachineInputFork,
-    ) => Effect.Effect<ColleagueGrantFork, ColleagueErrorFork>;
+    ) => Effect.Effect<ColleagueGrantFork, ColleagueErrorFork | ColleagueProbeFailedErrorFork>;
     /** For another of my machines, proven mine: carries its grant to a colleague machine saved here. */
     readonly vouch: (
       environmentId: string,
@@ -1203,19 +1213,16 @@ const make = Effect.gen(function* () {
         Effect.flatMap(HttpClientResponse.filterStatusOk),
         Effect.flatMap(HttpClientResponse.schemaBodyJson(ColleagueProbeAnswerFork)),
         Effect.timeout(REMOTE_TIMEOUT),
-        Effect.tapError((error) =>
-          Effect.logWarning("A vouched colleague machine's probe failed").pipe(
-            Effect.annotateLogs({ environmentId: grant.environmentId, error: error._tag }),
-          ),
+        Effect.mapError(
+          (cause) =>
+            new ColleagueProbeFailedErrorFork({ environmentId: grant.environmentId, cause }),
         ),
-        Effect.option,
       );
     if (
-      Option.isNone(answer) ||
-      answer.value.environmentId !== grant.environmentId ||
-      answer.value.subject !== grant.subject ||
+      answer.environmentId !== grant.environmentId ||
+      answer.subject !== grant.subject ||
       // Else a token that machine gave anyone else, as another of its colleagues, would pass.
-      answer.value.recipient !== (yield* selfId)
+      answer.recipient !== (yield* selfId)
     ) {
       yield* Effect.logWarning("A vouched colleague machine failed its probe").pipe(
         Effect.annotateLogs({ environmentId: grant.environmentId }),
