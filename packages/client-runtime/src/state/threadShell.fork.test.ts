@@ -46,18 +46,20 @@ function makeHarness(count: number) {
     hiddenThreadTagsAtom: () => Atom.make(null),
   });
   const registry = AtomRegistry.make();
-  const emitted: Array<ReadonlyArray<string>> = [];
+  const notified = { count: 0 };
   const unsubscribe = registry.subscribe(
     shells.quietThreadShellsAtom,
-    (list) => emitted.push(list.map((thread) => thread.id)),
+    () => {
+      notified.count += 1;
+    },
     { immediate: true },
   );
-  emitted.length = 0;
+  notified.count = 0;
   return {
     threads,
     shells,
     registry,
-    emitted,
+    notified,
     snapshotAtom: snapshotAtom(environmentId),
     connectionPhaseAtom: connectionPhaseAtom(environmentId),
     [Symbol.dispose]: () => {
@@ -71,17 +73,17 @@ describe("quiet thread shell list", () => {
   it("rebuilds once, not once per thread, when every thread changes", () => {
     using harness = makeHarness(3);
     harness.registry.set(harness.connectionPhaseAtom, "reconnecting");
-    expect(harness.emitted).toHaveLength(1);
+    expect(harness.notified.count).toBe(1);
     expect(
       harness.registry
         .get(harness.shells.quietThreadShellsAtom)
         .every((thread) => thread.connectionPhase === "reconnecting"),
     ).toBe(true);
 
-    harness.emitted.length = 0;
+    harness.notified.count = 0;
     const replaced = harness.threads.map((thread) => ({ ...thread, title: "Replaced" }));
     harness.registry.set(harness.snapshotAtom, { ...v2ShellSnapshot, threads: replaced });
-    expect(harness.emitted).toHaveLength(1);
+    expect(harness.notified.count).toBe(1);
     const list = harness.registry.get(harness.shells.quietThreadShellsAtom);
     expect(list.map((thread) => thread.source)).toEqual(replaced);
     expect(list[0]).toBe(
