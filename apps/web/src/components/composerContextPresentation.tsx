@@ -661,7 +661,14 @@ export function ComposerContextReferenceChip(props: {
   label: string;
 }): ReactElement {
   const records = use(ComposerContextRecordsContext);
-  if (props.kind === "person-fork") return <PersonMentionChipFork label={props.label} />; // fork-hook: colleague-collab/person-mentions
+  if (props.kind === "person-fork")
+    return (
+      <PersonMentionChipFork
+        label={props.label}
+        environmentId={use(ComposerContextActionsContext).environmentId}
+        record={records.get(props.contextId)?.record}
+      />
+    ); // fork-hook: colleague-collab/person-mentions
   return composerContextPresentationRegistry.render(props.kind, records.get(props.contextId), {
     label: props.label,
   });

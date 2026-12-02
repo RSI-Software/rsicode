@@ -570,7 +570,13 @@ export function UserMessageContextReferenceChip(props: {
     label: props.reference.label,
   });
   if (props.reference.kind === "person-fork")
-    return <PersonMentionChipFork label={props.reference.label} />; // fork-hook: colleague-collab/person-mentions
+    return (
+      <PersonMentionChipFork
+        label={props.reference.label}
+        environmentId={activeThreadEnvironmentId}
+        record={props.record}
+      />
+    ); // fork-hook: colleague-collab/person-mentions
   return userMessageContextPresentationRegistry.render(props.reference.kind, props.record, {
     environmentId: activeThreadEnvironmentId,
     reference: props.reference,
