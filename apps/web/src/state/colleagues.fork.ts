@@ -35,7 +35,7 @@ import {
   writeLocalStorageValue,
 } from "../hooks/useLocalStorage";
 import { environmentPresentations, environmentSummaries } from "./presentation";
-import { localEnvironmentIdAtom } from "./primaryEnvironment";
+import { localEnvironmentIdAtom, primaryEnvironmentIdAtom } from "./primaryEnvironment";
 import { environmentSession, sessionHasScope } from "./session";
 
 const colleaguesFamily = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
@@ -202,10 +202,16 @@ export const colleagueMachinesAtomFork = Atom.make((get) =>
 
 /** Each colleague machine mapped to an entry, as a map kept stable while its entries hold. */
 const peopleMap = <K, V>(
-  entries: (person: ColleaguePersonFork) => ReadonlyArray<readonly [K, V]>,
+  entries: (
+    person: ColleaguePersonFork,
+    primary: EnvironmentId | null,
+  ) => ReadonlyArray<readonly [K, V]>,
 ) =>
   Atom.make((get): ReadonlyMap<K, V> => {
-    const next = new Map(get(colleaguePeopleAtomFork).flatMap(entries));
+    const primary = get(primaryEnvironmentIdAtom);
+    const next = new Map(
+      get(colleaguePeopleAtomFork).flatMap((person) => entries(person, primary)),
+    );
     const previous = Option.getOrNull(get.self<ReadonlyMap<K, V>>());
     return previous !== null && sameMap(next, previous) ? previous : next;
   });
@@ -218,10 +224,14 @@ export const colleagueNamesAtomFork = peopleMap<EnvironmentId, string>((person) 
   person.machines.map((machine) => [machine.environmentId, person.name]),
 );
 
-/** The GitHub login each colleague linked, by their subject on each machine of mine. */
+/** The GitHub login each colleague linked, by their subject on this app's own server. */
 export const colleagueGitHubLoginsAtomFork = peopleMap<string, string>(
-  ({ githubLogin, machines }) =>
-    githubLogin === undefined ? [] : machines.map((machine) => [machine.subject, githubLogin]),
+  ({ githubLogin, machines }, primary) =>
+    githubLogin === undefined
+      ? []
+      : machines
+          .filter((machine) => machine.server === primary)
+          .map((machine) => [machine.subject, githubLogin]),
 );
 
 /** The GitHub login each colleague linked, by each of their machines. */
