@@ -930,9 +930,13 @@ it.effect("a link saved before grants were recorded pairs, binding the grant it 
       const { host, sam } = yield* acceptedInvite;
       const grantId = yield* grantIdOf(sam, host.environmentId);
       yield* sam.sql`UPDATE fork_colleagues SET grant_session_id = NULL`;
-      sam.colleagues = yield* sam.restarted;
+      const restarted = yield* sam.restarted;
 
-      yield* host.colleagues.pairClient({ subject: samApp.subject });
+      yield* restarted.issueClientPairing({
+        subject: "colleague:jo",
+        sessionId: grantId,
+        scopes: COLLABORATOR_SCOPES,
+      });
       assert.strictEqual(yield* grantIdOf(sam, host.environmentId), grantId);
     }),
   ),
@@ -952,47 +956,53 @@ it.effect("each machine's GitHub login stays its own", () =>
         colleague: true,
       });
       yield* accept(host, sam2, inviteOf(pairingUrl), sam2App);
-      const loginOf = (server: Server, login: string) =>
-        host.colleagues.changes.pipe(
-          Stream.filter((rows) =>
-            rows.some(
-              (row) => row.environmentId === server.environmentId && row.githubLogin === login,
-            ),
-          ),
-          Stream.runHead,
-          Effect.map(Option.getOrThrow),
-        );
+      // Each machine's first tell, with no login yet.
+      yield* Queue.takeN(host.heardNames, 2);
 
-      yield* sam.linkGitHub("sam-gh");
-      yield* loginOf(sam, "sam-gh");
-      yield* sam2.linkGitHub("sam2-gh");
-      const rows = yield* loginOf(sam2, "sam2-gh");
-      assert.strictEqual(
-        rows.find((row) => row.environmentId === sam.environmentId)?.githubLogin,
-        "sam-gh",
+      for (const [server, githubLogin] of [
+        [sam, "sam-gh"],
+        [sam2, "sam2-gh"],
+      ] as const) {
+        const sessionId = yield* grantIdOf(host, server.environmentId);
+        yield* host.colleagues.exchangeName(
+          { subject: samApp.subject, sessionId },
+          { githubLogin },
+        );
+      }
+      const rows = yield* host.colleagues.list;
+      assert.deepStrictEqual(
+        rows.map(({ environmentId, githubLogin }) => [environmentId, githubLogin]),
+        [
+          [sam.environmentId, "sam-gh"],
+          [sam2.environmentId, "sam2-gh"],
+        ],
       );
     }),
   ),
 );
 
-it.effect("a grant from an abandoned first accept lapses once the accept is surely over", () =>
+it.effect("an abandoned accept's grant lapses once the accept is surely over; clients stay", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const { host, sam, invite } = yield* servers;
-      // Sam's app stopped a first accept after step 1, then accepted again under a new subject.
+      const { host, sam } = yield* servers;
+      // Sam's app stopped a first accept after step 1.
       const abandoned = yield* sam.colleagues.invite({
         environmentId: host.environmentId,
         name: "Jo",
       });
-      yield* accept(host, sam, invite);
-      const [hostOnSam] = yield* sam.colleagues.list;
-      yield* sam.colleagues.remove(hostOnSam!.subject);
+      // An ordinary client of that subject, as old, is no grant: the sweep keeps it.
+      sam.sessions.set("jo-browser", {
+        sessionId: "jo-browser",
+        subject: abandoned.subject,
+        issuedAt: yield* DateTime.now,
+      });
+      const sessionIds = () => [...sam.sessions.values()].map(({ sessionId }) => sessionId);
       yield* sam.restarted;
-      assert.deepStrictEqual(subjectsOf(sam), [abandoned.subject]);
+      assert.deepStrictEqual(sessionIds(), [abandoned.grantId, "jo-browser"]);
 
       yield* TestClock.adjust("61 minutes");
       yield* sam.restarted;
-      assert.deepStrictEqual(subjectsOf(sam), []);
+      assert.deepStrictEqual(sessionIds(), ["jo-browser"]);
     }),
   ),
 );
