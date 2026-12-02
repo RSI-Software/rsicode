@@ -4,6 +4,7 @@ import {
   ChatAttachmentId,
   COLLABORATOR_DRAFT_TEXT_MAX_CHARS,
   type CollaboratorDraftFork,
+  type CollaboratorPresenceFeedFork,
   type CollaboratorTypingStateFork,
   EnvironmentAuthenticatedPrincipal,
   type OrchestrationV2Command,
@@ -1597,10 +1598,11 @@ database("CollaboratorSessionFork", (it) => {
           const host = service.typingHandlers(null);
           const alex = service.typingHandlers("colleague:alex");
           const draft = (text: string) => ({ text, truncated: false, chips: [] });
-          const typing = (handlers: typeof host, text?: string) =>
+          const typing = (handlers: typeof host, text?: string, viewing?: boolean) =>
             handlers["collaborator.setTypingFork"]({
               threadId: team,
               ...(text === undefined ? { typing: false } : { typing: true, draft: draft(text) }),
+              ...(viewing === undefined ? {} : { viewing }),
             });
           const watch = Effect.fn(function* (handlers: typeof host) {
             const seen = yield* Queue.unbounded<CollaboratorTypingStateFork>();
@@ -1637,6 +1639,11 @@ database("CollaboratorSessionFork", (it) => {
           assert.deepStrictEqual(yield* next(hostSeen), browsing());
           assert.deepStrictEqual(yield* next(alexSeen), browsing());
           yield* typing(alex, "Draft only Alex knows");
+          assert.deepStrictEqual(yield* next(hostSeen), browsing(alexTyping));
+          // Typing in a window nobody looks at shows nothing, until they look again.
+          yield* typing(alex, "Draft only Alex knows", false);
+          assert.deepStrictEqual(yield* next(hostSeen), browsing());
+          yield* typing(alex, "Draft only Alex knows", true);
           assert.deepStrictEqual(yield* next(hostSeen), browsing(alexTyping));
           yield* typing(host, "Plan");
           assert.deepStrictEqual(yield* next(alexSeen), browsing({ subject: "host" }));
@@ -1677,6 +1684,22 @@ database("CollaboratorSessionFork", (it) => {
             browsing(),
           );
           assert.deepStrictEqual(yield* next(alexSeen), browsing({ subject: "host" }));
+
+          // Alex's presence feed shows the host on the team thread until the team mark goes.
+          const feed = yield* Queue.unbounded<CollaboratorPresenceFeedFork>();
+          yield* alex["collaborator.subscribePresenceFork"]().pipe(
+            Stream.runForEach((threads) => Queue.offer(feed, threads)),
+            Effect.forkChild,
+          );
+          const onTeam = (threads: CollaboratorPresenceFeedFork) =>
+            threads.filter(({ threadId }) => threadId === team).flatMap(({ people }) => people);
+          assert.deepStrictEqual(
+            onTeam(yield* Queue.take(feed)).map(({ subject, state }) => [subject, state]),
+            [["host", "typing"]],
+          );
+          yield* sql`DELETE FROM fork_team_projects WHERE project_id = ${otherProject}`;
+          yield* service.colleaguesChanged;
+          assert.deepStrictEqual(onTeam(yield* Queue.take(feed)), []);
         }),
       );
       yield* sql`DELETE FROM fork_colleague_shares WHERE subject = 'colleague:alex'`;
