@@ -75,8 +75,14 @@ const make = Effect.gen(function* () {
           if (!fromHost(message.context) || message.linkedSender !== undefined) return false;
           // A scheduled task keeps no record of who last wrote its prompt.
           if (message.scheduledTaskId !== undefined) return false;
-          // A queued edit keeps the author, and anyone's agent may make one.
-          if (!DateTime.Equivalence(message.createdAt, message.updatedAt)) return false;
+          // A queued edit keeps the author, and anyone's agent may make one. The server alone
+          // rewrites a notification or completion wake, as `dispatchQueuedRunEdit` refuses both.
+          if (
+            message.notification === undefined &&
+            message.delegatedCompletion === undefined &&
+            !DateTime.Equivalence(message.createdAt, message.updatedAt)
+          )
+            return false;
           const sender =
             message.senderThreadId ??
             (message.createdBy === "agent" && isWorktreeContinuation(message.id)
