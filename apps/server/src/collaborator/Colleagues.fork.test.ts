@@ -15,6 +15,7 @@ import {
   COLLEAGUE_NAME_ROUTE_FORK,
   COLLEAGUE_PAIR_CLIENT_ROUTE_FORK,
   COLLEAGUE_PROBE_ROUTE_FORK,
+  COLLEAGUE_THREAD_ROUTE_FORK,
   ColleagueAddMachineInputFork,
   type AuthMcpClientAccess,
   PERSON_SYNC_ROUTE_FORK,
@@ -187,6 +188,13 @@ const encodeGrant = Schema.encodeSync(ColleagueGrantFork);
 const network = new Map<string, Server>();
 /** Each colleague call made, as `origin path`. */
 const calls: Array<string> = [];
+/** Origins whose thread-read route answers no reason: an empty 404, or a body cut off. */
+const threadReadsMissing = new Map<string, () => Response>();
+const routeMissing = () => new Response(null, { status: 404 });
+const bodyCutOff = () =>
+  new Response(new ReadableStream({ start: (stream) => stream.error(new Error("reset")) }), {
+    status: 404,
+  });
 /** Takes each colleague call that found no server, as `origin path`; each `servers` makes it anew. */
 let unanswered: Queue.Queue<string>;
 
@@ -199,10 +207,10 @@ const networkClient = HttpClient.make((request) => {
   calls.push(`${url.origin} ${url.pathname}`);
   const server = network.get(url.origin);
   if (server === undefined) {
-    // A new link's tunnel probe lands here too, and is no colleague's call.
+    // A new link's tunnel probe lands here too, and is no colleague's call. A proxy answers 502.
     return Queue.offer(unanswered, `${url.origin} ${url.pathname}`).pipe(
       Effect.when(Effect.succeed(url.pathname.startsWith("/api/fork/colleague/"))),
-      Effect.andThen(json(request, new Response(null, { status: 404 }))),
+      Effect.andThen(json(request, new Response(null, { status: 502 }))),
     );
   }
   if (url.pathname === "/.well-known/t3/environment") {
@@ -229,6 +237,12 @@ const networkClient = HttpClient.make((request) => {
   }
   const session = server.sessions.get(token);
   if (session === undefined) return json(request, new Response(null, { status: 401 }));
+  // Their read route refuses with a reason; this harness shares no thread to read.
+  if (url.pathname === COLLEAGUE_THREAD_ROUTE_FORK) {
+    const answer = threadReadsMissing.get(url.origin);
+    if (answer !== undefined) return json(request, answer());
+    return json(request, Response.json({ error: "Not shared." }, { status: 404 }));
+  }
   const answer: Effect.Effect<
     object | undefined,
     ColleagueErrorFork | Colleagues.ColleagueProbeFailedErrorFork
@@ -954,9 +968,27 @@ it.effect("an agent reads a colleague it names, refused plainly where their serv
 
       const unknown = yield* Effect.flip(sam.colleagues.threadOf({ colleague: "Pat", threadId }));
       assert.strictEqual(unknown.message, 'No saved colleague is named "Pat". Saved: Jo.');
-      // This harness serves no thread reads, so the host answers 404: a thread it will not show.
       const refused = yield* Effect.flip(sam.colleagues.threadOf({ colleague: "jo", threadId }));
       assert.strictEqual(refused._tag, "ColleagueThreadRefusedErrorFork");
+      // A server too old to read threads is no refusal: the user can ask Jo to update.
+      threadReadsMissing.set(host.origin, routeMissing);
+      const outdated = yield* Effect.flip(
+        sam.colleagues.queueFromAgent({ colleague: "jo", threadId, text: "hello" }),
+      );
+      assert.strictEqual(outdated._tag, "ColleagueOutdatedErrorFork");
+      // A 404 whose reason never arrived is their server failing, not refusing.
+      threadReadsMissing.set(host.origin, bodyCutOff);
+      const cutOff = yield* Effect.flip(sam.colleagues.threadOf({ colleague: "jo", threadId }));
+      threadReadsMissing.delete(host.origin);
+      assert.strictEqual(cutOff._tag, "ColleagueSilentErrorFork");
+      // Where the user may not read, their agent may not send: nothing waits to go.
+      yield* Effect.flip(
+        sam.colleagues.queueFromAgent({ colleague: "jo", threadId, text: "hello" }),
+      );
+      assert.deepStrictEqual(
+        yield* sam.colleagues.outbox.pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
+        [],
+      );
 
       // Jo revoked Sam, and a second Jo refuses: both are tried, and the revoke is the reason.
       const kim = yield* makeServer("kim", 3803);
@@ -1678,12 +1710,16 @@ it.effect("an offline colleague's queued messages keep order and files, and go t
       const texts = (colleagues: Server["colleagues"]) =>
         outbox(colleagues).pipe(Effect.map((queued) => queued.map(({ text }) => text)));
 
-      yield* sam.colleagues.queueMessage({
-        environmentId: host.environmentId,
-        threadId,
-        text: "first",
-        mentionsFork: [{ contextId: "host", subject: "host", name: "Owner" }],
-      });
+      // The agent's message goes out as its: the flag survives a restart.
+      yield* sam.colleagues.queueMessage(
+        {
+          environmentId: host.environmentId,
+          threadId,
+          text: "first",
+          mentionsFork: [{ contextId: "host", subject: "host", name: "Owner" }],
+        },
+        true,
+      );
       for (const text of ["second", "third", "fourth"]) {
         yield* sam.colleagues.queueMessage({
           environmentId: host.environmentId,
@@ -1714,6 +1750,10 @@ it.effect("an offline colleague's queued messages keep order and files, and go t
       assert.deepStrictEqual((yield* outbox(restarted))[0]!.mentionsFork, [
         { contextId: "host", subject: "host", name: "Owner" },
       ]);
+      assert.deepStrictEqual(
+        (yield* outbox(restarted)).map(({ agentFork }) => agentFork),
+        [true, undefined, undefined],
+      );
       assert.deepStrictEqual((yield* outbox(restarted))[1]!.attachments, third!.attachments);
       assert.deepStrictEqual(yield* onDisk(third!.attachments), [true]);
       assert.deepStrictEqual(

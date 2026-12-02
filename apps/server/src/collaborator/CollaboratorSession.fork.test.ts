@@ -374,6 +374,22 @@ database("CollaboratorSessionFork", (it) => {
           subject: "colleague:sam",
           text: "hi",
         });
+        // A line from Sam's agent names it, whatever else the claim says.
+        const agent = yield* dispatch(
+          message(shared, "message.dispatch", "hi", {
+            version: 1,
+            records: [],
+            collaboratorFork: { name: "Ana", text: "not hi", host: true, agent: true },
+          }),
+          undefined as never,
+        );
+        assert.deepStrictEqual(sentAuthor(agent), {
+          name: "Sam's agent",
+          subject: "colleague:sam",
+          text: "hi",
+          agent: true,
+        });
+        assert.isTrue(sentText(agent).startsWith("[Sam's agent, a collaborator"));
         const refused = yield* Effect.exit(dispatch(message(other), undefined as never));
         assert.isTrue(Exit.isFailure(refused));
         for (const type of [
@@ -433,6 +449,12 @@ database("CollaboratorSessionFork", (it) => {
             text: "hi",
           });
         }
+        // An edit of their agent's line stays the agent's.
+        const agentEdit = yield* dispatch(
+          queued("queued-run.edit", "run-sam-agent"),
+          undefined as never,
+        );
+        assert.strictEqual(sentAuthor(agentEdit)?.name, "Sam's agent");
         // A namesake's line is not theirs, and a line with no stored author stays the host's.
         for (const runId of [
           "run-host",
@@ -719,7 +741,12 @@ database("CollaboratorSessionFork", (it) => {
 
         // An unshare whose purge fails leaves the share live; a retry purges and freezes.
         yield* service.setAccess({ subject: "colleague:sam", threadId: shared, access: "approve" });
-        yield* sam["collaborator.submitMessageFork"]({ threadId: shared, text: "late" });
+        // Sam's agent's message, from Sam's queue, waits under its own name.
+        yield* sam["collaborator.submitMessageFork"]({
+          threadId: shared,
+          text: "late",
+          agentFork: true,
+        });
         const sql = yield* SqlClient.SqlClient;
         yield* sql`
           CREATE TRIGGER refuse_purge BEFORE DELETE ON fork_collaborator_messages
@@ -729,8 +756,8 @@ database("CollaboratorSessionFork", (it) => {
         assert.isTrue(Exit.isFailure(yield* Effect.exit(unshare)));
         assert.isTrue(service.isShared("colleague:sam", shared));
         assert.deepStrictEqual(
-          (yield* waiting(sam)).map(({ text }) => text),
-          ["late"],
+          (yield* waiting(sam)).map(({ name, text }) => [name, text]),
+          [["Sam's agent", "late"]],
         );
         yield* sql`DROP TRIGGER refuse_purge`;
         yield* unshare;

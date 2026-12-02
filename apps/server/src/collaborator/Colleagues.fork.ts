@@ -12,6 +12,7 @@ import {
   COLLEAGUE_THREAD_ROUTE_FORK,
   COLLEAGUE_THREADS_ROUTE_FORK,
   type ColleagueThreadOfInputFork,
+  type ColleagueThreadSendInputFork,
   ColleagueNameFork,
   type ColleagueMachineInputFork,
   ColleagueThreadResultFork,
@@ -43,6 +44,7 @@ import {
   ColleagueMissingErrorFork,
   ColleagueNotCollaboratorErrorFork,
   ColleagueRemoteErrorFork,
+  ColleagueOutdatedErrorFork,
   ColleagueRevokedErrorFork,
   ColleagueSavedAsAnotherErrorFork,
   ColleagueSelfErrorFork,
@@ -112,6 +114,28 @@ const SWEEP_INTERVAL = Duration.minutes(5);
 /** A grant's look: the only sign for a row saved before grants were recorded, so legacy only. */
 const isServerGrant = ({ client }: AuthClientSession) =>
   client.deviceType === "bot" && /^Colleague .*'s server$/su.test(client.label ?? "");
+
+// Untraced: only `callRemote` calls it, and its span covers the body read.
+const answered = Effect.fnUntraced(function* (
+  colleague: string,
+  response: HttpClientResponse.HttpClientResponse,
+) {
+  if (response.status < 300) return response;
+  if (response.status === 401 || response.status === 403) {
+    return yield* new ColleagueRevokedErrorFork({ colleague });
+  }
+  if (response.status !== 404) {
+    return yield* new ColleagueRemoteErrorFork({ colleague, status: response.status });
+  }
+  // Every colleague route explains its 404; an empty one is a server without the route.
+  const body = yield* response.text.pipe(
+    Effect.timeout(REMOTE_TIMEOUT),
+    Effect.mapError((cause) => new ColleagueSilentErrorFork({ colleague, cause })),
+  );
+  return yield* body === ""
+    ? new ColleagueOutdatedErrorFork({ colleague })
+    : new ColleagueRemoteErrorFork({ colleague, status: 404 });
+});
 
 /** One machine of a colleague; a subject repeats for each machine of one person. */
 interface ColleagueRow {
@@ -184,6 +208,15 @@ export class ColleagueThreadRefusedErrorFork extends Schema.TaggedError<Colleagu
 ) {
   override get message() {
     return `${this.colleague}'s server refused: that thread is not in a team project there, and nobody shared it with you.`;
+  }
+}
+
+export class ColleagueThreadReadOnlyErrorFork extends Schema.TaggedError<ColleagueThreadReadOnlyErrorFork>()(
+  "ColleagueThreadReadOnlyErrorFork",
+  { colleague: Schema.String },
+) {
+  override get message() {
+    return `The user may only read ${this.colleague}'s thread, so you may only read it too.`;
   }
 }
 
@@ -325,6 +358,7 @@ export class ColleaguesFork extends Context.Service<
     /** Keeps a message for a saved colleague's thread until a client delivers it. */
     readonly queueMessage: (
       input: ColleagueQueueMessageInputFork,
+      agent?: boolean,
     ) => Effect.Effect<void, ColleagueErrorFork>;
     /** Removes a queued message: delivered, withdrawn, or taken back to edit. */
     readonly unqueueMessage: (
@@ -353,6 +387,20 @@ export class ColleaguesFork extends Context.Service<
       | ColleagueNoneSavedErrorFork
       | ColleagueUnknownNameErrorFork
       | ColleagueThreadRefusedErrorFork
+    >;
+    /**
+     * Queues the user's agent's message for one of those threads; a thread outside them is
+     * refused. The user's app delivers it as it would the user's own.
+     */
+    readonly queueFromAgent: (
+      input: ColleagueThreadSendInputFork,
+    ) => Effect.Effect<
+      { readonly colleague: string },
+      | ColleagueErrorFork
+      | ColleagueNoneSavedErrorFork
+      | ColleagueUnknownNameErrorFork
+      | ColleagueThreadRefusedErrorFork
+      | ColleagueThreadReadOnlyErrorFork
     >;
   }
 >()("t3/collaborator/Colleagues.fork/ColleaguesFork") {}
@@ -780,13 +828,7 @@ const make = Effect.gen(function* () {
       .pipe(
         Effect.timeout(REMOTE_TIMEOUT),
         Effect.mapError((cause) => new ColleagueSilentErrorFork({ colleague: row.name, cause })),
-        Effect.filterOrFail(
-          (response) => response.status < 300,
-          ({ status }) =>
-            status === 401 || status === 403
-              ? new ColleagueRevokedErrorFork({ colleague: row.name })
-              : new ColleagueRemoteErrorFork({ colleague: row.name, status }),
-        ),
+        Effect.flatMap((response) => answered(row.name, response)),
       );
   });
 
@@ -1285,36 +1327,73 @@ const make = Effect.gen(function* () {
     },
   );
 
+  /** The thread and the saved colleague whose server lets this side read it. */
+  // Untraced: only threadOf and queueFromAgent call it, and their spans cover it.
+  const holderOf = Effect.fnUntraced(function* ({
+    colleague,
+    ...input
+  }: ColleagueThreadOfInputFork) {
+    const { threadId } = input;
+    // Their server answers 404 for any thread it will not let this side read.
+    const read = (row: ColleagueRow) =>
+      callRemote(row, COLLEAGUE_THREAD_ROUTE_FORK, input).pipe(
+        Effect.catchTags({
+          ColleagueRemoteErrorFork: (error) =>
+            Effect.fail(
+              error.status === 404
+                ? new ColleagueThreadRefusedErrorFork({ colleague: row.name, threadId })
+                : error,
+            ),
+        }),
+        Effect.flatMap(decodeFrom(row, ColleagueThreadResultFork)),
+      );
+    // Thread ids are unique, so of two colleagues with one name only the holder answers.
+    let failure: Effect.Error<ReturnType<typeof read>> = new ColleagueThreadRefusedErrorFork({
+      colleague,
+      threadId,
+    });
+    for (const row of yield* named(colleague)) {
+      const answer = yield* Effect.result(read(row));
+      if (Result.isSuccess(answer)) return { row, thread: answer.success };
+      // An offline or revoked namesake may hold the thread, so its reason beats a refusal.
+      if (failure._tag === "ColleagueThreadRefusedErrorFork") failure = answer.failure;
+    }
+    return yield* failure;
+  });
+
   const threadOf: ColleaguesFork["Service"]["threadOf"] = Effect.fn("ColleaguesFork.threadOf")(
-    function* ({ colleague, ...input }) {
-      const { threadId } = input;
-      // Their server answers 404 for any thread it will not let this side read.
-      const read = (row: ColleagueRow) =>
-        callRemote(row, COLLEAGUE_THREAD_ROUTE_FORK, input).pipe(
-          Effect.catchTags({
-            ColleagueRemoteErrorFork: (error) =>
-              Effect.fail(
-                error.status === 404
-                  ? new ColleagueThreadRefusedErrorFork({ colleague: row.name, threadId })
-                  : error,
-              ),
-          }),
-          Effect.flatMap(decodeFrom(row, ColleagueThreadResultFork)),
-        );
-      // Thread ids are unique, so of two colleagues with one name only the holder answers.
-      let failure: Effect.Error<ReturnType<typeof read>> = new ColleagueThreadRefusedErrorFork({
-        colleague,
-        threadId,
-      });
-      for (const row of yield* named(colleague)) {
-        const answer = yield* Effect.result(read(row));
-        if (Result.isSuccess(answer)) return answer.success;
-        // An offline or revoked namesake may hold the thread, so its reason beats a refusal.
-        if (failure._tag === "ColleagueThreadRefusedErrorFork") failure = answer.failure;
-      }
-      return yield* failure;
+    function* (input) {
+      return (yield* holderOf(input)).thread;
     },
   );
+
+  const queueMessage: ColleaguesFork["Service"]["queueMessage"] = Effect.fn(
+    "ColleaguesFork.queueMessage",
+  )(function* (input, agent = false) {
+    const rows = yield* SubscriptionRef.get(ref);
+    if (!rows.some((row) => row.environment_id === input.environmentId)) {
+      return yield* new ColleagueMissingErrorFork({ subject: input.environmentId });
+    }
+    yield* outbox.queue(input, agent);
+  }, exclusive);
+
+  // Their server reports the user's own send access; the user's app sends only with it.
+  const queueFromAgent: ColleaguesFork["Service"]["queueFromAgent"] = Effect.fn(
+    "ColleaguesFork.queueFromAgent",
+  )(function* ({ colleague, threadId, text }) {
+    const { row, thread } = yield* holderOf({ colleague, threadId });
+    if (thread.access === undefined) {
+      return yield* new ColleagueOutdatedErrorFork({ colleague: row.name });
+    }
+    if (thread.access === null) {
+      return yield* new ColleagueThreadReadOnlyErrorFork({ colleague: row.name });
+    }
+    yield* queueMessage(
+      { environmentId: EnvironmentId.make(row.environment_id), threadId, text },
+      true,
+    );
+    return { colleague: row.name };
+  });
 
   const shareThread: ColleaguesFork["Service"]["shareThread"] = Effect.fn(
     "ColleaguesFork.shareThread",
@@ -1327,16 +1406,6 @@ const make = Effect.gen(function* () {
       access: input.access,
     });
   });
-
-  const queueMessage: ColleaguesFork["Service"]["queueMessage"] = Effect.fn(
-    "ColleaguesFork.queueMessage",
-  )(function* (input) {
-    const rows = yield* SubscriptionRef.get(ref);
-    if (!rows.some((row) => row.environment_id === input.environmentId)) {
-      return yield* new ColleagueMissingErrorFork({ subject: input.environmentId });
-    }
-    yield* outbox.queue(input);
-  }, exclusive);
 
   const adoptPerson: ColleaguesFork["Service"]["adoptPerson"] = Effect.fn(
     "ColleaguesFork.adoptPerson",
@@ -1561,6 +1630,7 @@ const make = Effect.gen(function* () {
     exchangeName,
     threadsOf,
     threadOf,
+    queueFromAgent,
   });
 });
 

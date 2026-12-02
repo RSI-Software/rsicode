@@ -4,6 +4,7 @@
 import * as Schema from "effect/Schema";
 
 import { NonNegativeInt, ThreadId, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
+import { CollaboratorAccessFork, CollaboratorMessageText } from "./collaborator.fork.ts";
 import {
   OrchestratorMcpThreadListItem,
   OrchestratorMcpThreadTimelineItem,
@@ -52,6 +53,8 @@ export const ColleagueThreadResultFork = Schema.Struct({
   items: Schema.Array(OrchestratorMcpThreadTimelineItem),
   /** null when nothing is older than the page. */
   earlierPosition: Schema.NullOr(NonNegativeInt),
+  /** How the user may send there; null when they may only read, absent from an older server. */
+  access: Schema.optional(Schema.NullOr(CollaboratorAccessFork)),
 });
 export type ColleagueThreadResultFork = typeof ColleagueThreadResultFork.Type;
 
@@ -82,3 +85,20 @@ export const ColleagueThreadOfInputFork = Schema.Struct({
   ...ColleagueThreadInputFork.fields,
 });
 export type ColleagueThreadOfInputFork = typeof ColleagueThreadOfInputFork.Type;
+
+/** A message the user's agent leaves for a colleague's thread; the user's open app sends it. */
+export const ColleagueThreadSendInputFork = Schema.Struct({
+  colleague: ColleagueName,
+  threadId: ThreadId,
+  text: CollaboratorMessageText,
+});
+export type ColleagueThreadSendInputFork = typeof ColleagueThreadSendInputFork.Type;
+
+export const ColleagueThreadSendResultFork = Schema.Struct({
+  /** The saved colleague whose thread it is. */
+  colleague: Schema.String,
+  threadId: ThreadId,
+  /** What happens next, for the agent to pass on. */
+  status: Schema.String,
+});
+export type ColleagueThreadSendResultFork = typeof ColleagueThreadSendResultFork.Type;
