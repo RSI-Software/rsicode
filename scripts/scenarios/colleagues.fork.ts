@@ -17,12 +17,13 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import { FetchHttpClient } from "effect/http";
 
-import { APP_DIR, T3_HOME } from "../e2e.config.ts";
+import { APP_DIR } from "../e2e.config.ts";
 import { ScenarioError } from "./shell.ts";
 import { prepareHome, SCENARIO_MACHINE_ENV, start } from "./start-app.ts";
 import { environmentId, rpcClient, runPromise } from "./t3.ts";
@@ -111,33 +112,36 @@ const replayListedFork = Effect.fn("scenario.serverFork.replayListed")(function*
   );
 }, Effect.scoped);
 
-/** Parent of the extra servers' homes: a name never picks a path another fixture owns. */
-export const COLLEAGUE_HOMES_FORK = `${T3_HOME}-colleagues`;
-
 /** Starts one server per name, each on its own T3 home, for the web app at `devUrl`. */
 export async function startServersFork(devUrl: string, names: ReadonlyArray<string>) {
-  const started = names.map((name, index) => ({
+  const started = names.map((name) => ({
     name,
-    home: `${COLLEAGUE_HOMES_FORK}/${index}`,
-    pairing: Promise.withResolvers<string>(),
+    ready: Promise.withResolvers<ColleagueServerFork>(),
   }));
   const fiber = Effect.runFork(
-    Effect.forEach(started, ({ home, pairing }) => runServerFork(devUrl, home, pairing.resolve), {
-      concurrency: "unbounded",
-      discard: true,
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      // Fresh per batch, removed once its servers stop: no other batch or fixture shares it.
+      const homes = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+        prefix: "t3-colleagues-",
+      });
+      yield* Effect.forEach(
+        started,
+        ({ name, ready }, index) => {
+          const home = path.join(homes, String(index));
+          return runServerFork(devUrl, home, (origin) => ready.resolve({ name, home, origin }));
+        },
+        { concurrency: "unbounded", discard: true },
+      );
     }).pipe(Effect.scoped, Effect.provide([NodeServices.layer, NetService.layer])),
   );
   fiber.addObserver((exit) => {
     const error = Exit.isFailure(exit) ? Cause.squash(exit.cause) : new Error("Servers stopped.");
-    for (const { pairing } of started) pairing.reject(error);
+    for (const { ready } of started) ready.reject(error);
   });
   const stop = () => Effect.runPromise(Fiber.interrupt(fiber)).then(() => undefined);
   try {
-    const servers = await Promise.all(
-      started.map(async ({ name, home, pairing }) => {
-        return { name, home, origin: await pairing.promise } satisfies ColleagueServerFork;
-      }),
-    );
+    const servers = await Promise.all(started.map(({ ready }) => ready.promise));
     return { servers, stop };
   } catch (error) {
     await stop();
@@ -167,7 +171,8 @@ export async function makeColleaguesFork(
   // The web app's server holds every scenario's state: a name left set leaks into the next one.
   const restoreNames = () =>
     runPromise(
-      Effect.forEach(
+      // Every side, even when another is offline.
+      Effect.validate(
         sides,
         (side, index) =>
           Effect.gen(function* () {
