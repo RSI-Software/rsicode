@@ -418,6 +418,9 @@ database("CollaboratorSessionFork", (it) => {
         for (const type of [
           "thread.archive",
           "thread.settle",
+          "thread.snooze",
+          "thread.pin",
+          "thread.delete",
           "thread.runtime-mode.set",
           "queued-run.start",
           "queued-run.reorder",
@@ -1356,7 +1359,43 @@ database("CollaboratorSessionFork", (it) => {
           yield* Fiber.join(raePanel);
           assert.strictEqual(yield* Queue.size(raeView), 0);
           yield* Fiber.interrupt(panel);
-          yield* sql`DELETE FROM fork_colleague_shares WHERE subject = 'colleague:rae'`;
+          // A hand share leaves too, Rae's own and never Kit's; only the host shares it again.
+          yield* service.shareWith({
+            threadId: shared,
+            subject: "colleague:rae",
+            name: "Rae",
+            access: "approve",
+          });
+          yield* service.shareWith({ threadId: shared, subject: "colleague:kit", name: "Kit" });
+          // Kit is a one-time guest, whom the host could never share with again.
+          const kitLeave = service.messageHandlers("colleague:kit")["collaborator.setJoinedFork"]({
+            threadId: shared,
+            joined: false,
+          });
+          assert.isTrue(Exit.isFailure(yield* Effect.exit(kitLeave)));
+          yield* service.messageHandlers("colleague:rae")["collaborator.submitMessageFork"]({
+            threadId: shared,
+            text: "before I go",
+          });
+          yield* join(shared, false);
+          assert.isFalse(yield* service.canRead("colleague:rae", shared));
+          assert.isTrue(service.isShared("colleague:kit", shared));
+          // Leaving deletes the share, so no frozen copy stays in Rae's list.
+          const raeShell = yield* service
+            .wrapHandlers("colleague:rae", handlers)
+            ["orchestration.subscribeShell"]({}, undefined as never)
+            .pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+          assert.notInclude(visibleThreads(raeShell), shared);
+          yield* service.shareWith({ threadId: shared, subject: "colleague:rae", name: "Rae" });
+          assert.isTrue(yield* service.canRead("colleague:rae", shared));
+          // Leaving dropped Rae's waiting message, so sharing again brings none back.
+          assert.deepStrictEqual(
+            yield* hostAsks().pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
+            [],
+          );
+          yield* sql`
+            DELETE FROM fork_colleague_shares WHERE subject IN ('colleague:rae', 'colleague:kit')
+          `;
           yield* sql`DELETE FROM fork_colleagues WHERE subject = 'colleague:rae'`;
         }),
       );
