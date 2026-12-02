@@ -37,6 +37,10 @@ const sendFailure = (
       ? new OrchestratorMcpFailure({ code: "capability_denied", message: error.message })
       : mcpFailure(error);
 
+/** What a queued send tells the agent; the colleague, never the user, approves it. */
+export const queuedSendStatusFork = (colleague: string) =>
+  `Queued, not sent yet. Your user's own T3 Code app sends it to ${colleague} while open, straight in or for ${colleague}'s approval.`;
+
 export const ColleagueToolkitHandlersLiveFork = McpToolAccess.toLayer(ColleagueToolkitFork, {
   t3_colleague_threads: McpToolAccess.reads((input) =>
     Colleagues.ColleaguesFork.use((colleagues) => colleagues.threadsOf(input)).pipe(
@@ -74,7 +78,7 @@ export const ColleagueToolkitHandlersLiveFork = McpToolAccess.toLayer(ColleagueT
         Effect.map(({ colleague }) => ({
           colleague,
           threadId: input.threadId,
-          status: `Queued, not sent yet. Your user's own T3 Code app sends it to ${colleague} while open, straight in or for ${colleague}'s approval.`,
+          status: queuedSendStatusFork(colleague),
         })),
       ),
     // The guard refuses linked callers itself, with the send's own refusal.
