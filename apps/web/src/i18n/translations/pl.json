@@ -13542,5 +13542,10 @@
   "14e720c87bf3b519": "Nie można połączyć się z {machine} ({status}). Połączenia ze współpracownikami pojawią się po połączeniu.",
   "48cd7113d223e32a": "{machine} jest wyłączona w Środowiskach. Połączenia ze współpracownikami pojawią się po jej włączeniu.",
   "b7391e4b4027d62d": "Nie udało się wczytać współpracowników: {error}",
-  "8fac4316d8f7808a": "Wczytywanie współpracowników…"
+  "8fac4316d8f7808a": "Wczytywanie współpracowników…",
+  "47a79db46fe8799b": "Oznaczono {target} jako twoją tylko na {source}",
+  "764154e1ae99117e": "Na {target} otwórz Połączone środowiska i oznacz też {source} jako twoją.",
+  "431512bb6309e996": "{target} to moja maszyna",
+  "ab43eab5940d026d": "{target} nie oznacza jeszcze {source} jako twojej.",
+  "efb21fabdaa37ed9": "Oznaczone nawzajem i połączone z pełnym dostępem w obie strony, obie maszyny dzielą twoich współpracowników."
 }

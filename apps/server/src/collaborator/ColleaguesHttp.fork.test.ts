@@ -8,6 +8,7 @@ import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ColleagueThreadReads from "./ColleagueThreadReads.fork.ts";
 import * as Colleagues from "./Colleagues.fork.ts";
 import { routeLayerFork } from "./ColleaguesHttp.fork.ts";
+import * as PersonSync from "./PersonSync.fork.ts";
 
 const statusWhenAuth = (
   failure: EnvironmentAuth.ServerAuthCredentialError | EnvironmentAuth.ServerAuthInternalError,
@@ -23,6 +24,7 @@ const statusWhenAuth = (
               }),
               Layer.mock(Colleagues.ColleaguesFork)({}),
               Layer.mock(ColleagueThreadReads.ColleagueThreadReadsFork)({}),
+              Layer.mock(PersonSync.PersonSyncFork)({}),
             ),
           ),
         ),

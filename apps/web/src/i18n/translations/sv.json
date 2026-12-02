@@ -13541,5 +13541,10 @@
   "14e720c87bf3b519": "Når inte {machine} ({status}). Kollegakopplingar visas när den ansluter.",
   "48cd7113d223e32a": "{machine} är avstängd under Miljöer. Kollegakopplingar visas när du slår på den.",
   "b7391e4b4027d62d": "Kunde inte läsa in dina kollegor: {error}",
-  "8fac4316d8f7808a": "Läser in kollegor…"
+  "8fac4316d8f7808a": "Läser in kollegor…",
+  "47a79db46fe8799b": "{target} markerad som din endast på {source}",
+  "764154e1ae99117e": "Öppna Länkade miljöer på {target} och markera även {source} som din.",
+  "431512bb6309e996": "{target} är min maskin",
+  "ab43eab5940d026d": "{target} markerar ännu inte {source} som din.",
+  "efb21fabdaa37ed9": "Markerade på varandra och länkade med full åtkomst åt båda hållen delar båda maskinerna dina kollegor."
 }

@@ -125,6 +125,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.colleagueSaveFork]: AuthOrchestrationOperateScope, // fork-hook: colleague-collab/rpc-client-guard
   [WS_METHODS.colleagueConnectFork]: AuthAccessWriteScope, // fork-hook: colleague-collab/rpc-client-guard
   [WS_METHODS.colleagueRemoveFork]: AuthAccessWriteScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.colleagueMarkMineFork]: AuthAccessWriteScope, // fork-hook: colleague-collab/rpc-client-guard
   [WS_METHODS.colleaguePairClientFork]: AuthAccessWriteScope, // fork-hook: colleague-collab/rpc-client-guard
   [WS_METHODS.colleagueShareThreadFork]: AuthAccessWriteScope, // fork-hook: colleague-collab/rpc-client-guard
   [WS_METHODS.colleagueQueueMessageFork]: AuthOrchestrationOperateScope, // fork-hook: colleague-collab/rpc-client-guard

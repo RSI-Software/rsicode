@@ -13534,5 +13534,10 @@
   "14e720c87bf3b519": "{machine} ist nicht erreichbar ({status}). Kollegen-Verbindungen erscheinen, sobald er verbunden ist.",
   "48cd7113d223e32a": "{machine} ist unter Umgebungen ausgeschaltet. Kollegen-Verbindungen erscheinen, sobald du ihn einschaltest.",
   "b7391e4b4027d62d": "Deine Kollegen konnten nicht geladen werden: {error}",
-  "8fac4316d8f7808a": "Kollegen werden geladen…"
+  "8fac4316d8f7808a": "Kollegen werden geladen…",
+  "47a79db46fe8799b": "{target} nur auf {source} als deins markiert",
+  "764154e1ae99117e": "Öffne auf {target} die verknüpften Umgebungen und markiere auch {source} als deins.",
+  "431512bb6309e996": "{target} ist mein Rechner",
+  "ab43eab5940d026d": "{target} markiert {source} noch nicht als deins.",
+  "efb21fabdaa37ed9": "Gegenseitig markiert und in beide Richtungen mit vollem Zugriff verknüpft, teilen beide Rechner deine Kollegen."
 }
