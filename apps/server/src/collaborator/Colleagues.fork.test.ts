@@ -14,7 +14,6 @@ import {
   COLLEAGUE_NAME_ROUTE_FORK,
   COLLEAGUE_PAIR_CLIENT_ROUTE_FORK,
   type ColleagueErrorFork,
-  type ColleagueStorageErrorFork,
   EnvironmentId,
   type OrchestrationV2ShellStreamItem,
   type OrchestrationV2ThreadShell,
@@ -32,7 +31,10 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Cause from "effect/Cause";
+import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import type * as Scope from "effect/Scope";
@@ -137,11 +139,7 @@ interface Server {
   /** This server's database, for a test that breaks a statement. */
   readonly sql: SqlClient.SqlClient;
   /** The colleague service as a restarted server builds it, over the same database. */
-  readonly restarted: Effect.Effect<
-    Colleagues.ColleaguesFork["Service"],
-    ColleagueStorageErrorFork,
-    Scope.Scope
-  >;
+  readonly restarted: Effect.Effect<Colleagues.ColleaguesFork["Service"], never, Scope.Scope>;
 }
 
 /** The servers that answer, by origin; deleting one takes it off the network. */
@@ -967,11 +965,26 @@ it.effect("a drop a restart cut short after its grant went finishes on startup",
       yield* Deferred.await(stopped);
 
       sam.revokeGate = Effect.void;
-      // A sweep that fails fails startup, rather than serve the lapsed row.
+      // A sweep that fails logs an error and leaves the server starting; the next start retries.
       sam.listGate.current = Effect.fail(
         new EnvironmentAuth.ServerAuthSessionsListError({ cause: "disk" }),
       );
-      assert.strictEqual((yield* Effect.flip(sam.restarted))._tag, "ColleagueStorageErrorFork");
+      const logged: Array<string> = [];
+      const degraded = yield* sam.restarted.pipe(
+        Effect.provide(
+          Logger.layer(
+            [
+              Logger.make(({ logLevel, cause }) => {
+                const error = Option.getOrUndefined(Cause.findErrorOption(cause));
+                if (Predicate.isTagged(error, "ColleagueStorageErrorFork")) logged.push(logLevel);
+              }),
+            ],
+            { mergeWithExisting: false },
+          ),
+        ),
+      );
+      assert.deepStrictEqual(logged, ["Error"]);
+      assert.lengthOf(yield* degraded.list, 1);
       sam.listGate.current = Effect.void;
       const restarted = yield* sam.restarted;
       assert.deepStrictEqual(yield* restarted.list, []);
