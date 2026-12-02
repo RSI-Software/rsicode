@@ -107,6 +107,8 @@ interface Server {
       readonly sessionId: string;
       readonly subject: string;
       readonly scopes?: ReadonlyArray<AuthEnvironmentScope> | undefined;
+      readonly label?: string | undefined;
+      readonly issuedAt?: DateTime.Utc | undefined;
     }
   >;
   readonly links: Array<{
@@ -132,7 +134,8 @@ interface Server {
   readonly linkGitHub: (login: string) => Effect.Effect<void>;
   /** Takes one per colleague's name this server has heard and answered. */
   readonly heardNames: Queue.Queue<void>;
-  readonly colleagues: Colleagues.ColleaguesFork["Service"];
+  /** The service answering this server's routes; a test swaps in a restarted one. */
+  colleagues: Colleagues.ColleaguesFork["Service"];
   readonly shares: CollaboratorShares.CollaboratorSharesFork["Service"];
   /** Where uploads and waiting messages' files land; a restart keeps it. */
   readonly attachmentsDir: string;
@@ -218,15 +221,30 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     );
   const auth = Layer.mock(EnvironmentAuth.EnvironmentAuth)({
     issueSession: (input) =>
-      Effect.sync(() => {
+      Effect.map(DateTime.now, (issuedAt) => {
         const token = `${name}-token-${++issued}`;
         const sessionId = `${name}-session-${issued}`;
-        sessions.set(token, { sessionId, subject: input!.subject!, scopes: input!.scopes });
+        sessions.set(token, {
+          sessionId,
+          subject: input!.subject!,
+          scopes: input!.scopes,
+          label: input!.label,
+          issuedAt,
+        });
         return { token, sessionId } as never;
       }),
     listSessions: () =>
       Effect.suspend(() => listGate.current).pipe(
-        Effect.andThen(Effect.sync(() => [...sessions.values()] as never)),
+        Effect.andThen(
+          Effect.sync(
+            () =>
+              [...sessions.values()].map(({ label, issuedAt, ...session }) => ({
+                ...session,
+                client: { label, deviceType: label === undefined ? "unknown" : "bot" },
+                issuedAt: issuedAt ?? now,
+              })) as never,
+          ),
+        ),
       ),
     revokeSession: (sessionId) =>
       Effect.suspend(() => server.revokeGate).pipe(
@@ -881,6 +899,100 @@ it.effect("a remote 401 never drops a machine; only its grant here going does", 
       assert.notInclude(subjectsOf(host), samApp.subject);
       assert.isFalse(host.shares.isShared(samApp.subject, "host-thread"));
       assert.isFalse(host.links.some((link) => link.subject === samApp.subject));
+    }),
+  ),
+);
+
+it.effect("a removal whose caller leaves mid-wait still ends access here", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const [hostOnSam] = yield* sam.colleagues.list;
+      // The host holds Sam's ask open, and Sam's app disconnects meanwhile.
+      const [reached, release] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+      host.revokeGate = Deferred.succeed(reached, undefined).pipe(
+        Effect.andThen(Deferred.await(release)),
+      );
+      const removing = yield* Effect.forkChild(sam.colleagues.remove(hostOnSam!.subject));
+      yield* Deferred.await(reached);
+      yield* Fiber.interrupt(removing);
+      yield* Deferred.succeed(release, undefined);
+
+      yield* listsMachines(sam, 0);
+      assert.notInclude(subjectsOf(sam), hostOnSam!.subject);
+    }),
+  ),
+);
+
+it.effect("a link saved before grants were recorded pairs, binding the grant it called with", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const grantId = yield* grantIdOf(sam, host.environmentId);
+      yield* sam.sql`UPDATE fork_colleagues SET grant_session_id = NULL`;
+      sam.colleagues = yield* sam.restarted;
+
+      yield* host.colleagues.pairClient({ subject: samApp.subject });
+      assert.strictEqual(yield* grantIdOf(sam, host.environmentId), grantId);
+    }),
+  ),
+);
+
+it.effect("each machine's GitHub login stays its own", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const sam2 = yield* makeServer("sam2", 3804);
+      const sam2App = { ...samApp, sessionId: AuthSessionId.make("sam2-app") };
+      host.sessions.set("sam2-app", { sessionId: "sam2-app", subject: samApp.subject });
+      const { pairingUrl } = yield* host.shares.share({
+        threadId: ThreadId.make("host-thread"),
+        collaboratorName: "Sam",
+        subject: samApp.subject,
+        colleague: true,
+      });
+      yield* accept(host, sam2, inviteOf(pairingUrl), sam2App);
+      const loginOf = (server: Server, login: string) =>
+        host.colleagues.changes.pipe(
+          Stream.filter((rows) =>
+            rows.some(
+              (row) => row.environmentId === server.environmentId && row.githubLogin === login,
+            ),
+          ),
+          Stream.runHead,
+          Effect.map(Option.getOrThrow),
+        );
+
+      yield* sam.linkGitHub("sam-gh");
+      yield* loginOf(sam, "sam-gh");
+      yield* sam2.linkGitHub("sam2-gh");
+      const rows = yield* loginOf(sam2, "sam2-gh");
+      assert.strictEqual(
+        rows.find((row) => row.environmentId === sam.environmentId)?.githubLogin,
+        "sam-gh",
+      );
+    }),
+  ),
+);
+
+it.effect("a grant from an abandoned first accept lapses once the accept is surely over", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam, invite } = yield* servers;
+      // Sam's app stopped a first accept after step 1, then accepted again under a new subject.
+      const abandoned = yield* sam.colleagues.invite({
+        environmentId: host.environmentId,
+        name: "Jo",
+      });
+      yield* accept(host, sam, invite);
+      const [hostOnSam] = yield* sam.colleagues.list;
+      yield* sam.colleagues.remove(hostOnSam!.subject);
+      yield* sam.restarted;
+      assert.deepStrictEqual(subjectsOf(sam), [abandoned.subject]);
+
+      yield* TestClock.adjust("61 minutes");
+      yield* sam.restarted;
+      assert.deepStrictEqual(subjectsOf(sam), []);
     }),
   ),
 );

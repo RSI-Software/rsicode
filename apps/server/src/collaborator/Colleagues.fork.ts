@@ -16,6 +16,7 @@ import {
   type ColleaguesThreadsInputFork,
   type ColleaguesThreadsResultFork,
   ColleagueThreadsResultFork,
+  type AuthClientSession,
   type AuthEnvironmentScope,
   CollaboratorNameFork,
   type CollaboratorShareErrorFork,
@@ -65,6 +66,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Hex from "effect/encoding/Hex";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -97,6 +99,11 @@ import {
 
 const CLIENT_PAIRING_TTL = Duration.minutes(5);
 const REMOTE_TIMEOUT = Duration.seconds(10);
+/** Past this, a grant no machine saved came from an abandoned accept. */
+const ACCEPT_WINDOW = Duration.hours(1);
+/** A grant this server gave a colleague's server: a bot session `issueGrant` labels. */
+const isServerGrant = ({ client }: AuthClientSession) =>
+  client.deviceType === "bot" && /^Colleague .*'s server$/su.test(client.label ?? "");
 
 /** One machine of a colleague; a subject repeats for each machine of one person. */
 interface ColleagueRow {
@@ -441,8 +448,8 @@ const make = Effect.gen(function* () {
       .pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ cause })));
     const savedAt = DateTime.formatIso(yield* DateTime.now);
     const githubLogin =
-      rows.find((row) => row.subject === subject && row.github_login !== null)?.github_login ??
-      null;
+      rows.find((row) => row.subject === subject && row.environment_id === grant.environmentId)
+        ?.github_login ?? null;
     const replaced = yield* sql
       .withTransaction(
         Effect.gen(function* () {
@@ -752,13 +759,24 @@ const make = Effect.gen(function* () {
     );
   });
 
+  /**
+   * Forked into the service's scope: once the record commits, a caller gone mid-wait still ends the
+   * person's access here.
+   */
+  const outlivingCaller = <A>(work: Effect.Effect<A, ColleagueErrorFork>) =>
+    Effect.forkIn(work, scope).pipe(Effect.flatMap(Fiber.join));
+
   const remove: ColleaguesFork["Service"]["remove"] = Effect.fn("ColleaguesFork.remove")(
     function* (subject) {
       const rows = yield* rowsOf(subject);
-      yield* recordRemoval(subject);
-      const asked = yield* askToForget(rows);
-      yield* exclusive(forgetPerson(subject));
-      return { endedThere: asked.includes(true) };
+      return yield* outlivingCaller(
+        Effect.gen(function* () {
+          yield* recordRemoval(subject);
+          const asked = yield* askToForget(rows);
+          yield* exclusive(forgetPerson(subject));
+          return { endedThere: asked.includes(true) };
+        }),
+      );
     },
   );
 
@@ -773,13 +791,41 @@ const make = Effect.gen(function* () {
       rows.filter((row) => row.grant_session_id !== null && !live.has(row.grant_session_id)),
       dropMachine,
     );
+    // A server grant no row keeps, once its accept is surely over; a row saved before grants were
+    // recorded may still bind its subject's.
+    const kept = new Set(rows.map((row) => row.grant_session_id));
+    const binding = new Set(rows.flatMap((row) => (row.grant_session_id ? [] : [row.subject])));
+    const cutoff = DateTime.subtractDuration(yield* DateTime.now, ACCEPT_WINDOW);
+    yield* Effect.forEach(
+      sessions.filter(
+        (session) =>
+          isCollaboratorSubject(session.subject) &&
+          isServerGrant(session) &&
+          !kept.has(session.sessionId) &&
+          !binding.has(session.subject) &&
+          DateTime.isLessThan(session.issuedAt, cutoff),
+      ),
+      (session) =>
+        auth.revokeSession(session.sessionId).pipe(storage({ subject: session.subject })),
+    );
   });
   // Under `exclusive`, so a removal never lands between the eligibility check and the new code.
   const issueClientPairing: ColleaguesFork["Service"]["issueClientPairing"] = Effect.fn(
     "ColleaguesFork.issueClientPairing",
   )(function* ({ subject, sessionId, scopes: held }) {
     // Only a saved machine's grant mints a code: one step 1 issued, not yet saved, mints nothing.
-    const row = (yield* rowsOf(subject)).find((row) => row.grant_session_id === sessionId);
+    const rows = yield* rowsOf(subject);
+    const unbound = rows.filter((row) => row.grant_session_id === null);
+    let row = rows.find((row) => row.grant_session_id === sessionId);
+    // A row saved before grants were recorded binds to the grant its server first pairs with.
+    if (row === undefined && unbound.length === 1) {
+      row = unbound[0]!;
+      yield* sql`UPDATE fork_colleagues SET grant_session_id = ${sessionId}
+        WHERE environment_id = ${row.environment_id} AND grant_session_id IS NULL`.pipe(
+        storage({ subject, environmentId: row.environment_id }),
+      );
+      yield* reload({ subject });
+    }
     if (row === undefined) return yield* new ColleagueMissingErrorFork({ subject });
     const { name } = row;
     // Never wider than the grant the colleague's server called with.
@@ -801,28 +847,29 @@ const make = Effect.gen(function* () {
       if (!rows.some((row) => row.grant_session_id === sessionId)) {
         return yield* new ColleagueMissingErrorFork({ subject });
       }
-      if (yield* recordRemoval(subject)) {
-        yield* askToForget(rows.filter((row) => row.grant_session_id !== sessionId));
-      }
-      yield* exclusive(forgetPerson(subject));
+      yield* outlivingCaller(
+        Effect.gen(function* () {
+          if (yield* recordRemoval(subject)) {
+            yield* askToForget(rows.filter((row) => row.grant_session_id !== sessionId));
+          }
+          yield* exclusive(forgetPerson(subject));
+        }),
+      );
     },
   );
 
   /**
-   * Keeps the name a colleague goes by, and the person the machine holding grant `speaker` says it
-   * belongs to. Callers hold `exclusive`.
+   * Keeps the name a colleague goes by, and the person the answering machine says it belongs to.
+   * Callers hold `exclusive`.
    */
   const applyName = Effect.fn("ColleaguesFork.applyName")(function* (
     subject: string,
     { name, person }: ColleagueNameFork,
-    speaker?: string,
+    answering: ColleagueRow | undefined,
   ) {
     const rows = yield* rowsOf(subject);
     const renamed = name !== undefined && rows.some((row) => row.name !== name);
-    const machine =
-      person === undefined || speaker === undefined
-        ? undefined
-        : rows.find((row) => row.grant_session_id === speaker && row.person_id !== person);
+    const machine = person === undefined || answering?.person_id === person ? undefined : answering;
     if (renamed) {
       yield* sql`UPDATE fork_colleagues SET name = ${name} WHERE subject = ${subject}`.pipe(
         Effect.mapError(
@@ -843,14 +890,16 @@ const make = Effect.gen(function* () {
     }
   });
 
-  /** Callers hold `exclusive`. An absent login unlinks their picture. */
+  /** Only the answering machine's row: its siblings keep theirs. An absent login unlinks it. */
   const applyLogin = Effect.fn("ColleaguesFork.applyLogin")(function* (
-    subject: string,
+    machine: ColleagueRow,
     login: string | undefined,
   ) {
     const githubLogin = login ?? null;
-    if ((yield* rowsOf(subject)).every((row) => row.github_login === githubLogin)) return;
-    yield* sql`UPDATE fork_colleagues SET github_login = ${githubLogin} WHERE subject = ${subject}`.pipe(
+    if (machine.github_login === githubLogin) return;
+    const { subject } = machine;
+    yield* sql`UPDATE fork_colleagues SET github_login = ${githubLogin}
+      WHERE environment_id = ${machine.environment_id}`.pipe(
       Effect.mapError(
         (cause) =>
           new ColleagueStorageErrorFork({ operation: "link-colleague-github", subject, cause }),
@@ -858,13 +907,16 @@ const make = Effect.gen(function* () {
     );
     yield* reload({ operation: "link-colleague-github", subject });
   });
+  /** `isAnswering` picks the machine that answered among the subject's rows. */
   const applyAnswer = Effect.fn("ColleaguesFork.applyAnswer")(function* (
     subject: string,
     answer: ColleagueNameFork,
-    speaker?: string,
+    isAnswering: (row: ColleagueRow) => boolean,
   ) {
-    yield* applyName(subject, answer, speaker);
-    yield* applyLogin(subject, answer.githubLogin);
+    const answering = (yield* rowsOf(subject)).find(isAnswering);
+    yield* applyName(subject, answer, answering);
+    const machine = (yield* rowsOf(subject)).find(isAnswering);
+    if (machine !== undefined) yield* applyLogin(machine, answer.githubLogin);
   }, exclusive);
 
   const ownName = Effect.all([shares.hostName, ownLogin.current]).pipe(
@@ -879,7 +931,7 @@ const make = Effect.gen(function* () {
   const exchangeName: ColleaguesFork["Service"]["exchangeName"] = Effect.fn(
     "ColleaguesFork.exchangeName",
   )(function* ({ subject, sessionId }, input) {
-    yield* applyAnswer(subject, input, sessionId);
+    yield* applyAnswer(subject, input, (row) => row.grant_session_id === sessionId);
     return yield* ownName;
   });
 
@@ -896,7 +948,13 @@ const make = Effect.gen(function* () {
           Effect.flatMap(decodeFrom(row, ColleagueNameFork)),
           // The reply too, so a stalled body never holds the tell lock.
           Effect.timeout(REMOTE_TIMEOUT),
-          Effect.flatMap((answer) => applyAnswer(row.subject, answer)),
+          Effect.flatMap((answer) =>
+            applyAnswer(
+              row.subject,
+              answer,
+              (saved) => saved.environment_id === row.environment_id,
+            ),
+          ),
           Effect.ignore,
         ),
       { concurrency: "unbounded", discard: true },
