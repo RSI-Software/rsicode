@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { type LongAnimationFrameTiming, toLongFrameSpan } from "./longFrameTrace.fork";
+import {
+  addFrame,
+  type LongAnimationFrameTiming,
+  type Stall,
+  toStallSpan,
+} from "./longFrameTrace.fork";
 
-const script = (duration: number, sourceURL = "app.js") => ({
-  startTime: 10,
+const script = (startTime: number, duration: number, sourceURL = "app.js") => ({
+  startTime,
   duration,
   invoker: "TimerHandler:setTimeout",
   invokerType: "user-callback",
@@ -14,28 +19,55 @@ const script = (duration: number, sourceURL = "app.js") => ({
   pauseDuration: 0,
 });
 
-const frame = (duration: number, scripts = [script(duration)]): LongAnimationFrameTiming => ({
-  startTime: 10,
+const frame = (
+  startTime: number,
+  duration: number,
+  scripts = [script(startTime, duration)],
+): LongAnimationFrameTiming => ({
+  startTime,
   duration,
   blockingDuration: duration - 50,
-  renderStart: 0,
-  styleAndLayoutStart: 0,
   scripts,
 });
 
-describe("toLongFrameSpan", () => {
-  it("skips frames under one second", () => {
-    expect(toLongFrameSpan(frame(999))).toBeUndefined();
-    expect(toLongFrameSpan(frame(1_000))?.attributes["frame.duration_ms"]).toBe(1_000);
+const stallOf = (frames: ReadonlyArray<LongAnimationFrameTiming>) => {
+  let open: Stall | undefined;
+  const closed: Array<Stall> = [];
+  for (const next of frames) {
+    const result = addFrame(open, next);
+    open = result.open;
+    if (result.closed) closed.push(result.closed);
+  }
+  return { open: open!, closed };
+};
+
+describe("main-thread stalls", () => {
+  it("joins back-to-back short frames into one reported stall", () => {
+    const { open, closed } = stallOf([frame(0, 600), frame(610, 600)]);
+    expect(closed).toEqual([]);
+    const span = toStallSpan(open)!;
+    expect(span.attributes["stall.duration_ms"]).toBe(1_210);
+    expect(span.attributes["stall.frame_count"]).toBe(2);
+    expect(span.scripts).toHaveLength(1);
+    expect(span.scripts[0]?.attributes["script.duration_ms"]).toBe(1_200);
+    expect(span.scripts[0]?.attributes["script.count"]).toBe(2);
+  });
+
+  it("splits frames after a gap and skips stalls under one second", () => {
+    const { open, closed } = stallOf([frame(0, 600), frame(1_000, 600)]);
+    expect(closed).toHaveLength(1);
+    expect(toStallSpan(closed[0]!)).toBeUndefined();
+    expect(toStallSpan(open)).toBeUndefined();
   });
 
   it("keeps the slowest scripts and caps their text", () => {
-    const scripts = Array.from({ length: 30 }, (_, index) => script(index, "x".repeat(1_000)));
-    const span = toLongFrameSpan(frame(5_000, scripts))!;
-    expect(span.attributes["frame.script_count"]).toBe(30);
+    const scripts = Array.from({ length: 30 }, (_, index) =>
+      script(0, index, `${index}`.padEnd(1_000, "x")),
+    );
+    const span = toStallSpan(stallOf([frame(0, 5_000, scripts)]).open)!;
+    expect(span.attributes["stall.script_count"]).toBe(30);
     expect(span.scripts).toHaveLength(20);
     expect(span.scripts[0]?.attributes["script.duration_ms"]).toBe(29);
-    expect(span.scripts[0]?.attributes["script.function"]).toBe("saveShell");
     expect(String(span.scripts[0]?.attributes["script.source_url"])).toHaveLength(256);
   });
 });

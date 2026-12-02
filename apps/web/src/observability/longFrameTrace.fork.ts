@@ -5,8 +5,10 @@ import * as Option from "effect/Option";
 
 import * as ClientTracer from "./clientTracer";
 
-// A frame this long reads as a freeze; Chromium reports every frame over 50 ms.
-const LONG_FRAME_THRESHOLD_MS = 1_000;
+// A stall this long reads as a freeze; Chromium reports every frame over 50 ms.
+const STALL_THRESHOLD_MS = 1_000;
+// A freeze can be many shorter frames back to back, so frames this close form one stall.
+const JOIN_GAP_MS = 100;
 const MAX_SCRIPTS = 20;
 const MAX_TEXT_LENGTH = 256;
 
@@ -27,12 +29,26 @@ export interface LongAnimationFrameTiming {
   readonly startTime: number;
   readonly duration: number;
   readonly blockingDuration: number;
-  readonly renderStart: number;
-  readonly styleAndLayoutStart: number;
   readonly scripts: ReadonlyArray<ScriptTiming>;
 }
 
-export interface LongFrameSpan {
+interface ScriptTotal {
+  readonly first: ScriptTiming;
+  durationMs: number;
+  forcedLayoutMs: number;
+  pauseMs: number;
+  count: number;
+}
+
+export interface Stall {
+  readonly startMs: number;
+  endMs: number;
+  frames: number;
+  blockingMs: number;
+  readonly scripts: Map<string, ScriptTotal>;
+}
+
+export interface StallSpan {
   readonly startMs: number;
   readonly endMs: number;
   readonly attributes: Record<string, unknown>;
@@ -44,33 +60,66 @@ export interface LongFrameSpan {
 
 const cap = (text: string) =>
   text.length > MAX_TEXT_LENGTH ? text.slice(0, MAX_TEXT_LENGTH) : text;
-const round = (ms: number) => Math.round(ms);
 
-export function toLongFrameSpan(frame: LongAnimationFrameTiming): LongFrameSpan | undefined {
-  if (frame.duration < LONG_FRAME_THRESHOLD_MS) return undefined;
-  const scripts = frame.scripts.toSorted((a, b) => b.duration - a.duration).slice(0, MAX_SCRIPTS);
+/** Adds a frame to the open stall, or closes it and opens a new one after a gap. */
+export function addFrame(
+  open: Stall | undefined,
+  frame: LongAnimationFrameTiming,
+): { readonly open: Stall; readonly closed: Stall | undefined } {
+  const joins = open !== undefined && frame.startTime - open.endMs <= JOIN_GAP_MS;
+  const stall: Stall = joins
+    ? open
+    : { startMs: frame.startTime, endMs: 0, frames: 0, blockingMs: 0, scripts: new Map() };
+  stall.endMs = Math.max(stall.endMs, frame.startTime + frame.duration);
+  stall.frames += 1;
+  stall.blockingMs += frame.blockingDuration;
+  for (const script of frame.scripts) {
+    const key = `${script.sourceURL}\0${script.sourceFunctionName}\0${script.invoker}`;
+    const total = stall.scripts.get(key);
+    if (total === undefined) {
+      stall.scripts.set(key, {
+        first: script,
+        durationMs: script.duration,
+        forcedLayoutMs: script.forcedStyleAndLayoutDuration,
+        pauseMs: script.pauseDuration,
+        count: 1,
+      });
+    } else {
+      total.durationMs += script.duration;
+      total.forcedLayoutMs += script.forcedStyleAndLayoutDuration;
+      total.pauseMs += script.pauseDuration;
+      total.count += 1;
+    }
+  }
+  return { open: stall, closed: joins ? undefined : open };
+}
+
+export function toStallSpan(stall: Stall): StallSpan | undefined {
+  if (stall.endMs - stall.startMs < STALL_THRESHOLD_MS) return undefined;
+  const scripts = [...stall.scripts.values()]
+    .toSorted((a, b) => b.durationMs - a.durationMs)
+    .slice(0, MAX_SCRIPTS);
   return {
-    startMs: frame.startTime,
-    endMs: frame.startTime + frame.duration,
+    startMs: stall.startMs,
+    endMs: stall.endMs,
     attributes: {
-      "frame.duration_ms": round(frame.duration),
-      "frame.blocking_duration_ms": round(frame.blockingDuration),
-      "frame.render_ms":
-        frame.renderStart > 0 ? round(frame.startTime + frame.duration - frame.renderStart) : 0,
-      "frame.script_count": frame.scripts.length,
-      "frame.scripts_ms": round(frame.scripts.reduce((sum, script) => sum + script.duration, 0)),
+      "stall.duration_ms": Math.round(stall.endMs - stall.startMs),
+      "stall.frame_count": stall.frames,
+      "stall.blocking_ms": Math.round(stall.blockingMs),
+      "stall.script_count": stall.scripts.size,
     },
-    scripts: scripts.map((script) => ({
-      startMs: script.startTime,
+    scripts: scripts.map((total) => ({
+      startMs: total.first.startTime,
       attributes: {
-        "script.duration_ms": round(script.duration),
-        "script.invoker": cap(script.invoker),
-        "script.invoker_type": script.invokerType,
-        "script.source_url": cap(script.sourceURL),
-        "script.function": cap(script.sourceFunctionName),
-        "script.char_position": script.sourceCharPosition,
-        "script.forced_layout_ms": round(script.forcedStyleAndLayoutDuration),
-        "script.pause_ms": round(script.pauseDuration),
+        "script.duration_ms": Math.round(total.durationMs),
+        "script.count": total.count,
+        "script.invoker": cap(total.first.invoker),
+        "script.invoker_type": total.first.invokerType,
+        "script.source_url": cap(total.first.sourceURL),
+        "script.function": cap(total.first.sourceFunctionName),
+        "script.char_position": total.first.sourceCharPosition,
+        "script.forced_layout_ms": Math.round(total.forcedLayoutMs),
+        "script.pause_ms": Math.round(total.pauseMs),
       },
     })),
   };
@@ -79,12 +128,12 @@ export function toLongFrameSpan(frame: LongAnimationFrameTiming): LongFrameSpan 
 const toEpochNanos = (ms: number) =>
   BigInt(Math.round((performance.timeOrigin + ms) * 1_000)) * 1_000n;
 
-function exportLongFrame(frame: LongAnimationFrameTiming): void {
-  const span = toLongFrameSpan(frame);
+function exportStall(stall: Stall | undefined): void {
+  const span = stall === undefined ? undefined : toStallSpan(stall);
   if (span === undefined) return;
   const tracer = Effect.runSync(Effect.tracer.pipe(Effect.provide(ClientTracer.layer)));
   const traced = tracer.span({
-    name: "ui.longAnimationFrame",
+    name: "ui.mainThreadStall",
     parent: Option.none(),
     annotations: Context.empty(),
     links: [],
@@ -99,15 +148,31 @@ function exportLongFrame(frame: LongAnimationFrameTiming): void {
   traced.end(toEpochNanos(span.endMs), Exit.void);
 }
 
-// Chromium calls back only after a frame over 50 ms; an idle page runs nothing here.
+// Chromium calls back only after a frame over 50 ms; the close timer exists only while a stall is open.
 if (
   typeof PerformanceObserver !== "undefined" &&
   PerformanceObserver.supportedEntryTypes.includes("long-animation-frame")
 ) {
+  let open: Stall | undefined;
+  let closeTimer: ReturnType<typeof setTimeout> | undefined;
+  const close = () => {
+    clearTimeout(closeTimer);
+    closeTimer = undefined;
+    exportStall(open);
+    open = undefined;
+  };
   const observer = new PerformanceObserver((list) => {
-    for (const entry of list.getEntries())
-      exportLongFrame(entry as unknown as LongAnimationFrameTiming);
+    for (const entry of list.getEntries()) {
+      const next = addFrame(open, entry as unknown as LongAnimationFrameTiming);
+      open = next.open;
+      exportStall(next.closed);
+    }
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(close, STALL_THRESHOLD_MS);
   });
   observer.observe({ type: "long-animation-frame", buffered: true });
-  import.meta.hot?.dispose(() => observer.disconnect());
+  import.meta.hot?.dispose(() => {
+    observer.disconnect();
+    close();
+  });
 }
