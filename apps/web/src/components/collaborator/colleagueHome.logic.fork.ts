@@ -27,8 +27,11 @@ export function pickColleagueHomeFork(input: {
     if (keeps === "pending") return { kind: "loading" };
   }
   const states = [...input.keepers];
-  if (states.some(([, keeps]) => keeps === "pending")) return { kind: "loading" };
   const options = states.filter(([, keeps]) => keeps === "yes").map(([id]) => id);
+  // Two ready machines already mean a choice; a slow one could only add an option.
+  if (options.length < 2 && states.some(([, keeps]) => keeps === "pending")) {
+    return { kind: "loading" };
+  }
   if (options.length === 1) return { kind: "home", environmentId: options[0]! };
   return options.length === 0 ? { kind: "none" } : { kind: "choose", options };
 }
