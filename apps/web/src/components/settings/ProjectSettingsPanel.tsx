@@ -67,6 +67,7 @@ import { TeamProjectSettingsRowFork } from "../collaborator/TeamProject.fork"; /
 import { readUnloadedThreadCount } from "../../state/olderSettledShelf";
 import { settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ownSettingsMembersFork } from "../../projectOwnCheckouts.fork"; // fork-hook: colleague-collab/own-checkouts
 
 const ProjectIconPickerDialog = lazy(() =>
   import("./ProjectIconPickerDialog").then((module) => ({
@@ -256,6 +257,7 @@ export function ProjectSettingsPanel({
       key={`${selected.projectKey}:${environmentId ?? "all"}:${checkoutKey ?? "all"}`}
       group={scopedGroup}
       allMembers={selected.memberProjects}
+      {...ownSettingsMembersFork(selected.memberProjects)} // fork-hook: colleague-collab/own-checkouts
       hasOtherMembers={members.length < selected.memberProjects.length}
     />
   );
