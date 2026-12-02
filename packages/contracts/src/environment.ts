@@ -240,6 +240,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   collaboratorsFork: Schema.optionalKey(Schema.Boolean), // fork-hook: colleague-collab/environment-capability
   colleaguesFork: Schema.optionalKey(Schema.Boolean), // fork-hook: colleague-collab/colleagues-capability
   collaboratorSharesFeedFork: Schema.optionalKey(Schema.Boolean), // fork-hook: colleague-collab/shares-feed-capability
+  collaboratorLeaveFork: Schema.optionalKey(Schema.Boolean), // fork-hook: colleague-collab/leave-capability
   speechRemoteModelFork: Schema.optionalKey(Schema.Boolean), // fork-hook: voice-input/environment-capability
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;

@@ -164,7 +164,7 @@ export const CollaboratorSetAccessInputFork = Schema.Struct({
 });
 export type CollaboratorSetAccessInputFork = typeof CollaboratorSetAccessInputFork.Type;
 
-/** A saved colleague joins a team thread, as a hand share the host sees, or leaves it. */
+/** A saved colleague joins a team thread, as a hand share the host sees, or leaves a team or hand share. */
 export const CollaboratorSetJoinedInputFork = Schema.Struct({
   threadId: ThreadId,
   joined: Schema.Boolean,
@@ -366,6 +366,7 @@ export class CollaboratorShareErrorFork extends Schema.TaggedError<CollaboratorS
       "record-share",
       "remove-share",
       "drop-ask",
+      "drop-messages",
       "read-shares",
     ]),
     /** Absent for a colleague-only invite link. */
