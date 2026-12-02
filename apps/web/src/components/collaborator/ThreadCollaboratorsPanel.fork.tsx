@@ -5,27 +5,30 @@ import { useAtomValue } from "@effect/atom-react";
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
 import type { CollaboratorAccessFork, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
-import { UserIcon, UserPlusIcon } from "lucide-react";
+import { UserPlusIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { cn } from "~/lib/utils";
+import {
+  colleagueGitHubLoginByEnvironmentAtomFork,
+  colleagueGitHubLoginsAtomFork,
+} from "~/state/colleagues.fork";
 import { useQuietThreadShell, useServerConfigs } from "~/state/entities";
 import { useEnvironmentQuerySelector } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { ThreadDetailsControl } from "../chat/ThreadDetailsControl";
 import { ThreadDetailsSection } from "../chat/ThreadDetailsSection";
-import {
-  THREAD_DETAILS_PANEL_ICON_CLASS,
-  THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS,
-} from "../chat/threadDetailsPanelStyles";
+import { THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS } from "../chat/threadDetailsPanelStyles";
 import { ThreadDetailsArtifactRowsFork } from "../threadArtifacts/ThreadArtifactBadge.fork";
 import { Switch } from "../ui/switch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ACCESS, setAccessCommand, threadSharesSubscription } from "./collaboratorAccess.fork";
+import { colleagueLoginKeyFork } from "./colleaguePeople.logic.fork";
 import {
   collaboratorsServedFork,
   openCollaboratorShareDialog,
 } from "./collaboratorShareDialogState.fork";
+import { PersonAvatarFork } from "./PersonAvatar.fork";
 
 interface ThreadCollaboratorsPanelProps {
   readonly environmentId: EnvironmentId;
@@ -79,6 +82,8 @@ function ThreadCollaboratorsList({
   const shares = useEnvironmentQuerySelector(sharesAtom, selectEnvironmentQueryData);
   const setAccess = useAtomCommand(setAccessCommand);
   const [busySubject, setBusySubject] = useState<string | null>(null);
+  const logins = useAtomValue(colleagueGitHubLoginsAtomFork);
+  const hostLogin = useAtomValue(colleagueGitHubLoginByEnvironmentAtomFork).get(environmentId);
 
   const sharedWith = shares?.sharedWith ?? [];
   const host = readOnly ? shares?.host : undefined;
@@ -90,12 +95,18 @@ function ThreadCollaboratorsList({
     setBusySubject(null);
   };
 
-  const person = (key: string, name: string, detail: string, control?: ReactNode) => (
+  const person = (
+    key: string,
+    name: string,
+    githubLogin: string | undefined,
+    detail: string,
+    control?: ReactNode,
+  ) => (
     <li
       key={key}
       className={cn("flex items-center rounded-lg py-1.5", THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS)}
     >
-      <UserIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
+      <PersonAvatarFork name={name} githubLogin={githubLogin} />
       <div className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium text-foreground/80">{name}</span>
         <p className="truncate text-2xs text-muted-foreground">{detail}</p>
@@ -130,11 +141,12 @@ function ThreadCollaboratorsList({
       }
     >
       <ul className="m-0 list-none p-0">
-        {host === undefined ? null : person("host", host, gt`Host`)}
+        {host === undefined ? null : person("host", host, hostLogin, gt`Host`)}
         {sharedWith.map((collaborator) =>
           person(
             collaborator.subject,
             collaborator.name,
+            logins.get(colleagueLoginKeyFork(environmentId, collaborator.subject)),
             messages(ACCESS[collaborator.access].label),
             readOnly ? null : (
               <Tooltip>
