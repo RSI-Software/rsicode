@@ -698,11 +698,13 @@ const make = Effect.gen(function* () {
    * Callers hold `exclusive`.
    */
   const dropMachine = Effect.fn("ColleaguesFork.dropMachine")(function* (row: ColleagueRow) {
-    if (!(yield* deleteMachine(row))) return;
+    const last = !(yield* SubscriptionRef.get(ref)).some(
+      (other) => other.subject === row.subject && other.environment_id !== row.environment_id,
+    );
+    // The subject ends before its last row goes, so a drop cut short keeps a row to retry.
+    if (last) yield* endSubject(row.subject);
+    if (!(yield* deleteMachine(last ? { ...row, grant_session_id: null } : row))) return;
     yield* reload();
-    if (!(yield* SubscriptionRef.get(ref)).some((other) => other.subject === row.subject)) {
-      yield* endSubject(row.subject);
-    }
     yield* outbox.drop(row.environment_id);
   });
 
@@ -730,7 +732,10 @@ const make = Effect.gen(function* () {
     }
     yield* endSubject(subject);
     const rows = (yield* SubscriptionRef.get(ref)).filter((row) => row.subject === subject);
-    const deleted = yield* Effect.forEach(rows, deleteMachine);
+    // endSubject already revoked each machine's grant.
+    const deleted = yield* Effect.forEach(rows, (row) =>
+      deleteMachine({ ...row, grant_session_id: null }),
+    );
     yield* reload();
     yield* Effect.forEach(
       rows.filter((_, index) => deleted[index]),

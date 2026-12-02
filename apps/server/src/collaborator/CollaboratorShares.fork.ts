@@ -405,9 +405,24 @@ const make = Effect.gen(function* () {
     input: CollaboratorShareThreadInputFork,
   ) {
     const thread = yield* readThread(input.threadId);
-    // Only a pick of someone shared before reaches their grant.
+    // Only a pick of someone shared before reaches their grant; a removed colleague is new again.
+    const removed =
+      input.colleague === true && input.subject !== undefined
+        ? (yield* sql`SELECT 1 FROM fork_colleague_removals WHERE subject = ${input.subject}`.pipe(
+            Effect.mapError(
+              (cause) =>
+                new CollaboratorShareErrorFork({
+                  operation: "read-shares",
+                  threadId: input.threadId,
+                  cause,
+                }),
+            ),
+          )).length > 0
+        : false;
     const picked =
-      input.subject !== undefined && current.has(input.subject) ? input.subject : undefined;
+      input.subject !== undefined && current.has(input.subject) && !removed
+        ? input.subject
+        : undefined;
     const subject = picked ?? (yield* newPersonSubject(input.collaboratorName));
     const collaboratorName = current.get(subject)?.name ?? input.collaboratorName;
     const knownCollaborator = yield* auth.listSessions().pipe(
