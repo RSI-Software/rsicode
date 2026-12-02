@@ -3322,6 +3322,8 @@
   "25969c180542bcb2": "Hôte",
   "c28b52cbdc14a7ac": "L’hôte est en train de taper…",
   "148b356c13580beb": "{name} est en train de taper…",
+  "e7e1ef62be33c5bf": "{name} regarde",
+  "d2625ea17206b498": "{name} est absent·e",
   "1c37742a8d0dd031": "L’hôte rédige",
   "d8233e589aef01c3": "{name} rédige",
   "76b0d7b6cfc09c3e": "Impossible de remettre le message.",
@@ -3422,7 +3424,6 @@
   "92204b9c69bd23f1": "Impossible de retirer la marque de projet d’équipe",
   "ecccdcc05d730fc3": "Projet d’équipe",
   "1cc3fafd978a499a": "Partagé avec vous",
-  "d892e43ae94d02b9": "Partagé par {name}",
   "3225cbc5a347f5bf": "Tous les collègues",
   "6a2b862a6e55df9e": "Exclu",
   "a1a1d73b0b64fefb": "Ne plus marquer comme projet d’équipe",
@@ -5266,8 +5267,6 @@
   "bc1ebf16b72c9ce5": "Effacer le message refusé",
   "60b68a9c401acc81": "Refusé par l’hôte",
   "1e358d7eaaf622b5": "L’agent est resté silencieux",
-  "fdf1768effa564f6": "Partagé avec {names} et tous les collègues",
-  "3317a7dfd2dfcd75": "Partagé avec {names}",
   "f117327416f9e171": "Impossible de demander à l’agent",
   "4f113bb0bc732b3d": "Effacer",
   "0bbf2aafc8237b02": "Envoyé par l’hôte",
@@ -13516,5 +13515,7 @@
   "987dc6b9898eff50": "Exécution du workflow",
   "cc33fdbe7deb587e": "Sélectionnez d’abord une exécution",
   "e3588d60727537d6": "Impossible de déplacer le message en file d’attente vers le stash",
-  "4cc9772e657ae667": "Le message est toujours en file d’attente."
+  "4cc9772e657ae667": "Le message est toujours en file d’attente.",
+  "f4a74612e25a59b9": "Hébergé par {name}",
+  "b680707a6b0ba4ce": "sur la machine {machine} de {name}"
 }

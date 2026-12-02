@@ -1,14 +1,27 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import {
+  type ClientSettings,
+  type CollaboratorMentionFork,
+  DEFAULT_CLIENT_SETTINGS,
+  EnvironmentId,
+  ProjectId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
+import "~/index.css";
+
 import { render } from "../../test/render";
+import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { AppAtomRegistryProvider } from "../rpc/atomRegistry";
 import { useProjects, useQuietThreadShells } from "../state/entities";
+import { useThreadGroupStoreFork } from "../state/threadGroups";
 import { makeThreadFixture } from "../test-fixtures";
 import type { Project } from "../types";
 import Sidebar from "./Sidebar";
@@ -34,11 +47,49 @@ vi.mock(import("./collaborator/colleagueShare.fork"), async (original) => ({
       ["mine:thread-mine-guest", { colleagues: [], guests: ["Sam"] }],
     ]) as ReadonlyMap<string, SharedWithFork>,
   ),
-  hostNamesAtomFork: Atom.make(new Map([[EnvironmentId.make("guest"), "Sam"]])),
+  hostNamesAtomFork: Atom.make(
+    new Map([
+      [EnvironmentId.make("guest"), "Sam"],
+      [EnvironmentId.make("alex"), "Hana Host"],
+    ]),
+  ),
+}));
+const mention = (senderName: string, agent = false): CollaboratorMentionFork => ({
+  threadId: ThreadId.make("thread-alex"),
+  messageId: `message-${senderName}`,
+  senderName,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  ...(agent && {
+    sender: {
+      kind: "agent" as const,
+      providerInstanceId: ProviderInstanceId.make("codex"),
+      driver: ProviderDriverKind.make("codex"),
+    },
+  }),
+});
+// Sam mentioned you but has left; the agent mentioned you too.
+vi.mock(import("./collaborator/MentionAttention.fork"), async (original) => ({
+  ...(await original()),
+  useMentionsFork: () =>
+    new Map([[EnvironmentId.make("alex"), [mention("Sam Patel"), mention("Codex", true)]]]),
+}));
+vi.mock(import("./collaborator/CollaboratorPresence.fork"), async (original) => ({
+  ...(await original()),
+  useThreadPresenceFork: (environmentId: EnvironmentId, threadId: ThreadId) =>
+    environmentId === "alex" && threadId === "thread-alex"
+      ? [
+          { subject: "a", name: "Ana Away", state: "away" as const },
+          { subject: "v", name: "Vic View", state: "viewing" as const },
+          { subject: "host", state: "typing" as const },
+          { subject: "b", name: "Bo Back", state: "away" as const },
+        ]
+      : [],
 }));
 vi.mock(import("../state/colleagues.fork"), async (original) => ({
   ...(await original()),
   colleagueNamesAtomFork: Atom.make(new Map([[EnvironmentId.make("alex"), "Alex"]])),
+  // My own server's subject `v` is not the person Alex's server calls `v`.
+  colleagueGitHubLoginsAtomFork: Atom.make(new Map([["v", "not-vic"]])),
   colleaguesServedFork: () => true,
   colleaguesAtom: () =>
     Atom.make(
@@ -70,7 +121,14 @@ function project(environmentId: string, teamFork?: true): Project {
   };
 }
 
-async function renderSidebar() {
+function withSettings(stack: DisposableStack, settings: Partial<ClientSettings>) {
+  const previous = getClientSettings();
+  stack.defer(() => __setClientSettingsForTests(previous));
+  __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, ...settings });
+}
+
+/** `working` marks one thread as working on its host. */
+async function renderSidebar({ working }: { working?: string } = {}) {
   const projects = [
     ...["mine", "alex", "guest"].map((id) => project(id)),
     project("alex", true),
@@ -113,7 +171,7 @@ async function renderSidebar() {
     },
     thread("guest", "Guest link thread", "send"),
     { ...thread("alex", "Alex's frozen copy", "frozen"), id: ThreadId.make("thread-alex-frozen") },
-  ];
+  ].map((shell) => (shell.title === working ? { ...shell, remoteWorking: true } : shell));
   const routeThreadRef = { environmentId: threads[0]!.environmentId, threadId: threads[0]!.id };
   vi.mocked(useProjects).mockReturnValue(projects);
   vi.mocked(useQuietThreadShells).mockReturnValue(threads);
@@ -140,24 +198,40 @@ async function renderSidebar() {
   return Object.assign(screen, { card });
 }
 
-it("marks shared threads both ways, and leaves frozen copies and my unshared or team-only cards alone", async () => {
+it("a card's cluster shows three faces then +N, and marks each mention on its sender", async () => {
+  await using screen = await renderSidebar();
+  const cluster = screen.card("Alex's thread").getByTestId("card-cluster");
+
+  await expect.element(cluster).toBeVisible();
+  expect(cluster.element().querySelectorAll("[data-state]")).toHaveLength(3);
+  expect(cluster.element().querySelector('[data-state="viewing"]')?.textContent).toBe("VV");
+  await expect.element(cluster.getByText("+2", { exact: true })).toBeVisible();
+  // One @ on Sam's face, one on the agent's slot, beside its icon.
+  const badges = cluster.getByTestId("card-cluster-mention").elements();
+  expect(badges.map((badge) => badge.closest("[data-state]")?.textContent ?? null)).toEqual([
+    "SP",
+    null,
+  ]);
+  // No provider here: the agent's recorded driver stands in for its icon.
+  await expect.element(badges[1]!.previousElementSibling!.querySelector("svg")!).toBeVisible();
+  // Focus reads who is there, everyone included; a card with no one else keeps the provider icon.
+  await expect.element(screen.card("Alex's thread")).toHaveAccessibleDescription(/Bo Back is away/);
+  await expect
+    .element(screen.card("Alex's frozen copy").getByTestId("card-cluster"))
+    .not.toBeInTheDocument();
+});
+
+it("shared cards carry no mark; the hover card says who has it", async () => {
   await using screen = await renderSidebar();
   const { card } = screen;
 
-  await expect.element(card("Alex's thread")).toHaveAccessibleDescription("Shared by Alex");
-  await expect.element(card("Guest link thread")).toHaveAccessibleDescription("Shared by Sam");
-  await expect
-    .element(card("Alex's hand share in a team project"))
-    .toHaveAccessibleDescription("Shared by Alex");
-  await expect
-    .element(card("My shared thread"))
-    .toHaveAccessibleDescription("Shared with Alex, Kai, Sam (guest)");
-  await expect
-    .element(card("My guest-link thread"))
-    .toHaveAccessibleDescription("Shared with Sam (guest)");
-  await expect.element(card("My thread")).not.toHaveAttribute("aria-describedby");
-  await expect.element(card("Alex's frozen copy")).not.toHaveAttribute("aria-describedby");
-  await expect.element(card("My team thread")).not.toHaveAttribute("aria-describedby");
+  // The removed card mark was a "Shared by/with" icon.
+  for (const title of ["My shared thread", "Guest link thread"]) {
+    await expect.element(card(title)).toBeVisible();
+    await expect
+      .element(card(title).getByRole("img", { name: /^Shared / }))
+      .not.toBeInTheDocument();
+  }
   await card("My team thread").hover();
   await expect.element(screen.getByText("All colleagues")).toBeVisible();
   await card("Guest link thread").hover();
@@ -192,6 +266,52 @@ it("Shared lists a thread I shared out, without my drafts; All lists everything"
   await expect.element(card("My thread")).not.toBeInTheDocument();
   await expect.element(draftRow).not.toBeInTheDocument();
   await view("All");
-  await expect.element(card("Alex's team thread")).toHaveAccessibleDescription("Team project");
+  await expect.element(card("Alex's team thread")).toBeVisible();
   await expect.element(card("My thread")).toBeVisible();
+});
+
+it("a compact group card keeps its colleague cluster", async () => {
+  const groups = useThreadGroupStoreFork.getState();
+  using stack = new DisposableStack();
+  stack.defer(() => useThreadGroupStoreFork.setState(groups, true));
+  useThreadGroupStoreFork.setState({
+    threadGroups: [
+      {
+        id: "alex:group",
+        title: "Alex's group",
+        threadIds: ["alex:thread-alex-frozen", "alex:thread-alex"],
+        collapsed: false,
+        parentThreadId: "alex:thread-alex-frozen",
+      },
+    ],
+  });
+  // A working member under a quiet parent stays in the inbox as a compact card.
+  await using screen = await renderSidebar({ working: "Alex's thread" });
+
+  const cluster = screen.card("Alex's thread").getByTestId("card-cluster");
+  await expect.element(cluster).toBeVisible();
+  // The cluster stands in for the provider icon, so hiding Provider hides it here too.
+  withSettings(stack, { sidebarRowLayout: { hidden: ["agents"] } });
+  await expect.element(cluster).not.toBeInTheDocument();
+});
+
+it("with Environment hidden, the cluster keeps its line under the title", async () => {
+  using stack = new DisposableStack();
+  withSettings(stack, { sidebarRowLayout: { hidden: ["environment"] } });
+  await using screen = await renderSidebar();
+  const card = screen.card("Alex's thread");
+  const cluster = card.getByTestId("card-cluster");
+
+  await expect.element(cluster).toBeVisible();
+  const titleBottom = card.getByText("Alex's thread").element().getBoundingClientRect().bottom;
+  expect(cluster.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(titleBottom);
+});
+
+it("a folder row says who is there, as a card does", async () => {
+  using stack = new DisposableStack();
+  withSettings(stack, { boringSidebarEnabled: true });
+  await using screen = await renderSidebar();
+  const row = screen.getByTestId("sidebar-row-folder").filter({ hasText: "Alex's thread" }).first();
+
+  await expect.element(row).toHaveAccessibleDescription(/Sam Patel mentioned you/);
 });
