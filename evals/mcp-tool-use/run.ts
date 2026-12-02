@@ -82,7 +82,11 @@ import { ThemeToolkit } from "../../apps/server/src/mcp/toolkits/theme/tools.ts"
 import { ThreadToolkit } from "../../apps/server/src/mcp/toolkits/thread/tools.ts";
 import { WorktreeToolkit } from "../../apps/server/src/mcp/toolkits/worktree/tools.ts";
 import { ColleagueToolkitFork } from "../../apps/server/src/mcp/toolkits/colleague/tools.fork.ts"; // fork-hook: colleague-collab/eval-colleague-toolkit-import
-import { SharedThreadFork, sharedThreadSampleFork } from "./sharedThread.fork.ts"; // fork-hook: colleague-collab/eval-shared-thread-import
+import {
+  colleagueSendMockFork,
+  SharedThreadFork,
+  sharedThreadSampleFork,
+} from "./sharedThread.fork.ts"; // fork-hook: colleague-collab/eval-shared-thread-import
 import {
   CLAUDE_PROVIDER,
   makeClaudeQueryOptions,
@@ -2320,7 +2324,10 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
       '`fields` values are saved as files. Leave out `value` and `delivery: "secretRef"`.',
     );
   }
-  const mock = nextMock(sample, name, testCase.setup.mocks?.[name], input);
+  const mock = colleagueSendMockFork(
+    name,
+    nextMock(sample, name, testCase.setup.mocks?.[name], input),
+  ); // fork-hook: colleague-collab/eval-colleague-send-status
   if (isT3Name(call.name) && PREVIEW_TOOLS.has(name)) {
     if (testCase.setup.world?.browserAgentAccess === false)
       return failed(
