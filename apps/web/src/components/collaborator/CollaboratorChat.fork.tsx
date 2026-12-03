@@ -103,9 +103,11 @@ import {
 import {
   personMentionRecordsFromTransportFork,
   personMentionTransportFork,
+  type PersonMentionRecordFork,
 } from "@t3tools/shared/personMentions.fork";
 import { collaboratorMessageTextFork } from "./mentionTransport.fork";
 import { takeForceReplyFork } from "./sendMenu.fork";
+import { shareMentionedColleaguesFork } from "./colleagueShare.fork";
 import { WaitingAttachmentsFork } from "./WaitingAttachments.fork";
 
 const resolveMessageCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
@@ -332,6 +334,7 @@ export function useCollaboratorChatFork(
         text: string,
         files: ReadonlyArray<ComposerAttachment>,
         mentions: readonly PersonMentionFork[],
+        records: ReadonlyArray<PersonMentionRecordFork>,
       ) => Promise<AtomCommandResult<unknown, unknown> | null> | null,
       failure: string,
       sent?: () => void,
@@ -352,8 +355,12 @@ export function useCollaboratorChatFork(
       const draft = useComposerDraftStore.getState().getComposerDraft(draftTarget);
       sendInFlight.current = true;
       void (
-        deliver(text, files, personMentionTransportFork(text, context.personMentionsFork)) ??
-        Promise.resolve(null)
+        deliver(
+          text,
+          files,
+          personMentionTransportFork(text, context.personMentionsFork),
+          context.personMentionsFork ?? [],
+        ) ?? Promise.resolve(null)
       )
         .then((result) => {
           if (result === null) return;
@@ -422,9 +429,18 @@ export function useCollaboratorChatFork(
 
   const sendReply = (message: CollaboratorMessageFork) =>
     sendText(
-      async (text, files, mentionsFork) => {
+      async (text, files, mentionsFork, records) => {
         const attachments = await hostUploads(files);
-        return thread == null || attachments === null
+        if (thread == null || attachments === null) return null;
+        const threadRef = scopeThreadRef(thread.environmentId, thread.id);
+        const { sendInFlight } = draftSendState(scopedThreadKey(threadRef));
+        return !(await shareMentionedColleaguesFork(
+          threadRef,
+          text,
+          records,
+          sendInFlight,
+          draftTarget,
+        ))
           ? null
           : resolve({
               environmentId: thread.environmentId,
