@@ -2,6 +2,7 @@
 // view is the normal sidebar list; a colleague's threads opened from theirs only ask the host.
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { ThreadSearchScope } from "@t3tools/client-runtime/state/thread-search";
 import type { OlderSettledScope } from "@t3tools/client-runtime/state/threads";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
@@ -27,6 +28,7 @@ import {
   type InboxViewFork,
   inboxListsDraftFork,
   inboxListsThreadFork,
+  inboxSearchScopeFork,
   sharedInboxAvailableFork,
   teamProjectKeysFork,
 } from "./colleagueInboxState.fork";
@@ -81,15 +83,35 @@ export function useInboxSidebarThreadsFork<
   const listed = useThreadsWithCollaboratorRequestsFork(threads);
   const sharedWith = useAtomValue(sharedWithAtomFork);
   useThreadFamiliesFork(view === "shared" || view === "all" ? sharedWith : NOT_SHARED, threads);
-  const lists = inboxListsThreadFork(
-    view,
-    (thread: T) => sharedWith.has(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))),
-    teamProjectKeys,
-  );
+  const lists = useInboxListsFork({ view, teamProjectKeys });
   return {
     ...(listed !== threads && { threads: listed }),
     ...(lists !== undefined && { inboxListsFork: lists }),
   };
+}
+
+const useInboxListsFork = <T extends InboxSidebarThreadFork>({
+  view,
+  teamProjectKeys,
+}: Pick<ColleagueInboxFork, "view" | "teamProjectKeys">) => {
+  const sharedWith = useAtomValue(sharedWithAtomFork);
+  return inboxListsThreadFork(
+    view,
+    (thread: T) => sharedWith.has(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))),
+    teamProjectKeys,
+  );
+};
+
+/** The sidebar search's scope, narrowed in All to what All lists. */
+export function useInboxSearchScopeFork<T extends InboxSidebarThreadFork>(
+  inbox: Pick<ColleagueInboxFork, "view" | "teamProjectKeys">,
+  threads: readonly T[],
+  scope: ThreadSearchScope,
+): ThreadSearchScope {
+  const lists = useInboxListsFork<T>(inbox);
+  const projects = useProjects();
+  const listed = inbox.view === "all" && lists ? threads.filter(lists) : [];
+  return inboxSearchScopeFork(scope, inbox.view, projects, listed);
 }
 
 /** The sidebar's project scope as the inbox view narrows it, so drafts and Settled follow it. */

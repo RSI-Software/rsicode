@@ -116,6 +116,7 @@ import {
   ColleagueInboxSwitchFork,
   useColleagueInboxFork,
   useInboxProjectKeysFork,
+  useInboxSearchScopeFork,
   useInboxSidebarThreadsFork,
 } from "./collaborator/ColleagueInbox.fork"; // fork-hook: colleague-collab/inbox-import
 import { inboxEmptyFoldersFork } from "./collaborator/colleagueInboxState.fork"; // fork-hook: colleague-collab/inbox-empty-folders-import
@@ -1354,9 +1355,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const threadSearch = useThreadSearch(
     connectedEnvironmentIds,
     threadSearchQuery,
-    scopedProjectGroups.length === 0
-      ? {}
-      : { projectIds: scopedProjectRefs.map((projectRef) => projectRef.projectId) },
+    useInboxSearchScopeFork(
+      colleagueInboxFork,
+      listedThreads,
+      scopedProjectGroups.length === 0
+        ? {}
+        : { projectIds: scopedProjectRefs.map((projectRef) => projectRef.projectId) },
+    ), // fork-hook: colleague-collab/inbox-search
   );
   useWindowSidebarScopeSeed(projectGroups, allProjectSnapshotsReady); // fork-hook: multi-window/window-sidebar-scope-seed
   const routeDraftIdForRows = routeTarget?.kind === "draft" ? routeTarget.draftId : null;

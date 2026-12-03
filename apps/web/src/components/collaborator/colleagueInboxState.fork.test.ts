@@ -21,6 +21,7 @@ import {
   inboxEmptyFoldersFork,
   inboxListsDraftFork,
   inboxListsThreadFork,
+  inboxSearchScopeFork,
   type InboxViewFork,
   provideColleaguePeopleFork,
   sharedInboxAvailableFork,
@@ -168,7 +169,7 @@ it("My inbox drops team-only threads; Shared keeps hand shares either way and no
   const threads = [
     thread("mine", "mine"),
     thread("mine team", "mine-team"),
-    thread("shared out", "mine"),
+    thread("shared out", "mine-shared"),
     thread("shared in", "alex", { collaboratorFork: "send" }),
     thread("frozen", "alex", { collaboratorFork: "frozen" }),
     thread("team only", "alex-team", {
@@ -185,6 +186,14 @@ it("My inbox drops team-only threads; Shared keeps hand shares either way and no
   expect(titles("shared")).toEqual(["shared out", "shared in"]);
   expect(titles("all")).toEqual(["mine team", "shared out", "shared in", "frozen", "team only"]);
   expect(titles(alex)).toBeUndefined();
+  // All searches only what it lists, so private titles never fill the server's older-title batch.
+  const listedInAll = threads.filter(inboxListsThreadFork("all", sharedOut, team)!);
+  expect(inboxSearchScopeFork({}, "all", projects, listedInAll)).toEqual({
+    projectIds: ["mine-team", "alex-team", "mine-shared", "alex"],
+  });
+  expect(inboxSearchScopeFork({}, "mine", projects, listedInAll)).toEqual({});
+  const chosen = { projectIds: [ProjectId.make("mine")] };
+  expect(inboxSearchScopeFork(chosen, "all", projects, listedInAll)).toBe(chosen);
 
   const drafts = [thread("draft", "mine"), thread("team draft", "mine-team")];
   const draftTitles = (view: InboxViewFork) =>

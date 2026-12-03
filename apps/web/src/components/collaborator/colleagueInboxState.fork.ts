@@ -107,6 +107,28 @@ export const inboxListsThreadFork = <T extends InboxThreadFork>(
   return view === "mine" ? notTeamOnlyFork : undefined;
 };
 
+/**
+ * All's search scope: Team projects and those of the threads All lists, so the server's capped
+ * older-title batch is never filled by private titles All would hide. A chosen scope stands.
+ */
+export const inboxSearchScopeFork = <S extends { readonly projectIds?: readonly ProjectId[] }>(
+  scope: S,
+  view: InboxViewFork,
+  projects: readonly InboxProjectFork[],
+  listed: readonly { readonly projectId: ProjectId }[],
+): S =>
+  view !== "all" || scope.projectIds !== undefined
+    ? scope
+    : {
+        ...scope,
+        projectIds: [
+          ...new Set([
+            ...projects.flatMap((p) => (p.teamFork === true ? [p.id] : [])),
+            ...listed.map((thread) => thread.projectId),
+          ]),
+        ],
+      };
+
 /** All's older settled pages: Team projects only; shared threads load by id, as in Shared. */
 export const allSettledScopesFork = (
   scopes: readonly OlderSettledScope[],
