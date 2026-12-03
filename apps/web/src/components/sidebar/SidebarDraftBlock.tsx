@@ -16,7 +16,7 @@ import {
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useShallow } from "zustand/react/shallow";
-import { useInboxHidesDraftsFork } from "../collaborator/ColleagueInbox.fork"; // fork-hook: colleague-collab/inbox-drafts-import
+import { useInboxListsDraftFork } from "../collaborator/ColleagueInbox.fork"; // fork-hook: colleague-collab/inbox-drafts-import
 import { terminalContextDisplayLabels } from "~/lib/terminalContext";
 import { cn } from "~/lib/utils";
 import { markdownProseDirection } from "~/textDirection";
@@ -309,13 +309,13 @@ export function useSidebarDrafts(
   }
   const routeDraftComposer =
     frozenRoute.routeDraftId === routeDraftId ? frozenRoute.composer : null;
-  const draftsHiddenFork = useInboxHidesDraftsFork(); // fork-hook: colleague-collab/inbox-drafts-hidden
+  const listsDraftFork = useInboxListsDraftFork(); // fork-hook: colleague-collab/inbox-drafts-hidden
   const draftIds = useComposerDraftStore(
     useShallow((store) => {
       const listed: [string, DraftSessionState][] = [];
       for (const [draftKey, session] of Object.entries(store.draftThreadsByThreadKey)) {
         if (session.promotedTo != null) continue;
-        if (draftsHiddenFork) continue; // fork-hook: colleague-collab/inbox-drafts-list
+        if (!listsDraftFork(session)) continue; // fork-hook: colleague-collab/inbox-drafts-list
         if (
           scopedProjectKeys !== null &&
           !scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)
