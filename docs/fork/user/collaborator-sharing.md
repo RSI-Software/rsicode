@@ -51,6 +51,7 @@ A saved colleague **reads**:
 
 To share with a saved colleague, right-click the thread, then **Share with → their name**: **one click**, no link.
 The share dialog and command palette offer the same; a thread you share **appears live** in their sidebar.
+Or **@ mention** them in your own thread: **sending** shares it, and it shows in their inbox as a mention.
 
 **Settings → Sharing & access → Colleagues** lists each colleague with **your team projects** and the threads you share with them.
 A colleague shows **once**; each of their machines gets its own **you → they** status.
@@ -104,7 +105,8 @@ In **Alex**, their threads open **read-only**; a thread they shared with you **s
 
 ## Approve their messages
 
-By default each collaborator **Needs approval**: their messages **wait for you** at the end of the thread, with **Send**, **Reply** and **Dismiss**.
+A colleague you share with **Can send**.
+A **link guest**, or a colleague who **joins** a team thread, **Needs approval**: their messages **wait for you** at the end of the thread, with **Send**, **Reply** and **Dismiss**.
 **Reply** answers them from your composer: the agent reads it as said to them, so it usually stays quiet.
 Until you answer, the thread's card reads **Requested by** their name and **comes back** from Settled or a snooze.
 Switch them to **Can send** to let messages **reach the agent** at once.
@@ -122,6 +124,7 @@ They see which you did: **Sent by the host** under a sent message, **Replied to*
 ## Mention a person
 
 In a shared thread, type **@** and **pick a person**.
+In your own thread, a colleague not yet shared reads **Invite**; **sending** shares the thread with them.
 Their thread card **shows the mention**; opening the card jumps to the message.
 **Seeing the message** clears it **for them only**.
 The **agent** mentions you too when it **needs your answer**; its mention opens **where the agent was**.
@@ -145,7 +148,7 @@ Open **Share with collaborator** on the thread, then **Stop sharing** beside the
 For a saved colleague, **pick their checked name** under **Share with** again.
 Their waiting messages are dropped, and their copy **freezes**, marked **Disconnected from host**.
 That copy stays **only where they opened the thread before**; any other device or browser shows **No copy on this device**.
-Sharing again brings it back to live.
+Sharing again brings it back to live, at their **first** access: Can send, or Needs approval for a link guest.
 
 A colleague can **Leave** a thread you share with them, from its card in place of Settle, or its menu.
 It leaves their inbox and your **Collaborators**; only you can share it again.

@@ -1,10 +1,14 @@
 import { EnvironmentId, IsoDateTime } from "@t3tools/contracts";
+import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+import { personMentionRecordFork } from "@t3tools/shared/personMentions.fork";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   colleagueForMenuId,
   colleagueShareMenuIdFork,
   colleagueShareTargets,
+  mentionInvitesFork,
+  mentionPeopleFork,
   shareSuggestions,
 } from "./colleagueShare.logic.fork";
 
@@ -44,5 +48,34 @@ describe("colleague share targets", () => {
     );
     expect(colleagueForMenuId(colleagueShareMenuIdFork("colleague:gone"), targets)).toBeUndefined();
     expect(colleagueForMenuId("share-collaborator", targets)).toBeNull();
+  });
+});
+
+describe("mentioning colleagues", () => {
+  const colleagues = [colleague("Sam"), colleague("Jordan")];
+  const shares = { host: "Alex", sharedWith: [person("Jordan")] };
+  const sam = personMentionRecordFork({ id: "1", subject: "colleague:sam", name: "Sam" });
+  const jordan = personMentionRecordFork({ id: "2", subject: "colleague:jordan", name: "Jordan" });
+
+  it("offers every saved colleague on my thread, inviting those not shared yet", () => {
+    expect(mentionPeopleFork({}, shares, "Owner", colleagues)).toEqual([
+      { subject: "colleague:jordan", name: "Jordan", invite: false },
+      { subject: "colleague:sam", name: "Sam", invite: true },
+    ]);
+  });
+
+  it("offers a guest only the host and the people already shared", () => {
+    const guestCopy = { collaboratorFork: "send", collaboratorSubjectFork: "colleague:jordan" };
+    expect(mentionPeopleFork(guestCopy, shares, "Owner", colleagues)).toEqual([
+      { subject: "host", name: "Alex", invite: false },
+    ]);
+  });
+
+  it("shares on send only with the colleagues the text still mentions", () => {
+    const text = `${formatComposerContextReference(sam)} hi`;
+    expect(mentionInvitesFork({}, colleagues, text, [sam, jordan])).toEqual([
+      { subject: "colleague:sam", name: "Sam", invite: true },
+    ]);
+    expect(mentionInvitesFork({}, colleagues, "hi", [sam])).toEqual([]);
   });
 });

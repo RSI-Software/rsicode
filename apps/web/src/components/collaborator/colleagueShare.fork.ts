@@ -26,13 +26,15 @@ import { msg } from "gt-react";
 
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { m } from "~/i18n/messages";
-import { useServerConfigs } from "~/state/entities";
+import { readThreadShell, useServerConfigs } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
 import { environmentSession, readEnvironmentScope, sessionHasScope } from "~/state/session";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentServerConfigsAtom } from "~/state/server";
 import { colleagueLoginKeyFork } from "./colleaguePeople.logic.fork";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { useComposerDraftStore, type ComposerThreadTarget } from "~/composerDraftStore";
+import { composerDraftContentChanged } from "../chat/composerSend.logic";
 import { threadSharesSubscription } from "./collaboratorAccess.fork";
 import { canShareWithCollaboratorFork } from "./collaboratorShareDialogState.fork";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
@@ -40,8 +42,10 @@ import { setJoinedFork } from "./leaveThread.fork";
 import {
   colleagueForMenuId,
   colleagueShareTargets,
+  mentionInvitesFork,
   type ColleagueShareTargetFork,
 } from "./colleagueShare.logic.fork";
+import type { PersonMentionRecordFork } from "@t3tools/shared/personMentions.fork";
 import {
   colleaguesAtom,
   colleaguesServedFork,
@@ -159,7 +163,7 @@ export const loadedValue = <A, E>(atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>
   );
 
 // The sidebar's `sharedWithAtomFork` read keeps these loaded.
-const loadedColleagues = (environmentId: EnvironmentId): ReadonlyArray<ColleagueFork> =>
+export const loadedColleagues = (environmentId: EnvironmentId): ReadonlyArray<ColleagueFork> =>
   colleagueSharingAllowed(environmentId) ? (loadedValue(colleaguesAtom(environmentId)) ?? []) : [];
 
 /** A thread menu's colleagues as loaded now; empty until `useColleagueShareTargetsWarmFork` has both. */
@@ -193,24 +197,82 @@ export function loadColleagueShareTargetsFork(
 ): ReadonlyArray<ColleagueShareTargetFork> | Promise<ReadonlyArray<ColleagueShareTargetFork>> {
   const saved = loadedColleagues(threadRef.environmentId);
   if (saved.length === 0) return [];
+  // A menu never waits long on a slow server; it opens without colleagues instead.
+  return loadShares(threadRef).then((shares) =>
+    shares === undefined ? [] : colleagueShareTargets(saved, shares.sharedWith),
+  );
+}
+
+// The live list stays waiting while it streams, so its first answer is enough.
+const loadShares = (threadRef: ScopedThreadRef) => {
   const atom = sharesAtom(threadRef);
-  // The live list stays waiting while it streams, so its first answer is enough.
   return AtomRegistry.mount(appAtomRegistry, atom).pipe(
     Effect.andThen(AtomRegistry.getResult(appAtomRegistry, atom)),
     Effect.scoped,
-    Effect.map((shares) => colleagueShareTargets(saved, shares.sharedWith)),
-    // A menu never waits long on a slow server; it opens without colleagues instead.
     Effect.timeout("2 seconds"),
-    Effect.orElseSucceed((): ReadonlyArray<ColleagueShareTargetFork> => []),
+    Effect.orElseSucceed(() => undefined),
     Effect.runPromise,
   );
+};
+
+/**
+ * Before a message on my thread sends, shares it with each saved colleague the text mentions who
+ * lacks it, so the mention reaches them. False when one fails, or the draft changed meanwhile:
+ * a toast says why, and the draft stays.
+ */
+export async function shareMentionedColleaguesFork(
+  threadRef: ScopedThreadRef,
+  text: string,
+  mentions: ReadonlyArray<PersonMentionRecordFork>,
+  sendInFlight: { current: boolean },
+  draftTarget: ComposerThreadTarget,
+): Promise<boolean> {
+  const mentioned = mentionInvitesFork(
+    readThreadShell(threadRef),
+    loadedColleagues(threadRef.environmentId),
+    text,
+    mentions,
+  );
+  if (mentioned.length === 0) return true;
+  const readDraft = () => useComposerDraftStore.getState().getComposerDraft(draftTarget);
+  const draftBefore = readDraft();
+  const draftChanged = () => {
+    const draft = readDraft();
+    return (
+      composerDraftContentChanged(draftBefore, draft) ||
+      draftBefore?.modelSelectionByProvider !== draft?.modelSelectionByProvider
+    );
+  };
+  const wasInFlight = sendInFlight.current;
+  sendInFlight.current = true;
+  try {
+    // Unknown shares share anyway: a repeat share keeps the person's access.
+    const shared = new Set(
+      ((await loadShares(threadRef))?.sharedWith ?? []).map(({ subject }) => subject),
+    );
+    // A chip removed while the list loaded must not grant access.
+    for (const person of draftChanged() ? [] : mentioned) {
+      if (shared.has(person.subject)) continue;
+      if (!(await toggleColleagueShareFork(threadRef, { ...person, shared: false }))) return false;
+    }
+  } finally {
+    sendInFlight.current = wasInFlight;
+  }
+  if (!draftChanged()) return true;
+  toastManager.add(
+    stackedThreadToast({
+      type: "warning",
+      title: m(msg("Draft changed while preparing this message. Review it and send again.")),
+    }),
+  );
+  return false;
 }
 
 /** Shares with an unshared colleague, or stops sharing with a shared one, and says which. */
 async function toggleColleagueShareFork(
   threadRef: ScopedThreadRef,
   target: ColleagueShareTargetFork,
-): Promise<void> {
+): Promise<boolean> {
   const call = {
     environmentId: threadRef.environmentId,
     input: { threadId: threadRef.threadId, subject: target.subject },
@@ -220,7 +282,7 @@ async function toggleColleagueShareFork(
     : await runAtomCommand(appAtomRegistry, colleagueShareThreadCommand, call, {
         reportFailure: false,
       });
-  if (isAtomCommandInterrupted(result)) return;
+  if (isAtomCommandInterrupted(result)) return false;
   const name = target.name;
   toastManager.add(
     stackedThreadToast(
@@ -245,6 +307,7 @@ async function toggleColleagueShareFork(
           },
     ),
   );
+  return result._tag === "Success";
 }
 
 /** Runs a thread menu's colleague entry, Leave included; false for any other entry. */
@@ -256,5 +319,7 @@ export function dispatchColleagueShareFork(
   if (action === "leave-thread") return setJoinedFork(threadRef, false);
   const target = colleagueForMenuId(action, targets);
   if (target === null) return false;
-  return target === undefined ? Promise.resolve() : toggleColleagueShareFork(threadRef, target);
+  return target === undefined
+    ? Promise.resolve()
+    : toggleColleagueShareFork(threadRef, target).then(() => undefined);
 }
