@@ -276,6 +276,7 @@ export function SavedBackendListRow({
       kind={machineKind}
       label={environment.label}
       dimmed={!enabled}
+      environmentIdFork={environmentId} // fork-hook: colleague-collab/person-pictures-list-row
       subtitle={
         <span className="flex min-w-0 items-center gap-1">
           <Tooltip>
