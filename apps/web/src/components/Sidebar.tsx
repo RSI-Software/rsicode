@@ -607,7 +607,7 @@ function useSidebarThreads(input: {
     scopes: olderSettledScopes([...serverConfigs.keys()], scopedProjectKeys),
     expanded: settledShelfExpanded,
     visibleCount: settledVisibleCount,
-    ...useInboxSettledShelfFork(), // fork-hook: colleague-collab/inbox-settled
+    ...useInboxSettledShelfFork(olderSettledScopes([...serverConfigs.keys()], scopedProjectKeys)), // fork-hook: colleague-collab/inbox-settled
   });
   const listedSettledThreads = settledThreads.filter(olderSettledShelf.isListed);
   useOlderSettledShelfGrowth(olderSettledShelf, listedSettledThreads);
@@ -1379,7 +1379,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ) {
         continue;
       }
-      if (colleagueInboxFork.view === "shared") continue; // fork-hook: colleague-collab/inbox-drafts-count
+      if (!colleagueInboxFork.listsDraft(session)) continue; // fork-hook: colleague-collab/inbox-drafts-count
       count += 1;
     }
     return count;
@@ -1524,7 +1524,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     connectedEnvironmentIds,
     optimisticDrop,
     threads: listedThreads,
-    ...useInboxSidebarThreadsFork(colleagueInboxFork.view, listedThreads), // fork-hook: colleague-collab/sidebar-requests
+    ...useInboxSidebarThreadsFork(colleagueInboxFork, listedThreads), // fork-hook: colleague-collab/sidebar-requests
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
@@ -1540,6 +1540,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       colleagueInboxFork.view,
       scopedProjectKeys,
       scopedProjectGroups.length > 0,
+      colleagueInboxFork.teamProjectKeys,
     ), // fork-hook: colleague-collab/inbox-empty-folders
     threadGroups, // fork-hook: thread-ordering/group-working-input
   });

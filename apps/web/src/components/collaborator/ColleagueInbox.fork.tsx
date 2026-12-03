@@ -2,6 +2,7 @@
 // view is the normal sidebar list; a colleague's threads opened from theirs only ask the host.
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { OlderSettledScope } from "@t3tools/client-runtime/state/threads";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ArrowLeftRightIcon, InboxIcon, LayersIcon } from "lucide-react";
@@ -18,13 +19,16 @@ import {
 } from "../ui/select";
 import { Separator } from "../ui/separator";
 import {
+  allSettledScopesFork,
   browsedMachinesAtomFork,
   colleagueInboxAtom,
   inboxProjectKeysFork,
   type InboxThreadFork,
   type InboxViewFork,
+  inboxListsDraftFork,
   inboxListsThreadFork,
   sharedInboxAvailableFork,
+  teamProjectKeysFork,
 } from "./colleagueInboxState.fork";
 import type { CollaboratorRequestShellFork } from "./collaboratorRequests.logic.fork";
 import { colleaguePeopleAtomFork } from "~/state/colleagues.fork";
@@ -41,23 +45,21 @@ export function useColleagueInboxFork() {
   const colleagues = useAtomValue(colleaguePeopleAtomFork);
   const browsed = useAtomValue(browsedMachinesAtomFork);
   const sharedOutCount = useAtomValue(sharedWithAtomFork).size;
-  const sharedAvailable = sharedInboxAvailableFork(
-    colleagues.length,
-    sharedOutCount,
-    useProjects(),
-  );
+  const projects = useProjects();
+  const sharedAvailable = sharedInboxAvailableFork(colleagues.length, sharedOutCount, projects);
   const stored = useAtomValue(colleagueInboxAtom);
   const browsing = colleagues.find((person) => browsed.has(person.key)) ?? null;
   const view: InboxViewFork =
     browsing?.key ??
     ((stored === "shared" || stored === "all") && sharedAvailable ? stored : "mine");
-  return { colleagues, browsing, browsed, view, sharedAvailable };
+  const teamProjectKeys = teamProjectKeysFork(projects);
+  const listsDraft = inboxListsDraftFork(view, teamProjectKeys);
+  return { colleagues, browsing, browsed, view, sharedAvailable, teamProjectKeys, listsDraft };
 }
 
 type ColleagueInboxFork = ReturnType<typeof useColleagueInboxFork>;
 
 interface InboxSidebarThreadFork extends InboxThreadFork {
-  readonly environmentId: EnvironmentId;
   readonly id: ThreadId;
 }
 
@@ -72,15 +74,17 @@ const NO_MACHINES: ReadonlySet<EnvironmentId> = new Set();
 export function useInboxSidebarThreadsFork<
   T extends InboxSidebarThreadFork & CollaboratorRequestShellFork,
 >(
-  view: InboxViewFork,
+  { view, teamProjectKeys }: Pick<ColleagueInboxFork, "view" | "teamProjectKeys">,
   threads: readonly T[],
 ): { readonly threads?: readonly T[]; readonly inboxListsFork?: (thread: T) => boolean } {
   useMentionedFamiliesFork(threads);
   const listed = useThreadsWithCollaboratorRequestsFork(threads);
   const sharedWith = useAtomValue(sharedWithAtomFork);
-  useThreadFamiliesFork(view === "shared" ? sharedWith : NOT_SHARED, threads);
-  const lists = inboxListsThreadFork(view, (thread: T) =>
-    sharedWith.has(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))),
+  useThreadFamiliesFork(view === "shared" || view === "all" ? sharedWith : NOT_SHARED, threads);
+  const lists = inboxListsThreadFork(
+    view,
+    (thread: T) => sharedWith.has(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))),
+    teamProjectKeys,
   );
   return {
     ...(listed !== threads && { threads: listed }),
@@ -100,14 +104,18 @@ export const useInboxProjectKeysFork = (
   );
 
 /**
- * The Settled shelf's scopes in Shared: none, so it pages no settled history the view would hide.
- * Shared threads arrive whole: mine read by id, a colleague's in untrimmed snapshots.
+ * The Settled shelf's scopes: none in Shared, Team projects in All, so it pages and counts no
+ * settled history the view would hide. Shared threads arrive whole: mine read by id, a colleague's
+ * in untrimmed snapshots.
  */
-export const useInboxSettledShelfFork = () =>
-  useColleagueInboxFork().view === "shared" ? { scopes: [] } : {};
+export const useInboxSettledShelfFork = (scopes: readonly OlderSettledScope[]) => {
+  const { view, teamProjectKeys } = useColleagueInboxFork();
+  if (view === "shared") return { scopes: [] };
+  return view === "all" ? { scopes: allSettledScopesFork(scopes, teamProjectKeys) } : {};
+};
 
-/** My drafts are never shared, so Shared lists none, even in a project holding a thread I shared. */
-export const useInboxHidesDraftsFork = () => useColleagueInboxFork().view === "shared";
+/** My drafts are never shared: Shared lists none, All only those in a team project. */
+export const useInboxListsDraftFork = () => useColleagueInboxFork().listsDraft;
 
 function InboxViewIconFork(props: {
   readonly view: string;

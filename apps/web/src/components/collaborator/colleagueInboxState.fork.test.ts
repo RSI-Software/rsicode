@@ -14,14 +14,17 @@ import { threadTriagePermitted } from "~/state/use-orchestration-command";
 import { DraftId } from "~/composerDraftStore";
 import { permitSharedUploadFork, readSendPermittedFork } from "./collaboratorAccess.fork";
 import {
+  allSettledScopesFork,
   closeColleagueInboxFork,
   colleagueInboxAtom,
   inboxProjectKeysFork,
   inboxEmptyFoldersFork,
+  inboxListsDraftFork,
   inboxListsThreadFork,
   type InboxViewFork,
   provideColleaguePeopleFork,
   sharedInboxAvailableFork,
+  teamProjectKeysFork,
 } from "./colleagueInboxState.fork";
 import { readEnvironmentScopeDenied } from "~/state/session";
 
@@ -97,7 +100,7 @@ it("browsing a colleague's inbox denies operate on each of their machines only, 
   expect(threadTriagePermitted(laptop)).toBe(true);
 });
 
-it("My inbox drops team-only threads; Shared keeps hand shares either way and no empty folders; All keeps everything; a colleague's keeps theirs", () => {
+it("My inbox drops team-only threads; Shared keeps hand shares either way and no empty folders; All keeps team projects and shares, either way; a colleague's keeps theirs", () => {
   const alex = EnvironmentId.make("alex");
   const mine = EnvironmentId.make("mine");
   const project = (environmentId: EnvironmentId, id: string, teamFork?: true) => ({
@@ -131,35 +134,64 @@ it("My inbox drops team-only threads; Shared keeps hand shares either way and no
     archived: false,
     memberProjectRefs: [{ environmentId, projectId }],
   });
+  const team = teamProjectKeysFork(projects);
   const { keepEmptyFolders } = inboxEmptyFoldersFork(
     alex,
     inboxProjectKeysFork(browsed, null, projects),
     false,
+    team,
   );
   expect(keepEmptyFolders?.(folder(mine, "mine"))).toBe(false);
   expect(keepEmptyFolders?.(folder(alex, "alex"))).toBe(true);
   expect(keepEmptyFolders?.(folder(alex, "alex", false))).toBe(false);
-  expect(inboxEmptyFoldersFork("shared", null, true).keepEmptyFolders?.(folder(mine, "mine"))).toBe(
-    false,
-  );
-  expect(inboxEmptyFoldersFork("all", null, false)).toEqual({});
+  expect(
+    inboxEmptyFoldersFork("shared", null, true, team).keepEmptyFolders?.(folder(mine, "mine-team")),
+  ).toBe(false);
+  expect(inboxEmptyFoldersFork("mine", null, false, team)).toEqual({});
+  const allFolders = inboxEmptyFoldersFork("all", null, false, team).keepEmptyFolders;
+  expect(allFolders?.(folder(mine, "mine"))).toBe(false);
+  expect(allFolders?.(folder(mine, "mine-team"))).toBe(true);
+  // All pages older settled history from Team projects only, within the project scope.
+  expect(allSettledScopesFork([{ environmentId: mine, projectIds: null }], team)).toEqual([
+    { environmentId: mine, projectIds: ["mine-team"] },
+  ]);
+  expect(
+    allSettledScopesFork([{ environmentId: mine, projectIds: [ProjectId.make("mine")] }], team),
+  ).toEqual([]);
 
+  const thread = (title: string, projectId: string, more: object = {}) => ({
+    title,
+    environmentId: projectId.startsWith("alex") ? alex : mine,
+    projectId: ProjectId.make(projectId),
+    ...more,
+  });
   const threads = [
-    { title: "mine" },
-    { title: "shared out" },
-    { title: "shared in", collaboratorFork: "send" },
-    { title: "frozen", collaboratorFork: "frozen" },
-    { title: "team only", collaboratorFork: "approve", collaboratorViaTeamFork: true },
+    thread("mine", "mine"),
+    thread("mine team", "mine-team"),
+    thread("shared out", "mine"),
+    thread("shared in", "alex", { collaboratorFork: "send" }),
+    thread("frozen", "alex", { collaboratorFork: "frozen" }),
+    thread("team only", "alex-team", {
+      collaboratorFork: "approve",
+      collaboratorViaTeamFork: true,
+    }),
   ];
-  const sharedOut = (thread: (typeof threads)[number]) => thread.title === "shared out";
+  const sharedOut = (t: (typeof threads)[number]) => t.title === "shared out";
   const titles = (view: InboxViewFork) => {
-    const lists = inboxListsThreadFork(view, sharedOut);
+    const lists = inboxListsThreadFork(view, sharedOut, team);
     return lists === undefined ? undefined : threads.filter(lists).map((t) => t.title);
   };
-  expect(titles("mine")).toEqual(["mine", "shared out", "shared in", "frozen"]);
+  expect(titles("mine")).toEqual(["mine", "mine team", "shared out", "shared in", "frozen"]);
   expect(titles("shared")).toEqual(["shared out", "shared in"]);
-  expect(titles("all")).toBeUndefined();
+  expect(titles("all")).toEqual(["mine team", "shared out", "shared in", "frozen", "team only"]);
   expect(titles(alex)).toBeUndefined();
+
+  const drafts = [thread("draft", "mine"), thread("team draft", "mine-team")];
+  const draftTitles = (view: InboxViewFork) =>
+    drafts.filter(inboxListsDraftFork(view, team)).map((d) => d.title);
+  expect(draftTitles("mine")).toEqual(["draft", "team draft"]);
+  expect(draftTitles("shared")).toEqual([]);
+  expect(draftTitles("all")).toEqual(["team draft"]);
 });
 
 it("Shared stays offered while a team project or a guest-link share exists", () => {
