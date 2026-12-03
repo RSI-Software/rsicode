@@ -1,4 +1,7 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+
+import { ForkThreadEnvMode } from "./environment.fork.ts";
 
 /**
  * Fork: how a GitHub link opens (integrated or external browser) and how a change request link
@@ -18,3 +21,23 @@ export const DEFAULT_GITHUB_CHANGE_REQUEST_OPEN_MODE: GitHubChangeRequestOpenMod
 export const GitHubReferenceStyle = Schema.Literals(["chip", "link"]);
 export type GitHubReferenceStyle = typeof GitHubReferenceStyle.Type;
 export const DEFAULT_GITHUB_REFERENCE_STYLE: GitHubReferenceStyle = "chip";
+
+/** Fork: client-local preference that lists gitignored workspace paths in the file tree. */
+export const ignoredFilesClientSettingsFieldsFork = {
+  showIgnoredFiles: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+};
+export const ignoredFilesClientSettingsPatchFieldsFork = {
+  showIgnoredFiles: Schema.optionalKey(Schema.Boolean),
+};
+
+/**
+ * Fork: the exact stored thread env mode when the upstream `defaultThreadEnvMode` key only stands
+ * in for it. A released client ignores this sibling and reads the wire value. Project overrides
+ * carry the same pair; the sibling is never a standalone scopable key.
+ */
+export const threadEnvModeServerSettingsFieldsFork = {
+  defaultThreadEnvModeFork: Schema.optional(ForkThreadEnvMode),
+};
+export const threadEnvModeProjectOverrideFieldsFork = {
+  defaultThreadEnvModeFork: Schema.optionalKey(ForkThreadEnvMode),
+};
