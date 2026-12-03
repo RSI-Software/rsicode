@@ -82,28 +82,22 @@ layer("ForkSchema", (it) => {
 });
 
 layer("ForkSchema columns", (it) => {
-  it.effect("drops the retired external MCP tables and policy column", () =>
+  it.effect("drops the retired device grant and external MCP tables", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* runMigrations();
       assert.isFalse(yield* hasPendingMigrations());
+      yield* sql`CREATE TABLE auth_device_authorizations (device_code_hash TEXT PRIMARY KEY)`;
       yield* sql`CREATE TABLE auth_external_mcp_grants (session_id TEXT PRIMARY KEY)`;
       yield* sql`CREATE TABLE auth_external_mcp_requests (session_id TEXT NOT NULL)`;
-      yield* sql`ALTER TABLE auth_device_authorizations ADD COLUMN mcp_policy_json TEXT`;
       assert.isTrue(yield* hasPendingMigrations());
       yield* runMigrations();
       assert.isFalse(yield* hasPendingMigrations());
       const left = yield* sql`
-        SELECT name FROM sqlite_schema WHERE name LIKE 'auth_external_mcp_%'
+        SELECT name FROM sqlite_schema
+        WHERE name = 'auth_device_authorizations' OR name LIKE 'auth_external_mcp_%'
       `;
       assert.deepStrictEqual(left, []);
-      const columns = yield* sql<{ readonly name: string }>`
-        PRAGMA table_info(auth_device_authorizations)
-      `;
-      assert.notInclude(
-        columns.map((column) => column.name),
-        "mcp_policy_json",
-      );
     }),
   );
 

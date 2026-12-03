@@ -83,24 +83,6 @@ const FORK_TABLES = [
   `CREATE INDEX IF NOT EXISTS fork_person_mention_messages_idx
     ON orchestration_v2_projection_messages (created_at)
     WHERE role = 'user' AND instr(payload_json, '"person-fork"') > 0`,
-  // Owner-approved native client requests for the device-auth domain. Only a
-  // digest of the device code is stored; rows prune once expired.
-  `CREATE TABLE IF NOT EXISTS auth_device_authorizations (
-    device_code_hash TEXT PRIMARY KEY,
-    user_code TEXT NOT NULL UNIQUE,
-    status TEXT NOT NULL,
-    client_json TEXT NOT NULL,
-    requested_scopes TEXT,
-    proof_key_thumbprint TEXT,
-    created_at TEXT NOT NULL,
-    expires_at TEXT NOT NULL,
-    last_polled_at TEXT,
-    last_proof_iat INTEGER,
-    granted_scopes TEXT,
-    granted_ttl_ms INTEGER,
-    decided_at TEXT,
-    session_id TEXT
-  )`,
   // Sidebar thread groups for the thread-ordering domain, in sidebar order.
   // Members are a JSON array of thread ids; a thread is in at most one group.
   `CREATE TABLE IF NOT EXISTS fork_thread_groups (
@@ -173,9 +155,12 @@ const FORK_TABLES = [
   )`,
 ] as const;
 
-// Retired external MCP storage, dropped where an older build created it.
-const RETIRED_FORK_TABLES = ["auth_external_mcp_grants", "auth_external_mcp_requests"] as const;
-const RETIRED_FORK_COLUMNS = [{ table: "auth_device_authorizations", column: "mcp_policy_json" }];
+// Retired device grant and external MCP storage, dropped where an older build created it.
+const RETIRED_FORK_TABLES = [
+  "auth_device_authorizations",
+  "auth_external_mcp_grants",
+  "auth_external_mcp_requests",
+] as const;
 
 const hasColumn = (sql: SqlClient.SqlClient, table: string, column: string) =>
   sql<{ readonly name: string }>`PRAGMA table_info(${sql.literal(table)})`.pipe(
@@ -333,9 +318,6 @@ export const hasPendingForkSchema = Effect.fn("hasPendingForkSchema")(function* 
   for (const table of RETIRED_FORK_TABLES) {
     if (yield* tableExists(sql, table)) return true;
   }
-  for (const { table, column } of RETIRED_FORK_COLUMNS) {
-    if (yield* hasColumn(sql, table, column)) return true;
-  }
   if (yield* colleaguesKeyedBySubject(sql)) return true;
   for (const { table, column } of FORK_COLUMNS) {
     if (!(yield* hasColumn(sql, table, column))) return true;
@@ -357,11 +339,6 @@ export const ensureForkSchema = Effect.fn("ensureForkSchema")(function* () {
 
   for (const table of RETIRED_FORK_TABLES) {
     yield* sql`DROP TABLE IF EXISTS ${sql.literal(table)}`;
-  }
-  for (const { table, column } of RETIRED_FORK_COLUMNS) {
-    if (yield* hasColumn(sql, table, column)) {
-      yield* sql`ALTER TABLE ${sql.literal(table)} DROP COLUMN ${sql.literal(column)}`;
-    }
   }
 
   // Tables first, so a column can extend a fork table on a fresh database.
