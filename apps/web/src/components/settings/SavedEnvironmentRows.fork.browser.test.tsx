@@ -52,19 +52,16 @@ const machineIcon = (container: HTMLElement) =>
   container.querySelector<SVGElement>(":scope > div > svg");
 
 describe("SavedBackendListRow", () => {
-  it("renames a colleague's machine from its own label, not the name shown before it", async () => {
+  it("shows a colleague's face and renames their machine from its own label", async () => {
     await using screen = await renderRow("alex-laptop", "Alex · alex-laptop");
+    await expect.element(screen.getByText("A", { exact: true })).toBeVisible();
+    expect(getComputedStyle(machineIcon(screen.container)!).display).toBe("none");
     await screen.getByRole("button", { name: "More actions for Alex · alex-laptop" }).click();
     await page.getByRole("menuitem", { name: "Rename…" }).click();
     await expect.element(page.getByRole("textbox", { name: "Label" })).toHaveValue("alex-laptop");
   });
 
-  it("shows the person's face on a colleague's machine and the icon on mine", async () => {
-    {
-      await using screen = await renderRow("alex-laptop", "Alex · alex-laptop");
-      await expect.element(screen.getByText("A", { exact: true })).toBeVisible();
-      expect(getComputedStyle(machineIcon(screen.container)!).display).toBe("none");
-    }
+  it("keeps the machine icon on my own machine", async () => {
     await using screen = await renderRow("my-box", "my-box");
     expect(getComputedStyle(machineIcon(screen.container)!).display).not.toBe("none");
   });
