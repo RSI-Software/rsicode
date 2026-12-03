@@ -124,6 +124,7 @@ import { useMultipleModelSend } from "./useMultipleModelSend";
 import { worktrunkBootstrapFork, worktrunkDispatchFork } from "./useComposerSend.fork"; // fork-hook: worktrunk-hooks/send-bootstrap-import
 import { forceReplyMessageFork, takeForceReplyFork } from "../collaborator/sendMenu.fork"; // fork-hook: colleague-collab/send-force-import
 import { readSendPermittedFork } from "../collaborator/collaboratorAccess.fork"; // fork-hook: colleague-collab/send-inbox-import
+import { shareMentionedColleaguesFork } from "../collaborator/colleagueShare.fork"; // fork-hook: colleague-collab/mention-share-import
 import type { SideChatMessage } from "./useSideChat";
 import { type ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
 import {
@@ -868,6 +869,17 @@ export function useComposerSend(input: ComposerSendInput) {
         );
         return;
       }
+      if (
+        !(await shareMentionedColleaguesFork(
+          scopeThreadRef(environmentId, activeThread.id),
+          promptForSend,
+          personMentionsFork ?? [],
+          sendInFlightRef,
+          composerDraftTarget,
+        ))
+      ) {
+        return;
+      } // fork-hook: colleague-collab/mention-share-queued
       // Edit mode repurposes the composer: sending saves the queued message
       // in place instead of dispatching a new turn.
       await queuedRunEdit.saveEdit(
@@ -1312,6 +1324,20 @@ export function useComposerSend(input: ComposerSendInput) {
         return;
       }
     }
+    if (
+      approvalFeedbackTarget === undefined &&
+      !(await shareMentionedColleaguesFork(
+        scopeThreadRef(environmentId, threadIdForSend),
+        messageTextForSend,
+        sendSnapshot.personMentionsFork,
+        sendInFlightRef,
+        composerDraftTarget,
+      ))
+    ) {
+      sendInFlightRef.current = false;
+      setDockedDraftHeroThreadKey((key) => (key === activeThreadKey ? null : key));
+      return;
+    } // fork-hook: colleague-collab/mention-share
     // A message sent while approvals are pending redirects the agent. They are declined only
     // here, after everything above has accepted the send, so local commands and rejected
     // drafts leave them alone. After navigating away during an upload, the shown approvals
