@@ -2,7 +2,6 @@ import { type Editor, remarkStringifyOptionsCtx } from "@milkdown/core";
 import { clipboard } from "@milkdown/plugin-clipboard";
 import { history } from "@milkdown/plugin-history";
 import { commonmark } from "@milkdown/preset-commonmark";
-import { gfm } from "@milkdown/preset-gfm";
 
 import { markdownAlerts } from "./markdownAlerts.fork";
 import { markdownEmoji } from "./markdownEmoji.fork";
@@ -10,6 +9,7 @@ import { frontmatterRemark, frontmatterSchema } from "./markdownFrontmatter";
 import { markdownHighlight } from "./markdownHighlight.fork";
 import { markdownHtml } from "./markdownHtml.fork";
 import { markdownMath } from "./markdownMath.fork";
+import { gfmPreset } from "./markdownTableAlign.fork";
 import { codeBlockMetaSchema } from "./markdownSyntax.fork";
 import { bulletListSpreadFix, listItemSpreadFix } from "./markdownSerializerFixes";
 import { preserveTableDelimiter } from "./markdownTableDelimiter.fork";
@@ -27,7 +27,7 @@ export function markdownPipeline(editor: Editor): Editor {
       }));
     })
     .use(commonmark)
-    .use(gfm)
+    .use(gfmPreset)
     .use(codeBlockMetaSchema)
     .use(markdownMath)
     .use(markdownAlerts)
