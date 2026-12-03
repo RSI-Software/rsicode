@@ -142,11 +142,7 @@ import { downloadLocalUpdate } from "../sidebar/SidebarUpdatePill";
 import { useUpdateEverythingRun } from "../sidebar/updateEverythingRun";
 import { awaitsTrackSwitch, channelSwitchLabel } from "../sidebar/updateEverything.logic";
 import { isHostedByThisApp } from "../sidebar/useUpdateEverything";
-import {
-  ExternalSymlinksSettingsRowFork,
-  externalSymlinksRestoreLabelFork,
-  ShowIgnoredFilesSettingsRowFork,
-} from "./SettingsPanels.fork"; // fork-hook: upstream-fixes/settings-row-import
+import { ShowIgnoredFilesSettingsRowFork } from "./SettingsPanels.fork"; // fork-hook: upstream-fixes/settings-row-import
 
 const RESPONSE_STREAMING_MODE_LABELS: Record<ResponseStreamingMode, string> = {
   turn: msg("Wait for the full response"),
@@ -629,7 +625,6 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.showIgnoredFiles !== DEFAULT_UNIFIED_SETTINGS.showIgnoredFiles
       ? ["Show ignored files"]
       : []),
-    ...externalSymlinksRestoreLabelFork(settings), // fork-hook: upstream-fixes/settings-restore-symlinks-label
     ...(settings.enableProviderUpdateChecks !== DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks
       ? [gt`Provider update checks`]
       : []),
@@ -755,7 +750,6 @@ export function useSettingsRestore(onRestored?: () => void) {
       screenReaderAnnouncements: DEFAULT_UNIFIED_SETTINGS.screenReaderAnnouncements,
       screenReaderWindowTitle: DEFAULT_UNIFIED_SETTINGS.screenReaderWindowTitle,
       showIgnoredFiles: DEFAULT_UNIFIED_SETTINGS.showIgnoredFiles,
-      followExternalWorkspaceSymlinks: DEFAULT_UNIFIED_SETTINGS.followExternalWorkspaceSymlinks,
       environmentIdentificationMode: DEFAULT_UNIFIED_SETTINGS.environmentIdentificationMode,
       glassOpacity: DEFAULT_UNIFIED_SETTINGS.glassOpacity,
       panelAnimationDurationMs: DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs,
@@ -1251,10 +1245,6 @@ export function GeneralSettingsPanel() {
 
         {/* fork-hook: workspace-files/show-ignored-files-row */}
         <ShowIgnoredFilesSettingsRowFork />
-        {/* fork-hook-end */}
-
-        {/* fork-hook: upstream-fixes/settings-row-mount */}
-        <ExternalSymlinksSettingsRowFork />
         {/* fork-hook-end */}
       </SettingsSection>
     </SettingsPageContainer>
