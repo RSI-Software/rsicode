@@ -9,14 +9,18 @@ const EXACT_SEMVER = new RegExp(
 );
 
 /**
- * Matches the prerelease the fork release workflow writes: `hyprws.<n>` on a
- * stable tag, `hyprws-nightly.<date>.<run>` on a nightly. The version core
- * holds no hyphen, so the first one always starts the prerelease.
+ * The label fork stables carry: `rsi.<n>`. Nightlies stay `hyprws-nightly.<date>.<run>`, since
+ * builds before the rename read any other `-nightly.` tag as stable (RSI-1746). Parsing accepts
+ * both labels on both channels. `rsi` sorts after `hyprws`, so the same core updates.
  */
-const FORK_PRERELEASE = /^[^-]+-hyprws(?:-nightly)?\./;
+export const FORK_RELEASE_LABEL = "rsi";
+const LABEL = "(?:rsi|hyprws)";
+
+/** The version core holds no hyphen, so the first one always starts the prerelease. */
+const FORK_PRERELEASE = new RegExp(`^[^-]+-${LABEL}(?:-nightly)?\\.`);
 
 /**
- * True for an exact fork release version, such as `0.0.38-hyprws.1`. Shared
+ * True for an exact fork release version, such as `0.0.38-rsi.1`. Shared
  * so the version-skew rule below and the web client (the manual update
  * command) agree on one predicate.
  */
@@ -35,14 +39,13 @@ export const FORK_RELEASE_REPOSITORY = "RSI-Software/t3code-hyprws";
 /** The `curl | sh` installer for fork releases; `t3.codes/install.sh` installs only upstream ones. */
 export const FORK_INSTALL_SCRIPT_URL = `https://raw.githubusercontent.com/${FORK_RELEASE_REPOSITORY}/hyprws/scripts/install.sh`;
 
-/** The nightly tag the fork release workflow writes: `hyprws-nightly.<date>.<run>`. */
-const FORK_NIGHTLY_VERSION = /^[^-+]+-hyprws-nightly\.\d{8}\.\d+$/;
+const FORK_NIGHTLY_VERSION = new RegExp(`^[^-+]+-${LABEL}-nightly\\.\\d{8}\\.\\d+$`);
 
 /**
  * `"nightly"` for a fork nightly version, otherwise `undefined` so upstream's
  * channel rule decides. Upstream reads a train from the first prerelease
  * identifier, which a fork nightly spells `hyprws-nightly`; a fork stable
- * (`hyprws.<n>`) already falls through to upstream's `"stable"`.
+ * (`rsi.<n>`) already falls through to upstream's `"stable"`.
  */
 export function forkCliReleaseChannelOf(version: string): "nightly" | undefined {
   return FORK_NIGHTLY_VERSION.test(version) ? "nightly" : undefined;
@@ -50,7 +53,7 @@ export function forkCliReleaseChannelOf(version: string): "nightly" | undefined 
 
 /**
  * True when the version-skew check should compare full versions: both are fork releases on the
- * same channel. Upstream's core-only rule would read `0.0.43-hyprws.3` against `0.0.43-hyprws.2`
+ * same channel. Upstream's core-only rule would read `0.0.43-rsi.3` against `0.0.43-rsi.2`
  * as equal, since fork builds share a core. A fork stable against a fork nightly keeps upstream's
  * core comparison.
  */

@@ -34,7 +34,7 @@ jobs:
   cut:
     name: Cut stable
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       actions: write
       contents: read
@@ -45,6 +45,10 @@ jobs:
         with:
           ref: hyprws
           fetch-depth: 0
+
+      # The cut imports @t3tools/shared, so the workspace must be installed.
+      - name: Setup Vite+
+        uses: ./.github/actions/setup-ci-deps
 
       - id: decide
         name: Pick the stable commit and tag

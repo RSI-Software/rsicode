@@ -1,4 +1,5 @@
 // @effect-diagnostics globalDate:off - Calendar validation must reject normalized impossible dates.
+import { FORK_RELEASE_LABEL } from "@t3tools/shared/forkVersion";
 
 export const FORK_REPOSITORY = "RSI-Software/t3code-hyprws";
 export const UPSTREAM_REPOSITORY = "pingdotgg/t3code";
@@ -69,7 +70,7 @@ export const parseUpstreamReleaseTag = (tag: string): UpstreamReleaseTag | null 
 };
 
 export const parseStableForkTag = (tag: string): StableForkTag | null => {
-  const match = /^v(\d+)\.(\d+)\.(\d+)-hyprws\.(\d+)$/.exec(tag);
+  const match = /^v(\d+)\.(\d+)\.(\d+)-(?:rsi|hyprws)\.(\d+)$/.exec(tag);
   if (match === null) return null;
   const version = versionParts(match);
   const revision = Number(match[4]);
@@ -79,7 +80,7 @@ export const parseStableForkTag = (tag: string): StableForkTag | null => {
 };
 
 export const parseNightlyForkTag = (tag: string): NightlyForkTag | null => {
-  const match = /^v(\d+)\.(\d+)\.(\d+)-hyprws-nightly\.(\d{8})\.(\d+)$/.exec(tag);
+  const match = /^v(\d+)\.(\d+)\.(\d+)-(?:rsi|hyprws)-nightly\.(\d{8})\.(\d+)$/.exec(tag);
   if (match === null || !validDate(match[4] ?? "")) return null;
   const version = versionParts(match);
   const runNumber = Number(match[5]);
@@ -88,7 +89,7 @@ export const parseNightlyForkTag = (tag: string): NightlyForkTag | null => {
     : { tag, date: match[4] ?? "", runNumber, ...version };
 };
 
-/** The next `vX.Y.Z-hyprws.<n>` for stable upstream `vX.Y.Z`; null for any other tag. */
+/** The next `vX.Y.Z-rsi.<n>` for stable upstream `vX.Y.Z`, counting `hyprws` revisions too; null for any other tag. */
 export const resolveNextForkStableTag = (
   upstreamTag: string,
   tags: ReadonlyArray<string>,
@@ -104,12 +105,7 @@ export const resolveNextForkStableTag = (
       ? Math.max(highest, parsed.revision)
       : highest;
   }, 0);
-  return `${upstreamTag}-hyprws.${revision + 1}`;
-};
-
-export const forkTargetVersion = (tag: string): string | null => {
-  const parsed = parseUpstreamReleaseTag(tag);
-  return parsed === null ? null : `v${parsed.major}.${parsed.minor}.${parsed.patch}-hyprws`;
+  return `${upstreamTag}-${FORK_RELEASE_LABEL}.${revision + 1}`;
 };
 
 export interface PositionedReleaseTag {
