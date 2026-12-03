@@ -6,7 +6,6 @@ import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { m } from "~/i18n/messages";
 import { isPreviewAvailableFor } from "../browser/previewRuntime";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
-import { projectChooserCommandsFork } from "../projectChooser.fork"; // fork-hook: workspaces/chooser-keybinding
 import { useComposerDraftStore } from "../composerDraftStore";
 import { desktopWindowCommandsFork } from "../desktopWindows.fork"; // fork-hook: multi-window/dispatch-keybinding
 import { dispatchPreviewAction, type PreviewAction } from "../components/preview/previewActionBus";
@@ -22,7 +21,6 @@ import { createScratchProjectActions } from "../hooks/useScratchProject";
 import { getClientSettings } from "../hooks/useSettings";
 import { startNewThreadFromContext } from "../lib/chatThreadActions";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
-import { startFilteredNewThreadFork } from "../projectFilterScope.fork"; // fork-hook: workspaces/filtered-new-thread-import
 import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { buildSidebarProjectSnapshots } from "../sidebarProjectGrouping";
@@ -120,7 +118,6 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
 
   const startNewLocal: CommandHandler = (event) => {
     claim(event);
-    if (startFilteredNewThreadFork(readThreadContext(), true)) return; // fork-hook: workspaces/filtered-new-thread
     // With no current or open project, such as when every project is archived, pick one.
     void startNewThreadFromContext(readThreadContext()).then((started) => {
       if (!started) openCommandPalette({ open: "new-thread-in" });
@@ -156,7 +153,6 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
         void scratch.startScratchThread(environmentId);
       },
       "chat.new": (event) => {
-        if (startFilteredNewThreadFork(readThreadContext(), false)) return claim(event); // fork-hook: workspaces/filtered-new-thread
         const groups = readProjectGroups();
         if (
           !shouldCreateNewThreadInCurrentProject(
@@ -194,7 +190,6 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
       "preview.zoomIn": zoomCommand("zoom-in"),
       "preview.zoomOut": zoomCommand("zoom-out"),
       "preview.resetZoom": zoomCommand("reset-zoom"),
-      ...projectChooserCommandsFork, // fork-hook: workspaces/chooser-keybinding
       "preview.find": (event) => {
         if (!isPanelFindAvailable()) return false;
         const environmentId = readRouteEnvironmentId();
