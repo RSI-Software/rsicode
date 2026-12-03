@@ -480,6 +480,7 @@ database("CollaboratorSessionFork", (it) => {
           Effect.forkChild,
         );
         yield* Queue.take(live);
+        yield* shareSam(service, shared, "approve");
         // Stopping freezes the thread: its stream reports the cached copy current, sends are
         // refused, its command output ends, and a re-share resumes after sequence 4.
         assert.strictEqual(
@@ -497,7 +498,7 @@ database("CollaboratorSessionFork", (it) => {
         const stopped = yield* sharesNow(service, shared);
         assert.deepStrictEqual(stopped.sharedWith, []);
         assert.deepStrictEqual(stopped.collaborators, [{ subject: "colleague:sam", name: "Sam" }]);
-        // A re-share keeps the access it had.
+        // A re-share after stopping starts fresh, at Can send.
         yield* shareSam(service, shared);
         assert.deepStrictEqual((yield* sharesNow(service, shared)).sharedWith, [
           { subject: "colleague:sam", name: "Sam", access: "send" },
@@ -517,6 +518,16 @@ database("CollaboratorSessionFork", (it) => {
           subject: "colleague:sam",
         });
         assert.isTrue(again.knownCollaborator);
+        // A link reissued after stopping waits for approval, whatever access it had.
+        yield* service.unshare({ threadId: shared, subject: "colleague:sam" });
+        yield* service.share({
+          threadId: shared,
+          collaboratorName: "Sam",
+          subject: "colleague:sam",
+        });
+        assert.deepStrictEqual((yield* sharesNow(service, shared)).sharedWith, [
+          { subject: "colleague:sam", name: "Sam", access: "approve" },
+        ]);
       }),
     ),
   );
@@ -544,16 +555,6 @@ database("CollaboratorSessionFork", (it) => {
           wrapped["orchestration.dispatchCommand"](message(shared), undefined as never),
         );
         assert.isTrue(Exit.isFailure(direct));
-        // A share naming no access, as a saved colleague's is, needs approval too.
-        const ana = { ...handlers };
-        Object.assign(ana, service.wrapHandlers("colleague:ana", ana));
-        assert.isTrue(
-          Exit.isFailure(
-            yield* Effect.exit(
-              ana["orchestration.dispatchCommand"](message(shared), undefined as never),
-            ),
-          ),
-        );
         yield* sam["collaborator.submitMessageFork"]({ threadId: shared, text: "first" });
         // Cited messages run long; one waits as long as the host could send it.
         const long = "x".repeat(10_000);
@@ -1452,12 +1453,11 @@ database("CollaboratorSessionFork", (it) => {
           );
           assert.isTrue(yield* allowed);
 
-          // The hand share keeps its access, the team thread takes requests, the third stays hidden.
-          // Only the team thread says so, as both wait for approval.
+          // The host's hand share sends, the team thread takes requests, the third stays hidden.
           assert.deepStrictEqual(yield* archived("colleague:alex"), {
             // Each carries Alex's own subject, so Alex's client knows Alex's lines.
             threads: [
-              [shared, "approve", "colleague:alex", undefined],
+              [shared, "send", "colleague:alex", undefined],
               [other, "approve", "colleague:alex", true],
             ],
             projects: [sharedProject, otherProject],
