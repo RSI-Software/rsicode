@@ -208,6 +208,21 @@ Rerun by hand with `gh workflow run hyprws-upstream-sync.yml --ref hyprws -f rer
 
 A partial marker's issue **names the commits left**; the next `vp run fork:sync <tag>` resumes.
 
+### Trial run
+
+A trial **replays a past tag** through the land run, to compare sync tooling.
+
+```bash
+git push --force origin <fork-tip>:refs/heads/trial/<name>/hyprws
+vp run fork:sync <tag> --trial <name>
+```
+
+- Pushes **only `trial/<name>/*`** branches
+- **Never touches** `hyprws`, `sync/*`, or any issue
+- Runs **outside Actions** too
+- Its [report](#the-report) names the `trial`
+- **Delete** the trial branches when done
+
 ### Decision issue
 
 A job decides every seam alone, so each **user-visible call** must outlive the attention issue the land closes.

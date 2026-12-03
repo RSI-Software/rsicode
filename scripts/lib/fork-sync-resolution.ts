@@ -144,21 +144,22 @@ export const writeMarker = (
 };
 
 /**
- * Fetch `origin/sync/resolution`. No branch, or a branch holding anything but
- * a marker (the retired resolution-data commits among them), reads as none.
+ * Fetch the marker `branch`, `sync/resolution` or a trial's own. No branch, or a branch
+ * holding anything but a marker (the retired resolution-data commits among them), reads as none.
  */
-export const fetchMarker = (runner: CommandRunner, root: string): Marker | null => {
-  const remoteRef = `refs/heads/${SYNC_RESOLUTION_BRANCH}`;
+export const fetchMarker = (runner: CommandRunner, root: string, branch: string): Marker | null => {
+  const remoteRef = `refs/heads/${branch}`;
+  const trackingRef = `refs/remotes/origin/${branch}`;
   const listed = gitResult(runner, root, ["ls-remote", "--exit-code", "origin", remoteRef]);
   if (listed.status === 2) return null;
   if (listed.status !== 0 || listed.error !== undefined)
     throw new Error(
       `git ls-remote origin ${remoteRef} failed: ${listed.stderr.trim() || listed.error?.message || "no output"}`,
     );
-  git(runner, root, ["fetch", "--no-tags", "origin", `+${remoteRef}:${RESOLUTION_REMOTE_REF}`]);
-  const marker = readMarker(runner, root, RESOLUTION_REMOTE_REF);
+  git(runner, root, ["fetch", "--no-tags", "origin", `+${remoteRef}:${trackingRef}`]);
+  const marker = readMarker(runner, root, trackingRef);
   if (marker === null)
-    process.stdout.write(`sync: origin/${SYNC_RESOLUTION_BRANCH} holds no marker; ignoring it\n`);
+    process.stdout.write(`sync: origin/${branch} holds no marker; ignoring it\n`);
   return marker;
 };
 
