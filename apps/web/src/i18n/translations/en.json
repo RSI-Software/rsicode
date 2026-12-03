@@ -22451,5 +22451,6 @@
   ],
   "8d8843e389ad7655": [["target"], " is my machine"],
   "7a9f012d1991e03e": [["target"], " does not mark ", ["source"], " as yours yet."],
-  "340cc84f2e30b134": "Marked on each other with full access both ways, both machines share your colleagues."
+  "340cc84f2e30b134": "Marked on each other with full access both ways, both machines share your colleagues.",
+  "cc0b96ea3f5fda31": "Invite"
 }

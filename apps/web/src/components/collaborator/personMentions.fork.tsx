@@ -1,5 +1,4 @@
 import type {
-  CollaboratorThreadSharesResultFork,
   ComposerContextRecord,
   EnvironmentId,
   ScopedThreadRef,
@@ -17,33 +16,20 @@ import { readThreadShell, useQuietThreadShell, useServerConfigs } from "~/state/
 import { useEnvironmentQuery } from "~/state/query";
 import { ContextChipShell } from "../contextChipParts";
 import { threadSharesSubscription } from "./collaboratorAccess.fork";
-import { loadedValue, sharedWithAtomFork } from "./colleagueShare.fork";
+import {
+  colleagueShareThreadCommand,
+  loadedColleagues,
+  loadedValue,
+  sharedWithAtomFork,
+} from "./colleagueShare.fork";
+import { mentionPeopleFork } from "./colleagueShare.logic.fork";
+import { colleaguesAtom, colleaguesServedFork } from "~/state/colleagues.fork";
 import type { ReactNode } from "react";
 import { ChipAvatarFork, MachineAvatarFork, usePersonGitHubLoginFork } from "./PersonAvatar.fork";
 import type { ComposerCommandItem } from "../chat/ComposerCommandMenu";
 import { extendReplacementRangeForTrailingSpace, type ComposerTrigger } from "~/composer-logic";
 import { useComposerDraftStore, type ComposerThreadTarget } from "~/composerDraftStore";
 import { randomUUID } from "~/lib/utils";
-
-type MentionThreadFork = {
-  readonly collaboratorFork?: string;
-  readonly collaboratorSubjectFork?: string;
-} | null;
-
-/** Who a thread's @ menu offers: its host and the people it is shared with, less the viewer. */
-function mentionPeopleFork(
-  thread: MentionThreadFork,
-  shares: CollaboratorThreadSharesResultFork,
-  ownerName: string,
-) {
-  const ownSubject = thread?.collaboratorSubjectFork ?? "host";
-  return [
-    ...(thread?.collaboratorFork !== undefined
-      ? [{ subject: "host", name: shares.host ?? ownerName }]
-      : []),
-    ...shares.sharedWith,
-  ].filter((person) => person.subject !== ownSubject);
-}
 
 export function usePersonMentionItemsFork(
   environmentId: EnvironmentId,
@@ -70,9 +56,19 @@ export function usePersonMentionItemsFork(
       ? threadSharesSubscription({ environmentId, input: { threadId } })
       : null,
   ).data;
+  const canInvite = useAtomValue(colleagueShareThreadCommand.permissionAtom(environmentId));
+  const colleagues =
+    useEnvironmentQuery(
+      thread !== null &&
+        thread.collaboratorFork === undefined &&
+        canInvite &&
+        colleaguesServedFork(configs, environmentId)
+        ? colleaguesAtom(environmentId)
+        : null,
+    ).data ?? [];
   if (!shares || query === null) return [];
   const needle = query.trim().toLocaleLowerCase();
-  return mentionPeopleFork(thread, shares, gt`Owner`)
+  return mentionPeopleFork(thread, shares, gt`Owner`, colleagues)
     .filter((person) => person.name.toLocaleLowerCase().includes(needle))
     .map((person) => ({
       id: `person:${person.subject}`,
@@ -80,7 +76,9 @@ export function usePersonMentionItemsFork(
       subject: person.subject,
       githubLogin: loginOf(person.subject),
       label: person.name,
-      description: gt`People`,
+      description: person.invite
+        ? gt({ context: "verb: sending the mention shares the thread with them" })`Invite`
+        : gt`People`,
     }));
 }
 
@@ -188,9 +186,12 @@ export function importMentionFork(
     );
     if (
       !shares ||
-      !mentionPeopleFork(readThreadShell(thread), shares, "").some(
-        (person) => person.subject === candidate.payload.subject,
-      )
+      !mentionPeopleFork(
+        readThreadShell(thread),
+        shares,
+        "",
+        loadedColleagues(thread.environmentId),
+      ).some((person) => person.subject === candidate.payload.subject)
     )
       return true;
   }
