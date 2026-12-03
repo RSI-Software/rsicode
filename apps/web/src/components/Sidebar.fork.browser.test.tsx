@@ -266,7 +266,7 @@ it("shared cards carry no mark; the hover card says who has it", async () => {
   await expect.element(screen.getByText("Sam", { exact: true })).toBeVisible();
 });
 
-it("Shared lists a thread I shared out, without my drafts; All lists everything", async () => {
+it("Shared lists a thread I shared out, without my drafts; All lists team and shared threads, without my other threads and drafts", async () => {
   const drafts = useComposerDraftStore.getState();
   using stack = new DisposableStack();
   stack.defer(() => useComposerDraftStore.setState(drafts, true));
@@ -295,7 +295,8 @@ it("Shared lists a thread I shared out, without my drafts; All lists everything"
   await expect.element(draftRow).not.toBeInTheDocument();
   await view("All");
   await expect.element(card("Alex's team thread")).toBeVisible();
-  await expect.element(card("My thread")).toBeVisible();
+  await expect.element(card("My thread")).not.toBeInTheDocument();
+  await expect.element(draftRow).not.toBeInTheDocument();
 });
 
 it("a compact group card keeps its colleague cluster", async () => {
