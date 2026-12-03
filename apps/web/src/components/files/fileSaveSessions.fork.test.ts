@@ -18,6 +18,7 @@ it("explicit save flushes the shared queue and its newest queued edit only once"
       subscribeWritable: () => () => {},
       persist,
       confirm: () => true,
+      reportFailure: vi.fn(),
       readUnsaved: () => null,
     });
     const target = {
