@@ -16,6 +16,7 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { projectEnvironment } from "~/state/projects";
 import { environmentSession, readEnvironmentScope, sessionHasScope } from "~/state/session";
 
+import { isHandledFileSaveFailureFork } from "./fileSaveConflict.fork"; // fork-hook: upstream-fixes/stale-write-failure-import
 import { FileSaveCoordinator } from "./fileSaveCoordinator";
 import { guardFileSaveSessionFork, resumeFileSaveSessionFork } from "./fileSaveSessionGuard.fork"; // fork-hook: upstream-fixes/stale-write-guard-import
 import {
@@ -92,6 +93,7 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
       onConfirmed: (contents) => deps.confirm(target, contents),
       // One visible error per file: a draft that keeps failing while the user types does not stack errors.
       onFailed: (result) => {
+        if (isHandledFileSaveFailureFork(result)) return; // fork-hook: upstream-fixes/stale-write-failure-report
         if (session.failureVisible) return;
         session.failureVisible = true;
         deps.reportFailure(target, result, () => {

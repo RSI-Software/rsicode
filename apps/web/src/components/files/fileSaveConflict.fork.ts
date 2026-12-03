@@ -37,6 +37,12 @@ type FileWrite<A, E> = (request: FileWriteRequest) => Promise<AtomCommandResult<
 
 const isProjectWriteFileError = Schema.is(ProjectWriteFileError);
 const conflictToasts = new Map<object, ReturnType<typeof toastManager.add>>();
+// The coordinator must not confirm this write, but there is nothing else to report.
+const handledFailure = AsyncResult.failure<never, never>(Cause.interrupt());
+
+export function isHandledFileSaveFailureFork(result: AtomCommandResult<unknown, unknown>): boolean {
+  return result === handledFailure;
+}
 
 function closeConflict(file: object): void {
   const toastId = conflictToasts.get(file);
@@ -57,12 +63,12 @@ export function withStaleWriteGuard<A, E>(
     if (isSettledFileSave(expectedRevision)) {
       // Another editor saved this draft, or the user dropped it with Reload.
       coordinator.current?.discard();
-      return AsyncResult.failure(Cause.interrupt());
+      return handledFailure;
     }
     // Edits store their draft before saving it, so a different draft means this
     // one is superseded, such as a disposed editor's draft after Reload and a fresh edit.
     const draft = getOptimisticProjectFileQueryData(environmentId, cwd, relativePath);
-    if (draft && draft.contents !== input.contents) return AsyncResult.failure(Cause.interrupt());
+    if (draft && draft.contents !== input.contents) return handledFailure;
     const result = await writeFile({
       environmentId,
       input: expectedRevision === undefined ? input : { ...input, expectedRevision },
@@ -109,7 +115,7 @@ export function withStaleWriteGuard<A, E>(
     const shownId = conflictToasts.get(file);
     if (shownId !== undefined) {
       toastManager.update(shownId, options);
-      return result;
+      return handledFailure;
     }
     // A dismissed prompt must not block the next one.
     const toastId = toastManager.add({
@@ -119,7 +125,7 @@ export function withStaleWriteGuard<A, E>(
       },
     });
     conflictToasts.set(file, toastId);
-    return result;
+    return handledFailure;
   };
   return guarded;
 }
