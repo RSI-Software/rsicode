@@ -99,6 +99,7 @@ export function MachineAvatarFork(props: {
   readonly environmentId: EnvironmentId;
   readonly size?: keyof typeof SIZE_CLASS;
   readonly chip?: boolean;
+  readonly className?: string;
 }) {
   const name = useAtomValue(colleagueNamesAtomFork).get(props.environmentId);
   const githubLogin = usePersonGitHubLoginFork(props.environmentId)("host");
@@ -110,7 +111,7 @@ export function MachineAvatarFork(props: {
       name={name}
       githubLogin={githubLogin}
       size={props.size ?? 16}
-      className="[&+svg]:hidden"
+      className={cn("[&+svg]:hidden", props.className)}
     />
   );
 }
