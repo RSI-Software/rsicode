@@ -152,11 +152,11 @@ it("My inbox drops team-only threads; Shared keeps hand shares either way and no
   expect(allFolders?.(folder(mine, "mine"))).toBe(false);
   expect(allFolders?.(folder(mine, "mine-team"))).toBe(true);
   // All pages older settled history from Team projects only, within the project scope.
-  expect(allSettledScopesFork([{ environmentId: mine, projectIds: null }], team)).toEqual([
+  expect(allSettledScopesFork([{ environmentId: mine, projectIds: null }], projects)).toEqual([
     { environmentId: mine, projectIds: ["mine-team"] },
   ]);
   expect(
-    allSettledScopesFork([{ environmentId: mine, projectIds: [ProjectId.make("mine")] }], team),
+    allSettledScopesFork([{ environmentId: mine, projectIds: [ProjectId.make("mine")] }], projects),
   ).toEqual([]);
 
   const thread = (title: string, projectId: string, more: object = {}) => ({

@@ -9,7 +9,7 @@ import {
   type AuthEnvironmentScope,
   AuthOrchestrationOperateScope,
   type EnvironmentId,
-  ProjectId,
+  type ProjectId,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
@@ -110,15 +110,16 @@ export const inboxListsThreadFork = <T extends InboxThreadFork>(
 /** All's older settled pages: Team projects only; shared threads load by id, as in Shared. */
 export const allSettledScopesFork = (
   scopes: readonly OlderSettledScope[],
-  teamProjectKeys: ReadonlySet<string>,
+  projects: readonly InboxProjectFork[],
 ): OlderSettledScope[] =>
   scopes.flatMap(({ environmentId, projectIds: scoped }) => {
-    const prefix = `${environmentId}:`;
-    const projectIds = [...teamProjectKeys].flatMap((key) => {
-      if (!key.startsWith(prefix)) return [];
-      const projectId = ProjectId.make(key.slice(prefix.length));
-      return scoped === null || scoped.includes(projectId) ? [projectId] : [];
-    });
+    const projectIds = projects.flatMap((p) =>
+      p.teamFork === true &&
+      p.environmentId === environmentId &&
+      (scoped === null || scoped.includes(p.id))
+        ? [p.id]
+        : [],
+    );
     return projectIds.length === 0 ? [] : [{ environmentId, projectIds }];
   });
 

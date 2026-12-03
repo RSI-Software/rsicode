@@ -109,9 +109,10 @@ export const useInboxProjectKeysFork = (
  * in untrimmed snapshots.
  */
 export const useInboxSettledShelfFork = (scopes: readonly OlderSettledScope[]) => {
-  const { view, teamProjectKeys } = useColleagueInboxFork();
+  const { view } = useColleagueInboxFork();
+  const projects = useProjects();
   if (view === "shared") return { scopes: [] };
-  return view === "all" ? { scopes: allSettledScopesFork(scopes, teamProjectKeys) } : {};
+  return view === "all" ? { scopes: allSettledScopesFork(scopes, projects) } : {};
 };
 
 /** My drafts are never shared: Shared lists none, All only those in a team project. */
