@@ -94,12 +94,14 @@ It sends **as you**, marked as your agent:
 
 **Switch inbox** at the top of the sidebar picks what the list shows:
 
-| View         | Shows                                                        |
-| ------------ | ------------------------------------------------------------ |
-| **My inbox** | your threads, and those **shared with you**                  |
-| **Shared**   | **you shared**, links too, or **shared with you**; no drafts |
-| **All**      | every thread you can read, **team project** threads included |
-| **Alex**     | every thread of theirs **you can read**, on any machine      |
+| View         | Shows                                                                       |
+| ------------ | --------------------------------------------------------------------------- |
+| **My inbox** | your threads, and those **shared with you**                                 |
+| **Shared**   | **you shared**, links too, or **shared with you**; no drafts                |
+| **All**      | the team board: everyone's **team project** threads, and any **shared** one |
+| **Alex**     | every thread of theirs **you can read**, on any machine                     |
+
+**All** leaves out your other threads and drafts; they stay in **My inbox**.
 
 In **Alex**, their threads open **read-only**; a thread they shared with you **still sends** as that share allows.
 
