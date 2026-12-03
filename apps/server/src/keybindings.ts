@@ -37,7 +37,6 @@ import * as ServerConfig from "./config.ts";
 import { watchDirectoryReplacements } from "./watchDirectoryReplacements.ts";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
-import { migrateRenamedKeybindingCommands } from "./keybindings.fork.ts"; // fork-hook: multi-window/dispatch-keybinding-migration
 import { isRemovedKeybindingCommandFork } from "./keybindings.fork.ts"; // fork-hook: multi-window/removed-keybinding-commands-import
 import { fromJsonStringPretty, fromLenientJson } from "@t3tools/shared/schemaJson";
 import {
@@ -288,7 +287,6 @@ const make = Effect.gen(function* () {
   );
 
   const readRawConfig = fs.readFileString(keybindingsConfigPath).pipe(
-    Effect.map(migrateRenamedKeybindingCommands), // fork-hook: multi-window/dispatch-keybinding-migration
     Effect.mapError(
       (cause) =>
         new KeybindingsConfigError({

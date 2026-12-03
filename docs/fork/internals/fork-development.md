@@ -13,10 +13,9 @@
 
 The fork **never adds**:
 
-- A **per-window backend**, database, or auth
+- A **second window** or window kinds
 - A **desktop-only copy** of the web app
 - **Workspace policy** inside T3 Code
-- **Window kinds**; every window shows any project
 - **Removal** of remote, web, or the upstream app
 - **Rewrites** for fork flavour
 
@@ -60,8 +59,8 @@ With `upstream` present, `gh` refuses or targets `pingdotgg/t3code`; install **p
 ### Extracting a domain
 
 ```bash
-git switch -c extract/multi-window upstream/main
-git cherry-pick $(node scripts/fork-delta.ts --domain multi-window --shas)
+git switch -c extract/github-issues upstream/main
+git cherry-pick $(node scripts/fork-delta.ts --domain github-issues --shas)
 ```
 
 A conflict means the domain **shares code with another**: resolve it there, then record the seam in that domain's rebase scan.

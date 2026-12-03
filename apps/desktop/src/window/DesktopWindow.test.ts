@@ -54,18 +54,8 @@ import {
   PASSKEY_BRIDGE_ARGUMENT,
   PRIMARY_PASTE_DISABLED_ARGUMENT,
 } from "../preview/GuestProtocol.ts";
-import {
-  desktopEnvironmentLayerFork,
-  previewOwnedForwardingFork, // fork-hook: multi-window/splash-preview-owned-forwarding-import
-  previewSessionCountersFork, // fork-hook: multi-window/preview-session-counters-import
-  registerDesktopWindowForkTests,
-} from "./DesktopWindow.fork.suite.ts"; // fork-hook: multi-window/fork-suite-import
-import * as DesktopWindowSession from "./DesktopWindowSession.ts"; // fork-hook: multi-window/window-session-import
-import * as HyprlandPlacement from "./HyprlandPlacement.ts"; // fork-hook: multi-window/hyprland-placement-import
 import * as PreviewManager from "../preview/Manager.ts";
 import * as PreviewPasskeys from "../preview/Passkeys.ts";
-import { windowIdentityKey } from "./WindowIdentity.ts"; // fork-hook: multi-window/window-identity-key-import
-import { makeTestWindowIds } from "./testWindowIds.fork.ts"; // fork-hook: multi-window/window-id-test-registry-import
 
 const environmentInput = {
   dirname: "/repo/apps/desktop/dist-electron",
@@ -130,7 +120,6 @@ function makeFakeBrowserWindow() {
     focus: vi.fn(),
     getBounds: vi.fn(() => ({ x: 0, y: 0, width: 1100, height: 780 })),
     getNormalBounds: vi.fn(() => ({ x: 0, y: 0, width: 1100, height: 780 })),
-    getTitle: vi.fn(() => "T3 Code"), // fork-hook: multi-window/fake-window-title
     isDestroyed: vi.fn(() => false),
     isFullScreen: vi.fn(() => false),
     isMaximized: vi.fn(() => false),
@@ -153,7 +142,6 @@ function makeFakeBrowserWindow() {
     setTitleBarOverlay: vi.fn(),
     setWindowButtonPosition: vi.fn(),
     show: vi.fn(),
-    showInactive: vi.fn(),
     webContents,
   };
 
@@ -180,8 +168,6 @@ function makeFakeBrowserWindow() {
     setAutoHideCursor: window.setAutoHideCursor,
     setFullScreen: window.setFullScreen,
     setOpacity: window.setOpacity,
-    setTitle: window.setTitle, // fork-hook: multi-window/fake-window-set-title
-    showInactive: window.showInactive,
     webContentsListeners,
     webContentsOnce: webContents.once,
     windowListeners,
@@ -280,15 +266,6 @@ function layerTest(input: {
   }>;
   readonly primaryPasteEnabled?: boolean;
   readonly previewPasskeyBridgeEnabled?: boolean;
-  readonly previewMainWindowSets?: Electron.BrowserWindow[]; // fork-hook: multi-window/preview-main-window-sets
-  readonly previewOwners?: string[]; // fork-hook: multi-window/window-id-preview-owners
-  readonly previewBrowserSessionRequests?: number[]; // fork-hook: multi-window/preview-browser-session-requests
-  readonly environmentEnv?: Record<string, string | undefined>; // fork-hook: multi-window/environment-env-input
-  readonly restoreEntries?: readonly DesktopWindowSession.WindowRestoreEntry[]; // fork-hook: multi-window/restore-entries-input
-  readonly workspaceMoves?: { key: string; workspace: string }[]; // fork-hook: multi-window/workspace-moves-input
-  readonly placementClaims?: { key: string; title: string }[]; // fork-hook: multi-window/window-id-placement-claims
-  readonly workspaceRuleEvents?: { action: "stage" | "clear"; title: string; workspace?: string }[];
-  readonly placementLifecycle?: string[];
 }) {
   let desktopSettings = input.desktopSettings ?? DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS;
   const layerDesktopAppSettings = Layer.succeed(DesktopAppSettings.DesktopAppSettings, {
@@ -325,42 +302,6 @@ function layerTest(input: {
     applyWslWindowsFallbackInMemory: Effect.die("unexpected WSL Windows fallback"),
   } satisfies DesktopAppSettings.DesktopAppSettings["Service"]);
 
-  const hyprlandPlacementLayer = Layer.succeed(HyprlandPlacement.HyprlandPlacement, {
-    isAvailable: input.workspaceMoves !== undefined,
-    claim: (key, title) => Effect.sync(() => void input.placementClaims?.push({ key, title })), // fork-hook: multi-window/window-id-claim
-    snapshotAddresses: Effect.succeed(new Set<string>()), // fork-hook: multi-window/claim-baseline
-    forget: () => Effect.void,
-    publishScope: () => Effect.void, // fork-hook: multi-window/window-projects-fake
-    workspaceOf: () => Effect.succeedNone,
-    stageWorkspaceRule: (title, workspace) =>
-      Effect.sync(() => {
-        input.placementLifecycle?.push(`stage:${workspace.name}`);
-        input.workspaceRuleEvents?.push({ action: "stage", title, workspace: workspace.name });
-        return true;
-      }),
-    clearWorkspaceRule: (title) =>
-      Effect.sync(() => {
-        input.placementLifecycle?.push("clear");
-        input.workspaceRuleEvents?.push({ action: "clear", title });
-      }),
-    moveToWorkspace: (key, workspace) =>
-      Effect.sync(() => {
-        input.placementLifecycle?.push(`move:${workspace.name}`);
-        input.workspaceMoves?.push({ key, workspace: workspace.name });
-      }),
-  } satisfies HyprlandPlacement.HyprlandPlacement["Service"]); // fork-hook: multi-window/hyprland-placement-fake
-  const windowSessionLayer = Layer.succeed(DesktopWindowSession.DesktopWindowSession, {
-    capture: () => Effect.void,
-    consume: Effect.succeed(input.restoreEntries ?? []),
-  } satisfies DesktopWindowSession.DesktopWindowSession["Service"]); // fork-hook: multi-window/window-session-fake
-  const projectWindows = new Map<string, Electron.BrowserWindow>(); // fork-hook: multi-window/project-windows
-  const windowIds = makeTestWindowIds(); // fork-hook: multi-window/window-id-test-registry
-  const getIdentityWindow = (
-    identity: Parameters<ElectronWindow.ElectronWindow["Service"]["get"]>[0],
-  ) =>
-    identity.kind === "hub"
-      ? Ref.get(input.mainWindow)
-      : Effect.sync(() => Option.fromNullishOr(projectWindows.get(windowIdentityKey(identity)))); // fork-hook: multi-window/identity-window-get
   const layerElectronWindow = Layer.succeed(ElectronWindow.ElectronWindow, {
     create: (options) =>
       Effect.sync(() => {
@@ -371,49 +312,6 @@ function layerTest(input: {
         Effect.as(input.window),
       ),
     main: Ref.get(input.mainWindow),
-    get: getIdentityWindow, // fork-hook: multi-window/identity-window-get-prop
-    getById: windowIds.getById, // fork-hook: multi-window/window-id-get-by-id
-    getOrCreate: (identity, create, requestedId) =>
-      // fork-hook: multi-window/window-id-get-or-create
-      getIdentityWindow(identity).pipe(
-        Effect.flatMap(
-          Option.match({
-            onNone: () =>
-              windowIds.create(create, requestedId).pipe(
-                // fork-hook: multi-window/window-id-create
-                Effect.tap((window) =>
-                  identity.kind === "hub"
-                    ? Ref.set(input.mainWindow, Option.some(window))
-                    : Effect.sync(() => {
-                        projectWindows.set(windowIdentityKey(identity), window);
-                      }),
-                ),
-                Effect.map(windowIds.created), // fork-hook: multi-window/window-id-created
-              ),
-            onSome: windowIds.existing, // fork-hook: multi-window/window-id-existing
-          }),
-        ),
-      ), // fork-hook: multi-window/identity-window-get-or-create
-    createNew: (identity, create, requestedId) =>
-      windowIds.create(create, requestedId).pipe(
-        Effect.tap((window) =>
-          Effect.sync(() => {
-            if (identity.kind === "project")
-              projectWindows.set(windowIdentityKey(identity), window);
-          }),
-        ),
-        Effect.map(windowIds.created),
-      ), // fork-hook: multi-window/restore-create-new
-    close: (identity) =>
-      identity.kind === "hub"
-        ? Ref.set(input.mainWindow, Option.none())
-        : Effect.sync(() => {
-            projectWindows.delete(windowIdentityKey(identity));
-            input.window.close();
-          }), // fork-hook: multi-window/identity-window-close
-    windowIdFor: windowIds.windowIdFor, // fork-hook: multi-window/window-id-for
-    listWindows: Effect.succeed([]), // fork-hook: multi-window/window-id-list
-    windowsByRecency: Effect.succeed([]), // fork-hook: multi-window/window-targets-by-recency
     currentMainOrFirst: Ref.get(input.mainWindow).pipe(
       Effect.map(Option.orElse(() => Option.fromNullishOr(input.fallbackWindow ?? null))),
     ),
@@ -449,13 +347,10 @@ function layerTest(input: {
         input.platform === undefined
           ? layerDesktopEnvironment
           : layerDesktopEnvironmentFor(input.platform),
-        desktopEnvironmentLayerFork(environmentInput, input.environmentEnv), // fork-hook: multi-window/environment-env
         layerDesktopAppSettings,
         layerDesktopClientSettings,
         layerDesktopServerExposure,
         DesktopState.layer,
-        hyprlandPlacementLayer, // fork-hook: multi-window/hyprland-placement-layer
-        windowSessionLayer, // fork-hook: multi-window/window-session-layer
         layerElectronApp,
         Layer.succeed(ElectronMenu.ElectronMenu, {
           pasteAndMatchStyle: Effect.void,
@@ -485,12 +380,6 @@ function layerTest(input: {
         Layer.mock(PreviewManager.PreviewManager)({
           getBrowserSession: () => Effect.succeed({} as Electron.Session),
           setMainWindow: input.setPreviewMainWindow ?? (() => Effect.void),
-          ...previewSessionCountersFork(input), // fork-hook: multi-window/preview-session-counters
-          setWindow: (owner, window) =>
-            Effect.sync(() => {
-              input.previewOwners?.push(owner); // fork-hook: multi-window/window-id-preview-owner
-              input.previewMainWindowSets?.push(window);
-            }).pipe(Effect.andThen(input.setPreviewMainWindow?.(window) ?? Effect.void)), // fork-hook: multi-window/preview-main-window-set
           prepareWebview: () => Effect.void,
           isBrowserPartition: (partition) => partition.startsWith("persist:t3code-preview-"),
           getBrowserPartition: () => Effect.succeed("persist:t3code-preview-test"),
@@ -498,13 +387,6 @@ function layerTest(input: {
             Effect.sync(() => {
               input.previewZoomReapplies?.push(input.window.webContents.getZoomLevel());
             }),
-          forWindow: () =>
-            Effect.succeed({
-              reapplyZoom: () =>
-                Effect.sync(() => {
-                  input.previewZoomReapplies?.push(input.window.webContents.getZoomLevel());
-                }),
-            } as never), // fork-hook: multi-window/preview-for-window
         }),
       ),
     ),
@@ -518,7 +400,6 @@ const makeSplashScenario = (createOutcomes: readonly (Electron.BrowserWindow | n
     const createCalls = yield* Ref.make(0);
     const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
     const revealedWindows = yield* Ref.make<Electron.BrowserWindow[]>([]);
-    const splashWindowIds = makeTestWindowIds(); // fork-hook: multi-window/window-id-splash-registry
     const fallbackWindow = createOutcomes.find(
       (window): window is Electron.BrowserWindow => window !== null,
     );
@@ -567,27 +448,6 @@ const makeSplashScenario = (createOutcomes: readonly (Electron.BrowserWindow | n
           return outcome;
         }),
       main: Ref.get(mainWindow),
-      get: () => Ref.get(mainWindow), // fork-hook: multi-window/splash-identity-window-get
-      getById: splashWindowIds.getById, // fork-hook: multi-window/window-id-splash-get-by-id
-      getOrCreate: (_identity, create) =>
-        Ref.get(mainWindow).pipe(
-          Effect.flatMap(
-            Option.match({
-              onNone: () =>
-                splashWindowIds.create(create).pipe(
-                  // fork-hook: multi-window/window-id-splash-create
-                  Effect.tap((window) => Ref.set(mainWindow, Option.some(window))),
-                  Effect.map(splashWindowIds.created), // fork-hook: multi-window/window-id-splash-created
-                ),
-              onSome: splashWindowIds.existing, // fork-hook: multi-window/window-id-splash-existing
-            }),
-          ),
-        ), // fork-hook: multi-window/splash-identity-window-get-or-create
-      createNew: () => Effect.die("unexpected new window creation"), // fork-hook: multi-window/dispatch-create-new
-      close: () => Ref.set(mainWindow, Option.none()), // fork-hook: multi-window/splash-identity-window-close
-      windowIdFor: splashWindowIds.windowIdFor, // fork-hook: multi-window/window-id-splash-for
-      listWindows: Effect.succeed([]), // fork-hook: multi-window/window-id-splash-list
-      windowsByRecency: Effect.succeed([]), // fork-hook: multi-window/window-targets-splash-by-recency
       currentMainOrFirst,
       focusedMainOrFirst: currentMainOrFirst,
       setMain: (window) => Ref.set(mainWindow, Option.some(window)),
@@ -614,21 +474,6 @@ const makeSplashScenario = (createOutcomes: readonly (Electron.BrowserWindow | n
           layerDesktopClientSettings,
           layerDesktopServerExposure,
           DesktopState.layer,
-          Layer.succeed(HyprlandPlacement.HyprlandPlacement, {
-            isAvailable: false,
-            claim: () => Effect.void,
-            snapshotAddresses: Effect.succeed(new Set<string>()), // fork-hook: multi-window/claim-baseline
-            forget: () => Effect.void,
-            publishScope: () => Effect.void, // fork-hook: multi-window/window-projects-fake
-            workspaceOf: () => Effect.succeedNone,
-            stageWorkspaceRule: () => Effect.succeed(false),
-            clearWorkspaceRule: () => Effect.void,
-            moveToWorkspace: () => Effect.void,
-          } satisfies HyprlandPlacement.HyprlandPlacement["Service"]), // fork-hook: multi-window/splash-hyprland-placement
-          Layer.succeed(DesktopWindowSession.DesktopWindowSession, {
-            capture: () => Effect.void,
-            consume: Effect.succeed([]),
-          } satisfies DesktopWindowSession.DesktopWindowSession["Service"]), // fork-hook: multi-window/splash-window-session
           layerElectronApp,
           layerElectronMenu,
           Layer.succeed(ElectronShell.ElectronShell, {
@@ -645,10 +490,8 @@ const makeSplashScenario = (createOutcomes: readonly (Electron.BrowserWindow | n
             attachGuest: () => () => {},
           }),
           Layer.mock(PreviewManager.PreviewManager)({
-            ...previewOwnedForwardingFork, // fork-hook: multi-window/splash-preview-owned-forwarding
             getBrowserSession: () => Effect.succeed({} as Electron.Session),
             setMainWindow: () => Effect.void,
-            setWindow: () => Effect.void, // fork-hook: multi-window/splash-preview-set-window
             isBrowserPartition: (partition) => partition.startsWith("persist:t3code-preview-"),
             getBrowserPartition: () => Effect.succeed("persist:t3code-preview-test"),
           }),
@@ -2052,6 +1895,4 @@ describe("DesktopWindow", () => {
       }).pipe(Effect.provide(layer));
     }),
   );
-  registerDesktopWindowForkTests({ makeFakeBrowserWindow, layerTest }); // fork-hook: multi-window/fork-suite-register
 });
-export type DesktopWindowLayerTestFork = typeof layerTest; // fork-hook: multi-window/fork-suite-harness

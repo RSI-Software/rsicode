@@ -96,8 +96,6 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import { desktopProjectWindowBridgeFork } from "./Sidebar.fork"; // fork-hook: multi-window/sidebar-desktop-bridge-import
-import { canOpenDesktopWindow, openThreadInNewWindow } from "../desktopWindows.fork"; // fork-hook: multi-window/dispatch-thread-menu-import
 import { openCollaboratorShareDialog } from "./collaborator/collaboratorShareDialogState.fork"; // fork-hook: colleague-collab/sidebar-dispatch-import
 import {
   dispatchColleagueShareFork,
@@ -121,9 +119,6 @@ import {
 } from "./collaborator/ColleagueInbox.fork"; // fork-hook: colleague-collab/inbox-import
 import { inboxEmptyFoldersFork } from "./collaborator/colleagueInboxState.fork"; // fork-hook: colleague-collab/inbox-empty-folders-import
 import { useInboxSettledShelfFork } from "./collaborator/ColleagueInbox.fork"; // fork-hook: colleague-collab/inbox-settled-import
-import { openProjectWindowFork } from "./Sidebar.fork"; // fork-hook: multi-window/sidebar-open-window-import
-import { SidebarOpenProjectWindowButtonFork } from "./Sidebar.fork"; // fork-hook: multi-window/sidebar-open-window-button-import
-import { useWindowSidebarScopeSeed } from "../windowSidebarScope.fork"; // fork-hook: multi-window/window-sidebar-scope-seed-import
 import { isElectron } from "../env";
 import {
   resolveShortcutCommand,
@@ -1135,7 +1130,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
-  const desktopBridge = desktopProjectWindowBridgeFork(); // fork-hook: multi-window/sidebar-desktop-bridge
   const newThreadContext = useHandleNewThread();
   // Row callbacks capture only the handler; the rest of the context changes with the route.
   const { handleNewThread } = newThreadContext;
@@ -1370,7 +1364,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         : { projectIds: scopedProjectRefs.map((projectRef) => projectRef.projectId) },
     ), // fork-hook: colleague-collab/inbox-search
   );
-  useWindowSidebarScopeSeed(projectGroups, allProjectSnapshotsReady); // fork-hook: multi-window/window-sidebar-scope-seed
   const routeDraftIdForRows = routeTarget?.kind === "draft" ? routeTarget.draftId : null;
   const draftTerminalLabels = useDraftTerminalLabels();
   const visibleDraftSessionCount = useComposerDraftStore((store) => {
@@ -1491,7 +1484,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
-  const handleOpenProjectWindow = openProjectWindowFork(desktopBridge, dispatchProjectScopeMenu); // fork-hook: multi-window/sidebar-open-window
   const {
     workingShelfEnabled,
     pinnedThreads,
@@ -3179,7 +3171,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 forkInFlight(threadKey),
                 ...forkThreadStateTailFork(thread, new Date().toISOString()), // fork-hook: thread-fork/sidebar-state
               ),
-              openInNewWindow: canOpenDesktopWindow(), // fork-hook: multi-window/dispatch-thread-menu-state
               canShareWithCollaboratorFork: collaboratorShareOfferedFork(threadRef.environmentId), // fork-hook: colleague-collab/menu-share-state
               colleaguesFork, // fork-hook: colleague-collab/sidebar-colleague-menu-state
               colleagueForkFork: canForkColleagueThreadFork(thread), // fork-hook: colleague-collab/sidebar-fork-menu-state
@@ -3327,8 +3318,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           }
           case "fork":
             return forkThreadDispatch(threadRef); // fork-hook: thread-fork/sidebar-dispatch
-          case "open-in-new-window": // fork-hook: multi-window/dispatch-thread-menu
-            return openThreadInNewWindow(threadRef, thread.projectId); // fork-hook: multi-window/dispatch-thread-menu
           case "reset-order":
             return attemptResetOrder(threadRef); // fork-hook: thread-ordering/reset-order-dispatch
           case "rename":
@@ -3778,15 +3767,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 machineByEnvironmentId={environmentMachineById}
                               />
                             ) : null}
-                            {/* fork-hook: multi-window/sidebar-open-window-button */}
-                            {project ? (
-                              <SidebarOpenProjectWindowButtonFork
-                                desktopBridge={desktopBridge}
-                                project={project}
-                                onOpen={handleOpenProjectWindow}
-                              />
-                            ) : null}
-                            {/* fork-hook-end */}
                             {project ? (
                               <ProjectRowActions
                                 pin={
@@ -3809,7 +3789,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                     tabIndex={-1}
                                     aria-hidden="true"
                                     title={gt`Project settings for ${{ project: project.displayName }}`}
-                                    className={desktopBridge ? undefined : "ml-auto"} // fork-hook: multi-window/sidebar-settings-classname
                                     onPointerDown={(event) => event.stopPropagation()}
                                     onClick={(event) => {
                                       void handleProjectSettings(event, project);

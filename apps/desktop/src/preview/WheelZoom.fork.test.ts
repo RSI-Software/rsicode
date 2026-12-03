@@ -5,7 +5,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Scope from "effect/Scope";
 import { expect } from "vite-plus/test";
-import { makeWheelZoomFork } from "./WindowPolicy.wheel.fork.ts";
+import { makeWheelZoomFork } from "./WheelZoom.fork.ts";
 
 type WheelListener = (event: Electron.Event, direction: "in" | "out") => Fiber.Fiber<void>;
 

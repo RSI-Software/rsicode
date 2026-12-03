@@ -70,7 +70,6 @@ import { readProject } from "../state/entities";
 import { getDesktopSnapShotBridge } from "../lib/desktopSnapShot";
 import { isChunkLoadError } from "../lib/chunkReloadGuard";
 import { shouldResumeSnapShotSetupOnStartup } from "../lib/snapShotSetupResume";
-import { WindowProjectsPublishFork } from "../windowProjects.fork"; // fork-hook: multi-window/window-projects-import
 
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
@@ -233,9 +232,6 @@ function RootRouteBranch() {
       {/* fork-hook-end */}
       <ProjectCloneToastCoordinator />
       <ConnectDeviceApprovalCoordinator />
-      {/* fork-hook: multi-window/window-projects-publish */}
-      <WindowProjectsPublishFork />
-      {/* fork-hook-end */}
       <AddProjectToMachineDialogHost />
       <UseInAnotherAppDialogHost />
       {import.meta.env.DEV && primaryEnvironmentAuthenticated ? <DevReplayHost /> : null}
