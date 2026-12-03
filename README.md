@@ -235,28 +235,13 @@ https://github.com/user-attachments/assets/6d650a70-073f-4933-a0b5-ac50b5380da7
 
 https://github.com/user-attachments/assets/12339d3e-ba6b-4670-880f-7766472114ad
 
-### Device approval and external agents
+### Device approval
 
 - **RFC 8628-style** device flow
 - **The host approves** with `t3 auth device approve`
 - **The token never passes** through a person
-- **Outside agents** create and steer threads over MCP
-- **Limited** to selected projects; revocable
 
-See the **[guide](docs/fork/user/outside-agents.md)**.
-
-**A client on another machine starts a T3 thread**
-
-https://github.com/user-attachments/assets/c10b2b05-a493-4ada-b7b2-c52420ed8611
-
-<details>
-<summary>More clips</summary>
-
-**An external MCP client answers an agent's question**
-
-https://github.com/user-attachments/assets/442458b8-dfc8-4bb4-8f99-40207fab03f1
-
-</details>
+Outside agents use **upstream's `/mcp`**; see the **[guide](docs/fork/user/outside-agents.md)**.
 
 ### Releases and upstream fixes
 
