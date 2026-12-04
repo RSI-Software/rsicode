@@ -502,7 +502,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     linkGitHub: (login) => Ref.set(githubLogin, login).pipe(Effect.andThen(publishSettings)),
     heardNames: yield* Queue.unbounded<void>(),
     vouchesAnswered: yield* Queue.unbounded<void>(),
-    syncsAsked: yield* Queue.unbounded(),
+    syncsAsked: yield* Queue.unbounded<typeof PersonSyncInputFork.Type>(),
     colleagues: Context.get(context, Colleagues.ColleaguesFork),
     personSync: Context.get(personContext, PersonSync.PersonSyncFork),
     get labs() {
