@@ -1,7 +1,6 @@
 import { assert, it } from "@effect/vitest";
 
 import {
-  forkTargetVersion,
   parseNightlyForkTag,
   parseStableForkTag,
   parseUpstreamReleaseTag,
@@ -20,12 +19,12 @@ it("accepts only the shared upstream stable and nightly grammar", () => {
     "v1.2.3-nightly.20260831.0",
   ]) {
     assert.isNull(parseUpstreamReleaseTag(invalid));
-    assert.isNull(forkTargetVersion(invalid));
   }
-  assert.equal(forkTargetVersion("v1.2.3-nightly.20260831.4"), "v1.2.3-hyprws");
 });
 
-it("rejects revision zero in fork release tags", () => {
+it("reads rsi and pre-rename hyprws fork tags, rejecting revision zero", () => {
+  assert.equal(parseStableForkTag("v1.2.3-rsi.2")?.revision, 2);
+  assert.equal(parseNightlyForkTag("v1.2.3-rsi-nightly.20261205.7")?.runNumber, 7);
   assert.equal(parseStableForkTag("v1.2.3-hyprws.1")?.revision, 1);
   assert.isNull(parseStableForkTag("v1.2.3-hyprws.0"));
   assert.equal(parseNightlyForkTag("v1.2.3-hyprws-nightly.20260831.1")?.runNumber, 1);

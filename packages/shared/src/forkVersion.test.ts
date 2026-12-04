@@ -3,7 +3,9 @@ import { assert, describe, it } from "@effect/vitest";
 import { isForkServiceVersion } from "./forkVersion.ts";
 
 describe("isForkServiceVersion", () => {
-  it("accepts the stable and nightly prereleases the release workflow writes", () => {
+  it("accepts rsi releases and pre-rename hyprws ones", () => {
+    assert.isTrue(isForkServiceVersion("0.1.14-rsi.1"));
+    assert.isTrue(isForkServiceVersion("0.1.14-rsi-nightly.20261205.1600"));
     assert.isTrue(isForkServiceVersion("0.0.38-hyprws.1"));
     assert.isTrue(isForkServiceVersion("0.0.41-hyprws-nightly.20260910.406"));
   });
@@ -15,6 +17,7 @@ describe("isForkServiceVersion", () => {
 
   it("rejects a prerelease that only looks like the fork's", () => {
     assert.isFalse(isForkServiceVersion("0.0.38-hyprwsx.1"));
+    assert.isFalse(isForkServiceVersion("0.0.38-rsix.1"));
     assert.isFalse(isForkServiceVersion("0.0.38-nightly-hyprws.1"));
   });
 

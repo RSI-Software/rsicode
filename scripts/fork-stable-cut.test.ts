@@ -19,23 +19,23 @@ const base: StableCutInput = {
 it("cuts the newest upstream stable once, from the newest fork nightly on its exact commit", () => {
   assert.deepStrictEqual(decideStableCut(base), {
     cut: true,
-    tag: "v1.2.3-hyprws.1",
+    tag: "v1.2.3-rsi.1",
     sha: "f8",
-    reason: "v1.2.3-hyprws.1 from v1.2.3-hyprws-nightly.20261109.8",
+    reason: "v1.2.3-rsi.1 from v1.2.3-hyprws-nightly.20261109.8",
   });
   assert.isFalse(decideStableCut({ ...base, tags: [...base.tags, "v1.2.3-hyprws.1"] }).cut);
   assert.isFalse(decideStableCut({ ...base, nightlies: base.nightlies.slice(2) }).cut);
 });
 
-it("recuts the trunk tip under the newest upstream stable it contains", () => {
+it("recuts the trunk tip as rsi, counting the pre-rename hyprws revisions", () => {
   const recut = { sha: "tip", contained: ["v1.2.2", "v1.2.3", "v1.2.4-nightly.20261110.9"] };
   assert.deepStrictEqual(
     decideStableCut({ ...base, tags: [...base.tags, "v1.2.3-hyprws.1"], recut }),
     {
       cut: true,
-      tag: "v1.2.3-hyprws.2",
+      tag: "v1.2.3-rsi.2",
       sha: "tip",
-      reason: "recut of the trunk tip as v1.2.3-hyprws.2",
+      reason: "recut of the trunk tip as v1.2.3-rsi.2",
     },
   );
 });

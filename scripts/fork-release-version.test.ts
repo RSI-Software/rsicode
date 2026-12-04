@@ -28,10 +28,10 @@ it("derives fork nightly metadata with the run and short commit sha", () => {
 
 it.effect("parses stable fork tags without changing the existing release shape", () =>
   Effect.gen(function* () {
-    assert.deepStrictEqual(yield* resolveForkStableReleaseMetadata("v1.2.3-hyprws.4"), {
-      version: "1.2.3-hyprws.4",
-      tag: "v1.2.3-hyprws.4",
-      name: "T3 Code hyprws v1.2.3-hyprws.4",
+    assert.deepStrictEqual(yield* resolveForkStableReleaseMetadata("v1.2.3-rsi.4"), {
+      version: "1.2.3-rsi.4",
+      tag: "v1.2.3-rsi.4",
+      name: "T3 Code rsi v1.2.3-rsi.4",
       shortSha: "",
       isPrerelease: false,
       makeLatest: true,
@@ -41,10 +41,10 @@ it.effect("parses stable fork tags without changing the existing release shape",
 
 it.effect("rejects stable dispatch metadata that is not a fork stable tag", () =>
   Effect.gen(function* () {
-    const error = yield* resolveForkStableReleaseMetadata("v1.2.3-hyprws.0").pipe(Effect.flip);
+    const error = yield* resolveForkStableReleaseMetadata("v1.2.3-rsi.0").pipe(Effect.flip);
 
     assert.equal(error._tag, "InvalidForkReleaseInputError");
-    assert.equal(error.message, "Stable fork releases require a vX.Y.Z-hyprws.N tag.");
+    assert.equal(error.message, "Stable fork releases require a vX.Y.Z-rsi.N tag.");
   }),
 );
 
@@ -59,7 +59,7 @@ it("resolves previous release tags independently for each fork channel", () => {
     "v1.2.3",
   ];
 
-  assert.equal(resolvePreviousForkReleaseTag("stable", "v1.2.3-hyprws.3", tags), "v1.2.3-hyprws.2");
+  assert.equal(resolvePreviousForkReleaseTag("stable", "v1.2.3-rsi.3", tags), "v1.2.3-hyprws.2");
   assert.equal(
     resolvePreviousForkReleaseTag("nightly", "v1.2.3-hyprws-nightly.20260829.5", tags),
     "v1.2.3-hyprws-nightly.20260829.4",

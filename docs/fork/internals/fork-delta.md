@@ -425,7 +425,8 @@ apps/desktop/src/updates/
 └── updateChannels.fork.ts            nightly tag to the hyprws-nightly channel
 ```
 
-Stable tags are **`vX.Y.Z-hyprws.N`**; nightlies are **`vX.Y.Z-hyprws-nightly.YYYYMMDD.N`**.
+Stable tags are **`vX.Y.Z-rsi.N`**; nightlies stay **`vX.Y.Z-hyprws-nightly.YYYYMMDD.N`**.
+Pre-rename builds read any other `-nightly.` tag as **stable**, so `t3 update` would move them onto it; parsing reads both labels.
 A six-hourly **changed-head check** backs up the per-landing nightly.
 `hyprws-release.yml` **omits** upstream's `concurrency.queue: max` and its **release test jobs**; its gate requires a green `hyprws CI` push run on the release commit.
 Upstream workflows stay in the tree **untouched and disabled**; [Fork sync](../operations/fork-sync.md) owns the disable step.
