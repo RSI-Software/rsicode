@@ -161,7 +161,8 @@ interface Recording {
 }
 
 const RUN_URL = "https://github.com/RSI-Software/t3code-hyprws/actions/runs/7";
-const CANDIDATE_PUSH = /^([0-9a-f]{40}):refs\/heads\/(?:sync|trial\/[^/]+)\/candidate$/;
+// The candidate pushes hyprws CI runs on, in every trunk since October; a trial replays an old one.
+const CANDIDATE_PUSH = /^([0-9a-f]{40}):refs\/heads\/(?:sync\/candidate|release\/.+)$/;
 
 /** hyprws CI as the fake GitHub runs it: one run per pushed candidate sha. */
 interface CiFake {
@@ -179,6 +180,8 @@ interface CiFake {
   readonly attempt?: number;
   /** The conclusion a `gh run rerun --failed` attempt ends in. */
   readonly rerun?: string;
+  /** Its `merge-tree` job's conclusion; red, the run and its `CI` summary job are red too. */
+  readonly mergeTree?: string;
 }
 
 const exec = (
@@ -191,11 +194,14 @@ const exec = (
   const calls: Array<{ command: string; args: ReadonlyArray<string> }> = [];
   const candidates = new Set(handlers.ci?.known ?? []);
   const log = handlers.ci?.log;
+  const mergeTree = handlers.ci?.mergeTree;
   let conclusion = handlers.ci?.conclusion ?? "success";
   let attempt = handlers.ci?.attempt ?? 1;
   let pending = handlers.ci?.pending ?? 0;
   // Right after a rerun, GitHub still lists the replaced attempt as completed.
   let replaced: string | null = null;
+  const runConclusion = () =>
+    mergeTree === undefined || mergeTree === "success" ? conclusion : "failure";
   const fakeCi = (args: ReadonlyArray<string>): CommandResult => {
     if (args[1] === "rerun") {
       replaced = conclusion;
@@ -211,16 +217,25 @@ const exec = (
           jobs: [
             { name: "Check", conclusion: "success", url: `${RUN_URL}/job/1`, status: "completed" },
             { name: "Test Server 2", conclusion, url: `${RUN_URL}/job/2`, status: "completed" },
-            ...(log === undefined
+            ...(mergeTree === undefined
               ? []
-              : [{ name: "CI", conclusion, url: `${RUN_URL}/job/3`, status: "completed" }]),
+              : [{ name: "merge-tree", conclusion: mergeTree, url: `${RUN_URL}/job/4` }]),
+            ...(log === undefined && mergeTree === undefined
+              ? []
+              : [{ name: "CI", conclusion: runConclusion(), url: `${RUN_URL}/job/3` }]),
           ],
         }),
       );
     if (!candidates.has(args[args.indexOf("--commit") + 1] ?? "")) return ok("[]");
     const done = pending <= 0;
     pending -= 1;
-    const run = { databaseId: 7, attempt, status: "completed", conclusion, url: RUN_URL };
+    const run = {
+      databaseId: 7,
+      attempt,
+      status: "completed",
+      conclusion: runConclusion(),
+      url: RUN_URL,
+    };
     if (replaced !== null) {
       const stale = { ...run, attempt: attempt - 1, conclusion: replaced };
       replaced = null;
@@ -653,6 +668,8 @@ it("leaves the trunk alone and names the red jobs when hyprws CI is red on the c
       assert.strictEqual(report.outcome, "failed");
       assert.strictEqual(report.failure?.step, "ci");
       const tip = report.decision.tip!;
+      // the rebase finished, so the report names its tip; the printed trunk line stays unchanged
+      assert.strictEqual(report.trunk.after, tip);
       assert.strictEqual(
         report.error,
         `hyprws CI failure on candidate ${tip.slice(0, 7)}: Test Server 2 (${RUN_URL})`,
@@ -695,7 +712,7 @@ it.each([
     ci: { known: [sha], conclusion: "failure", rerun: "success", ...row },
   });
   const { value } = capture(() =>
-    candidateCi(recording.runner, NodeOS.tmpdir(), sha, "sync/candidate"),
+    candidateCi(recording.runner, NodeOS.tmpdir(), sha, syncRefs(null)),
   );
   const reruns = recording.calls.filter(({ args }) => args[1] === "rerun");
   assert.strictEqual(reruns.length, row.reruns);
@@ -709,6 +726,29 @@ it.each([
       "--repo",
       "RSI-Software/t3code-hyprws",
     ]);
+});
+
+it.each([
+  { case: "a green run with no counted jobs", run: "success", jobs: [] },
+  {
+    case: "a skipped counted job beside a red merge-tree and summary",
+    run: "failure",
+    jobs: [
+      { name: "Check", conclusion: "success", url: `${RUN_URL}/job/1` },
+      { name: "Test Scripts", conclusion: "skipped", url: `${RUN_URL}/job/5` },
+      { name: "merge-tree", conclusion: "failure", url: `${RUN_URL}/job/4` },
+      { name: "CI", conclusion: "failure", url: `${RUN_URL}/job/3` },
+    ],
+  },
+])("never reads $case as a green trial", ({ run: conclusion, jobs }) => {
+  const sha = "a".repeat(40);
+  const run = { databaseId: 7, attempt: 1, status: "completed", conclusion };
+  const runner: CommandRunner = {
+    run: (_command, args) =>
+      ok(JSON.stringify(args[1] === "view" ? { jobs } : [{ ...run, url: RUN_URL }])),
+  };
+  const { value } = capture(() => candidateCi(runner, NodeOS.tmpdir(), sha, syncRefs("t1")));
+  assert.strictEqual(value.conclusion, "failure");
 });
 
 it("refuses the candidate push when the local fork:ci battery is red", () => {
@@ -993,11 +1033,24 @@ it("pushes the candidate, waits for hyprws CI, then lease-pushes the same sha", 
   );
 });
 
-it("lands a trial on its own branches only, outside Actions, and never reads or writes an issue", () => {
+it("runs a trial's land, fix session, and land again on its own branches and state, filing nothing", () => {
   assert.throws(() => syncRefs("a/b"), /--trial a\/b/);
-  withFixture(CLEAN, (f) => {
+  assert.throws(() => syncRefs(".."), /--trial \.\./);
+  withFixture(SHARED_CONFLICT, (f) => {
     const fork = f.git(["rev-parse", "hyprws"], f.root);
     f.git(["push", "--quiet", "origin", "hyprws:refs/heads/trial/t1/hyprws"], f.root);
+    // A live session stopped on the seam: the trial must leave all of its local state alone.
+    assert.strictEqual(
+      capture(() => run(["v1.0.0"], { runner: exec().runner, root: f.root })).value,
+      1,
+    );
+    const liveState = (): ReadonlyArray<string> => [
+      NodeFS.readFileSync(reportPath(f.root, "v1.0.0"), "utf8"),
+      NodeFS.readFileSync(`${f.worktree}.json`, "utf8"),
+      f.git(["rev-parse", "refs/fork-sync/resolution"], f.root),
+      f.git(["status", "--porcelain"], f.worktree),
+    ];
+    const live = liveState();
     const refs = (): Record<string, string> =>
       Object.fromEntries(
         f
@@ -1006,24 +1059,115 @@ it("lands a trial on its own branches only, outside Actions, and never reads or 
           .map((line) => line.split("\t").toReversed()),
       );
     const before = refs();
+    // A past tag's own fork:ci and merge-tree job judge it against today's upstream: always red.
     const recording = exec({
       gh: () => ok(JSON.stringify([{ number: 9, title: "hyprws sync failed at ci", body: "" }])),
+      vp: (args) => (args[1] === "fork:ci" ? refused("merge-tree") : ok()),
+      ci: { mergeTree: "failure" },
     });
-    const code = capture(() =>
-      run(["v1.0.0", "--trial", "t1"], { runner: recording.runner, root: f.root }),
-    ).value;
-    assert.strictEqual(code, 0);
-    const report = readReport(f.root, "v1.0.0");
+    const trial = (...argv: string[]) =>
+      capture(() =>
+        run(["v1.0.0", ...argv, "--trial", "t1"], { runner: recording.runner, root: f.root }),
+      );
+
+    // The land run stops on the seam outside Actions; its resume keeps the trial.
+    assert.strictEqual(trial("--land").value, 1);
+    const blocked = readReport(f.root, "v1.0.0", "t1");
+    assert.strictEqual(blocked.outcome, "blocked");
+    assert.strictEqual(blocked.trial, "t1");
+    assert.include(blocked.decision.resume, "vp run fork:sync v1.0.0 --trial t1");
+    assert.deepStrictEqual(liveState(), live);
+
+    // The fix is a session on the trial trunk; it hands off to the trial's resolution.
+    const trialWorktree = NodePath.join(f.root, ".t3/fork-sync/trial/t1/worktree");
+    const clash = (cwd: string, content: string): void => {
+      NodeFS.writeFileSync(NodePath.join(cwd, "clash.txt"), content);
+      f.git(["add", "clash.txt"], cwd);
+      f.git(["commit", "--quiet", "-m", `${content.trim()} clash`], cwd);
+    };
+    resolveShared({ ...f, worktree: trialWorktree });
+    assert.strictEqual(trial().value, 0);
+    clash(trialWorktree, "tip\n");
+    assert.strictEqual(trial().value, 0);
+    const rebased = readReport(f.root, "v1.0.0", "t1");
+    assert.strictEqual(rebased.outcome, "rebased");
+    assert.isFalse(rebased.land);
+    assert.include(
+      rebased.decision.resume,
+      "refs/fork-sync/trial/t1/resolution:refs/heads/trial/t1/resolution",
+    );
+    f.git(
+      [
+        "push",
+        "--quiet",
+        "origin",
+        "refs/fork-sync/trial/t1/resolution:refs/heads/trial/t1/resolution",
+      ],
+      f.root,
+    );
+    const handedOff = f.git(["rev-parse", "refs/fork-sync/trial/t1/resolution"], f.root);
+
+    // The trial trunk moves; the land run again, in the same checkout, starts from that marker
+    // and stops carrying the new trunk commit onto its tip.
+    clash(f.root, "trunk\n");
+    f.git(["push", "--quiet", "origin", "HEAD:refs/heads/trial/t1/hyprws"], f.root);
+    const moved = f.git(["rev-parse", "HEAD"], f.root);
+    f.git(["reset", "--quiet", "--hard", fork], f.root);
+    const carry = trial("--land");
+    assert.strictEqual(carry.value, 1);
+    assert.match(carry.output, /starting from marker/);
+    const carried = readReport(f.root, "v1.0.0", "t1");
+    assert.strictEqual(carried.failure?.step, "carry");
+    assert.include(carried.decision.resume, "vp run fork:sync v1.0.0 --land --trial t1");
+
+    // A land retry keeps the staged resolution; a refused push prints a land retry.
+    NodeFS.writeFileSync(NodePath.join(trialWorktree, "clash.txt"), "resolved\n");
+    f.git(["add", "clash.txt"], trialWorktree);
+    const refusing: CommandRunner = {
+      run: (command, args, spec) =>
+        isLeasePush({ command, args })
+          ? refused("! [rejected] (stale info)\n")
+          : recording.runner.run(command, args, spec),
+    };
+    assert.strictEqual(
+      capture(() => run(["v1.0.0", "--land", "--trial", "t1"], { runner: refusing, root: f.root }))
+        .value,
+      1,
+    );
+    const refusedPush = readReport(f.root, "v1.0.0", "t1");
+    assert.strictEqual(refusedPush.failure?.step, "push");
+    assert.strictEqual(refusedPush.decision.resume, "vp run fork:sync v1.0.0 --land --trial t1");
+
+    const landed = trial("--land");
+    assert.strictEqual(landed.value, 0);
+    const report = readReport(f.root, "v1.0.0", "t1");
     const tip = report.trunk.after!;
     assert.strictEqual(report.outcome, "applied");
-    assert.strictEqual(report.trial, "t1");
-    assert.strictEqual(report.lease.expectedOld, fork);
-    assert.strictEqual(report.ci?.conclusion, "success");
+    assert.strictEqual(report.lease.expectedOld, moved);
+    assert.strictEqual(f.git(["show", `${tip}:clash.txt`], f.root), "resolved");
+    // Candidate CI judges the trial; merge-tree and the summary it reds are named, not counted.
+    assert.isFalse(recording.calls.some(({ args }) => args[1] === "fork:ci"));
+    assert.deepStrictEqual(report.ci, {
+      run: RUN_URL,
+      conclusion: "success",
+      jobs: [
+        { name: "Check", conclusion: "success", url: `${RUN_URL}/job/1` },
+        { name: "Test Server 2", conclusion: "success", url: `${RUN_URL}/job/2` },
+      ],
+      uncounted: [
+        { name: "merge-tree", conclusion: "failure", url: `${RUN_URL}/job/4` },
+        { name: "CI", conclusion: "failure", url: `${RUN_URL}/job/3` },
+      ],
+    });
+    assert.match(landed.output, /Not counted in a trial: ❌ merge-tree, ❌ CI/);
+    // The candidate sits under `release/**`, which an old trunk's hyprws CI already runs on push.
     assert.deepStrictEqual(refs(), {
       ...before,
       "refs/heads/trial/t1/hyprws": tip,
-      "refs/heads/trial/t1/candidate": tip,
+      "refs/heads/release/trial/t1/candidate": tip,
+      "refs/heads/trial/t1/resolution": handedOff,
     });
+    assert.deepStrictEqual(liveState(), live);
     assert.strictEqual(f.git(["rev-parse", "hyprws"], f.root), fork);
     assert.isTrue(
       recording.calls
@@ -2813,7 +2957,7 @@ it("starts the sync rebase interactive with autosquash and the fixup-placing seq
         });
       },
     };
-    const outcome = rebaseOnto(runner, f.root, target, oldSha, null);
+    const outcome = rebaseOnto(runner, f.root, syncRefs(null), target, oldSha, null);
     assert.strictEqual(outcome.status, "applied");
     const initial = seen[0];
     assert.notStrictEqual(initial, undefined);
@@ -2831,6 +2975,7 @@ it("folds a squash-landed fixup into its owner, keeping its link above the trail
     const outcome = rebaseOnto(
       realRunner,
       f.root,
+      syncRefs(null),
       target,
       f.git(["rev-parse", "hyprws"], f.root),
       null,
@@ -2881,7 +3026,10 @@ it("refuses a rebased tip that drops a squash landing's pull request link", () =
     const dropped = f.git(["rev-parse", "HEAD"], f.root);
     assert.throws(() => refuseDroppedLinks(f.root, target, oldSha, dropped), /t3code-hyprws#1600/);
     // The rebase that keeps the link passes the same guard.
-    assert.strictEqual(rebaseOnto(realRunner, f.root, target, oldSha, null).status, "applied");
+    assert.strictEqual(
+      rebaseOnto(realRunner, f.root, syncRefs(null), target, oldSha, null).status,
+      "applied",
+    );
   }, "fixup! feat(fork): owned change (#1600)");
 });
 
