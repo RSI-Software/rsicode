@@ -9,7 +9,7 @@ import {
   AuthOrchestrationOperateScope,
   type CollaboratorAccessFork,
   type EnvironmentId,
-  isCollaboratorGrantFork,
+  isCollaboratorSessionFork,
   WS_METHODS,
 } from "@t3tools/contracts";
 import { msg } from "gt-react";
@@ -72,7 +72,7 @@ export const permitSharedUploadFork = (job: {
 const useHostSessionFork = (environmentId: EnvironmentId) =>
   useAtomValue(
     environmentSession.sessionStateValueAtom(environmentId),
-    (session) => session !== null && !isCollaboratorGrantFork(session.permissions),
+    (session) => session !== null && !isCollaboratorSessionFork(session),
   );
 
 /**
@@ -81,7 +81,7 @@ const useHostSessionFork = (environmentId: EnvironmentId) =>
  */
 export const useCollaboratorSessionFork = (environmentId: EnvironmentId) => {
   const session = useAtomValue(environmentSession.sessionStateValueAtom(environmentId), (value) =>
-    value === null ? null : isCollaboratorGrantFork(value.permissions),
+    value === null ? null : isCollaboratorSessionFork(value),
   );
   const sharedCopy = useAtomValue(
     environmentSnapshotAtom(environmentId),

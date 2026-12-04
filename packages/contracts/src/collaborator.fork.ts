@@ -4,7 +4,7 @@ import {
   AuthAccessWriteScope,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
-  type AuthEnvironmentScope,
+  type AuthSessionState,
 } from "./auth.ts";
 import { AssistantCitation } from "./assistantCitations.ts";
 import {
@@ -26,12 +26,13 @@ export const COLLABORATOR_SCOPES = [AuthOrchestrationReadScope, AuthOrchestratio
 /** Sharing or widening a share hands that grant out, so the sharer must hold it, as for a pairing link. */
 export const COLLABORATOR_SHARE_SCOPES = [AuthAccessWriteScope, ...COLLABORATOR_SCOPES];
 
-/** A session holding exactly the collaborator grant: narrow by design, not a pre-scope leftover. */
-export const isCollaboratorGrantFork = (
-  permissions: ReadonlyArray<AuthEnvironmentScope> | undefined,
-) =>
-  permissions?.length === COLLABORATOR_SCOPES.length &&
-  COLLABORATOR_SCOPES.every((scope) => permissions.includes(scope));
+/**
+ * A share link's session, as its server says; a pairing with the same scopes is not one. A server
+ * too old to say leaves every session the host's, and still refuses a collaborator host actions.
+ */
+export const isCollaboratorSessionFork = (
+  session: Pick<AuthSessionState, "collaboratorFork"> | null | undefined,
+) => session?.collaboratorFork === true;
 
 // A letter or digit keeps every name a distinct identity once punctuation folds away.
 export const CollaboratorNameFork = TrimmedNonEmptyString.check(Schema.isPattern(/[\p{L}\p{N}]/u));

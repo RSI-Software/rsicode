@@ -323,21 +323,35 @@ describe("forking a colleague's thread", () => {
       environmentId: EnvironmentId.make(environmentId),
       archivedAt,
     });
-    const grant = (...permissions: AuthEnvironmentScope[]) => ({
+    const grant = (
+      ...permissions: AuthEnvironmentScope[]
+    ): {
+      authenticated: boolean;
+      permissions: AuthEnvironmentScope[];
+      collaboratorFork?: true;
+    } => ({
       authenticated: true,
       permissions,
     });
     const destinations = forkDestinationsFork(
-      [at("laptop"), at("laptop", "2026-11-27T00:00:00.000Z"), at("reader"), at("logan")],
+      [
+        at("laptop"),
+        at("laptop", "2026-11-27T00:00:00.000Z"),
+        at("reader"),
+        at("logan"),
+        at("desk"),
+      ],
       new Map([
         [
           EnvironmentId.make("laptop"),
           grant("orchestration:read", "orchestration:operate", "access:read"),
         ],
         [EnvironmentId.make("reader"), grant("orchestration:read")],
-        [EnvironmentId.make("logan"), grant(...COLLABORATOR_SCOPES)],
+        [EnvironmentId.make("logan"), { ...grant(...COLLABORATOR_SCOPES), collaboratorFork: true }],
+        // A pairing with the share link's scopes is still my machine: only the server's flag marks a guest.
+        [EnvironmentId.make("desk"), grant(...COLLABORATOR_SCOPES)],
       ]),
     );
-    expect(destinations).toEqual([at("laptop")]);
+    expect(destinations).toEqual([at("laptop"), at("desk")]);
   });
 });
