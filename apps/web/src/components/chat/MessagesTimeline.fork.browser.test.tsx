@@ -80,5 +80,5 @@ it("shows a sent mention's GitHub picture, and initials for someone with no logi
     ),
   );
   expect(chip("@Kim")?.querySelector("img")).toBeNull();
-  expect(chip("@Kim")?.textContent).toContain("K");
+  expect(chip("@Kim")?.querySelector("span[aria-hidden]")?.textContent).toBe("K");
 });
