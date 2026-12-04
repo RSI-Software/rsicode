@@ -36,6 +36,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, ManagedPolicy.laye
           `{
           // Legacy settings still accept comments and trailing commas.
           "terminalSessionMode": "zmux",
+          "followExternalWorkspaceSymlinks": true,
+          "keepAwakeWhileAgentsWork": false,
           "responseStreamingMode": "token",
           "projectSettingsOverrides": {
             "project-a": { "responseStreamingMode": "token", "addedByNewerServer": 3 },
@@ -44,6 +46,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, ManagedPolicy.laye
         );
         const settings = yield* serverSettings.getSettings;
         assert.strictEqual(settings.responseStreamingMode, "paragraph");
+        assert.strictEqual(settings.keepAwakeWhileAgentsWork, false);
+        assert.ok(!("followExternalWorkspaceSymlinks" in settings));
         const projectId = ProjectId.make("project-a");
         yield* serverSettings.updateSettings({
           projectSettingsOverrides: {
