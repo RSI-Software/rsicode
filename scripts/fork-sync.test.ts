@@ -26,6 +26,7 @@ import {
   renderReport,
   reportPath,
   run,
+  syncRefs,
   type ForkSyncReport,
 } from "./fork-sync.ts";
 import { runCommand, type CommandResult } from "./lib/fork-command.ts";
@@ -160,7 +161,7 @@ interface Recording {
 }
 
 const RUN_URL = "https://github.com/RSI-Software/t3code-hyprws/actions/runs/7";
-const CANDIDATE_PUSH = /^([0-9a-f]{40}):refs\/heads\/sync\/candidate$/;
+const CANDIDATE_PUSH = /^([0-9a-f]{40}):refs\/heads\/(?:sync|trial\/[^/]+)\/candidate$/;
 
 /** hyprws CI as the fake GitHub runs it: one run per pushed candidate sha. */
 interface CiFake {
@@ -693,7 +694,9 @@ it.each([
   const recording = exec({
     ci: { known: [sha], conclusion: "failure", rerun: "success", ...row },
   });
-  const { value } = capture(() => candidateCi(recording.runner, NodeOS.tmpdir(), sha));
+  const { value } = capture(() =>
+    candidateCi(recording.runner, NodeOS.tmpdir(), sha, "sync/candidate"),
+  );
   const reruns = recording.calls.filter(({ args }) => args[1] === "rerun");
   assert.strictEqual(reruns.length, row.reruns);
   assert.strictEqual(value.conclusion, row.reruns === 0 ? "failure" : "success");
@@ -988,6 +991,46 @@ it("pushes the candidate, waits for hyprws CI, then lease-pushes the same sha", 
       );
     },
   );
+});
+
+it("lands a trial on its own branches only, outside Actions, and never reads or writes an issue", () => {
+  assert.throws(() => syncRefs("a/b"), /--trial a\/b/);
+  withFixture(CLEAN, (f) => {
+    const fork = f.git(["rev-parse", "hyprws"], f.root);
+    f.git(["push", "--quiet", "origin", "hyprws:refs/heads/trial/t1/hyprws"], f.root);
+    const refs = (): Record<string, string> =>
+      Object.fromEntries(
+        f
+          .git(["ls-remote", "origin"], f.root)
+          .split("\n")
+          .map((line) => line.split("\t").toReversed()),
+      );
+    const before = refs();
+    const recording = exec({
+      gh: () => ok(JSON.stringify([{ number: 9, title: "hyprws sync failed at ci", body: "" }])),
+    });
+    const code = capture(() =>
+      run(["v1.0.0", "--trial", "t1"], { runner: recording.runner, root: f.root }),
+    ).value;
+    assert.strictEqual(code, 0);
+    const report = readReport(f.root, "v1.0.0");
+    const tip = report.trunk.after!;
+    assert.strictEqual(report.outcome, "applied");
+    assert.strictEqual(report.trial, "t1");
+    assert.strictEqual(report.lease.expectedOld, fork);
+    assert.strictEqual(report.ci?.conclusion, "success");
+    assert.deepStrictEqual(refs(), {
+      ...before,
+      "refs/heads/trial/t1/hyprws": tip,
+      "refs/heads/trial/t1/candidate": tip,
+    });
+    assert.strictEqual(f.git(["rev-parse", "hyprws"], f.root), fork);
+    assert.isTrue(
+      recording.calls
+        .filter(({ command }) => command === "gh")
+        .every(({ args }) => args[0] === "run"),
+    );
+  });
 });
 
 it("keeps the green tip on a refused push, and a rerun on the same lease publishes it", () => {

@@ -3,8 +3,8 @@
 
 // `fork:sync [<tag>]` rebases the fork onto one upstream release tag in the kept sync worktree and
 // hands the tip on as a `sync/resolution` marker; rerunning the same command is always the next move.
-// `fork:sync --land` (sync workflow only) moves the trunk only to a sha hyprws CI passed, by lease
-// push, and files or closes one issue per failing step. `.t3/fork-sync/<tag>.json` is the authority.
+// `fork:sync --land` (sync workflow only) lease-pushes the trunk to a sha hyprws CI passed and files
+// or closes one issue per failing step; `--trial <name>` lands on `trial/<name>/…` and files nothing.
 
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -115,6 +115,33 @@ const FAILURE_TITLE_PHRASE = '"hyprws sync failed" in:title';
 /** hyprws-stable.yml files this after each stable cut; only a landing closes it. */
 const REFOLD_TITLE_PHRASE = '"hyprws refold" in:title';
 const REPORT_SCHEMA = "fork.sync-report.v3";
+
+/** The branches a run reads and pushes. */
+interface SyncRefs {
+  readonly trunk: string;
+  readonly candidate: string;
+  readonly resolution: string;
+}
+
+/**
+ * `--trial <name>` swaps every branch for `trial/<name>/…`, outside `sync/*` and
+ * the trunk, and the run files, edits, and closes no issue.
+ */
+export const syncRefs = (trial: string | null): SyncRefs => {
+  if (trial === null)
+    return {
+      trunk: HYPRWS_BRANCH,
+      candidate: SYNC_CANDIDATE_BRANCH,
+      resolution: SYNC_RESOLUTION_BRANCH,
+    };
+  if (!/^[\w.-]+$/.test(trial)) throw new Error(`--trial ${trial}: use letters, digits, . _ -`);
+  const prefix = `trial/${trial}`;
+  return {
+    trunk: `${prefix}/hyprws`,
+    candidate: `${prefix}/candidate`,
+    resolution: `${prefix}/resolution`,
+  };
+};
 
 /** Stable per step and target, so a rerun refreshes the issue without renaming it. */
 const syncIssueTitle = (outcome: "blocked" | "failed", step: string, key: string): string =>
@@ -234,6 +261,8 @@ export const ForkSyncReport = Schema.Struct({
   /** `rebased` ends a session; only a land run reaches `applied`. */
   outcome: Schema.Literals(["applied", "already-applied", "rebased", "blocked", "failed"]),
   land: Schema.Boolean,
+  /** The `--trial` name: a land run on `trial/<name>/…` branches that files no issue. */
+  trial: Schema.optionalKey(Schema.String),
   startedAt: Schema.String,
   finishedAt: Schema.String,
   repository: Schema.String,
@@ -548,20 +577,26 @@ const dropWorktree = (runner: CommandRunner, root: string): void => {
  * not start from a replaced trunk. Where checked out, `reset --keep` moves that tree too, only when
  * its tracked files are clean. Anything else keeps the branch and says why; this never fails the run.
  */
-const followTrunk = (runner: CommandRunner, root: string, old: string, next: string): void => {
+const followTrunk = (
+  runner: CommandRunner,
+  root: string,
+  trunk: string,
+  old: string,
+  next: string,
+): void => {
   const keep = (why: string): void => {
-    process.stdout.write(`sync: local ${HYPRWS_BRANCH} kept at ${why}; reset it to ${next}\n`);
+    process.stdout.write(`sync: local ${trunk} kept at ${why}; reset it to ${next}\n`);
   };
-  const local = gitResult(runner, root, ["rev-parse", "--verify", `refs/heads/${HYPRWS_BRANCH}`]);
+  const local = gitResult(runner, root, ["rev-parse", "--verify", `refs/heads/${trunk}`]);
   if (local.status !== 0) return;
   if (local.stdout.trim() !== old) return keep(`${local.stdout.trim()}, not the lease`);
   const checkout = git(runner, root, ["worktree", "list", "--porcelain"])
     .split("\n\n")
     .map((block) => block.split("\n"))
-    .find((block) => block.includes(`branch refs/heads/${HYPRWS_BRANCH}`))?.[0]
+    .find((block) => block.includes(`branch refs/heads/${trunk}`))?.[0]
     ?.slice("worktree ".length);
   if (checkout === undefined) {
-    gitAllow(runner, root, ["update-ref", `refs/heads/${HYPRWS_BRANCH}`, next, old]);
+    gitAllow(runner, root, ["update-ref", `refs/heads/${trunk}`, next, old]);
     return;
   }
   const status = gitResult(runner, checkout, ["status", "--porcelain", "--untracked-files=no"]);
@@ -1314,8 +1349,13 @@ interface CiRun {
   readonly url: string;
 }
 
-/** The newest hyprws CI push run on the candidate branch at `sha`, if any. */
-const latestCiRun = (runner: CommandRunner, root: string, sha: string): CiRun | null =>
+/** The newest hyprws CI push run on the candidate `branch` at `sha`, if any. */
+const latestCiRun = (
+  runner: CommandRunner,
+  root: string,
+  sha: string,
+  branch: string,
+): CiRun | null =>
   (
     JSON.parse(
       runRequire(
@@ -1329,7 +1369,7 @@ const latestCiRun = (runner: CommandRunner, root: string, sha: string): CiRun | 
           "--workflow",
           CI_WORKFLOW,
           "--branch",
-          SYNC_CANDIDATE_BRANCH,
+          branch,
           "--commit",
           sha,
           "--event",
@@ -1424,17 +1464,22 @@ const localForkCi = (runner: CommandRunner, root: string, sha: string): string |
  * the candidate branch. Polls until the run completes; one that never starts or ends is not green.
  * A run red only on a known flake is rerun once, and the poll waits out that attempt.
  */
-export const candidateCi = (runner: CommandRunner, root: string, sha: string): CandidateCi => {
-  let latest = latestCiRun(runner, root, sha);
+export const candidateCi = (
+  runner: CommandRunner,
+  root: string,
+  sha: string,
+  branch: string,
+): CandidateCi => {
+  let latest = latestCiRun(runner, root, sha, branch);
   if (latest === null) {
     const refused = localForkCi(runner, root, sha);
     if (refused !== null) return { run: "", conclusion: refused, jobs: [] };
-    const ref = `refs/heads/${SYNC_CANDIDATE_BRANCH}`;
+    const ref = `refs/heads/${branch}`;
     // A retry after a push that started no run would push an unchanged ref,
     // which GitHub records as no event; recreate the branch so it fires one.
     if (git(runner, root, ["ls-remote", "origin", ref]).startsWith(sha))
       git(runner, root, ["push", "origin", "--delete", ref]);
-    process.stdout.write(`sync: pushing ${sha.slice(0, 7)} to ${SYNC_CANDIDATE_BRANCH}\n`);
+    process.stdout.write(`sync: pushing ${sha.slice(0, 7)} to ${branch}\n`);
     git(runner, root, ["push", "--force", "origin", `${sha}:${ref}`]);
   }
   const started = performance.now();
@@ -1462,7 +1507,7 @@ export const candidateCi = (runner: CommandRunner, root: string, sha: string): C
         `sync: waiting on hyprws CI for ${sha.slice(0, 7)}${latest === null ? "" : ` (${latest.url})`}\n`,
       );
     runner.run("sleep", [String(CI_POLL_SECONDS)], { cwd: root });
-    latest = latestCiRun(runner, root, sha);
+    latest = latestCiRun(runner, root, sha, branch);
   }
 };
 
@@ -1970,9 +2015,9 @@ export const renderReport = (report: ForkSyncReport): string => {
     failed: "❌ failed",
   }[report.outcome];
   const rows = [
-    `Run: ${head}${report.land ? " (land)" : ""} — ${report.target.tag}@${report.target.sha.slice(0, 7)}`,
+    `Run: ${head}${report.trial !== undefined ? ` (trial ${report.trial})` : report.land ? " (land)" : ""} — ${report.target.tag}@${report.target.sha.slice(0, 7)}`,
     `Trunk: ${report.trunk.before.slice(0, 7)} → ${report.trunk.after === null ? "unchanged" : report.trunk.after.slice(0, 7)}`,
-    `Lease: origin/${HYPRWS_BRANCH} at ${report.lease.expectedOld.slice(0, 7)}`,
+    `Lease: origin/${syncRefs(report.trial ?? null).trunk} at ${report.lease.expectedOld.slice(0, 7)}`,
     ...(report.marker === null
       ? []
       : [
@@ -2040,7 +2085,7 @@ export interface RunOptions {
   readonly now?: () => Date;
 }
 
-const USAGE = "usage: vp run fork:sync [<tag>] [--refold | --land]";
+const USAGE = "usage: vp run fork:sync [<tag>] [--refold | --land | --trial <name>]";
 
 /** A tree-equal rewrite of `lease`: a fold of a stack the trunk already carries. */
 const isRefold = (runner: CommandRunner, root: string, tip: string, lease: string): boolean =>
@@ -2049,7 +2094,8 @@ const isRefold = (runner: CommandRunner, root: string, tip: string, lease: strin
     git(runner, root, ["rev-parse", `${lease}^{tree}`]);
 
 /** The session's hand-off of the marker it wrote. */
-const HANDOFF = `git push --force origin ${RESOLUTION_REF}:refs/heads/${SYNC_RESOLUTION_BRANCH}`;
+const handoff = (refs: SyncRefs): string =>
+  `git push --force origin ${RESOLUTION_REF}:refs/heads/${refs.resolution}`;
 
 /**
  * The fetched marker when it can start this run: same tag, a lease still in
@@ -2063,6 +2109,7 @@ const usableMarker = (
   marker: Marker | null,
   target: ReleaseTag,
   trunk: string,
+  trunkBranch: string,
 ): Marker | null => {
   if (marker === null) return null;
   const stack = (): ReadonlySet<string> =>
@@ -2072,7 +2119,7 @@ const usableMarker = (
     marker.tag !== target.tag
       ? `it targets ${marker.tag}`
       : !isAncestor(runner, root, marker.lease, trunk)
-        ? `its lease ${marker.lease.slice(0, 7)} is not in origin/${HYPRWS_BRANCH}`
+        ? `its lease ${marker.lease.slice(0, 7)} is not in origin/${trunkBranch}`
         : tree(marker.commit) !== tree(marker.lease)
           ? "its tree is not its lease's, so its push ran workflow files the trunk never carried"
           : !isAncestor(runner, root, target.sha, marker.tip)
@@ -2090,19 +2137,28 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
   const now = options.now ?? (() => new Date());
   const startedAt = now();
   let parsed;
+  let refs: SyncRefs;
   try {
-    parsed = parseArgs(argv, { positionals: { min: 0, max: 1 }, flags: ["--land", "--refold"] });
+    parsed = parseArgs(argv, {
+      positionals: { min: 0, max: 1 },
+      flags: ["--land", "--refold"],
+      values: ["--trial"],
+    });
+    refs = syncRefs(parsed.values.get("--trial") ?? null);
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n${USAGE}\n`);
     return 1;
   }
-  const land = parsed.flags.has("--land");
+  const trial = parsed.values.get("--trial");
+  // A trial is a land run on its own branches; only the real one touches issues.
+  const land = parsed.flags.has("--land") || trial !== undefined;
+  const files = land && trial === undefined;
   const refoldFlag = parsed.flags.has("--refold");
   if (land && refoldFlag) {
     process.stderr.write(`--refold is a session flag; the land run reads the marker\n${USAGE}\n`);
     return 1;
   }
-  if (land && process.env.GITHUB_ACTIONS !== "true") {
+  if (files && process.env.GITHUB_ACTIONS !== "true") {
     process.stderr.write(
       "fork:sync --land runs only in the hyprws upstream sync workflow; a session rebases and hands off the marker\n",
     );
@@ -2166,9 +2222,9 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
       "--force",
       "upstream",
     ]);
-    git(runner, root, ["fetch", "origin", HYPRWS_BRANCH]);
-    const expectedOld = git(runner, root, ["rev-parse", `origin/${HYPRWS_BRANCH}`]);
-    const fetched = fetchMarker(runner, root);
+    git(runner, root, ["fetch", "origin", `+${refs.trunk}:refs/remotes/origin/${refs.trunk}`]);
+    const expectedOld = git(runner, root, ["rev-parse", `origin/${refs.trunk}`]);
+    const fetched = fetchMarker(runner, root, refs.resolution);
     const mergeBase = (tip: string): string =>
       git(runner, root, ["merge-base", "upstream/main", tip]);
 
@@ -2201,7 +2257,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
     const target =
       keptTarget ??
       (markerTarget !== undefined &&
-      usableMarker(runner, root, fetched, markerTarget, expectedOld) !== null
+      usableMarker(runner, root, fetched, markerTarget, expectedOld, refs.trunk) !== null
         ? markerTarget
         : resolveTarget(candidates, explicit));
     resolved = target;
@@ -2210,6 +2266,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
       schema: REPORT_SCHEMA,
       outcome: "failed",
       land,
+      ...(trial === undefined ? {} : { trial }),
       startedAt: startedAt.toISOString(),
       finishedAt: now().toISOString(),
       repository: FORK_REPOSITORY,
@@ -2236,7 +2293,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
     const publish = (report: ForkSyncReport): number => {
       writeReport(root, report);
       process.stdout.write(`${renderReport(report)}\n`);
-      if (!land) return 1;
+      if (!files) return 1;
       const published = publishAttention(runner, root, report);
       const path = writeReport(root, published);
       const stop = published.blocked ?? published.failure;
@@ -2274,7 +2331,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
       resolvedSha: string,
       landed: boolean,
     ): { readonly closed: ReadonlyArray<BlockClosure>; readonly error: string | null } => {
-      if (!land) return { closed: [], error: null };
+      if (!files) return { closed: [], error: null };
       let closed: ReadonlyArray<BlockClosure> = [];
       let failure: string | null = null;
       try {
@@ -2295,7 +2352,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
       };
     };
 
-    const marker = usableMarker(runner, root, fetched, target, expectedOld);
+    const marker = usableMarker(runner, root, fetched, target, expectedOld, refs.trunk);
     // A fold rewrites an applied tag's stack without changing its tree; it still lands.
     const refold = land
       ? marker !== null && marker.todo === null && isRefold(runner, root, marker.tip, marker.lease)
@@ -2315,7 +2372,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
         }),
       );
     }
-    if (land) {
+    if (files) {
       status = startStatus(target.tag, marker?.commit ?? null);
       status({ kind: marker === null ? "rebasing" : "adopting" });
     }
@@ -2364,7 +2421,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
             resume: [
               `git -C ${worktree} add -- ${manualPaths.map((path) => `"${path}"`).join(" ")}`,
               `vp run fork:sync ${target.tag}`,
-              ...(land ? [] : [`# or hand off the partial: ${HANDOFF}`]),
+              ...(land ? [] : [`# or hand off the partial: ${handoff(refs)}`]),
             ].join("\n"),
           },
           blocked: blockedStop(blockingSha),
@@ -2446,7 +2503,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
             paths: [],
             resume: [
               `# commit tip work in ${worktree} and rerun once; then hand off:`,
-              HANDOFF,
+              handoff(refs),
             ].join("\n"),
           },
         }),
@@ -2456,7 +2513,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
     // ci — hyprws CI on the candidate sha is the one gate before the trunk moves
     step = "ci";
     status?.({ kind: "ci", candidate: newSha });
-    const ci = candidateCi(runner, root, newSha);
+    const ci = candidateCi(runner, root, newSha, refs.candidate);
     if (ci.conclusion !== "success") {
       const red = redJobs(ci.jobs).map((job) => job.name);
       return fail({
@@ -2487,8 +2544,8 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
     const pushed = gitResult(runner, root, [
       "push",
       "origin",
-      `${newSha}:${HYPRWS_BRANCH}`,
-      `--force-with-lease=${HYPRWS_BRANCH}:${expectedOld}`,
+      `${newSha}:${refs.trunk}`,
+      `--force-with-lease=${refs.trunk}:${expectedOld}`,
     ]);
     if (pushed.status !== 0 || pushed.error !== undefined)
       return fail({
@@ -2504,13 +2561,13 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
         error: `push refused: ${pushed.stderr.trim() || pushed.error?.message || "unknown"}`,
       });
     dropWorktree(runner, root);
-    followTrunk(runner, root, expectedOld, newSha);
+    followTrunk(runner, root, refs.trunk, expectedOld, newSha);
 
     status?.({ kind: "landed", sha: newSha });
     const close = closeStaleBlocks(newSha, true);
     const refused = [
       close.error,
-      fileDecisions(runner, root, target.tag, newSha, finished.decisions),
+      files ? fileDecisions(runner, root, target.tag, newSha, finished.decisions) : null,
     ]
       .filter((error) => error !== null)
       .join("; ");
@@ -2521,7 +2578,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
         conflicts: [...rebase.recorded],
         ci,
         marker: markerReport(finished),
-        push: { pushed: true, detail: `${newSha.slice(0, 7)} → origin/${HYPRWS_BRANCH}` },
+        push: { pushed: true, detail: `${newSha.slice(0, 7)} → origin/${refs.trunk}` },
         closedBlocks: [...close.closed],
         ...(refused === "" ? {} : { error: refused }),
       }),
@@ -2539,6 +2596,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
         schema: REPORT_SCHEMA,
         outcome: "failed",
         land,
+        ...(trial === undefined ? {} : { trial }),
         startedAt: startedAt.toISOString(),
         finishedAt: now().toISOString(),
         repository: FORK_REPOSITORY,
@@ -2563,7 +2621,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
         push: { pushed: false, detail: "" },
         error: message,
       };
-      if (!land) {
+      if (!files) {
         if (tag === "") return 1;
         return finish(report);
       }
