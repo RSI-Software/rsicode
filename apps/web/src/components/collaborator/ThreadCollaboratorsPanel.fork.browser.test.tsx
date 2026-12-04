@@ -3,10 +3,9 @@ import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
-import { unshareThreadCommand } from "./colleagueShare.fork";
 import { ThreadCollaboratorsPanelFork } from "./ThreadCollaboratorsPanel.fork";
 
-const state = vi.hoisted(() => ({ calls: [] as Array<{ command: unknown; call: unknown }> }));
+const state = vi.hoisted(() => ({ stops: [] as Array<unknown> }));
 
 vi.mock(import("@effect/atom-react"), async (original) => ({
   ...(await original()),
@@ -32,12 +31,12 @@ vi.mock(import("./PersonAvatar.fork"), async (original) => ({
   PersonAvatarFork: (() => null) as never,
   usePersonGitHubLoginFork: () => () => undefined,
 }));
-vi.mock(import("~/state/use-atom-command"), async (original) => ({
+vi.mock(import("./colleagueShare.fork"), async (original) => ({
   ...(await original()),
-  useAtomCommand: ((command: unknown) => async (call: unknown) => {
-    state.calls.push({ command, call });
-    return { _tag: "Success", value: undefined };
-  }) as never,
+  toggleColleagueShareFork: async (...args: Array<unknown>) => {
+    state.stops.push(args);
+    return true;
+  },
 }));
 
 it("the Collaborators panel names each person's access and stops sharing in one click", async () => {
@@ -55,10 +54,7 @@ it("the Collaborators panel names each person's access and stops sharing in one 
     .element(page.getByRole("combobox", { name: "Sam's access" }))
     .toHaveTextContent("Can send");
   await page.getByRole("button", { name: "Stop sharing with Sam" }).click();
-  expect(state.calls).toEqual([
-    {
-      command: unshareThreadCommand,
-      call: expect.objectContaining({ input: { threadId, subject: "sam" } }),
-    },
+  expect(state.stops).toEqual([
+    [expect.objectContaining({ threadId }), { subject: "sam", name: "Sam", shared: true }],
   ]);
 });

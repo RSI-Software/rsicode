@@ -269,7 +269,7 @@ export async function shareMentionedColleaguesFork(
 }
 
 /** Shares with an unshared colleague, or stops sharing with a shared one, and says which. */
-async function toggleColleagueShareFork(
+export async function toggleColleagueShareFork(
   threadRef: ScopedThreadRef,
   target: ColleagueShareTargetFork,
 ): Promise<boolean> {

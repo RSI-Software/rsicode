@@ -8,7 +8,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { ACCESS, setAccessCommand } from "./collaboratorAccess.fork";
-import { unshareThreadCommand } from "./colleagueShare.fork";
+import { toggleColleagueShareFork } from "./colleagueShare.fork";
 
 export function CollaboratorAccessControlsFork({
   threadRef,
@@ -28,7 +28,6 @@ export function CollaboratorAccessControlsFork({
   const gt = useGT();
   const messages = useMessages();
   const setAccess = useAtomCommand(setAccessCommand);
-  const unshare = useAtomCommand(unshareThreadCommand);
   const [busy, setBusy] = useState(false);
   const { environmentId, threadId } = threadRef;
   const { subject, name } = collaborator;
@@ -41,9 +40,9 @@ export function CollaboratorAccessControlsFork({
 
   const stopSharing = async () => {
     setBusy(true);
-    const result = await unshare({ environmentId, input: { threadId, subject } });
+    const stopped = await toggleColleagueShareFork(threadRef, { subject, name, shared: true });
     setBusy(false);
-    if (result._tag === "Success") onStopped?.();
+    if (stopped) onStopped?.();
   };
 
   return (
@@ -55,7 +54,7 @@ export function CollaboratorAccessControlsFork({
           if (next === "send" || next === "approve") void changeAccess(next);
         }}
       >
-        <SelectTrigger size="xs" aria-label={gt`${{ name }}'s access`} className="w-auto">
+        <SelectTrigger size="xs" aria-label={gt`${{ name }}'s access`} className="w-auto min-w-0">
           <SelectValue>
             {(selected: CollaboratorAccessFork) => messages(ACCESS[selected].label)}
           </SelectValue>
