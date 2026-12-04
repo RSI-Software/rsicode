@@ -108,7 +108,7 @@ export const resolveForkOwnedTree = (
 
 /**
  * Flags mirror the sync rebase's configuration (scripts/fork-sync.ts
- * REBASE_CONFIG), which explains each, except rerere: a fold moves commits to
+ * rebaseConfig), which explains each, except rerere: a fold moves commits to
  * new positions, where a recorded postimage is stale, so rerere stays off even
  * when the checkout enables it.
  */
