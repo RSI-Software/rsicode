@@ -115,7 +115,7 @@ it("a plan Fork-Domain field folds a mixed line and moves a lone commit", () => 
   assert.strictEqual(trailers(blocks[0]).domain, "fork-meta");
   assert.strictEqual(trailers(blocks[1]).domain, "zmux-estate");
   assert.deepStrictEqual(memberShas(foldMessage(blocks[1]!)), ["cccc3333"]);
-  assert.throws(() => parsePlan("aaaa\tFork-Domain: nope\n"), /plan line 1/);
+  assert.throws(() => parsePlan("aaaa\tFork-Domain: fork meta\n"), /plan line 1/);
 });
 
 it("folds a sync's trailerless fixup into its owner's domain and trailers", () => {

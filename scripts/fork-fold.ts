@@ -302,7 +302,7 @@ const FORK_PULL_URL = new RegExp(`https://github\\.com/${FORK_REPO}/pull/(\\d+)`
 /** A plan field naming a fork pull request to attach to the line's commit. */
 const PLAN_LINK = new RegExp(`^${FORK_REPO}#\\d+$`);
 /** A plan field setting the line's commit domain. */
-const PLAN_DOMAIN = /^Fork-Domain:\s*(\S+)$/i;
+const PLAN_DOMAIN = /^Fork-Domain:\s*(.*)$/is;
 /**
  * A PR ref on a `Squashes:` member line: the full fork ref, or the bare `(#N)`
  * squash marker a member subject carries — the only form folds before
