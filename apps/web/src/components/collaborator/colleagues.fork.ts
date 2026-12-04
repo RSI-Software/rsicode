@@ -147,6 +147,15 @@ export function useSaveColleagueFork() {
     // Canceled: the link is already paired, so Retry asks again instead of needing a new link.
     if (own === undefined) return fail(gt`Pick a machine to keep them, then try again.`);
     if (home.kind === "choose" && own !== null) chooseColleagueHomeFork(own);
+    // The invite stays unspent until the sharer saves us, so Retry works once a machine is back.
+    if (own === null || own === sharer) {
+      return fail(
+        home.kind === "loading"
+          ? gt`Your machines did not answer in time.`
+          : gt`No machine of yours that keeps colleagues is connected. Connect one with full access.`,
+        own !== sharer,
+      );
+    }
     const sharerKnown = await waitForAtomValue({
       registry: appAtomRegistry,
       atom: environmentServerConfigsAtom,
@@ -154,14 +163,6 @@ export function useSaveColleagueFork() {
       timeoutMs: SHARER_TIMEOUT_MS,
     });
     const configs = appAtomRegistry.get(environmentServerConfigsAtom);
-    if (own === null || own === sharer) {
-      return fail(
-        home.kind === "loading"
-          ? gt`Your machines did not answer in time.`
-          : gt`No machine of yours that keeps colleagues is connected. Connect one with full access.`,
-        home.kind === "loading",
-      );
-    }
     const session = appAtomRegistry.get(environmentSession.sessionStateAtom(own));
     if (!canSaveColleaguesFork(session)) {
       return fail(gt`Saving colleagues needs full access to your machine.`, false);
