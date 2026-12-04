@@ -59,7 +59,7 @@ Each row shows **both directions**: **they → you** is their app on your machin
 One direction can work **while the other fails**, for example when your network can't reach their machine.
 **Remove** ends their access to **the machine you picked**, on both sides; if their machine is unreachable, it **drops you once it is back**.
 Your **other machines** that saved them **keep sharing** until you remove them there too.
-A machine going **offline never drops** a colleague; their **Remove or Revoke** does.
+A machine going **offline never drops** a colleague; their **Remove** does, as does their **Revoke** of that machine's **Colleague … server** client.
 
 **GitHub account**, in the same section, is optional: **Use this account** links the GitHub account your machine is signed in to, and colleagues see **its picture** beside your name.
 **Unlink** removes it for them too.

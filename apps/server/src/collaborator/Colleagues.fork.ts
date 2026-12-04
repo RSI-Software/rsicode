@@ -816,7 +816,7 @@ const make = Effect.gen(function* () {
       );
 
   /** Posts to the colleague's server with its grant; their refusal and silence fail apart. */
-  const request = Effect.fn("ColleaguesFork.request")(function* (
+  const request = Effect.fn("ColleaguesFork.callRemote")(function* (
     row: ColleagueRow,
     route: string,
     body?: object,
@@ -835,8 +835,8 @@ const make = Effect.gen(function* () {
       );
   });
   /** `request`, and a refusal checks whether to drop the machine. Never call under `exclusive`. */
-  const callRemote = (row: ColleagueRow, route: string, body?: object, readToken?: string) =>
-    request(row, route, body, readToken).pipe(
+  const callRemote = (row: ColleagueRow, route: string, body?: object) =>
+    request(row, route, body).pipe(
       Effect.tapErrorTag("ColleagueRevokedErrorFork", () =>
         dropIfRefused(row).pipe(Effect.ignore({ log: true })),
       ),
@@ -927,15 +927,24 @@ const make = Effect.gen(function* () {
           (saved) => saved.secret_name === row.secret_name,
         );
         if (held === undefined) return;
-        // An accept or join under way: their save already replaced the grant there, and connect
-        // or join keeps the new one here.
-        if ([...joining.values()].some((id) => id === held.environment_id)) return;
         const context = storage({ environmentId: held.environment_id });
+        const sessions = yield* auth.listSessions().pipe(context);
+        // An accept or join under way: their save already replaced the grant there, and connect
+        // or join keeps the new one here. A sibling's join holds the subject a last drop would end.
+        const subjectOf = new Map<string, string>(
+          sessions.map((session) => [session.sessionId, session.subject]),
+        );
+        if (
+          [...joining].some(
+            ([sessionId, id]) =>
+              id === held.environment_id || subjectOf.get(sessionId) === held.subject,
+          )
+        ) {
+          return;
+        }
         const issued = yield* sql<{ readonly session_id: string }>`SELECT session_id
           FROM fork_colleague_grants WHERE environment_id = ${held.environment_id}`.pipe(context);
-        const live = new Set<string>(
-          (yield* auth.listSessions().pipe(context)).map((session) => session.sessionId),
-        );
+        const live = new Set<string>(sessions.map((session) => session.sessionId));
         if (
           issued.some(
             (grant) => grant.session_id !== held.grant_session_id && live.has(grant.session_id),
