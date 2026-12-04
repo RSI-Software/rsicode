@@ -54,7 +54,7 @@ export function SidebarOpenProjectWindowButtonFork(props: {
       tabIndex={-1}
       aria-hidden="true"
       title={`Open ${props.project.displayName} in new window`}
-      className="pointer-fine:hidden pointer-fine:in-data-highlighted:flex"
+      className="ml-auto pointer-fine:hidden pointer-fine:in-data-highlighted:flex"
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => {
         props.onOpen(event, props.project);

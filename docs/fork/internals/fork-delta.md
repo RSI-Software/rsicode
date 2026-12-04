@@ -137,34 +137,14 @@ Browser-mode parity with Electron also retires it: plain browser windows or a sm
 
 ## workspaces
 
-### Need
-
-- Each window shows **its own project set**
-- A **chooser** picks the window's projects
-- Scope **narrows lists**, never hides work
-
-### Shape
-
-A **per-window project filter**, `useWindowProjectFilter()`, projects selected refs into upstream's `scopedProjectKeys`.
-It is **client-local**, with no wire change.
-It is stored per `WindowId` on desktop, per tab in `sessionStorage` on web, and as a device preference on mobile.
-A **small adapter** wraps upstream's single-select scope combobox.
-The scope **governs** palette search, the new-thread target, outside-thread add, and the window title.
-
-### Retirement condition
-
-Upstream ships per-window project filters with equivalent chooser controls.
+**Retired.** The per-window project chooser is gone; the sidebar uses upstream's multi-project scope, kept per window by `multi-window`.
+Its commits and their removal **fold out at the next sync**; then delete this section and the trailer value.
 
 ### Rebase scan
 
-| Path                                                                                                                                                                                                             | Why it matters                   |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| `apps/web/src/windowProjectFilter.fork.ts`, `apps/web/src/components/Sidebar*.tsx`, `apps/web/src/components/Sidebar.tsx`                                                                                        | Scope seams and chooser          |
-| `apps/web/src/state/pullRequests.ts`, `apps/web/src/components/CommandPalette.tsx`, `apps/web/src/composerDraftStore.ts`                                                                                         | Scoped lists, palette, drafts    |
-| `apps/web/src/routes/_chat.tsx`, `apps/web/src/routes/_chat.issues.tsx`, `apps/web/src/routes/_chat.pull-requests.tsx`, `packages/contracts/src/keybindings.ts`, `packages/shared/src/keybindings.ts`            | Chooser keybinding, scope labels |
-| `apps/mobile/src/features/home/HomeRouteScreen.tsx`, `apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx`, `apps/mobile/src/persistence/mobile-preferences.ts`, `packages/client-runtime/package.json` | Mobile filter, shared model      |
-| `apps/web/src/components/chat/ChatHeader.tsx`, `apps/web/src/routes/__root.tsx`, `packages/shared/package.json`                                                                                                  | Outside-thread add, window title |
-| `apps/web/src/components/AppSidebarLayout.tsx`, `apps/web/src/components/Sidebar*.ts`, `apps/web/src/components/pullRequest/pullRequestProjectFilter.logic*.ts`, `apps/web/src/index.css`                        | Pull-request project scope       |
+| Path | Why it matters                                  |
+| ---- | ----------------------------------------------- |
+| `**` | Retired; keep upstream's side of every conflict |
 
 ## browser-bookmarks
 
