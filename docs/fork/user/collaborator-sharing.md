@@ -154,6 +154,7 @@ Sharing again brings it back to live, at their **first** access: Can send, or Ne
 
 A colleague can **Leave** a thread you share with them, from its card in place of Settle, or its menu.
 It leaves their inbox and your **Collaborators**; only you can share it again.
+The thread then **shows who left**, such as "Sam left this thread.", on each of your devices.
 In a **team project**, they can also **Join** it again themselves.
 
 To **cut all access**, revoke their session in **Settings → Connections**.

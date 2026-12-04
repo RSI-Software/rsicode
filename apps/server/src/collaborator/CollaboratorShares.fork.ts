@@ -23,10 +23,12 @@ import {
   ColleagueStorageErrorFork,
   EnvironmentAuthenticatedPrincipal,
   type EnvironmentAuthorizationError,
+  EventId,
   type OrchestrationV2DispatchCommandError,
   OrchestrationV2ThreadShell,
   type RpcScopeAuthorization,
   ThreadId,
+  TurnItemId,
   type ProviderInstanceId,
 } from "@t3tools/contracts";
 import { isPrivateNetworkHost } from "@t3tools/shared/hostClassification";
@@ -50,6 +52,7 @@ import { HttpClient } from "effect/http";
 import { failEnvironmentScopeRequired } from "../auth/http.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerConfig from "../config.ts";
+import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import type {
   AgentMentionProviderMissingErrorFork,
@@ -272,6 +275,7 @@ const make = Effect.gen(function* () {
   const threads = yield* ThreadManagement.ThreadManagementService;
   const httpClient = yield* HttpClient.HttpClient;
   const digest = yield* Digest.Digest;
+  const eventSink = yield* EventSink.EventSinkV2;
   // The table keeps only a digest, so a database read cannot spend an invite.
   const inviteDigest = Effect.fn("CollaboratorSharesFork.inviteDigest")(function* (token: string) {
     return Base64Url.encode(yield* digest.digest(Digest.sha256, new TextEncoder().encode(token)));
@@ -351,6 +355,56 @@ const make = Effect.gen(function* () {
     );
   });
 
+  // A thread line, so the host sees who left on every device and after a reload; a stock client
+  // shows it as a plain notice. The leave already happened, so a failed write only logs.
+  const noteLeft = Effect.fn("CollaboratorSharesFork.noteLeft")(
+    function* (threadId: ThreadId, name: string) {
+      // A run-less item sorts before every run, so the line joins the latest run to land last.
+      const runId = (yield* threads.getThreadShell(threadId))?.latestRunId ?? null;
+      const now = yield* DateTime.now;
+      const id = `fork:colleague-left:${threadId}:${yield* random.uuidV4()}`;
+      yield* eventSink.write({
+        events: [
+          {
+            id: EventId.make(id),
+            type: "turn-item.updated",
+            threadId,
+            occurredAt: now,
+            payload: {
+              id: TurnItemId.make(id),
+              threadId,
+              runId,
+              nodeId: null,
+              providerThreadId: null,
+              providerTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              // The event sink assigns the real position on write.
+              ordinal: 0,
+              status: "completed",
+              title: null,
+              startedAt: now,
+              completedAt: now,
+              updatedAt: now,
+              type: "system_notice",
+              level: "info",
+              message: `${name} left this thread.`,
+            },
+          },
+        ],
+      });
+    },
+    (effect, threadId) =>
+      effect.pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("Collaborator leave notice failed to persist", {
+            threadId,
+            error: error._tag,
+          }),
+        ),
+      ),
+  );
+
   const session = yield* makeCollaboratorSession({
     current: () => current,
     changes: SubscriptionRef.changes(ref),
@@ -362,10 +416,14 @@ const make = Effect.gen(function* () {
     leave: Effect.fn("CollaboratorSharesFork.leave")(function* (subject, threadId) {
       const fail = (operation: CollaboratorShareErrorFork["operation"]) => (cause: unknown) =>
         new CollaboratorShareErrorFork({ operation, threadId, cause });
+      // Read under the caller's lock, so a second concurrent Leave finds no share and writes no line.
+      const share = current.get(subject);
+      const name = share?.threadIds.has(threadId) ? share.name : undefined;
       yield* sql`
         DELETE FROM fork_colleague_shares WHERE subject = ${subject} AND thread_id = ${threadId}
       `.pipe(Effect.mapError(fail("remove-share")));
       yield* reload.pipe(Effect.mapError(fail("read-shares")));
+      if (name !== undefined) yield* noteLeft(threadId, name);
     }),
   });
 
