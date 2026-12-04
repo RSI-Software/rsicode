@@ -722,12 +722,12 @@ const make = Effect.gen(function* () {
 
   /** Whether the colleague's address answers here as their environment, as attaching them needs. */
   const answersAs = Effect.fn("ColleaguesFork.answersAs")(
-    function* (colleague: ColleagueFork) {
+    function* (url: string, environmentId: string) {
       const response = yield* httpClient
-        .get(`${colleague.url}/.well-known/t3/environment`, { acceptJson: true })
+        .get(`${url}/.well-known/t3/environment`, { acceptJson: true })
         .pipe(Effect.flatMap(HttpClientResponse.filterStatusOk));
       const answer = yield* HttpClientResponse.schemaBodyJson(EnvironmentAnswer)(response);
-      return answer.environmentId === colleague.environmentId;
+      return answer.environmentId === environmentId;
     },
     Effect.timeoutOption(REMOTE_TIMEOUT),
     Effect.map(Option.getOrElse(() => false)),
@@ -758,7 +758,7 @@ const make = Effect.gen(function* () {
   const save: ColleaguesFork["Service"]["save"] = Effect.fn("ColleaguesFork.save")(
     function* (caller, input) {
       const { grant, saved } = yield* keepSaved(caller, input);
-      return { ...grant, returnReachable: yield* answersAs(saved) };
+      return { ...grant, returnReachable: yield* answersAs(saved.url, saved.environmentId) };
     },
   );
 
@@ -815,12 +815,8 @@ const make = Effect.gen(function* () {
         ),
       );
 
-  /**
-   * Posts to the colleague's server with its grant; their refusal and silence fail apart. A 401 or
-   * 403 is only an error to the caller: no remote reply drops a machine here.
-   * Never call under `exclusive`.
-   */
-  const callRemote = Effect.fn("ColleaguesFork.callRemote")(function* (
+  /** Posts to the colleague's server with its grant; their refusal and silence fail apart. */
+  const request = Effect.fn("ColleaguesFork.request")(function* (
     row: ColleagueRow,
     route: string,
     body?: object,
@@ -838,6 +834,13 @@ const make = Effect.gen(function* () {
         Effect.flatMap((response) => answered(row.name, response)),
       );
   });
+  /** `request`, and a refusal checks whether to drop the machine. Never call under `exclusive`. */
+  const callRemote = (row: ColleagueRow, route: string, body?: object, readToken?: string) =>
+    request(row, route, body, readToken).pipe(
+      Effect.tapErrorTag("ColleagueRevokedErrorFork", () =>
+        dropIfRefused(row).pipe(Effect.ignore({ log: true })),
+      ),
+    );
 
   const pairClient: ColleaguesFork["Service"]["pairClient"] = Effect.fn(
     "ColleaguesFork.pairClient",
@@ -898,6 +901,52 @@ const make = Effect.gen(function* () {
     if (!(yield* deleteMachine(row))) return;
     yield* reload();
     yield* outbox.drop();
+  });
+
+  /** Whether that colleague refuses this machine's grant there; any other failure says no. */
+  const refusedThere = (row: ColleagueRow) =>
+    request(row, COLLEAGUE_PROBE_ROUTE_FORK).pipe(
+      Effect.as(false),
+      Effect.catchTags({ ColleagueRevokedErrorFork: () => Effect.succeed(true) }),
+      Effect.orElseSucceed(() => false),
+    );
+
+  /**
+   * That colleague's machine, at its own address, refuses its grant here: it revoked this machine,
+   * or removed the person while this one was off. Only a probe refusal counts, as a fault there
+   * answers 500. The row goes, and stays gone until a save newer than it on another of my machines.
+   */
+  const dropIfRefused = Effect.fn("ColleaguesFork.dropIfRefused")(function* (row: ColleagueRow) {
+    if (!(yield* refusedThere(row)) || !(yield* answersAs(row.url, row.environment_id))) return;
+    yield* exclusive(
+      Effect.gen(function* () {
+        const held = (yield* SubscriptionRef.get(ref)).find(
+          (saved) => saved.secret_name === row.secret_name,
+        );
+        if (held === undefined) return;
+        // An accept under way: their save already replaced the grant there, and connect keeps
+        // the new one here.
+        const context = storage({ environmentId: held.environment_id });
+        const issued = yield* sql<{ readonly session_id: string }>`SELECT session_id
+          FROM fork_colleague_grants WHERE environment_id = ${held.environment_id}`.pipe(context);
+        const live = new Set<string>(
+          (yield* auth.listSessions().pipe(context)).map((session) => session.sessionId),
+        );
+        if (
+          issued.some(
+            (grant) => grant.session_id !== held.grant_session_id && live.has(grant.session_id),
+          )
+        ) {
+          return;
+        }
+        yield* sql`INSERT INTO fork_colleague_removed_machines (environment_id, removed_at)
+          VALUES (${held.environment_id}, ${held.saved_at})
+          ON CONFLICT (environment_id) DO UPDATE
+            SET removed_at = MAX(removed_at, excluded.removed_at)`.pipe(context);
+        yield* revoke(held.grant_session_id);
+        yield* dropMachine(held);
+      }),
+    );
   });
 
   /**
@@ -1271,7 +1320,8 @@ const make = Effect.gen(function* () {
     );
   });
   // Only local facts delete. Runs before anyone is served, on each session removal, and on a timer,
-  // so a failed run retries and an idle server still ends abandoned grants.
+  // so a failed run retries and an idle server still ends abandoned grants. The timer also probes
+  // each machine, so one revoked there, or back from offline, drops though nothing here calls it.
   const sweep = exclusive(
     Effect.andThen(
       finishRemovals().pipe(logged("finish removals")),
@@ -1279,8 +1329,17 @@ const make = Effect.gen(function* () {
     ),
   );
   yield* sweep;
+  const probeAll = SubscriptionRef.get(ref).pipe(
+    Effect.flatMap((rows) =>
+      Effect.forEach(rows, (row) => dropIfRefused(row).pipe(Effect.ignore({ log: true })), {
+        concurrency: "unbounded",
+        discard: true,
+      }),
+    ),
+  );
   yield* Effect.sleep(SWEEP_INTERVAL).pipe(
     Effect.andThen(sweep),
+    Effect.andThen(probeAll),
     Effect.forever,
     Effect.forkScoped,
   );
@@ -1565,14 +1624,6 @@ const make = Effect.gen(function* () {
     const fresh = yield* freshSubject(seen.name, seen.environmentId, seen.subject);
     return here === undefined || fresh === seen.subject ? fresh : here.subject;
   });
-
-  /** Whether that colleague refuses this machine's grant there; any other failure says no. */
-  const refusedThere = (row: ColleagueRow) =>
-    callRemote(row, COLLEAGUE_PROBE_ROUTE_FORK).pipe(
-      Effect.as(false),
-      Effect.catchTags({ ColleagueRevokedErrorFork: () => Effect.succeed(true) }),
-      Effect.orElseSucceed(() => false),
-    );
 
   const join = Effect.fn("ColleaguesFork.join")(function* <E>(
     seen: ColleagueMachineFork,
