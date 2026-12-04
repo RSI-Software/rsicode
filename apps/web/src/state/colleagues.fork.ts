@@ -9,6 +9,7 @@ import {
   type AuthSessionState,
   COLLABORATOR_SHARE_SCOPES,
   EnvironmentId,
+  isCollaboratorSessionFork,
   WS_METHODS,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
@@ -300,8 +301,9 @@ export const namedIdentitiesAtomFork = Atom.make((get) => {
 export const colleagueEnvironmentIdsAtomFork = Atom.make((get): ReadonlySet<EnvironmentId> => {
   const ids = new Set(get(colleagueNamesAtomFork).keys());
   for (const { environmentId } of get(environmentSummaries.identitiesAtom)) {
-    const session = get(environmentSession.sessionStateValueAtom(environmentId));
-    if (session?.collaboratorFork === true) ids.add(environmentId);
+    if (isCollaboratorSessionFork(get(environmentSession.sessionStateValueAtom(environmentId)))) {
+      ids.add(environmentId);
+    }
   }
   const previous = Option.getOrNull(get.self<ReadonlySet<EnvironmentId>>());
   return previous !== null && sameSet(ids, previous) ? previous : ids;
