@@ -4,6 +4,7 @@ import {
   AuthAccessWriteScope,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
+  type AuthSessionState,
 } from "./auth.ts";
 import { AssistantCitation } from "./assistantCitations.ts";
 import {
@@ -30,7 +31,7 @@ export const COLLABORATOR_SHARE_SCOPES = [AuthAccessWriteScope, ...COLLABORATOR_
  * too old to say leaves every session the host's, and still refuses a collaborator host actions.
  */
 export const isCollaboratorSessionFork = (
-  session: { readonly collaboratorFork?: true | undefined } | null | undefined,
+  session: Pick<AuthSessionState, "collaboratorFork"> | null | undefined,
 ) => session?.collaboratorFork === true;
 
 // A letter or digit keeps every name a distinct identity once punctuation folds away.

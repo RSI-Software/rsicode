@@ -1,6 +1,7 @@
 // Fork-only (colleague-collab): the projects "Fork to my machine" offers for a colleague's thread.
 import {
   AuthOrchestrationOperateScope,
+  type AuthSessionState,
   type EnvironmentId,
   isCollaboratorSessionFork,
   type ProjectId,
@@ -23,7 +24,7 @@ export const forkDestinationsFork = <
   projects: ReadonlyArray<P>,
   sessions: ReadonlyMap<
     EnvironmentId,
-    (SessionGrantInput & { readonly collaboratorFork?: true | undefined }) | null
+    (SessionGrantInput & Pick<AuthSessionState, "collaboratorFork">) | null
   >,
 ) =>
   projects.filter((project) => {
