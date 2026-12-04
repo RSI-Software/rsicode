@@ -31,7 +31,7 @@ import { useEnvironmentQuery } from "~/state/query";
 import { environmentSession, readEnvironmentScope, sessionHasScope } from "~/state/session";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentServerConfigsAtom } from "~/state/server";
-import { colleagueLoginKeyFork } from "./colleaguePeople.logic.fork";
+import { githubLoginOfFork } from "./colleaguePeople.logic.fork";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { useComposerDraftStore, type ComposerThreadTarget } from "~/composerDraftStore";
 import { composerDraftContentChanged } from "../chat/composerSend.logic";
@@ -130,7 +130,7 @@ export const sharedWithAtomFork = Atom.make((get): SharedWith => {
     )) {
       if (named.has(subject)) continue;
       named.add(subject);
-      const githubLogin = logins.get(colleagueLoginKeyFork(environmentId, subject));
+      const githubLogin = githubLoginOfFork(logins, environmentId, subject);
       const person = githubLogin === undefined ? { name } : { name, githubLogin };
       for (const threadId of threadIds) entryOf(keyOf(threadId)).colleagues.push(person);
     }
