@@ -4,17 +4,11 @@ import {
   type ScopedProjectRef,
   type WindowScopeSeed,
 } from "@t3tools/contracts";
-import type { ProjectFilter } from "@t3tools/client-runtime/state/project-filter";
 import { MemoryStorage as Storage } from "./testStorage.fork";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { create } from "zustand";
 
-import {
-  parsePersistedState,
-  PERSISTED_STATE_KEY,
-  setSidebarProjectScopeKeys,
-  type UiState,
-} from "./uiStateStore";
+import { parsePersistedState, PERSISTED_STATE_KEY } from "./uiStateStore";
 import {
   bindWindowSidebarScope,
   createWindowSidebarScope,
@@ -22,7 +16,6 @@ import {
   WINDOW_SIDEBAR_SCOPE_GRACE_MS,
   WINDOW_SIDEBAR_SCOPE_PREFIX,
   WINDOW_SIDEBAR_SCOPE_RESTORE_HORIZON_MS,
-  WEB_TAB_WINDOW_ID,
 } from "./windowSidebarScope.fork";
 
 const WINDOW_A = "00000000-0000-4000-8000-00000000000a";
@@ -90,12 +83,7 @@ function openWindow(
   } = {},
 ) {
   const raw = local.getItem(PERSISTED_STATE_KEY);
-  const store = create<UiState & { setSidebarProjectScopeKeys: (keys: readonly string[]) => void }>(
-    (set) => ({
-      ...parsePersistedState(raw === null ? {} : JSON.parse(raw)),
-      setSidebarProjectScopeKeys: (keys) => set((state) => setSidebarProjectScopeKeys(state, keys)),
-    }),
-  );
+  const store = create(() => parsePersistedState(raw === null ? {} : JSON.parse(raw)));
   store.subscribe((state) =>
     local.setItem(
       PERSISTED_STATE_KEY,
@@ -111,29 +99,10 @@ function openWindow(
     windowId,
     options.seed ?? null,
   );
-  const filter = bindWindowSidebarScope(store, scope);
-  // The chooser's pick, through the store action as upstream's chooser calls it.
-  const choose = (scopeKey: string | null) =>
-    store.getState().setSidebarProjectScopeKeys(scopeKey === null ? [] : [scopeKey]);
-  return {
-    store,
-    scope,
-    filter,
-    choose,
-    scopeKey: () => {
-      const keys = store.getState().sidebarProjectScopeKeys;
-      return keys.length === 1 ? keys[0] : null;
-    },
-  };
+  bindWindowSidebarScope(store, scope);
+  const choose = (...scopeKeys: string[]) => store.setState({ sidebarProjectScopeKeys: scopeKeys });
+  return { store, scope, choose, scopeKeys: () => store.getState().sidebarProjectScopeKeys };
 }
-
-const entry = (key: string) => {
-  const group = groups.find((candidate) => candidate.projectKey === key)!;
-  return { key, members: group.memberProjectRefs };
-};
-const bothProjects: ProjectFilter = {
-  entries: [entry("github.com/acme/api"), entry("github.com/acme/web")],
-};
 
 describe("per-window sidebar project scope", () => {
   it("restart: two windows keep different scopes", () => {
@@ -146,8 +115,8 @@ describe("per-window sidebar project scope", () => {
     // The shared blob holds only the last writer; each window reopens on its own.
     const restoredA = openWindow(local, WINDOW_A);
     const restoredB = openWindow(local, WINDOW_B);
-    expect(restoredA.scopeKey()).toBe("github.com/acme/api");
-    expect(restoredB.scopeKey()).toBe("github.com/acme/web");
+    expect(restoredA.scopeKeys()).toEqual(["github.com/acme/api"]);
+    expect(restoredB.scopeKeys()).toEqual(["github.com/acme/web"]);
   });
 
   it("restart: inherited scope survives another window's later pick", () => {
@@ -156,11 +125,11 @@ describe("per-window sidebar project scope", () => {
 
     // A fresh launch: C inherits `api`, then B picks `web`, the last shared write.
     const c = openWindow(local, WINDOW_C);
-    expect(c.scopeKey()).toBe("github.com/acme/api");
+    expect(c.scopeKeys()).toEqual(["github.com/acme/api"]);
     openWindow(local, WINDOW_B).choose("github.com/acme/web");
 
     // An update restore reuses C's WindowId; it reopens on what it showed.
-    expect(openWindow(local, WINDOW_C).scopeKey()).toBe("github.com/acme/api");
+    expect(openWindow(local, WINDOW_C).scopeKeys()).toEqual(["github.com/acme/api"]);
   });
 
   it("a fresh launch without a record or seed reopens on the last scope, as upstream", () => {
@@ -168,47 +137,44 @@ describe("per-window sidebar project scope", () => {
     openWindow(local, WINDOW_A).choose("github.com/acme/api");
 
     // Main mints a new WindowId on every launch that is not an update restore.
-    expect(openWindow(local, WINDOW_B).scopeKey()).toBe("github.com/acme/api");
+    expect(openWindow(local, WINDOW_B).scopeKeys()).toEqual(["github.com/acme/api"]);
   });
 
   it("an all-projects seed opts a new window out of the last scope, and keeps it", () => {
     const local = new Storage();
     openWindow(local, WINDOW_A).choose("github.com/acme/api");
 
-    expect(openWindow(local, WINDOW_B, { seed: "all-projects" }).scopeKey()).toBeNull();
+    expect(openWindow(local, WINDOW_B, { seed: "all-projects" }).scopeKeys()).toEqual([]);
     // An update restore reuses the WindowId without replaying the seed.
-    expect(openWindow(local, WINDOW_B).scopeKey()).toBeNull();
+    expect(openWindow(local, WINDOW_B).scopeKeys()).toEqual([]);
   });
 
   it("clearing the scope is kept as all projects", () => {
     const local = new Storage();
     const a = openWindow(local, WINDOW_A);
     a.choose("github.com/acme/api");
-    a.choose(null);
+    a.choose();
     openWindow(local, WINDOW_B).choose("github.com/acme/web");
 
-    expect(openWindow(local, WINDOW_A).scopeKey()).toBeNull();
+    expect(openWindow(local, WINDOW_A).scopeKeys()).toEqual([]);
   });
 
   it("seed: a seeded window starts on its project", () => {
     const local = new Storage();
     const seeded = openWindow(local, WINDOW_A, { seed: ref("vm", "web") });
-    expect(seeded.scopeKey()).toBeNull();
+    expect(seeded.scopeKeys()).toEqual([]);
 
     // Groups load after startup; the seed resolves to its logical project once.
     expect(seeded.scope.takeSeed([], false)).toBeNull();
-    // The landing draft reads the seed while it waits.
-    expect(seeded.scope.pendingSeed()).toEqual(ref("vm", "web"));
     const scopeKey = seeded.scope.takeSeed(groups, false);
     expect(scopeKey).toBe("github.com/acme/web");
-    expect(seeded.scope.pendingSeed()).toBeNull();
-    seeded.store.setState({ sidebarProjectScopeKeys: [scopeKey!] });
+    seeded.store.setState({ sidebarProjectScopeKeys: ["github.com/acme/web"] });
     expect(seeded.scope.takeSeed(groups, true)).toBeNull();
 
     // Electron replays the seed argument on reload; the window's own choice wins.
     seeded.choose("github.com/acme/api");
     const reloaded = openWindow(local, WINDOW_A, { seed: ref("vm", "web") });
-    expect(reloaded.scopeKey()).toBe("github.com/acme/api");
+    expect(reloaded.scopeKeys()).toEqual(["github.com/acme/api"]);
     expect(reloaded.scope.takeSeed(groups, true)).toBeNull();
   });
 
@@ -260,7 +226,7 @@ describe("per-window sidebar project scope", () => {
     await clock.fire();
     expect(local.getItem(bKey)).toBeNull();
     // B's own scope is gone; reopened, it inherits the shared one A last put back.
-    expect(openWindow(local, WINDOW_B, env).scopeKey()).toBe("github.com/acme/api");
+    expect(openWindow(local, WINDOW_B, env).scopeKeys()).toEqual(["github.com/acme/api"]);
   });
 
   it("a live window keeps its state however old, and an update restore reclaims it", async () => {
@@ -302,113 +268,9 @@ describe("per-window sidebar project scope", () => {
     clock.advance(WINDOW_SIDEBAR_SCOPE_GRACE_MS);
     await clock.fire();
 
-    expect(restoredA.scopeKey()).toBe("github.com/acme/api");
-    expect(restoredB.scopeKey()).toBe("github.com/acme/web");
-    expect(openWindow(local, WINDOW_B, env).scopeKey()).toBe("github.com/acme/web");
-  });
-});
-
-describe("per-window project filter", () => {
-  it("inherits and restores plural upstream picks without affecting another window", () => {
-    const local = new Storage();
-    const a = openWindow(local, WINDOW_A);
-    a.store.getState().setSidebarProjectScopeKeys(["github.com/acme/api", "github.com/acme/web"]);
-    expect(a.filter.get().entries.map((entry) => entry.key)).toEqual([
-      "github.com/acme/api",
-      "github.com/acme/web",
-    ]);
-    const b = openWindow(local, WINDOW_B);
-    expect(b.filter.get()).toEqual(a.filter.get());
-    b.choose("github.com/acme/web");
-    expect(openWindow(local, WINDOW_A).filter.get()).toEqual(a.filter.get());
-  });
-
-  it("preserves resolved project refs through plural reorder and removal", () => {
-    const a = openWindow(new Storage(), WINDOW_A);
-    a.filter.set(bothProjects);
-    a.store.getState().setSidebarProjectScopeKeys(["github.com/acme/web", "github.com/acme/api"]);
-    expect(a.filter.get()).toEqual({
-      entries: [entry("github.com/acme/web"), entry("github.com/acme/api")],
-    });
-    a.store.getState().setSidebarProjectScopeKeys(["github.com/acme/web"]);
-    expect(a.filter.get()).toEqual({ entries: [entry("github.com/acme/web")] });
-  });
-
-  it("No projects survives reopening without affecting another window", () => {
-    const local = new Storage();
-    const none: ProjectFilter = { mode: "include", entries: [] };
-    const a = openWindow(local, WINDOW_A);
-    a.filter.set(none);
-    a.choose(null);
-    expect(a.filter.get()).toBe(none);
-    openWindow(local, WINDOW_B).filter.set(bothProjects);
-    expect(openWindow(local, WINDOW_A).filter.get()).toEqual(none);
-    expect(openWindow(local, WINDOW_B).filter.get()).toEqual(bothProjects);
-  });
-  it("restores an exclusion without mirroring it as an included project or clearing it", () => {
-    const local = new Storage();
-    const a = openWindow(local, WINDOW_A);
-    const excluded: ProjectFilter = { mode: "exclude", entries: [entry("github.com/acme/web")] };
-    a.filter.set(excluded);
-    expect(a.scopeKey()).toBeNull();
-    a.choose(null);
-    expect(a.filter.get()).toEqual(excluded);
-    const restored = openWindow(local, WINDOW_A);
-    expect(restored.filter.get()).toEqual(excluded);
-    expect(restored.scopeKey()).toBeNull();
-    restored.choose("github.com/acme/api");
-    expect(restored.filter.get()).toEqual({
-      entries: [{ key: "github.com/acme/api", members: [] }],
-    });
-  });
-
-  it("restart: a window reopens on every entry it selected", () => {
-    const local = new Storage();
-    const a = openWindow(local, WINDOW_A);
-    a.filter.set(bothProjects);
-    expect(a.store.getState().sidebarProjectScopeKeys).toEqual([
-      "github.com/acme/api",
-      "github.com/acme/web",
-    ]);
-    openWindow(local, WINDOW_B).choose("github.com/acme/web");
-
-    const restored = openWindow(local, WINDOW_A);
-    expect(restored.filter.get()).toEqual(bothProjects);
-    expect(restored.scopeKey()).toBeNull();
-  });
-
-  it("the single-select chooser's pick is a one-entry filter, and its reset clears it", () => {
-    const a = openWindow(new Storage(), WINDOW_A);
-    a.choose("github.com/acme/api");
-    expect(a.filter.get()).toEqual({ entries: [{ key: "github.com/acme/api", members: [] }] });
-
-    a.filter.set({ entries: [entry("github.com/acme/web")] });
-    expect(a.scopeKey()).toBe("github.com/acme/web");
-    a.choose(null);
-    expect(a.filter.get().entries).toEqual([]);
-  });
-
-  it("upstream's plural reset clears several entries, and a thread-menu pick replaces them", () => {
-    const a = openWindow(new Storage(), WINDOW_A);
-    a.filter.set(bothProjects);
-    a.choose(null);
-    expect(a.filter.get()).toEqual({ entries: [] });
-
-    a.choose("github.com/acme/api");
-    expect(a.filter.get().entries.map((entry) => entry.key)).toEqual(["github.com/acme/api"]);
-    expect(a.scopeKey()).toBe("github.com/acme/api");
-  });
-
-  it("a scope record from before the filter reopens as a one-entry filter", () => {
-    const local = new Storage();
-    local.setItem(
-      `${WINDOW_SIDEBAR_SCOPE_PREFIX}${WINDOW_A}`,
-      JSON.stringify({ scopeKey: "github.com/acme/api", touchedAt: 1 }),
-    );
-
-    const a = openWindow(local, WINDOW_A);
-    expect(a.scopeKey()).toBe("github.com/acme/api");
-    expect(a.filter.get()).toEqual({ entries: [{ key: "github.com/acme/api", members: [] }] });
+    expect(restoredA.scopeKeys()).toEqual(["github.com/acme/api"]);
+    expect(restoredB.scopeKeys()).toEqual(["github.com/acme/web"]);
+    expect(openWindow(local, WINDOW_B, env).scopeKeys()).toEqual(["github.com/acme/web"]);
   });
 });
 
@@ -419,53 +281,25 @@ describe("installing the per-window scope", () => {
   });
 
   // A fresh module per test: `install` binds one store per page.
-  async function installInto(
-    bridge: Record<string, unknown> | undefined,
-    { local = new Storage(), session = new Storage() } = {},
-  ) {
-    local.setItem(PERSISTED_STATE_KEY, JSON.stringify({ sidebarProjectScopeKey: "shared" }));
-    vi.stubGlobal("window", {
-      desktopBridge: bridge,
-      localStorage: local,
-      sessionStorage: session,
-      addEventListener() {},
-    });
+  async function installInto(bridge: Record<string, unknown> | undefined) {
+    const local = new Storage();
+    local.setItem(PERSISTED_STATE_KEY, JSON.stringify({ sidebarProjectScopeKeys: ["shared"] }));
+    vi.stubGlobal("window", { desktopBridge: bridge, localStorage: local, addEventListener() {} });
     vi.stubGlobal("navigator", {});
-    vi.resetModules();
     const module = await import("./windowSidebarScope.fork");
-    const store = create(() => parsePersistedState({ sidebarProjectScopeKey: "shared" }));
+    const store = create(() => parsePersistedState({ sidebarProjectScopeKeys: ["shared"] }));
     module.install(store);
-    return { module, store, local, session };
+    return { module, store, local };
   }
 
-  it("Web: plain web keeps each tab's filter in sessionStorage", async () => {
-    const first = await installInto(undefined);
-    // A new tab inherits the shared scope, as upstream.
-    expect(first.module.windowProjectFilterState().get().entries).toEqual([
-      { key: "shared", members: [] },
-    ]);
-    first.module.applyWindowSidebarScopeSeed(groups, true);
-    first.module.windowProjectFilterState().set(bothProjects);
+  it("is a no-op on plain web, which has no WindowId", async () => {
+    const { module, store, local } = await installInto(undefined);
+    module.applyWindowSidebarScopeSeed(groups, true);
+    store.setState({ sidebarProjectScopeKeys: ["github.com/acme/api"] });
 
-    const tabKey = `${WINDOW_SIDEBAR_SCOPE_PREFIX}${WEB_TAB_WINDOW_ID}`;
-    expect(JSON.parse(first.session.getItem(tabKey) ?? "{}")).toEqual(
-      expect.objectContaining({ filter: bothProjects }),
-    );
-    // Nothing per tab reaches the shared localStorage.
-    const localKeys = Array.from({ length: first.local.length }, (_, i) => first.local.key(i));
-    expect(localKeys).toEqual([PERSISTED_STATE_KEY]);
-
-    // A reload keeps the tab's sessionStorage and reopens on its filter.
-    const reloaded = await installInto(undefined, { session: first.session });
-    expect(reloaded.module.windowProjectFilterState().get()).toEqual(bothProjects);
-    expect(reloaded.store.getState().sidebarProjectScopeKeys).toEqual([
-      "github.com/acme/api",
-      "github.com/acme/web",
-    ]);
-
-    // Another tab has its own sessionStorage and does not see it.
-    const other = await installInto(undefined, { local: first.local });
-    expect(other.module.windowProjectFilterState().get()).not.toEqual(bothProjects);
+    expect(store.getState().sidebarProjectScopeKeys).toEqual(["github.com/acme/api"]);
+    const keys = Array.from({ length: local.length }, (_, index) => local.key(index));
+    expect(keys).toEqual([PERSISTED_STATE_KEY]);
   });
 
   it("the sidebar's seed path puts the installed window on its seed project", async () => {
@@ -481,9 +315,7 @@ describe("installing the per-window scope", () => {
 
     expect(store.getState().sidebarProjectScopeKeys).toEqual(["github.com/acme/web"]);
     expect(JSON.parse(local.getItem(`${WINDOW_SIDEBAR_SCOPE_PREFIX}${WINDOW_A}`) ?? "{}")).toEqual(
-      expect.objectContaining({
-        filter: { entries: [{ key: "github.com/acme/web", members: [] }] },
-      }),
+      expect.objectContaining({ scopeKeys: ["github.com/acme/web"] }),
     );
   });
 });

@@ -63,17 +63,6 @@ import {
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { buildShowArtifactsActionItemFork } from "./threadArtifacts/threadArtifactsPalette.fork"; // fork-hook: thread-artifacts/command-palette-show-artifacts-import
 import { buildOpenThreadWindowActionItemFork } from "./threadWindowPalette.fork"; // fork-hook: multi-window/palette-open-thread-window-import
-import { buildProjectChooserActionItemFork } from "./CommandPalette.fork"; // fork-hook: workspaces/chooser-palette
-import {
-  dropNewThreadHintFork,
-  paletteGroupsInputFork,
-  scopePalettePickerProjectsFork,
-  scopePaletteThreadItemsFork,
-  useCommandPaletteProjectScopeFork,
-  useNewThreadHintFork,
-  withProjectScopeToggleFork,
-} from "./CommandPalette.fork"; // fork-hook: workspaces/palette-scope-import
-import { useProjectChooserLabel } from "../projectChooser.fork"; // fork-hook: workspaces/chooser-palette
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
@@ -470,7 +459,6 @@ function OpenCommandPaletteDialog(props: {
   const navigate = useNavigate();
   const pathname = useLocation({ select: (location) => location.pathname });
   const { openChildSearch, setOpen } = props;
-  const projectChooserLabel = useProjectChooserLabel(); // fork-hook: workspaces/chooser-palette
   const { environments } = useEnvironments();
   const [workspaceFolder] = useState(() =>
     props.openIntent?.kind === "change-workspace-folder" ? props.openIntent.target : null,
@@ -608,8 +596,6 @@ function OpenCommandPaletteDialog(props: {
         delegatedUnderParent,
       ),
   );
-  const paletteProjectScope = useCommandPaletteProjectScopeFork(); // fork-hook: workspaces/palette-scope
-  const newThreadHint = useNewThreadHintFork(activeDraftThread, activeThread, defaultProjectRef); // fork-hook: workspaces/palette-new-thread-hint
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const providersByEnvironment = useEnvironmentProviders();
   const { changeThemeItem, changeAppearanceItem, themeEditorItem } = useCommandPaletteThemeItems();
@@ -729,7 +715,6 @@ function OpenCommandPaletteDialog(props: {
     ...targetProject,
     displayName: group.displayName,
   }));
-  scopePalettePickerProjectsFork(pickerProjects, projectPickerEntries, paletteProjectScope); // fork-hook: workspaces/palette-scope-projects
   const projectGroupByTargetKey = new Map(
     projectPickerEntries.map(({ group, targetProject }) => [
       `${targetProject.environmentId}:${targetProject.id}`,
@@ -1109,11 +1094,7 @@ function OpenCommandPaletteDialog(props: {
     now: searchNow,
     isSearchPending: isThreadSearchPending,
     isSearchFailed: isThreadSearchFailed,
-  } = useCommandPaletteThreadItems({
-    activeThread: activeThread ?? null,
-    threadSearchQuery,
-  });
-  scopePaletteThreadItemsFork(allThreadItems, paletteProjectScope.projectKeys); // fork-hook: workspaces/palette-scope-threads
+  } = useCommandPaletteThreadItems({ activeThread: activeThread ?? null, threadSearchQuery });
   // Recent means used recently: written in or opened, whichever is later. The
   // open thread would always lead that list, so it is left out.
   const activeThreadValue = activeThread
@@ -1639,7 +1620,6 @@ function OpenCommandPaletteDialog(props: {
     }
   }
 
-  dropNewThreadHintFork(actionItems, newThreadHint); // fork-hook: workspaces/palette-new-thread-hint
   if (activeThreadReferenceCopyTarget !== null) {
     actionItems.push({
       kind: "action",
@@ -1948,8 +1928,6 @@ function OpenCommandPaletteDialog(props: {
   }
   const showArtifactsItem = buildShowArtifactsActionItemFork(activeThread); // fork-hook: thread-artifacts/command-palette-show-artifacts
   if (showArtifactsItem) actionItems.push(showArtifactsItem); // fork-hook: thread-artifacts/command-palette-show-artifacts-push
-  const projectChooserActionItem = buildProjectChooserActionItemFork(projectChooserLabel); // fork-hook: workspaces/chooser-palette
-  if (projectChooserActionItem) actionItems.push(projectChooserActionItem); // fork-hook: workspaces/chooser-palette
 
   actionItems.push({
     kind: "action",
@@ -2083,7 +2061,6 @@ function OpenCommandPaletteDialog(props: {
   const searchedGroups = filterCommandPaletteGroups(
     {
       activeGroups,
-      ...paletteGroupsInputFork(activeGroups, projectThreadItems), // fork-hook: workspaces/palette-scope-picker
       query: deferredQuery,
       isInSubmenu: currentView !== null,
       ...(deferredQuery.trim().length > 0
@@ -2884,7 +2861,6 @@ function OpenCommandPaletteDialog(props: {
         ];
 
   let displayedGroups: CommandPaletteView["groups"] = filteredGroups;
-  displayedGroups = withProjectScopeToggleFork(filteredGroups, paletteProjectScope, currentView); // fork-hook: workspaces/palette-scope-toggle
   if (newProjectFlow !== null) {
     displayedGroups = [
       ...(newProjectMachineGroup ? [newProjectMachineGroup] : []),
