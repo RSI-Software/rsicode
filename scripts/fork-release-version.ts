@@ -10,6 +10,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Command, Flag } from "effect/cli";
 
+import { FORK_RELEASE_LABEL } from "@t3tools/shared/forkVersion";
+
 import {
   parseNightlyForkTag,
   parseStableForkTag,
@@ -39,7 +41,7 @@ export class InvalidForkReleaseInputError extends Schema.TaggedError<InvalidFork
 ) {
   override get message(): string {
     if (this.channel === "stable" && this.reason === "tag") {
-      return "Stable fork releases require a vX.Y.Z-hyprws.N tag.";
+      return `Stable fork releases require a vX.Y.Z-${FORK_RELEASE_LABEL}.N tag.`;
     }
     return `Invalid ${this.channel} fork release ${this.reason}.`;
   }
@@ -151,7 +153,7 @@ export const resolveForkStableReleaseMetadata = (tag: string) => {
   return Effect.succeed({
     version,
     tag,
-    name: `T3 Code hyprws v${version}`,
+    name: `T3 Code ${FORK_RELEASE_LABEL} v${version}`,
     shortSha: "",
     isPrerelease: false,
     makeLatest: true,

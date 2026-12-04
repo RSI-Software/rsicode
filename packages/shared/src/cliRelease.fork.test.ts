@@ -24,21 +24,24 @@ describe("cliRelease (fork)", () => {
     expect(cliReleaseIndexPageUrl(3)).toContain("page=3");
   });
 
-  it("reads a fork nightly as nightly and a fork stable as stable", () => {
+  it("reads rsi and hyprws nightlies as nightly and their stables as stable", () => {
+    expect(cliReleaseChannelOf("0.1.14-rsi-nightly.20261205.1600")).toBe("nightly");
     expect(cliReleaseChannelOf("0.0.43-hyprws-nightly.20260923.693")).toBe("nightly");
+    expect(cliReleaseChannelOf("0.1.14-rsi.1")).toBe("stable");
     expect(cliReleaseChannelOf("0.0.43-hyprws.3")).toBe("stable");
     // Only the exact nightly tag shape is a nightly.
     expect(cliReleaseChannelOf("0.0.43-hyprws-nightly.1")).toBe("stable");
   });
 
-  it("picks the newest fork release on the requested channel", () => {
+  it("keeps a stable install on rsi stables while nightlies stay hyprws-nightly", () => {
     const releases = [
-      { tag_name: "v0.0.44-hyprws-nightly.20260924.700" },
-      { tag_name: "v0.0.43-hyprws.3" },
-      { tag_name: "v0.0.43-hyprws-nightly.20260923.693" },
-      { tag_name: "v0.0.43-hyprws.2" },
+      { tag_name: "v0.1.14-hyprws-nightly.20261205.1600" },
+      { tag_name: "v0.1.14-rsi.1" },
+      { tag_name: "v0.1.13-hyprws.2" },
     ];
-    expect(newestCliReleaseVersion(releases, "nightly")).toBe("0.0.44-hyprws-nightly.20260924.700");
-    expect(newestCliReleaseVersion(releases, "stable")).toBe("0.0.43-hyprws.3");
+    expect(newestCliReleaseVersion(releases, "nightly")).toBe(
+      "0.1.14-hyprws-nightly.20261205.1600",
+    );
+    expect(newestCliReleaseVersion(releases, "stable")).toBe("0.1.14-rsi.1");
   });
 });
