@@ -55,6 +55,7 @@ it("parses members, a subject override, and skips blank and comment lines", () =
     { line: 4, members: ["cccc3333"] },
   ]);
   assert.throws(() => parsePlan("aaaa1111\tHEAD~1\tsubject\n"), /plan line 1/);
+  assert.throws(() => parsePlan("aaaa1111\tFork-Domain: fork meta\n"), /plan line 1/);
 });
 
 it("parses fork PR link fields on a plan line beside its members and subject", () => {
@@ -80,7 +81,7 @@ it("refuses a plan that drops, repeats, or invents a commit", () => {
   );
 });
 
-it("refuses a plan line whose members differ in Fork-Domain", () => {
+it("refuses a mixed-domain plan line unless a Fork-Domain field names its owner", () => {
   const stack = stackOf(
     commit("aaaa1111", { domain: "fold-a" }),
     commit("bbbb2222", { domain: "fold-b" }),
@@ -89,6 +90,10 @@ it("refuses a plan line whose members differ in Fork-Domain", () => {
     () => resolvePlan(parsePlan("aaaa\tbbbb\n"), stack),
     /line 1: fold mixes Fork-Domain: fold-a, fold-b/,
   );
+  const domainOf = (plan: string) =>
+    parseForkTrailers(foldMessage(resolvePlan(parsePlan(plan), stack)[0]!)).domain;
+  assert.strictEqual(domainOf("aaaa\tbbbb\tFork-Domain: fork-meta\n"), "fork-meta");
+  assert.strictEqual(domainOf("aaaa\tFork-Domain: zmux-estate\nbbbb\n"), "zmux-estate");
 });
 
 it("folds a sync's trailerless fixup into its owner's domain and trailers", () => {

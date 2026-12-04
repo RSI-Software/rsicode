@@ -27,8 +27,10 @@ import {
 } from "./lib/fork-fold-rebase.ts";
 import {
   bodyProse,
+  type ForkDomain,
   forkLogArguments,
   HOOK_RETIRED_TRAILER,
+  isForkDomain,
   parseForkLog,
   trailerLines,
 } from "./lib/fork-trailers.ts";
@@ -52,8 +54,9 @@ Plan: one line per output commit, tab-separated member shas in stack order.
 A last field that is not a sha overrides the first member's subject.
 A RSI-Software/t3code-hyprws#N field attaches that PR link to the line's
 commit, even a single member, which then renders as a fold.
-Blank lines and # lines are ignored. Every ahead commit appears exactly once,
-and a line's members never mix Fork-Domain values.
+A "Fork-Domain: <domain>" field sets the line's domain, even for a single
+member, which then renders as a fold; a line mixing domains needs one.
+Blank lines and # lines are ignored. Every ahead commit appears exactly once.
 
 apply replays with merge-tree until a block refuses there; from that block on
 the remaining plan replays as one git rebase --autosquash in a throwaway
@@ -173,7 +176,14 @@ export const parsePlan = (text: string): ReadonlyArray<PlanLine> =>
       .map((field) => field.trim())
       .filter((field) => field.length > 0);
     const links = [...new Set(all.filter((field) => PLAN_LINK.test(field)))];
-    const fields = all.filter((field) => !PLAN_LINK.test(field));
+    const domains = all.flatMap((field) => PLAN_DOMAIN.exec(field)?.[1] ?? []);
+    const domain = domains.find(isForkDomain);
+    if (domains.length > 1 || (domains.length === 1 && domain === undefined)) {
+      throw new FoldError({
+        message: `plan line ${index + 1}: expected one Fork-Domain from FORK_DOMAINS, got ${domains.join(", ")}`,
+      });
+    }
+    const fields = all.filter((field) => !PLAN_LINK.test(field) && !PLAN_DOMAIN.test(field));
     const last = fields.at(-1) ?? "";
     const subject = SHA.test(last) ? undefined : last;
     const members = subject === undefined ? fields : fields.slice(0, -1);
@@ -189,6 +199,7 @@ export const parsePlan = (text: string): ReadonlyArray<PlanLine> =>
         members,
         ...(links.length === 0 ? {} : { links }),
         ...(subject === undefined ? {} : { subject }),
+        ...(domain === undefined ? {} : { domain }),
       },
     ];
   });
@@ -216,12 +227,13 @@ export const resolvePlan = (
     });
     // A `fixup!` carries no trailers; it takes its owner's domain.
     const domains = [...new Set(members.flatMap((member) => member.domain ?? []))];
-    if (domains.length > 1)
+    if (domains.length > 1 && line.domain === undefined)
       problems.push(`line ${line.line}: fold mixes Fork-Domain: ${domains.toSorted().join(", ")}`);
     return {
       members,
       ...(line.links === undefined ? {} : { links: line.links }),
       ...(line.subject === undefined ? {} : { subject: line.subject }),
+      ...(line.domain === undefined ? {} : { domain: line.domain }),
     };
   });
   for (const commit of stack.commits) {
@@ -256,15 +268,15 @@ const carriedTrailers = (members: ReadonlyArray<FoldCommit>): ReadonlyArray<stri
   );
 };
 
-/** The fold's trailer block: the first member's domain, the strongest tier, then every carried trailer. */
-export const foldTrailers = (all: ReadonlyArray<FoldCommit>): string => {
+/** The fold's trailer block: the plan's or first member's domain, the strongest tier, then every carried trailer. */
+export const foldTrailers = (all: ReadonlyArray<FoldCommit>, domain?: ForkDomain): string => {
   // A trailerless `fixup!` takes its owner's trailers; it never votes on them.
   const tagged = all.filter((member) => member.domain !== undefined);
   const members = tagged.length === 0 ? all : tagged;
   const tier = members
     .map((member) => member.tier)
     .toSorted((a, b) => tierRank(a) - tierRank(b))[0];
-  const lines = [`Fork-Domain: ${members[0]?.domain ?? ""}`, `Fork-Tier: ${tier ?? ""}`];
+  const lines = [`Fork-Domain: ${domain ?? members[0]?.domain ?? ""}`, `Fork-Tier: ${tier ?? ""}`];
   if (tier === "bugfix" || members.some((member) => member.upstreamable !== undefined)) {
     const yes = members.every((member) => member.upstreamable === "yes");
     lines.push(`Fork-Upstreamable: ${yes ? "yes" : "no"}`);
@@ -289,6 +301,8 @@ const FORK_REPO = "RSI-Software/t3code-hyprws";
 const FORK_PULL_URL = new RegExp(`https://github\\.com/${FORK_REPO}/pull/(\\d+)`, "g");
 /** A plan field naming a fork pull request to attach to the line's commit. */
 const PLAN_LINK = new RegExp(`^${FORK_REPO}#\\d+$`);
+/** A plan field setting the line's commit domain. */
+const PLAN_DOMAIN = /^Fork-Domain:\s*(.*)$/is;
 /**
  * A PR ref on a `Squashes:` member line: the full fork ref, or the bare `(#N)`
  * squash marker a member subject carries — the only form folds before
@@ -358,7 +372,7 @@ export const memberLine = (member: FoldCommit): string => {
 };
 
 /**
- * One member without plan links keeps its message verbatim. A fold keeps the
+ * One member without plan links or domain keeps its message verbatim. A fold keeps the
  * first member's prose, lists every member under `Squashes:` (fork-scan's
  * squashedMembers reads it) with its fork pull request links, appends the
  * plan's links to the lead line, and ends with the merged trailers.
@@ -369,7 +383,7 @@ export const foldMessage = (block: FoldBlock): string => {
   const [subjectLine = "", ...rest] = first.message.replace(/\r\n/g, "\n").split("\n");
   const subject = block.subject ?? subjectLine;
   const attached = block.links ?? [];
-  if (block.members.length === 1 && attached.length === 0) {
+  if (block.members.length === 1 && attached.length === 0 && block.domain === undefined) {
     return [subject, ...rest].join("\n").trimEnd();
   }
   const prose = withoutSquashes(bodyProse(rest.join("\n")));
@@ -385,7 +399,7 @@ export const foldMessage = (block: FoldBlock): string => {
     `${lead}${added.join("")}`,
     ...others,
     "",
-    foldTrailers(block.members),
+    foldTrailers(block.members, block.domain),
   ].join("\n");
 };
 
