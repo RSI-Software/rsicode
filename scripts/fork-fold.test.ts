@@ -55,6 +55,7 @@ it("parses members, a subject override, and skips blank and comment lines", () =
     { line: 4, members: ["cccc3333"] },
   ]);
   assert.throws(() => parsePlan("aaaa1111\tHEAD~1\tsubject\n"), /plan line 1/);
+  assert.throws(() => parsePlan("aaaa1111\tFork-Domain: fork meta\n"), /plan line 1/);
 });
 
 it("parses fork PR link fields on a plan line beside its members and subject", () => {
@@ -80,7 +81,7 @@ it("refuses a plan that drops, repeats, or invents a commit", () => {
   );
 });
 
-it("refuses a plan line whose members differ in Fork-Domain", () => {
+it("refuses a mixed-domain plan line unless a Fork-Domain field names its owner", () => {
   const stack = stackOf(
     commit("aaaa1111", { domain: "fold-a" }),
     commit("bbbb2222", { domain: "fold-b" }),
@@ -89,33 +90,10 @@ it("refuses a plan line whose members differ in Fork-Domain", () => {
     () => resolvePlan(parsePlan("aaaa\tbbbb\n"), stack),
     /line 1: fold mixes Fork-Domain: fold-a, fold-b/,
   );
-});
-
-it("a plan Fork-Domain field folds a mixed line and moves a lone commit", () => {
-  const fix = commit("aaaa1111", {
-    domain: "zmux-estate",
-    tier: "bugfix",
-    upstreamable: "no",
-    message:
-      "fix: a\n\nWhy.\n\nFork-Domain: zmux-estate\nFork-Tier: bugfix\nFork-Upstreamable: no\n",
-  });
-  const retire = commit("bbbb2222", { domain: "fork-meta", tier: "core" });
-  const lone = commit("cccc3333", {
-    domain: "upstream-fixes",
-    tier: "bugfix",
-    upstreamable: "no",
-    message: "fix: c\n\nFork-Domain: upstream-fixes\nFork-Tier: bugfix\nFork-Upstreamable: no\n",
-  });
-  const blocks = resolvePlan(
-    parsePlan("aaaa\tbbbb\tFork-Domain: fork-meta\ncccc\tFork-Domain: zmux-estate\tfix: c\n"),
-    stackOf(fix, retire, lone),
-  );
-  const trailers = (block: (typeof blocks)[number] | undefined) =>
-    parseForkTrailers(foldMessage(block!));
-  assert.strictEqual(trailers(blocks[0]).domain, "fork-meta");
-  assert.strictEqual(trailers(blocks[1]).domain, "zmux-estate");
-  assert.deepStrictEqual(memberShas(foldMessage(blocks[1]!)), ["cccc3333"]);
-  assert.throws(() => parsePlan("aaaa\tFork-Domain: fork meta\n"), /plan line 1/);
+  const domainOf = (plan: string) =>
+    parseForkTrailers(foldMessage(resolvePlan(parsePlan(plan), stack)[0]!)).domain;
+  assert.strictEqual(domainOf("aaaa\tbbbb\tFork-Domain: fork-meta\n"), "fork-meta");
+  assert.strictEqual(domainOf("aaaa\tFork-Domain: zmux-estate\nbbbb\n"), "zmux-estate");
 });
 
 it("folds a sync's trailerless fixup into its owner's domain and trailers", () => {
