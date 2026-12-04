@@ -173,7 +173,9 @@ const testLayer = (
 
 describe("fork setup outcome marker", () => {
   it.effect("runs the inherited machine setup action with the outcome marker", () => {
-    const open = vi.fn(() => Effect.succeed(runningTerminal("setup-default-setup")));
+    const open = vi.fn<TerminalManager.TerminalManager["Service"]["open"]>(() =>
+      Effect.succeed(runningTerminal("setup-default-setup")),
+    );
     const write = vi.fn(() => Effect.void);
     return Effect.gen(function* () {
       const runner = yield* ProjectSetupScriptRunner;
@@ -183,7 +185,7 @@ describe("fork setup outcome marker", () => {
         worktreePath: "/repo/worktrees/a",
       });
       expect(result).toMatchObject({ status: "started", scriptId: "default-setup" });
-      expect(open).toHaveBeenCalledWith({
+      expect(open.mock.lastCall?.[0]).toEqual({
         threadId: "thread-1",
         terminalId: "setup-default-setup",
         stopOnSettle: false,
@@ -198,6 +200,7 @@ describe("fork setup outcome marker", () => {
           T3CODE_TERMINAL_SHELL: "",
         },
       });
+      expect(open.mock.lastCall?.[1]).toEqual({ closeOnInterrupt: true });
       yield* TestClock.adjust("3 seconds");
       expect(write).toHaveBeenCalledWith({
         threadId: "thread-1",
@@ -226,7 +229,9 @@ describe("fork setup outcome marker", () => {
   });
 
   it.effect("opens the deterministic setup terminal and writes the marked command", () => {
-    const open = vi.fn(() => Effect.succeed(runningTerminal("setup-setup")));
+    const open = vi.fn<TerminalManager.TerminalManager["Service"]["open"]>(() =>
+      Effect.succeed(runningTerminal("setup-setup")),
+    );
     const write = vi.fn(() => Effect.void);
     const project = makeProject([
       {
@@ -255,7 +260,7 @@ describe("fork setup outcome marker", () => {
         cwd: "/repo/worktrees/a",
         async: true,
       });
-      expect(open).toHaveBeenCalledWith({
+      expect(open.mock.lastCall?.[0]).toEqual({
         threadId: "thread-1",
         terminalId: "setup-setup",
         stopOnSettle: false,
@@ -270,6 +275,7 @@ describe("fork setup outcome marker", () => {
           T3CODE_TERMINAL_SHELL: "",
         },
       });
+      expect(open.mock.lastCall?.[1]).toEqual({ closeOnInterrupt: true });
       yield* TestClock.adjust("3 seconds");
       expect(write).toHaveBeenCalledWith({
         threadId: "thread-1",
