@@ -11,6 +11,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   CollaboratorNameFork,
+  type CollaboratorShareFork,
   type CollaboratorShareThreadResultFork,
   type ScopedThreadRef,
   WS_METHODS,
@@ -83,12 +84,18 @@ export function CollaboratorShareDialogHostFork() {
 type ShareState =
   | { readonly status: "idle" }
   | { readonly status: "creating" }
-  | { readonly status: "shared"; readonly name: string }
+  | { readonly status: "shared"; readonly subject: string; readonly name: string }
   | ({
       readonly status: "created";
       readonly colleague: boolean;
     } & CollaboratorShareThreadResultFork)
   | { readonly status: "failed"; readonly message: string };
+
+// A guest-link result carries no subject, so it matches by the name the share went to.
+function showsResultFor(state: ShareState, collaborator: CollaboratorShareFork): boolean {
+  if (state.status === "shared") return state.subject === collaborator.subject;
+  return state.status === "created" && state.collaboratorName === collaborator.name;
+}
 
 function CollaboratorShareDialog({
   threadRef,
@@ -144,7 +151,7 @@ function CollaboratorShareDialog({
     });
     if (result._tag === "Success") {
       setName("");
-      setState({ status: "shared", name: colleague.name });
+      setState({ status: "shared", subject: colleague.subject, name: colleague.name });
       return;
     }
     if (isAtomCommandInterrupted(result)) return setState({ status: "idle" });
@@ -329,7 +336,9 @@ function CollaboratorShareDialog({
                         disabled={!canShare}
                         onStopped={() =>
                           setState((now) =>
-                            now === state && now.status !== "creating" ? { status: "idle" } : now,
+                            now === state && showsResultFor(now, collaborator)
+                              ? { status: "idle" }
+                              : now,
                           )
                         }
                       />

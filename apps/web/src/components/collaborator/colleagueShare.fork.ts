@@ -293,7 +293,7 @@ export async function toggleColleagueShareFork(
               ? m(msg`Stopped sharing with ${{ name }}`)
               : m(msg`Shared with ${{ name }}`),
             description: target.shared
-              ? m(msg("Their copy freezes, marked Disconnected from host."))
+              ? m(msg("The direct share ended."))
               : m(msg("It shows in their sidebar now. No link needed.")),
           }
         : {

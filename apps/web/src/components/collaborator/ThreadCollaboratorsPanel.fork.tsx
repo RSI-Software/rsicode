@@ -137,7 +137,9 @@ function ThreadCollaboratorsList({
         )
       }
     >
-      <ul className="m-0 list-none p-0">
+      {/* The card's density measurement skips this marker, like the expanded PR list, so rows
+          with controls scroll instead of pushing the card into compact mode. */}
+      <ul data-thread-details-pr-list className="m-0 list-none p-0">
         {host === undefined ? null : person("host", host, loginOf("host"), gt`Host`)}
         {sharedWith.map((collaborator) =>
           person(

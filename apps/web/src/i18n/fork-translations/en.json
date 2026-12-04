@@ -294,7 +294,7 @@
   "0df81d451d435c3a": ["Could not send your queued message to ", ["name"]],
   "0c300484c8bb6edb": ["Stopped sharing with ", ["name"]],
   "619a7c0fe738f8cc": ["Shared with ", ["name"]],
-  "f80eff4b8a85a831": "Their copy freezes, marked Disconnected from host.",
+  "1129ac284fc45ad5": "The direct share ended.",
   "d4650e1f6bdff5ec": "It shows in their sidebar now. No link needed.",
   "7718ad6e99798c10": ["Could not stop sharing with ", ["name"]],
   "8426aee5a9d2ad4b": ["Could not save ", ["name"], " as a colleague"],

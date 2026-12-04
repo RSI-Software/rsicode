@@ -1,6 +1,10 @@
 // Fork-only (colleague-collab): one person's access and Stop sharing. The thread's Collaborators
 // panel and the Share dialog both render it, so the two lists read and act the same way.
-import type { CollaboratorAccessFork, ScopedThreadRef } from "@t3tools/contracts";
+import type {
+  CollaboratorAccessFork,
+  CollaboratorShareFork,
+  ScopedThreadRef,
+} from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
@@ -17,11 +21,7 @@ export function CollaboratorAccessControlsFork({
   onStopped,
 }: {
   readonly threadRef: ScopedThreadRef;
-  readonly collaborator: {
-    readonly subject: string;
-    readonly name: string;
-    readonly access: CollaboratorAccessFork;
-  };
+  readonly collaborator: CollaboratorShareFork;
   readonly disabled?: boolean;
   readonly onStopped?: () => void;
 }) {
