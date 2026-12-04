@@ -191,14 +191,18 @@ const make = Effect.gen(function* () {
   });
 
   // A pull back asks for none, so two machines never ping-pong.
-  const syncLogged = (environmentId: EnvironmentId, pullBack: boolean) =>
-    syncWith(environmentId, pullBack).pipe(
+  const syncLogged = Effect.fn("PersonSyncFork.syncLogged")(function* (
+    environmentId: EnvironmentId,
+    pullBack: boolean,
+  ) {
+    yield* syncWith(environmentId, pullBack).pipe(
       Effect.catch((error) =>
         Effect.logWarning("Person sync with a machine of mine failed").pipe(
           Effect.annotateLogs({ environmentId, error: error._tag }),
         ),
       ),
     );
+  });
 
   const one = (yield* Semaphore.make(1)).withPermits(1);
   const syncNow = one(
@@ -264,6 +268,8 @@ const make = Effect.gen(function* () {
       Stream.changes,
     ),
   ).pipe(
+    // Each sync reads everything, so one waiting behind the running one covers any more.
+    Stream.buffer({ capacity: 1, strategy: "sliding" }),
     Stream.runForEach(() => syncNow),
     Effect.forkScoped({ startImmediately: true }),
   );

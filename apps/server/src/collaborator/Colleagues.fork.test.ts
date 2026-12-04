@@ -154,6 +154,8 @@ interface Server {
   readonly heardNames: Queue.Queue<void>;
   /** Takes one per vouched machine this server has answered, kept or refused. */
   readonly vouchesAnswered: Queue.Queue<void>;
+  /** Takes one per person sync this server was asked for. */
+  readonly syncsAsked: Queue.Queue<typeof PersonSyncInputFork.Type>;
   /** The service answering this server's routes; a test swaps in a restarted one. */
   colleagues: Colleagues.ColleaguesFork["Service"];
   readonly shares: CollaboratorShares.CollaboratorSharesFork["Service"];
@@ -227,7 +229,10 @@ const networkClient = HttpClient.make((request) => {
       PersonSync.PersonSyncRefusedErrorFork | ColleagueErrorFork
     > =
       url.pathname === PERSON_SYNC_ROUTE_FORK
-        ? server.personSync.answer(link, decodeSyncInput(bodyOf(request)))
+        ? Effect.succeed(decodeSyncInput(bodyOf(request))).pipe(
+            Effect.tap((input) => Queue.offer(server.syncsAsked, input)),
+            Effect.flatMap((input) => server.personSync.answer(link, input)),
+          )
         : server.personSync
             .carry(link, decodeVouchInput(bodyOf(request)))
             .pipe(Effect.map(encodeGrant));
@@ -497,6 +502,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     linkGitHub: (login) => Ref.set(githubLogin, login).pipe(Effect.andThen(publishSettings)),
     heardNames: yield* Queue.unbounded<void>(),
     vouchesAnswered: yield* Queue.unbounded<void>(),
+    syncsAsked: yield* Queue.unbounded(),
     colleagues: Context.get(context, Colleagues.ColleaguesFork),
     personSync: Context.get(personContext, PersonSync.PersonSyncFork),
     get labs() {
@@ -2080,6 +2086,11 @@ it.effect("marking a machine of mine syncs both sides at once, without the re-li
       yield* markMine(host, laptop);
       yield* laptop.colleagues.changes.pipe(
         Stream.filter((list) => list.some((c) => c.environmentId === sam.environmentId)),
+        Stream.runHead,
+      );
+      // The laptop's pull back asks for none back, so the two never ping-pong.
+      yield* Stream.fromQueue(host.syncsAsked).pipe(
+        Stream.filter((input) => input.environmentId === laptop.environmentId && !input.pullBack),
         Stream.runHead,
       );
     }),
