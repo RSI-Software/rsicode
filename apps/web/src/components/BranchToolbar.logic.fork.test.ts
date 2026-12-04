@@ -4,9 +4,7 @@ import * as Schema from "effect/Schema";
 import {
   EnvMode,
   resolveEffectiveEnvMode,
-  resolveBranchWorkspaceCwd,
   resolveLockedWorkspaceLabel,
-  shouldShowGitControls,
 } from "./BranchToolbar.logic";
 import {
   EnvModeFork,
@@ -56,71 +54,5 @@ describe("fork env mode label and schema", () => {
     }
     expect(isEnvModeFork("worktrunk")).toBe(true);
     expect(isEnvModeFork("new-worktrunk")).toBe(false);
-  });
-});
-describe("shouldShowGitControls", () => {
-  it("shows controls for the active Git workspace", () => {
-    expect(
-      shouldShowGitControls({
-        activeWorkspaceIsGitRepo: true,
-        hasActiveProject: true,
-        hasActiveWorktree: false,
-        projectCheckoutIsGitRepo: null,
-      }),
-    ).toBe(true);
-  });
-
-  it("shows recovery controls when the worktree is missing but the project checkout is valid", () => {
-    expect(
-      shouldShowGitControls({
-        activeWorkspaceIsGitRepo: false,
-        hasActiveProject: true,
-        hasActiveWorktree: true,
-        projectCheckoutIsGitRepo: true,
-      }),
-    ).toBe(true);
-  });
-
-  it("hides controls when neither workspace is a Git repository", () => {
-    expect(
-      shouldShowGitControls({
-        activeWorkspaceIsGitRepo: false,
-        hasActiveProject: true,
-        hasActiveWorktree: true,
-        projectCheckoutIsGitRepo: false,
-      }),
-    ).toBe(false);
-  });
-});
-
-describe("resolveBranchWorkspaceCwd", () => {
-  it("keeps using an available worktree", () => {
-    expect(
-      resolveBranchWorkspaceCwd({
-        activeProjectCwd: "/repo",
-        activeWorktreePath: "/repo/.t3/worktrees/feature-a",
-        activeWorktreeIsRepo: true,
-      }),
-    ).toBe("/repo/.t3/worktrees/feature-a");
-  });
-
-  it("uses the project checkout when the thread worktree is unavailable", () => {
-    expect(
-      resolveBranchWorkspaceCwd({
-        activeProjectCwd: "/repo",
-        activeWorktreePath: "/repo/.t3/worktrees/deleted",
-        activeWorktreeIsRepo: false,
-      }),
-    ).toBe("/repo");
-  });
-
-  it("uses the project checkout for a local thread", () => {
-    expect(
-      resolveBranchWorkspaceCwd({
-        activeProjectCwd: "/repo",
-        activeWorktreePath: null,
-        activeWorktreeIsRepo: null,
-      }),
-    ).toBe("/repo");
   });
 });

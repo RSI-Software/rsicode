@@ -19,14 +19,6 @@
   color: inherit;
 }
 
-/* upstream-fixes: the fallback context menu (contextMenuFallback.ts) caps its
-   list at 24rem, so a long thread menu scrolls in any window. Let it use the
-   viewport height instead; it still scrolls when the window is shorter. The
-   list's own inline max-height needs `!important` to lose. */
-.dropdown-glass[data-level] > div {
-  max-height: calc(100dvh - 0.5rem) !important;
-}
-
 /* citation-annotations: cited passages stay marked in the transcript, numbered like their
    composer chips. Markers are absolutely placed inside the message they cite. */
 ::highlight(t3-annotation-sent) {
