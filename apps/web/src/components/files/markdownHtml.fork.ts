@@ -169,6 +169,7 @@ function groupHtml(node: Nodes, source: string) {
         open: htmlValue(open)!,
         close: htmlValue(close)!,
         children: children.slice(index + 1, end) as BlockContent[],
+        ...(start && stop ? { position: { start, end: stop } } : {}),
       };
       children.splice(index, end - index + 1, container);
     } else if (
