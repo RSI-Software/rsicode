@@ -16,6 +16,7 @@ import {
   ProjectId,
   ProviderInstanceId,
   RpcScopeAuthorization,
+  RunId,
   ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
@@ -54,6 +55,8 @@ import {
   rejectedReceipts,
   shared,
   sharedProject,
+  latestRuns,
+  threadNotices,
   threadShell,
   tunnelClient,
   withService,
@@ -1318,10 +1321,18 @@ database("CollaboratorSessionFork", (it) => {
             Exit.isFailure(yield* Effect.exit(hostJoin({ threadId: other, joined: true }))),
           );
 
-          // Leaving removes the share; team access still reads the thread.
+          // Leaving removes the share and tells the host who left, last in the thread; team
+          // access still reads it.
+          threadNotices.length = 0;
+          const latest = RunId.make("run-latest");
+          latestRuns[other] = latest;
           yield* join(other, false);
+          delete latestRuns[other];
           assert.isUndefined(yield* Queue.take(raeAccess));
           assert.isTrue(yield* service.canRead("colleague:rae", other));
+          assert.strictEqual(threadNotices.length, 1);
+          assert.include(threadNotices[0], { threadId: other, runId: latest });
+          assert.include(threadNotices[0]!.message, "Rae");
 
           // Leaving withdraws a waiting ask for Can send, so the host cannot grant it later.
           yield* service.messageHandlers("colleague:rae")["collaborator.submitMessageFork"]({
