@@ -1003,7 +1003,7 @@ const make = Effect.gen(function* () {
       ({ row, token }) =>
         Option.isNone(token)
           ? Effect.succeed(false)
-          : callRemote(row, COLLEAGUE_FORGET_ROUTE_FORK, undefined, token.value).pipe(
+          : request(row, COLLEAGUE_FORGET_ROUTE_FORK, undefined, token.value).pipe(
               Effect.as(true),
               Effect.orElseSucceed(() => false),
             ),
@@ -1652,9 +1652,13 @@ const make = Effect.gen(function* () {
       const ended = known && other !== there && here !== undefined && (yield* refusedThere(here));
       if (!ended) return;
     }
-    const issued = yield* issueGrant(subject, seen.name, linkBaseUrl);
-    joining.set(issued.sessionId, seen.environmentId);
-    // Listed in `joining` until the store: their save already revoked the old grant there.
+    // Listed in `joining` until the store: their save already revoked the old grant there. Listed
+    // under `exclusive`, so a drop under way never ends the subject this grant names.
+    const issued = yield* exclusive(
+      issueGrant(subject, seen.name, linkBaseUrl).pipe(
+        Effect.tap((grant) => Effect.sync(() => joining.set(grant.sessionId, seen.environmentId))),
+      ),
+    );
     yield* ask(issued.grant).pipe(
       Effect.filterOrFail(
         (grant) => grant.environmentId === seen.environmentId,
