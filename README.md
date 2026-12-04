@@ -29,12 +29,10 @@ The fork encodes none of that policy.
 | Key           | Does                                           |
 | ------------- | ---------------------------------------------- |
 | `mod+shift+w` | New window on all projects                     |
-| `mod+alt+f`   | Choose this window's projects                  |
 | `mod+alt+o`   | Reuse a window showing this project, else open |
 
-- **Only selected** shows chosen projects
-- **All except selected** also picks up new ones
-- **No selection** shows every project
+- **Shift-click** a project to show several
+- **All projects** shows every project
 - **Open threads stay** when the filter narrows
 - **Both windows stay live** on one thread
 - **Windows return** to their workspaces on update
@@ -46,10 +44,6 @@ https://github.com/user-attachments/assets/33164357-eb9c-4778-b0b7-6a0a2c9a04d6
 
 <details>
 <summary>More clips</summary>
-
-**Choose projects, exclude them, or reset to all**
-
-https://github.com/user-attachments/assets/b5bee2e8-1432-4a9d-8e3b-c9eddd3f2b5c
 
 **One thread in two windows, streaming in both**
 

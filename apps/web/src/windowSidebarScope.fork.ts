@@ -1,13 +1,7 @@
-// Per-window sidebar project filter: upstream persists shared `sidebarProjectScopeKeys`, so
-// the last window to change it wins. Each window keeps its own `ProjectFilter` record under
-// `<prefix><WindowId>`: localStorage on desktop, because an update relaunch restores a window's
-// WindowId and must find its filter; sessionStorage per tab on plain web, which has no WindowId.
-import {
-  ALL_PROJECTS_FILTER,
-  decodeProjectFilter,
-  projectFilterFromKey,
-  type ProjectFilter,
-} from "@t3tools/client-runtime/state/project-filter";
+// Per-window sidebar project scope (RSI-Software/t3code-hyprws#1344). Upstream keeps one shared
+// `sidebarProjectScopeKeys`, so the last window wins; each desktop window instead keeps its own
+// record under `<prefix><WindowId>`, read over the shared value at startup. A closed window's
+// record is swept once its lock is free past the restore horizon. Plain web keeps upstream's.
 import type { ScopedProjectRef, WindowScopeSeed } from "@t3tools/contracts";
 import { useEffect } from "react";
 
@@ -49,11 +43,8 @@ export const WINDOW_SIDEBAR_SCOPE_RESTORE_HORIZON_MS = 30 * 60 * 1_000;
 // sweep re-checks the lock once after this long before dropping a record.
 export const WINDOW_SIDEBAR_SCOPE_GRACE_MS = 60 * 1_000;
 
-// The plain-web tab's record key; sessionStorage already scopes it to the tab.
-export const WEB_TAB_WINDOW_ID = "tab";
-
 interface ScopeRecord {
-  readonly filter: ProjectFilter;
+  readonly scopeKeys: readonly string[];
   readonly touchedAt: number;
 }
 
@@ -63,12 +54,11 @@ function readRecord(storage: StringStorage, key: string): ScopeRecord | null {
     if (raw === null) return null;
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return null;
-    const { filter, scopeKey, touchedAt } = parsed as Record<string, unknown>;
+    const { scopeKeys, touchedAt } = parsed as Record<string, unknown>;
     return {
-      // A single-scope record from before the filter becomes a one-entry filter.
-      filter:
-        decodeProjectFilter(filter) ??
-        projectFilterFromKey(typeof scopeKey === "string" && scopeKey.length > 0 ? scopeKey : null),
+      scopeKeys: Array.isArray(scopeKeys)
+        ? scopeKeys.filter((key): key is string => typeof key === "string" && key.length > 0)
+        : [],
       touchedAt: typeof touchedAt === "number" ? touchedAt : 0,
     };
   } catch {
@@ -79,14 +69,17 @@ function readRecord(storage: StringStorage, key: string): ScopeRecord | null {
 const sameRef = (a: ScopedProjectRef, b: ScopedProjectRef) =>
   a.environmentId === b.environmentId && a.projectId === b.projectId;
 
+const sameKeys = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((key, index) => key === b[index]);
+
 export interface WindowSidebarScope {
   /**
-   * The filter this window opens on: its own record, else all projects while a
+   * The scope this window opens on: its own record, else all projects while a
    * seed is pending or when seeded so; `undefined` keeps the shared value.
    */
-  readonly initialFilter: ProjectFilter | undefined;
-  /** Records this window's filter. */
-  readonly write: (filter: ProjectFilter) => void;
+  readonly initialScopeKeys: readonly string[] | undefined;
+  /** Records this window's scope. */
+  readonly write: (scopeKeys: readonly string[]) => void;
   /** Re-stamps this window's record so a restore within the horizon finds it. */
   readonly stamp: () => void;
   /** The seed project still waiting for its group to load; `null` once resolved or unseeded. */
@@ -117,18 +110,18 @@ export function createWindowSidebarScope(
   // A record wins over the seed: the window already chose a scope.
   let pendingSeed = own === null && seed !== "all-projects" ? seed : null;
 
-  const write = (filter: ProjectFilter) => {
+  const write = (scopeKeys: readonly string[]) => {
     // A choice made before the seed resolved outranks the seed.
     pendingSeed = null;
     try {
-      env.local.setItem(ownKey, JSON.stringify({ filter, touchedAt: now() }));
+      env.local.setItem(ownKey, JSON.stringify({ scopeKeys, touchedAt: now() }));
     } catch {
       // Denied storage: the scope still holds for this page.
     }
   };
 
   // An all-projects seed is a choice: keep it across reloads and restores.
-  if (own === null && seed === "all-projects") write(ALL_PROJECTS_FILTER);
+  if (own === null && seed === "all-projects") write([]);
 
   // Held for this page's lifetime; the browser releases it when the window closes.
   const lockHeld = env.locks
@@ -141,7 +134,7 @@ export function createWindowSidebarScope(
     : Promise.resolve();
 
   return {
-    initialFilter: own !== null ? own.filter : seed === null ? undefined : ALL_PROJECTS_FILTER,
+    initialScopeKeys: own !== null ? own.scopeKeys : seed === null ? undefined : [],
     write,
     stamp: () => {
       const current = readRecord(env.local, ownKey);
@@ -196,124 +189,45 @@ export function createWindowSidebarScope(
   };
 }
 
-/** This window's filter, kept in step with the store's scope keys. */
-export interface WindowProjectFilterState {
-  readonly get: () => ProjectFilter;
-  readonly set: (filter: ProjectFilter) => void;
-  readonly subscribe: (listener: () => void) => () => void;
-}
-
-const sameKeys = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((key, index) => key === b[index]);
-
-const includedKeys = (filter: ProjectFilter): string[] =>
-  filter.mode === "exclude" ? [] : filter.entries.map((entry) => entry.key);
-
-/** Mirrors inclusion into upstream's plural store; None and Exclude stay in the window record. */
-export function bindWindowSidebarScope(
-  store: ScopeStore,
-  scope: WindowSidebarScope,
-): WindowProjectFilterState {
-  let filter = scope.initialFilter ?? {
-    entries: store.getState().sidebarProjectScopeKeys.map((key) => ({ key, members: [] })),
-  };
-  const listeners = new Set<() => void>();
-  const mirror = () => {
-    const keys = includedKeys(filter);
-    if (!sameKeys(store.getState().sidebarProjectScopeKeys, keys)) {
-      store.setState({ sidebarProjectScopeKeys: keys });
-    }
-  };
-  const set = (next: ProjectFilter) => {
-    if (next === filter) return;
-    filter = next;
-    scope.write(next);
-    mirror();
-    for (const listener of listeners) listener();
-  };
-  mirror();
+/** Puts `store` on this window's scope and records every later change. */
+export function bindWindowSidebarScope(store: ScopeStore, scope: WindowSidebarScope): () => void {
+  const initial = scope.initialScopeKeys;
+  if (initial !== undefined && !sameKeys(store.getState().sidebarProjectScopeKeys, initial)) {
+    store.setState({ sidebarProjectScopeKeys: [...initial] });
+  }
   // An inherited scope becomes this window's own, so a restore finds it even
   // after another window changes the shared value.
-  if (scope.initialFilter === undefined) scope.write(filter);
-  store.subscribe((state, previous) => {
-    const keys = state.sidebarProjectScopeKeys;
-    // The filter's own mirror is not a new pick, including None and Exclude.
-    if (sameKeys(keys, previous.sidebarProjectScopeKeys)) return;
-    if (sameKeys(keys, includedKeys(filter))) return;
-    set({
-      entries: keys.map(
-        (key) => filter.entries.find((entry) => entry.key === key) ?? { key, members: [] },
-      ),
-    });
+  if (initial === undefined) scope.write(store.getState().sidebarProjectScopeKeys);
+  return store.subscribe((state, previous) => {
+    if (!sameKeys(state.sidebarProjectScopeKeys, previous.sidebarProjectScopeKeys)) {
+      scope.write(state.sidebarProjectScopeKeys);
+    }
   });
-  return {
-    get: () => filter,
-    set,
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-  };
 }
 
-let active: {
-  readonly scope: WindowSidebarScope;
-  readonly filter: WindowProjectFilterState;
-} | null = null;
+let active: { readonly store: ScopeStore; readonly scope: WindowSidebarScope } | null = null;
 
-const NO_STORAGE: StringStorage = {
-  getItem: () => null,
-  setItem: () => {},
-  removeItem: () => {},
-  key: () => null,
-  length: 0,
-};
-
-function readStorage(name: "localStorage" | "sessionStorage"): StringStorage {
-  try {
-    return window[name] ?? NO_STORAGE;
-  } catch {
-    // Denied storage: the filter still holds for this page.
-    return NO_STORAGE;
-  }
-}
-
-/** Scopes the UI-state store's project filter to this window or tab. */
+/** Scopes the UI-state store to this desktop window; a no-op on plain web. */
 export function install(store: ScopeStore): void {
   if (typeof window === "undefined") return;
   const bridge = window.desktopBridge;
   const windowId = bridge?.windowId;
-  if (windowId === undefined || windowId.length === 0) {
-    const scope = createWindowSidebarScope(
-      { local: readStorage("sessionStorage") },
-      WEB_TAB_WINDOW_ID,
-      null,
-    );
-    active = { scope, filter: bindWindowSidebarScope(store, scope) };
+  if (windowId === undefined || windowId.length === 0) return;
+  let local: Storage;
+  try {
+    local = window.localStorage;
+  } catch {
     return;
   }
   const scope = createWindowSidebarScope(
-    {
-      local: readStorage("localStorage"),
-      locks: typeof navigator !== "undefined" ? navigator.locks : undefined,
-    },
+    { local, locks: typeof navigator !== "undefined" ? navigator.locks : undefined },
     windowId,
     bridge?.windowScopeSeed ?? null,
   );
-  active = { scope, filter: bindWindowSidebarScope(store, scope) };
+  bindWindowSidebarScope(store, scope);
+  active = { store, scope };
   window.addEventListener("pagehide", scope.stamp);
   void scope.sweep();
-}
-
-const detachedFilter: WindowProjectFilterState = {
-  get: () => ALL_PROJECTS_FILTER,
-  set: () => {},
-  subscribe: () => () => {},
-};
-
-/** The installed window's filter; a fixed all-projects filter where none is installed. */
-export function windowProjectFilterState(): WindowProjectFilterState {
-  return active?.filter ?? detachedFilter;
 }
 
 /** The installed window's seed project while the sidebar has not applied it yet. */
@@ -327,7 +241,7 @@ type SeedGroups = Parameters<WindowSidebarScope["takeSeed"]>[0];
 export function applyWindowSidebarScopeSeed(groups: SeedGroups, settled: boolean): void {
   if (active === null) return;
   const scopeKey = active.scope.takeSeed(groups, settled);
-  if (scopeKey !== null) active.filter.set(projectFilterFromKey(scopeKey));
+  if (scopeKey !== null) active.store.setState({ sidebarProjectScopeKeys: [scopeKey] });
 }
 
 /** Applies this window's seed project once the sidebar's project groups resolve it. */
