@@ -82,18 +82,37 @@ layer("ForkSchema", (it) => {
 });
 
 layer("ForkSchema columns", (it) => {
+  it.effect("drops the retired external MCP tables and policy column", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations();
+      assert.isFalse(yield* hasPendingMigrations());
+      yield* sql`CREATE TABLE auth_external_mcp_grants (session_id TEXT PRIMARY KEY)`;
+      yield* sql`CREATE TABLE auth_external_mcp_requests (session_id TEXT NOT NULL)`;
+      yield* sql`ALTER TABLE auth_device_authorizations ADD COLUMN mcp_policy_json TEXT`;
+      assert.isTrue(yield* hasPendingMigrations());
+      yield* runMigrations();
+      assert.isFalse(yield* hasPendingMigrations());
+      const left = yield* sql`
+        SELECT name FROM sqlite_schema WHERE name LIKE 'auth_external_mcp_%'
+      `;
+      assert.deepStrictEqual(left, []);
+      const columns = yield* sql<{ readonly name: string }>`
+        PRAGMA table_info(auth_device_authorizations)
+      `;
+      assert.notInclude(
+        columns.map((column) => column.name),
+        "mcp_policy_json",
+      );
+    }),
+  );
+
   it.effect("adds fork columns to rows saved before them, left null", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* runMigrations();
-      yield* sql`ALTER TABLE auth_external_mcp_requests DROP COLUMN pinned_target`;
       yield* sql`ALTER TABLE fork_collaborator_messages DROP COLUMN force_reply`;
       assert.isTrue(yield* hasPendingMigrations());
-      yield* sql`
-        INSERT INTO auth_external_mcp_requests
-          (session_id, operation, client_request_id, request_hash, result_json, created_at)
-        VALUES ('s', 'interrupt', 'k', 'h', NULL, '2026-10-05T00:00:00.000Z')
-      `;
       yield* sql`
         INSERT INTO fork_collaborator_messages
           (id, thread_id, subject, collaborator_name, text, submitted_at)
@@ -101,10 +120,6 @@ layer("ForkSchema columns", (it) => {
       `;
       yield* runMigrations();
       assert.isFalse(yield* hasPendingMigrations());
-      const pins = yield* sql<{ readonly pinned: string | null }>`
-        SELECT pinned_target AS "pinned" FROM auth_external_mcp_requests
-      `;
-      assert.deepStrictEqual(pins, [{ pinned: null }]);
       // A collaborator request saved before "Ask the agent" loads as a normal one.
       const requests = yield* sql<{ readonly text: string; readonly force: number | null }>`
         SELECT text, force_reply AS "force" FROM fork_collaborator_messages

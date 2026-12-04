@@ -411,52 +411,17 @@ Scopes are the **requested ones, else standard**; owner `--scope` only narrows.
 Revoke the **issued session** with `t3 auth session revoke`.
 Open requests are **capped and expire**.
 
-### External MCP clients
-
-`approve --mcp-project <id>` or `--mcp-all-projects` grants an **MCP policy instead of scopes**.
-The client calls `/api/mcp/external`, a **second MCP server** with its own `t3_external_*` catalog.
-
-- **DPoP device session** only, with scopes `[]`
-- Scope-checked **routes and RPCs refuse** it
-- Each **socket RPC refuses** it
-- Policy in **`auth_external_mcp_grants`**, per session
-
-`/api/auth/websocket-ticket` needs only authentication, so the session can still open a socket.
-Reads **cover granted projects**: projects, threads, timelines, and waits.
-Reads add **`work`**: background work and native subagent turns that run status misses; `/mcp` reads include it too.
-`until=work` **waits for that work** on both servers; a pinned `runId` wait keeps its run outcome.
-**Mutations** are create, send, interrupt, settle/unsettle, and answer, behind `--mcp-coordinate` only.
-Pending questions and approvals are addressed **by request ID**; **approvals stay owner-only**.
-Grants carry **runtime and interaction mode ceilings**, defaulting to `approval-required` and `plan`.
-`auth_external_mcp_requests` **binds each retry key** to its request and result.
-A **lost result replays** the delivered message, pinned interrupt, or original settlement event.
-A capped grant **joins or live-answers only an attempt it vetted**; message answers queue.
-Dispatch **refuses a capped send**, create prompt, or message answer once its vetted attempt or thread modes changed.
-Ceilings **hold at dispatch commit**; later owner mode changes govern later turns.
-Failures return MCP **`isError: true`**, text led by the failure code; upstream's read-only refusal keeps its own text.
-Provenance is **`createdBy: agent`**, `creationSource: mcp`, plus an audit log line.
-The server is built in **one `Layer.fresh`**, so `/mcp` never lists these tools.
-
 ### Retirement condition
 
 A tagged upstream release ships owner-approved native client authorization.
-When a tag ships upstream's external MCP client audience (`pingdotgg/t3code#15220`), feed its authenticator from device grants and keep only the project and mode policy.
 
 ### Rebase scan
 
-| Path                                                                                                                                              | Why it matters                                                              |
-| ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `apps/server/src/auth/DeviceAuthorization.fork.ts`, `apps/server/src/cli/authDevice.fork.ts`                                                      | Fork-owned grant and CLI                                                    |
-| `apps/server/src/server.ts`, `apps/server/src/cli/auth.ts`, `apps/server/src/persistence/ForkSchema.ts`                                           | Route, command, table hooks                                                 |
-| `apps/server/src/auth/SessionStore.ts`, `apps/server/src/auth/dpop.ts`                                                                            | Reused issue and proof APIs                                                 |
-| `apps/server/src/auth/ExternalMcpGrant.fork.ts`, `apps/server/src/mcp/external/`, `apps/server/src/mcp/toolkits/external/`                        | Fork-owned MCP policy, server, tools                                        |
-| `apps/server/src/mcp/OrchestratorMcpService.ts`, `apps/server/src/mcp/McpHttpServer.ts`                                                           | Reused thread helpers and response normalizer                               |
-| `packages/shared/src/orchestrationV2PendingBackgroundWork.ts`, `packages/contracts/src/orchestrationV2.ts`                                        | Background roster and native subagent test read by `work`                   |
-| `apps/server/src/mcp/McpThreadWork.fork.ts`, `packages/contracts/src/mcpThreadWork.fork.ts`, `packages/contracts/src/orchestratorMcp.ts`          | Shared `work` view and `/mcp` contract hooks                                |
-| `apps/server/src/mcp/toolkits/orchestrator/handlers.ts`, `apps/server/src/mcp/toolkits/orchestrator/threadWork.fork.ts`                           | `/mcp` thread read handler hook                                             |
-| `apps/server/src/orchestration-v2/ThreadManagementService.ts`, `apps/server/src/orchestration-v2/steerTarget.fork.ts`                             | `steerTarget` send pin hooks                                                |
-| `apps/server/src/orchestration-v2/Orchestrator.ts`, `packages/contracts/src/orchestrationV2.ts`, `packages/contracts/src/externalMcpSend.fork.ts` | `steerAttemptId` and send/settlement/answer `expectedModes` dispatch checks |
-| `apps/server/src/orchestration-v2/externalSettlement.fork.ts`, `packages/contracts/src/externalMcpSettlement.fork.ts`                             | Settlement commit guard and acknowledgement                                 |
+| Path                                                                                                    | Why it matters              |
+| ------------------------------------------------------------------------------------------------------- | --------------------------- |
+| `apps/server/src/auth/DeviceAuthorization.fork.ts`, `apps/server/src/cli/authDevice.fork.ts`            | Fork-owned grant and CLI    |
+| `apps/server/src/server.ts`, `apps/server/src/cli/auth.ts`, `apps/server/src/persistence/ForkSchema.ts` | Route, command, table hooks |
+| `apps/server/src/auth/SessionStore.ts`, `apps/server/src/auth/dpop.ts`                                  | Reused issue and proof APIs |
 
 ## distribution
 
@@ -627,6 +592,13 @@ Three commits **share one behavior contract** while each still drops alone, so a
 - The focused pane shows a **static ring**
 
 Proof is `apps/web/src/components/ThreadTerminalDrawer.test.ts`, `ChatView.logic.test.ts`, and a **Chrome pass** on each landing.
+
+### MCP thread work
+
+`/mcp` thread reads add **`work`**: background work and native subagent turns that run status misses.
+`until=work` **waits for that work**; a pinned `runId` wait keeps its run outcome.
+Thread waits also **return once input is needed**.
+`apps/server/src/mcp/McpThreadWork.fork.ts` owns the view; `threadWork.fork.ts` hooks the handlers.
 
 ### Retirement condition
 
