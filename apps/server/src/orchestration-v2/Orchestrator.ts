@@ -243,8 +243,6 @@ import {
 } from "./providerSessionDetach.fork.ts"; // fork-hook: upstream-fixes/stopped-request-import
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
-import { refuseStaleExternalSendFork } from "./steerTarget.fork.ts"; // fork-hook: device-auth/dispatch-send-guard-import
-import { refuseStaleExternalSettlementFork } from "./externalSettlement.fork.ts"; // fork-hook: device-auth/settlement-guard-import
 import {
   delegatedRoundCoveredFork,
   delegatedRoundIsLaterFork,
@@ -4762,16 +4760,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: `Thread ${command.threadId} is deleted.`,
       });
     }
-    yield* refuseStaleExternalSettlementFork(
-      command,
-      thread,
-      (cause) =>
-        new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause,
-        }),
-    ); // fork-hook: device-auth/settlement-mode-guard
     if (
       command.type === "thread.pull-request.watch" &&
       command.watching &&
@@ -8451,17 +8439,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             payload: { ...sourcePlan, status: "completed" },
           });
 
-    yield* refuseStaleExternalSendFork(
-      command,
-      projection,
-      dispatchMode,
-      (cause) =>
-        new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause,
-        }),
-    ); // fork-hook: device-auth/dispatch-send-guard
     let steerWhenReadyRunId: RunId | undefined;
     if (dispatchMode.type === "steer_active") {
       const targetRunId = dispatchMode.targetRunId;
@@ -12771,7 +12748,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             dispatchMode = { type: "steer_active", targetRunId: activeRun.id };
           }
         }
-        if (command.expectedModes) dispatchMode = { type: "queue_after_active" }; // fork-hook: device-auth/respond-expected-modes
         const answer = {
           type: "message.dispatch" as const,
           commandId: command.commandId,
@@ -12782,7 +12758,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           createdBy: "user" as const,
           creationSource: "server" as const,
           dispatchMode,
-          ...(command.expectedModes && { expectedModes: command.expectedModes }), // fork-hook: device-auth/respond-expected-modes
         };
         yield* dispatchMessage(answer, events, effects);
         return yield* recordSubagentFollowup(answer, events).pipe(mapDispatchError(answer));

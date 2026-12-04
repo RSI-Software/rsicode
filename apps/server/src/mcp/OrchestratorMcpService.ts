@@ -4020,7 +4020,7 @@ const make = Effect.gen(function* () {
         runId: result.run?.id ?? null,
         status,
         timedOut: result.timedOut,
-        pendingRequestCount: result.pendingRequestCount ?? 0, // fork-hook: device-auth/thread-wait-request-count
+        pendingRequestCount: result.pendingRequestCount ?? 0, // fork-hook: upstream-fixes/thread-wait-request-count
         ...(wakesCaller ? { next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT } : {}),
         ...(result.resultRun === undefined
           ? {}
@@ -4137,10 +4137,8 @@ export const layer: Layer.Layer<
 
 export {
   listItemFromShell as listItemFromShellFork,
-  threadDetail as threadDetailFork,
-  threadRun as threadRunFork,
   timelineItem as timelineItemFork,
   threadManagementFailure as threadManagementFailureFork,
   DEFAULT_WAIT_TIMEOUT_MS as defaultWaitTimeoutMsFork,
   MAX_WAIT_TIMEOUT_MS as maxWaitTimeoutMsFork,
-}; // fork-hook: device-auth/mcp-external-helpers
+}; // fork-hook: upstream-fixes/mcp-service-helpers
