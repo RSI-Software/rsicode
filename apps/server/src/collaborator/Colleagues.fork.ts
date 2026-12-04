@@ -1206,8 +1206,9 @@ const make = Effect.gen(function* () {
   const exchangeName: ColleaguesFork["Service"]["exchangeName"] = Effect.fn(
     "ColleaguesFork.exchangeName",
   )(function* ({ subject, sessionId }, input) {
-    yield* applyAnswer(subject, input, (row) => row.grant_session_id === sessionId);
-    yield* PubSub.publish(heard, undefined);
+    const isCaller = (row: ColleagueRow) => row.grant_session_id === sessionId;
+    yield* applyAnswer(subject, input, isCaller);
+    if ((yield* SubscriptionRef.get(ref)).some(isCaller)) yield* PubSub.publish(heard, undefined);
     return { ...(yield* ownName), subject };
   });
 
