@@ -397,7 +397,10 @@ const make = Effect.gen(function* () {
     (effect, threadId) =>
       effect.pipe(
         Effect.catch((error) =>
-          Effect.logWarning("Collaborator leave notice failed to persist", { threadId, error }),
+          Effect.logWarning("Collaborator leave notice failed to persist", {
+            threadId,
+            error: error._tag,
+          }),
         ),
       ),
   );

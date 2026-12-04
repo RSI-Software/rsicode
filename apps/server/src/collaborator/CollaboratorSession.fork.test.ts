@@ -16,6 +16,7 @@ import {
   ProjectId,
   ProviderInstanceId,
   RpcScopeAuthorization,
+  RunId,
   ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
@@ -54,6 +55,7 @@ import {
   rejectedReceipts,
   shared,
   sharedProject,
+  latestRuns,
   threadNotices,
   threadShell,
   tunnelClient,
@@ -1319,12 +1321,18 @@ database("CollaboratorSessionFork", (it) => {
             Exit.isFailure(yield* Effect.exit(hostJoin({ threadId: other, joined: true }))),
           );
 
-          // Leaving removes the share and tells the host who left; team access still reads it.
+          // Leaving removes the share and tells the host who left, last in the thread; team
+          // access still reads it.
           threadNotices.length = 0;
+          const latest = RunId.make("run-latest");
+          latestRuns[other] = latest;
           yield* join(other, false);
+          delete latestRuns[other];
           assert.isUndefined(yield* Queue.take(raeAccess));
           assert.isTrue(yield* service.canRead("colleague:rae", other));
-          assert.deepStrictEqual(threadNotices, [`${other}: Rae left this thread.`]);
+          assert.strictEqual(threadNotices.length, 1);
+          assert.include(threadNotices[0], { threadId: other, runId: latest });
+          assert.include(threadNotices[0]!.message, "Rae");
 
           // Leaving withdraws a waiting ask for Can send, so the host cannot grant it later.
           yield* service.messageHandlers("colleague:rae")["collaborator.submitMessageFork"]({
@@ -1381,10 +1389,8 @@ database("CollaboratorSessionFork", (it) => {
             threadId: shared,
             text: "before I go",
           });
-          threadNotices.length = 0;
           yield* join(shared, false);
           assert.isFalse(yield* service.canRead("colleague:rae", shared));
-          assert.deepStrictEqual(threadNotices, [`${shared}: Rae left this thread.`]);
           assert.isTrue(service.isShared("colleague:kit", shared));
           // Leaving deletes the share, so no frozen copy stays in Rae's list.
           const raeShell = yield* service

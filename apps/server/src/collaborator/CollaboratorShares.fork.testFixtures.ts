@@ -9,6 +9,7 @@ import {
   type OrchestrationV2ThreadShell,
   ProjectId,
   ProviderInstanceId,
+  type RunId,
   ThreadId,
 } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
@@ -57,6 +58,8 @@ const artifactsOf: Record<string, string> = {
   [other]: "/host/secret.md",
 };
 const instanceId = ProviderInstanceId.make("codex");
+// A test sets a thread's latest run here; the rest have none.
+export const latestRuns: Record<string, RunId> = {};
 export const threadShell = (id: ThreadId): OrchestrationV2ThreadShell => ({
   id,
   projectId: projectOf[id]!,
@@ -72,7 +75,7 @@ export const threadShell = (id: ThreadId): OrchestrationV2ThreadShell => ({
   forkedFrom: null,
   createdBy: "user",
   creationSource: "web",
-  latestRunId: null,
+  latestRunId: latestRuns[id] ?? null,
   activeRunId: null,
   status: "idle",
   pendingRuntimeRequest: null,
@@ -234,14 +237,15 @@ const events = Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({
     projectEvents.queue ? (Stream.fromQueue(projectEvents.queue) as never) : Stream.never,
 });
 
-// Each thread line the server wrote, as `threadId: message`.
-export const threadNotices: Array<string> = [];
+// Each thread line the server wrote.
+export const threadNotices: Array<{ threadId: string; runId: RunId | null; message: string }> = [];
 const eventSink = Layer.mock(EventSink.EventSinkV2)({
   write: ({ events }) =>
     Effect.sync(() => {
       for (const event of events) {
         if (event.type === "turn-item.updated" && event.payload.type === "system_notice") {
-          threadNotices.push(`${event.threadId}: ${event.payload.message}`);
+          const { runId, message } = event.payload;
+          threadNotices.push({ threadId: event.threadId, runId, message });
         }
       }
       return [];
