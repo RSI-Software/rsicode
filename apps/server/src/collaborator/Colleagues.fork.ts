@@ -911,6 +911,9 @@ const make = Effect.gen(function* () {
       Effect.orElseSucceed(() => false),
     );
 
+  // The grant each running join minted, by session, for the machine it goes to.
+  const joining = new Map<string, EnvironmentId>();
+
   /**
    * That colleague's machine, at its own address, refuses its grant here: it revoked this machine,
    * or removed the person while this one was off. Only a probe refusal counts, as a fault there
@@ -924,8 +927,9 @@ const make = Effect.gen(function* () {
           (saved) => saved.secret_name === row.secret_name,
         );
         if (held === undefined) return;
-        // An accept under way: their save already replaced the grant there, and connect keeps
-        // the new one here.
+        // An accept or join under way: their save already replaced the grant there, and connect
+        // or join keeps the new one here.
+        if ([...joining.values()].some((id) => id === held.environment_id)) return;
         const context = storage({ environmentId: held.environment_id });
         const issued = yield* sql<{ readonly session_id: string }>`SELECT session_id
           FROM fork_colleague_grants WHERE environment_id = ${held.environment_id}`.pipe(context);
@@ -1496,8 +1500,6 @@ const make = Effect.gen(function* () {
     ),
   );
 
-  // The grant each running join minted, by session, for the machine it goes to.
-  const joining = new Map<string, EnvironmentId>();
   const probe: ColleaguesFork["Service"]["probe"] = Effect.fn("ColleaguesFork.probe")(function* ({
     subject,
     sessionId,
@@ -1652,17 +1654,20 @@ const make = Effect.gen(function* () {
     }
     const issued = yield* issueGrant(subject, seen.name, linkBaseUrl);
     joining.set(issued.sessionId, seen.environmentId);
-    const theirs = yield* ask(issued.grant).pipe(
-      Effect.ensuring(Effect.sync(() => joining.delete(issued.sessionId))),
+    // Listed in `joining` until the store: their save already revoked the old grant there.
+    yield* ask(issued.grant).pipe(
       Effect.filterOrFail(
         (grant) => grant.environmentId === seen.environmentId,
         () => new ColleagueOwnGrantErrorFork(),
       ),
+      Effect.flatMap((theirs) =>
+        exclusive(
+          store(subject, seen.name, theirs, issued.sessionId, { join: { savedAt: seen.savedAt } }),
+        ),
+      ),
       Effect.onError(() => revoke(issued.sessionId)),
+      Effect.ensuring(Effect.sync(() => joining.delete(issued.sessionId))),
     );
-    yield* exclusive(
-      store(subject, seen.name, theirs, issued.sessionId, { join: { savedAt: seen.savedAt } }),
-    ).pipe(Effect.onError(() => revoke(issued.sessionId)));
   });
 
   return ColleaguesFork.of({
