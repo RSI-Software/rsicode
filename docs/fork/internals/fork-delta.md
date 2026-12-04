@@ -387,41 +387,27 @@ Retired with the fork.
 
 ### Need
 
-- A **headless native client** needs a token
-- Upstream hands tokens out **by copy-paste**
-- The token **never passes through a person**
-- A **hosted server's stdout is its log**
+- The fork's **device grant and external MCP server** are retired
+- **Older builds** left their tables behind
 
 ### Shape
 
-An **RFC 8628-style device grant**, approved by the owner on the host:
-
-1. Client **requests** a grant, optionally DPoP
-2. Owner **approves** with `t3 auth device`
-3. Client **polls** for the token
-
-The client uses `POST /oauth/device_authorization`, then `POST /oauth/device_token`; the owner runs `t3 auth device list`, then `approve <user-code>`.
-**Only the host CLI approves**; no HTTP route can.
-Grants live in `auth_device_authorizations` through **`ForkSchema.ts`**.
-The device code is **stored as a SHA-256 digest** and is single use.
-A **DPoP start binds** the request and the session to that key.
-Scopes are the **requested ones, else standard**; owner `--scope` only narrows.
-**Browsers are refused**: CORS answers every origin, and no credential gates these routes.
-`--ttl` sets the session lifetime; **renewal is a new grant**.
-Revoke the **issued session** with `t3 auth session revoke`.
-Open requests are **capped and expire**.
+**`ForkSchema.ts` drops** `auth_device_authorizations` and the old MCP tables where an older build made them.
+Headless clients sign in through **upstream's `/mcp`** with a piped code from `t3 auth pairing create --json | jq -r .credential`.
+The `Migrations.ts` hooks keep this domain's tag; they run `ForkSchema.ts` for every fork domain.
 
 ### Retirement condition
 
-A tagged upstream release ships owner-approved native client authorization.
+Every install has run a build that drops the tables.
 
 ### Rebase scan
 
-| Path                                                                                                    | Why it matters              |
-| ------------------------------------------------------------------------------------------------------- | --------------------------- |
-| `apps/server/src/auth/DeviceAuthorization.fork.ts`, `apps/server/src/cli/authDevice.fork.ts`            | Fork-owned grant and CLI    |
-| `apps/server/src/server.ts`, `apps/server/src/cli/auth.ts`, `apps/server/src/persistence/ForkSchema.ts` | Route, command, table hooks |
-| `apps/server/src/auth/SessionStore.ts`, `apps/server/src/auth/dpop.ts`                                  | Reused issue and proof APIs |
+| Path                                                                                                                                             | Why it matters                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
+| `apps/server/src/persistence/Migrations.ts`, `apps/server/src/persistence/ForkSchema.ts`                                                         | Fork schema pass and hooks                                     |
+| `apps/server/src/server.ts`, `apps/server/src/serverRuntimeStartup.ts`                                                                           | Retired route and startup commits, until a sync folds them out |
+| `apps/server/src/mcp/OrchestratorMcpService.ts`, `apps/server/src/mcp/McpHttpServer.ts`, `apps/server/src/mcp/toolkits/orchestrator/handlers.ts` | Retired MCP commits, until a sync folds them out               |
+| `packages/contracts/src/orchestratorMcp.ts`, `packages/contracts/src/orchestrationV2.ts`                                                         | Retired MCP contract commits, until a sync folds them out      |
 
 ## distribution
 
