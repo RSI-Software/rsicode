@@ -52,7 +52,7 @@ const harness = Effect.fn(function* () {
     output: yield* Queue.make<string | Uint8Array | Socket.CloseEvent>(),
   };
   const opened: Array<{ url: string; headers: unknown }> = [];
-  const hooks = { removing: Effect.void, downloadCancelled: false };
+  const hooks = { removing: Effect.void, downloadCancelled: false, localModelLoaded: true };
   const layer = RemoteSpeechModel.layer((url, headers) =>
     Effect.sync(() => {
       opened.push({ url, headers });
@@ -76,6 +76,7 @@ const harness = Effect.fn(function* () {
           downloadModel: () =>
             Effect.sync(() => ({ models: [localModel], cancelled: hooks.downloadCancelled })),
           transcribe: () => Effect.succeed("local text"),
+          unloadModel: () => Effect.sync(() => void (hooks.localModelLoaded = false)),
           updateAcceleration: () => Effect.succeed({ supported: false, reason: "local status" }),
           linkModels: () =>
             Effect.sync(() => {
@@ -158,6 +159,9 @@ describe("remote speech model", () => {
           const selected = yield* speech.selectModel(SPEECH_REMOTE_MODEL_ID_FORK);
           expect(h.settings.speechModelId).toBe(SPEECH_REMOTE_MODEL_ID_FORK);
           expect(selected.models.map(({ active }) => active)).toEqual([true, false]);
+          yield* speech.unloadModel();
+          expect(h.localModelLoaded).toBe(false);
+          expect(yield* speech.status).not.toHaveProperty("modelLoadState");
           expect(yield* speech.transcribe(audio, options)).toBe("Promptletariat works");
 
           const [request] = h.requests;

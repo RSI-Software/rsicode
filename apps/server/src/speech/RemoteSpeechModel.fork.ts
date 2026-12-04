@@ -431,6 +431,8 @@ const make = Effect.fn("RemoteSpeechModel.make")(function* (openSocket: OpenReal
       return yield* models(false);
     }, selection.withPermits(1)),
     prepareModel: Effect.flatMap(selected, (remote) => (remote ? Effect.void : local.prepareModel)),
+    // The remote service owns its model lifetime; only this environment's worker can be unloaded.
+    unloadModel: local.unloadModel,
     transcribe: Effect.fn("RemoteSpeechModel.route")(function* (
       bytes: Uint8Array,
       options: SpeechTranscriptionOptions,
