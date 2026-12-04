@@ -122,6 +122,16 @@ export function keptColleagueListsFork(
 export const colleagueLoginKeyFork = (server: EnvironmentId, subject: string) =>
   `${server}\n${subject}`;
 
+/** The one way to find a person's GitHub login: who `server` shows under `subject`; "host" is its owner. */
+export const githubLoginOfFork = (
+  logins: ReadonlyMap<string, string>,
+  server: EnvironmentId | null,
+  subject: string | null | undefined,
+) =>
+  server === null || subject == null
+    ? undefined
+    : logins.get(colleagueLoginKeyFork(server, subject));
+
 /**
  * A colleague machine's label: their name, then the machine's own, so two machines of one person
  * read differently. Shown only: the catalog keeps the machine's own label.
