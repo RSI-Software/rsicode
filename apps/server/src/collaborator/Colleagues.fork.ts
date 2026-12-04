@@ -1653,9 +1653,18 @@ const make = Effect.gen(function* () {
       if (!ended) return;
     }
     // Listed in `joining` until the store: their save already revoked the old grant there. Listed
-    // under `exclusive`, so a drop under way never ends the subject this grant names.
+    // under `exclusive`, so a drop under way never ends the subject this grant names. A drop since
+    // `subjectFor` refuses it, as `subjectFor` would now: the store would clear that drop's record.
     const issued = yield* exclusive(
-      issueGrant(subject, seen.name, linkBaseUrl).pipe(
+      Effect.gen(function* () {
+        const held = (yield* SubscriptionRef.get(ref)).some(
+          (row) => row.environment_id === seen.environmentId,
+        );
+        if (!held && (yield* removedMachine(seen.environmentId, seen.savedAt))) {
+          return yield* new ColleagueNotInvitedErrorFork();
+        }
+        return yield* issueGrant(subject, seen.name, linkBaseUrl);
+      }).pipe(
         Effect.tap((grant) => Effect.sync(() => joining.set(grant.sessionId, seen.environmentId))),
       ),
     );
