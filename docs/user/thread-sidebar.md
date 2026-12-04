@@ -102,28 +102,6 @@ The server automatically links open PRs matching an unsettled thread's branch. O
 - **Command palette** (`Cmd/Ctrl+K`): Searches threads across connected environments by title, branch, PR, project, and message contents (use `"exact phrase"` for exact matches). On mobile, use the thread list search (or `Cmd+K` on iPad with a keyboard).
 - **Copy reference**: Copies the linked PR URL if one exists, otherwise a thread link that pastes into any composer as a thread chip. Use **Copy → Thread** (or **Copy thread** on mobile) to force a thread link, or **Thread ID** for scripts and the `t3` CLI.
 
-## Desktop windows
-
-In the desktop app, every window is a full T3 Code window: it can show any project, or all of them.
-**New Window** in the File menu, **New window** in the command palette, and `mod+shift+w` open one on all projects.
-
-**Open in New Window** always creates a window:
-
-- **Project:** its button in the project chooser
-- **Legacy sidebar:** a project's context menu
-- **Thread:** its context menu, opening that thread
-
-**Open project window** in the command palette, `mod+alt+o`, and a project link focus a window opened on that project, and open one only when none exists.
-A window opened on a project starts with its project filter set to that project; the filter stays changeable.
-Work you start from a window, such as an issue's thread, opens in that same window.
-Older `#/project/...` links still open the same thread, draft, or list.
-Web and mobile clients do not show window actions.
-
-### Choose a window's projects
-
-Each desktop window keeps its own project scope in the project chooser at the top of the sidebar.
-Shift-click a project to show several; **All projects** shows every project.
-
 ## Usage limits, subagents, and thread details
 
 - **Usage limits**: When a provider hits a rate/usage limit (**Limited**), press **Resume** in an empty composer after reset (or send a message). If the provider reports a reset time, choose **Resume at reset** or **Snooze until reset**—or enable defaults in **Settings → Threads** (**Resume after usage limits** / **Snooze until limits reset**).

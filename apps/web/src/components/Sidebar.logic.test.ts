@@ -43,7 +43,6 @@ import { makeThreadFixture, type ThreadFixtureOverrides } from "../test-fixtures
 import { resolveSidebarRouteReveal } from "./sidebar/routeReveal";
 
 const localEnvironmentId = EnvironmentId.make("environment-local");
-export { localEnvironmentId }; // fork-hook: multi-window/sidebar-local-environment-export
 
 describe("deleteSelectedThreadEntries", () => {
   const entries = [{ threadKey: "one" }, { threadKey: "two" }, { threadKey: "three" }] as const;

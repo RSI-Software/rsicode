@@ -75,7 +75,6 @@ import * as MacPermissions from "../permissions/MacPermissions.ts";
 import * as LoopbackTunnel from "../preview/LoopbackTunnel.ts";
 import * as PreviewManager from "../preview/Manager.ts";
 import * as DesktopVoiceDuckingFork from "../voice-input/DesktopVoiceDucking.fork.ts"; // fork-hook: voice-input/desktop-app-test-ducking-import
-import * as HyprlandPlacement from "../window/HyprlandPlacement.ts"; // fork-hook: multi-window/desktop-app-test-placement-import
 import * as AppleSpeech from "../speech/AppleSpeech.ts";
 
 interface StubbedDesktop {
@@ -175,8 +174,6 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
           ensureMain: stub
             .record("window")
             .pipe(Effect.andThen(Deferred.succeed(stub.windowStarted, undefined))),
-          restoreWindowSession: Effect.void, // fork-hook: multi-window/desktop-app-test-restore-window-session
-          openArguments: () => Effect.void, // fork-hook: multi-window/desktop-app-test-open-arguments
           createMainIfBackendReady: stub
             .record("window")
             .pipe(Effect.andThen(Deferred.succeed(stub.windowStarted, undefined))),
@@ -239,7 +236,6 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
           Layer.mock(ElectronWindow.ElectronWindow, {}),
           Layer.mock(MacPermissions.MacPermissions, {}),
           Layer.mock(DesktopVoiceDuckingFork.DesktopVoiceDuckingFork, { shutdown: Effect.void }), // fork-hook: voice-input/desktop-app-test-ducking
-          Layer.mock(HyprlandPlacement.HyprlandPlacement, { isAvailable: false }), // fork-hook: multi-window/desktop-app-test-placement
           Layer.mock(AppleSpeech.AppleSpeech, {}),
           Layer.mock(LoopbackTunnel.LoopbackTunnel, {}),
           Layer.mock(PreviewManager.PreviewManager, {

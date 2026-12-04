@@ -30,9 +30,9 @@ vp run fork:scan
 
 | Fork commit | Domain | Upstream replacement |
 | --- | --- | --- |
-| \`apps/web/src/retired.ts\` | multi-window | gone |
+| \`apps/web/src/retired.ts\` | github-issues | gone |
 
-## multi-window
+## github-issues
 
 ### Shape
 
@@ -71,7 +71,7 @@ const scanInput = (overrides: Partial<ScanInput> = {}): ScanInput => ({
   base: "base",
   head: "HEAD",
   target: "upstream/main",
-  commits: [commit("aaaaaaa", "multi-window")],
+  commits: [commit("aaaaaaa", "github-issues")],
   filesBySha: new Map([["aaaaaaa".padEnd(40, "0"), ["apps/web/src/components/Sidebar.logic.ts"]]]),
   scans: parseRebaseScans(ledger),
   forkChanged: new Set(["apps/web/src/components/Sidebar.logic.ts"]),
@@ -81,8 +81,8 @@ const scanInput = (overrides: Partial<ScanInput> = {}): ScanInput => ({
 
 it("reads one pattern per code span from every domain's rebase scan", () => {
   const scans = parseRebaseScans(ledger);
-  assert.deepStrictEqual([...scans.keys()], ["multi-window", "upstream-fixes"]);
-  assert.deepStrictEqual(scans.get("multi-window"), [
+  assert.deepStrictEqual([...scans.keys()], ["github-issues", "upstream-fixes"]);
+  assert.deepStrictEqual(scans.get("github-issues"), [
     "apps/desktop/src/window/DesktopWindow.ts",
     "apps/desktop/src/ipc/**",
     "apps/web/src/routes/project.*",
@@ -91,19 +91,15 @@ it("reads one pattern per code span from every domain's rebase scan", () => {
   assert.deepStrictEqual(scans.get("upstream-fixes"), ["**"]);
 });
 
-it("reads the multi-window rebase scan from the ledger (RSI-Software/t3code-hyprws#1339)", () => {
+it("reads the rebase scans from the ledger (RSI-Software/t3code-hyprws#1339)", () => {
   const git = new SystemGit(import.meta.dirname);
-  const root = git.run(["rev-parse", "--show-toplevel"]).trim();
   const markdown = git.run(["show", `HEAD:${LEDGER_PATH}`]);
-  assert.isAbove(root.length, 0, "the scan test runs inside a git checkout");
-  const multiWindow = parseRebaseScans(markdown).get("multi-window") ?? [];
-  assert.include(multiWindow, "apps/desktop/src/preview/Manager*.ts");
-  assert.include(multiWindow, "apps/desktop/src/window/DesktopWindow.ts");
+  const scans = parseRebaseScans(markdown);
   assert.isTrue(
-    multiWindow.some((pattern) =>
-      matchesScanPattern(pattern, "apps/web/src/components/Sidebar.tsx"),
+    (scans.get("fork-meta") ?? []).some((pattern) =>
+      matchesScanPattern(pattern, "apps/desktop/src/window/DesktopWindow.ts"),
     ),
-    "a Sidebar path must match the multi-window scan",
+    "a desktop window path must match the fork-meta scan",
   );
 });
 
@@ -124,16 +120,16 @@ it("fails a file both the fork and upstream changed that the scan omits", () => 
   const result = buildScanResult(scanInput());
   assert.deepStrictEqual(result.domains, [
     {
-      domain: "multi-window",
+      domain: "github-issues",
       commitCount: 1,
       sharedCount: 1,
       gaps: ["apps/web/src/components/Sidebar.logic.ts"],
     },
   ]);
   assert.deepStrictEqual(scanFailures(result), [
-    "multi-window: rebase scan omits apps/web/src/components/Sidebar.logic.ts",
+    "github-issues: rebase scan omits apps/web/src/components/Sidebar.logic.ts",
   ]);
-  assert.include(renderScanReport(result), "MISSING  multi-window");
+  assert.include(renderScanReport(result), "MISSING  github-issues");
 });
 
 it("ignores a file only the fork changed and a file only upstream changed", () => {
@@ -158,7 +154,7 @@ it("accepts a file a scan pattern covers", () => {
   );
   assert.deepStrictEqual(scanFailures(covered), []);
   assert.deepStrictEqual(covered.overlaps, [
-    { path: "apps/desktop/src/ipc/methods/preview.ts", domain: "multi-window", covered: true },
+    { path: "apps/desktop/src/ipc/methods/preview.ts", domain: "github-issues", covered: true },
   ]);
 });
 
@@ -180,7 +176,7 @@ it("fails a domain that has commits but no rebase scan, and skips untagged commi
 it("attributes one shared file to every domain whose commits touch it", () => {
   const result = buildScanResult(
     scanInput({
-      commits: [commit("aaaaaaa", "multi-window"), commit("bbbbbbb", "upstream-fixes")],
+      commits: [commit("aaaaaaa", "github-issues"), commit("bbbbbbb", "upstream-fixes")],
       filesBySha: new Map([
         ["aaaaaaa".padEnd(40, "0"), ["apps/server/src/provider/Layers/GrokAdapter.ts"]],
         ["bbbbbbb".padEnd(40, "0"), ["apps/server/src/provider/Layers/GrokAdapter.ts"]],
@@ -191,7 +187,7 @@ it("attributes one shared file to every domain whose commits touch it", () => {
   );
   assert.deepStrictEqual(
     result.overlaps.map((overlap) => `${overlap.domain}:${overlap.covered}`),
-    ["multi-window:false", "upstream-fixes:true"],
+    ["github-issues:false", "upstream-fixes:true"],
   );
 });
 

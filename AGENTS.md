@@ -24,13 +24,12 @@ Correctness and client compatibility remain the baseline.
 - Bugfixes: **also `Fork-Upstreamable`**, `yes` or `no`
 - PR gate: **`vp run fork:ci --body <file>`** before every PR
 - Non-trivial PR: **load `second-opinion`** first
-- Windows: **one shared backend**; Hyprland places
+- Desktop: **one window**, as upstream
 - Upstream citations: **code spans** or fences
 - Fork citations: **full `owner/repo#N` form**
 
 Rebase targets are **stable or nightly tags**, never an untagged commit; never base on stale local `hyprws`.
 Upstream edits stay **narrow extension hooks**; `fork:ci` **overrides the upstream restriction** on repo-wide checks.
-Windows keep all-projects available and share Electron, backend, auth, providers, and state.
 
 **Fork copy:** web keys live in `apps/web/src/i18n/fork-translations`; run `vp run fork:i18n --write`, never `i18n:generate` in `apps/web`.
 

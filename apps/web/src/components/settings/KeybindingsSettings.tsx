@@ -43,7 +43,6 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 
-import { isDesktopWindowCommand, supportsDesktopProjectWindows } from "../../desktopWindows.fork"; // fork-hook: multi-window/dispatch-keybinding-settings-import
 import { isElectron } from "../../env";
 import { useOpenInPreferredEditor } from "../../editorPreferences";
 import { formatShortcutKeyParts, formatShortcutLabel } from "../../keybindings";
@@ -1508,16 +1507,10 @@ function keybindingAnchorIds(rows: ReturnType<typeof buildKeybindingRows>) {
 function useKeybindingCatalog() {
   const sendShortcut = useClientSettings((settings) => settings.sendShortcut);
   const serverKeybindings = useSettingsScope().environment?.serverConfig?.keybindings;
-  const showDesktopWindowBindings =
-    typeof window !== "undefined" && supportsDesktopProjectWindows(window.desktopBridge); // fork-hook: multi-window/dispatch-keybinding-settings
-  const merged = mergeWithDefaultKeybindings(serverKeybindings ?? []).filter(
-    (binding) => showDesktopWindowBindings || !isDesktopWindowCommand(binding.command),
-  ); // fork-hook: multi-window/dispatch-keybinding-settings
+  const merged = mergeWithDefaultKeybindings(serverKeybindings ?? []);
   const m = useMessages();
   return {
-    commandOptions: buildKeybindingCommandOptions(merged, m).filter(
-      (command) => showDesktopWindowBindings || !isDesktopWindowCommand(command),
-    ), // fork-hook: multi-window/dispatch-keybinding-settings
+    commandOptions: buildKeybindingCommandOptions(merged, m),
     allRows: buildKeybindingRows(merged, navigator.platform, sendShortcut, m),
   };
 }
