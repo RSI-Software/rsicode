@@ -91,6 +91,33 @@ it("refuses a plan line whose members differ in Fork-Domain", () => {
   );
 });
 
+it("a plan Fork-Domain field folds a mixed line and moves a lone commit", () => {
+  const fix = commit("aaaa1111", {
+    domain: "zmux-estate",
+    tier: "bugfix",
+    upstreamable: "no",
+    message:
+      "fix: a\n\nWhy.\n\nFork-Domain: zmux-estate\nFork-Tier: bugfix\nFork-Upstreamable: no\n",
+  });
+  const retire = commit("bbbb2222", { domain: "fork-meta", tier: "core" });
+  const lone = commit("cccc3333", {
+    domain: "upstream-fixes",
+    tier: "bugfix",
+    upstreamable: "no",
+    message: "fix: c\n\nFork-Domain: upstream-fixes\nFork-Tier: bugfix\nFork-Upstreamable: no\n",
+  });
+  const blocks = resolvePlan(
+    parsePlan("aaaa\tbbbb\tFork-Domain: fork-meta\ncccc\tFork-Domain: zmux-estate\tfix: c\n"),
+    stackOf(fix, retire, lone),
+  );
+  const trailers = (block: (typeof blocks)[number] | undefined) =>
+    parseForkTrailers(foldMessage(block!));
+  assert.strictEqual(trailers(blocks[0]).domain, "fork-meta");
+  assert.strictEqual(trailers(blocks[1]).domain, "zmux-estate");
+  assert.deepStrictEqual(memberShas(foldMessage(blocks[1]!)), ["cccc3333"]);
+  assert.throws(() => parsePlan("aaaa\tFork-Domain: nope\n"), /plan line 1/);
+});
+
 it("folds a sync's trailerless fixup into its owner's domain and trailers", () => {
   const owner = commit("aaaa1111", { domain: "fold-a", tier: "bugfix", upstreamable: "yes" });
   const {
