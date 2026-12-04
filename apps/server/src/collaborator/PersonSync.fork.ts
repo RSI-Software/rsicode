@@ -1,6 +1,7 @@
 // Fork-only (colleague-collab): my machines share one person id, and each colleague of one reaches
 // all. Two machines join only over full-access peer links both ways, Labs on at both ends, each
-// marked "this is my machine" on the other. Each side pulls from the other; a sync only adds.
+// marked "this is my machine" on the other. Each side pulls from the other; a sync only adds. A
+// sync asks the answering side to pull back once, so a change here reaches it within seconds.
 import {
   type ColleagueErrorFork,
   ColleagueGrantFork,
@@ -119,23 +120,6 @@ const make = Effect.gen(function* () {
     return link.value;
   });
 
-  const answer: PersonSyncFork["Service"]["answer"] = Effect.fn("PersonSyncFork.answer")(
-    function* (caller, input) {
-      const link = yield* refuseUnlessMine(caller, input.environmentId);
-      // An address that answers as the caller now, so a colleague probes one that works.
-      const url = yield* peerLinks.resolve(input.environmentId).pipe(
-        Effect.map((resolved) => resolved.url),
-        Effect.orElseSucceed(() => link.urls[0] ?? null),
-      );
-      return {
-        environmentId: yield* selfId,
-        person: yield* colleagues.person,
-        machines: yield* colleagues.machines,
-        url,
-      };
-    },
-  );
-
   const carry: PersonSyncFork["Service"]["carry"] = Effect.fn("PersonSyncFork.carry")(
     function* (caller, input) {
       yield* refuseUnlessMine(caller, input.environmentId);
@@ -163,14 +147,17 @@ const make = Effect.gen(function* () {
       );
   });
 
-  const syncWith = Effect.fn("PersonSyncFork.syncWith")(function* (environmentId: EnvironmentId) {
+  const syncWith = Effect.fn("PersonSyncFork.syncWith")(function* (
+    environmentId: EnvironmentId,
+    pullBack: boolean,
+  ) {
     if (Option.isNone(yield* provenHere(environmentId))) return;
     const self = yield* selfId;
     const { url, token } = yield* peerLinks.resolve(environmentId);
     const theirs = yield* post(
       `${url}${PERSON_SYNC_ROUTE_FORK}`,
       token,
-      { environmentId: self },
+      { environmentId: self, pullBack },
       PersonSyncAnswerFork,
     );
     if (theirs.environmentId !== environmentId) return;
@@ -203,23 +190,24 @@ const make = Effect.gen(function* () {
     );
   });
 
+  // A pull back asks for none, so two machines never ping-pong.
+  const syncLogged = (environmentId: EnvironmentId, pullBack: boolean) =>
+    syncWith(environmentId, pullBack).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("Person sync with a machine of mine failed").pipe(
+          Effect.annotateLogs({ environmentId, error: error._tag }),
+        ),
+      ),
+    );
+
   const one = (yield* Semaphore.make(1)).withPermits(1);
   const syncNow = one(
     Effect.gen(function* () {
       if (!(yield* peerLinks.enabled)) return;
       const names = yield* peerLinks.names;
-      yield* Effect.forEach(
-        names,
-        ({ environmentId }) =>
-          syncWith(environmentId).pipe(
-            Effect.catch((error) =>
-              Effect.logWarning("Person sync with a machine of mine failed").pipe(
-                Effect.annotateLogs({ environmentId, error: error._tag }),
-              ),
-            ),
-          ),
-        { discard: true },
-      );
+      yield* Effect.forEach(names, ({ environmentId }) => syncLogged(environmentId, true), {
+        discard: true,
+      });
     }).pipe(
       Effect.catch((error) =>
         Effect.logWarning("Could not list machines to sync").pipe(
@@ -228,6 +216,25 @@ const make = Effect.gen(function* () {
       ),
     ),
   ).pipe(Effect.withSpan("PersonSyncFork.syncNow"));
+
+  const answer: PersonSyncFork["Service"]["answer"] = Effect.fn("PersonSyncFork.answer")(
+    function* (caller, input) {
+      const link = yield* refuseUnlessMine(caller, input.environmentId);
+      // An address that answers as the caller now, so a colleague probes one that works.
+      const url = yield* peerLinks.resolve(input.environmentId).pipe(
+        Effect.map((resolved) => resolved.url),
+        Effect.orElseSucceed(() => link.urls[0] ?? null),
+      );
+      if (input.pullBack)
+        yield* Effect.forkIn(one(syncLogged(input.environmentId, false)), serviceScope);
+      return {
+        environmentId: yield* selfId,
+        person: yield* colleagues.person,
+        machines: yield* colleagues.machines,
+        url,
+      };
+    },
+  );
 
   const markMine: PersonSyncFork["Service"]["markMine"] = Effect.fn("PersonSyncFork.markMine")(
     function* ({ environmentId, mine }) {

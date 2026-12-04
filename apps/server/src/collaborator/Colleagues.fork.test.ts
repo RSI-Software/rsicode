@@ -2052,6 +2052,34 @@ it.effect("only marked full-access links both ways, Labs on, join my machines as
   ),
 );
 
+// The clock never moves here, so no 10-minute re-list carries anything.
+it.effect("marking a machine of mine syncs both sides at once, without the re-list", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const laptop = yield* makeServer("laptop", 3803);
+      for (const [a, b] of [
+        [host, laptop],
+        [laptop, host],
+      ] as const) {
+        a.labs = true;
+        peerLink(a, b);
+      }
+      // The laptop's first sync is refused: the host has not marked it yet.
+      yield* markMine(laptop, host);
+      yield* laptop.personSync.syncNow;
+      assert.deepStrictEqual(yield* environmentsOf(laptop), []);
+
+      // Marking it on the host syncs both sides: the laptop's refused sync runs again.
+      yield* markMine(host, laptop);
+      yield* laptop.colleagues.changes.pipe(
+        Stream.filter((list) => list.some((c) => c.environmentId === sam.environmentId)),
+        Stream.runHead,
+      );
+    }),
+  ),
+);
+
 it.effect("a colleague invited again on one machine of mine reaches the others again", () =>
   Effect.scoped(
     Effect.gen(function* () {
