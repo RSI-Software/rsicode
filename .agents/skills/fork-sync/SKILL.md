@@ -16,6 +16,7 @@ A rerun of the same command is always the next move.
 vp run fork:sync            # target picked below
 vp run fork:sync <tag>      # one named v… tag
 vp run fork:sync <tag> --refold   # fold a tag the trunk already has
+vp run fork:sync <tag> --trial <name>   # a trial's session
 ```
 
 - Session: **rebases only**; no CI, push, or issue
@@ -23,6 +24,7 @@ vp run fork:sync <tag> --refold   # fold a tag the trunk already has
 - Setup: **waits** for the checkout's own setup
 - `--land`: **workflow only**; never a session
 - `--refold`: **session**; [fold](#fold), no new tag
+- `--trial`: [trial](#trial) only; on **every rerun**
 
 Any other flag is a defect.
 
@@ -228,6 +230,20 @@ git rev-parse '<tag>^{commit}'   # prerequisites: ["<sha>"]
 The push runs `hyprws-sync-resolution.yml`, which dispatches the trunk's sync: [the land run](../../../docs/fork/operations/fork-sync.md#the-land-run).
 A partial marker **never lands**; it rewrites the attention issue as blocked.
 
+### Trial
+
+A [trial](../../../docs/fork/operations/fork-sync.md#trial-run) job's brief names a **`--trial <name>`**.
+The same procedure runs on **`trial/<name>/*`** in place of `hyprws` and `sync/*`:
+
+- Every `fork:sync`: **`--trial <name>`**
+- Trunk: **`origin/trial/<name>/hyprws`**
+- Marker: **`refs/fork-sync/trial/<name>/resolution`**
+- Hand-off: **`trial/<name>/resolution`**
+- State: **`.t3/fork-sync/trial/<name>/`**
+- **No local `fork:ci`**; candidate CI judges
+- Merge-tree: **never counted**; past tags are red
+- **No issue**, no comment, no post
+
 ## Red candidate
 
 The attention issue **names each red job** instead of a seam.
@@ -293,6 +309,7 @@ The one exception: `fork:fold apply`'s own rebase worktree, which holds no insta
 - **Post** to `pingdotgg/t3code`
 - **Merge** upstream into `hyprws`
 - **Push** `hyprws`: the land run writes it
+- **Touch** `hyprws` or `sync/*` in a trial
 - **Move** published tags
 - **Force** past a refused lease: inspect, rerun
 - **Edit** a report; a comment decides nothing

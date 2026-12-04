@@ -18,15 +18,13 @@ on:
   # workflow, so without this trigger a queued entry reports nothing and sits
   # until it times out.
   merge_group:
-  # `fork:sync` pushes each rebased tip to `sync/candidate` (a trial's to
-  # `trial/<name>/candidate`) and moves the trunk only once this workflow is
-  # green on that exact sha.
+  # `fork:sync` pushes each rebased tip to `sync/candidate` and moves the
+  # trunk only once this workflow is green on that exact sha.
   push:
     branches:
       - hyprws
       - "release/**"
       - sync/candidate
-      - "trial/*/candidate"
 
 concurrency:
   group: hyprws-ci-${{ github.event.pull_request.number || github.ref }}
