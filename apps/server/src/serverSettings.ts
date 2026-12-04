@@ -74,7 +74,6 @@ import {
   redactMcpServerSecrets,
 } from "./mcpServerSecrets.ts";
 import { foldLegacyWorktrunkEnvModeFork } from "./serverSettings.fork.ts"; // fork-hook: worktrunk-hooks/fold-legacy-worktrunk-env-mode-import
-import { migrateLegacyForkThreadEnvModeSettings } from "@t3tools/contracts"; // fork-hook: worktrunk-hooks/legacy-settings-import
 
 import {
   mapSettingsSecrets,
@@ -939,7 +938,7 @@ const make = Effect.gen(function* () {
   );
 
   const readRawConfig = fs.readFileString(settingsPath).pipe(
-    migrateLegacySettingsJsonFork(migrateLegacyForkThreadEnvModeSettings), // fork-hook: worktrunk-hooks/legacy-settings-json
+    migrateLegacySettingsJsonFork, // fork-hook: worktrunk-hooks/legacy-settings-json
     Effect.mapError(
       (cause) =>
         new ServerSettingsError({

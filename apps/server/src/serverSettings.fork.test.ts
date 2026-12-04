@@ -39,6 +39,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, ManagedPolicy.laye
           "followExternalWorkspaceSymlinks": true,
           "keepAwakeWhileAgentsWork": false,
           "responseStreamingMode": "token",
+          "defaultThreadEnvMode": "worktrunk",
           "projectSettingsOverrides": {
             "project-a": { "responseStreamingMode": "token", "addedByNewerServer": 3 },
           },
@@ -48,6 +49,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, ManagedPolicy.laye
         assert.strictEqual(settings.responseStreamingMode, "paragraph");
         assert.strictEqual(settings.keepAwakeWhileAgentsWork, false);
         assert.ok(!("followExternalWorkspaceSymlinks" in settings));
+        assert.strictEqual(settings.defaultThreadEnvMode, "worktree");
+        assert.strictEqual(settings.defaultThreadEnvModeFork, "worktrunk");
         const projectId = ProjectId.make("project-a");
         yield* serverSettings.updateSettings({
           projectSettingsOverrides: {
