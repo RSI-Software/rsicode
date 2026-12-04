@@ -1,3 +1,5 @@
+import * as Predicate from "effect/Predicate";
+
 /**
  * Fork-only: command ids the fork renamed, mapped to their current id
  * (RSI-Software/t3code-hyprws#1343). A saved keybindings file still naming an
@@ -22,3 +24,10 @@ export function migrateRenamedKeybindingCommands(rawConfig: string): string {
   }
   return migrated;
 }
+
+// Ids the fork removed: the workspaces project chooser. A saved binding still
+// naming one would fail to decode; it is skipped on the leniently parsed entries.
+const REMOVED_KEYBINDING_COMMANDS: ReadonlySet<unknown> = new Set(["projectFilter.choose"]);
+
+export const isRemovedKeybindingCommandFork = (entry: unknown): boolean =>
+  Predicate.hasProperty(entry, "command") && REMOVED_KEYBINDING_COMMANDS.has(entry.command);

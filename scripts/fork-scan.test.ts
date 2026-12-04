@@ -91,27 +91,19 @@ it("reads one pattern per code span from every domain's rebase scan", () => {
   assert.deepStrictEqual(scans.get("upstream-fixes"), ["**"]);
 });
 
-it("reads the multi-window and workspaces rebase scans from the ledger (RSI-Software/t3code-hyprws#1339)", () => {
+it("reads the multi-window rebase scan from the ledger (RSI-Software/t3code-hyprws#1339)", () => {
   const git = new SystemGit(import.meta.dirname);
   const root = git.run(["rev-parse", "--show-toplevel"]).trim();
   const markdown = git.run(["show", `HEAD:${LEDGER_PATH}`]);
   assert.isAbove(root.length, 0, "the scan test runs inside a git checkout");
-  const scans = parseRebaseScans(markdown);
-  const multiWindow = scans.get("multi-window") ?? [];
-  const workspaces = scans.get("workspaces") ?? [];
+  const multiWindow = parseRebaseScans(markdown).get("multi-window") ?? [];
   assert.include(multiWindow, "apps/desktop/src/preview/Manager*.ts");
   assert.include(multiWindow, "apps/desktop/src/window/DesktopWindow.ts");
   assert.isTrue(
-    workspaces.some((pattern) =>
+    multiWindow.some((pattern) =>
       matchesScanPattern(pattern, "apps/web/src/components/Sidebar.tsx"),
     ),
-    "a Sidebar path must match the workspaces scan",
-  );
-  assert.isFalse(
-    workspaces.some((pattern) =>
-      matchesScanPattern(pattern, "apps/desktop/src/window/DesktopWindow.ts"),
-    ),
-    "a multi-window-only path must not match the workspaces scan",
+    "a Sidebar path must match the multi-window scan",
   );
 });
 

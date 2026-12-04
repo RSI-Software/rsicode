@@ -124,18 +124,6 @@ import { useInboxSettledShelfFork } from "./collaborator/ColleagueInbox.fork"; /
 import { openProjectWindowFork } from "./Sidebar.fork"; // fork-hook: multi-window/sidebar-open-window-import
 import { SidebarOpenProjectWindowButtonFork } from "./Sidebar.fork"; // fork-hook: multi-window/sidebar-open-window-button-import
 import { useWindowSidebarScopeSeed } from "../windowSidebarScope.fork"; // fork-hook: multi-window/window-sidebar-scope-seed-import
-import { useWindowProjectFilter, useWindowProjectFilterChange } from "../windowProjectFilter.fork"; // fork-hook: workspaces/filter-import
-import { startFilteredNewThreadFork } from "../projectFilterScope.fork"; // fork-hook: workspaces/filtered-new-thread-import
-import {
-  ProjectChooserShowOnlyButtonFork,
-  ProjectChooserTriggerIconFork,
-  ProjectChooserUnavailableFork,
-  useSidebarProjectChooserFork,
-} from "./sidebar/SidebarProjectChooser.fork"; // fork-hook: workspaces/chooser-import
-import {
-  ProjectChooserModeFork,
-  ProjectChooserRowMarksFork,
-} from "./sidebar/SidebarProjectChooser.fork"; // fork-hook: workspaces/chooser-mode-import
 import { isElectron } from "../env";
 import {
   resolveShortcutCommand,
@@ -1177,15 +1165,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     reduceSidebarProjectScopeMenuState,
     { open: false, query: "" },
   );
-  const windowFilter = useWindowProjectFilter(projectGroups); // fork-hook: workspaces/filter
   const colleagueInboxFork = useColleagueInboxFork(); // fork-hook: colleague-collab/inbox
-  const projectChooser = useSidebarProjectChooserFork({
-    filter: windowFilter.filter,
-    setFilter: windowFilter.setFilter,
-    projectGroups,
-    enabled: projectGroups.length > 0, // fork-hook: workspaces/chooser
-    setMenuOpen: (open) => dispatchProjectScopeMenu({ type: "open-changed", open }),
-  }); // fork-hook: workspaces/chooser
   const projectScopeFilter = useComboboxFilter();
   const allProjectSnapshotsReady = useAllEnvironmentProjectSnapshotsReady();
   const allProjectConfigsReady = useAtomValue(environmentProjects.projectConfigsReadyAtom);
@@ -1329,6 +1309,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         : undefined,
   });
   const projectScopeKeys = revealWidensScope ? [] : chosenProjectScopeKeys;
+  const projectScopeKey = projectScopeKeys.length === 0 ? null : projectScopeKeys.join("\n");
   const toggleProjectScopeKey = (key: string) =>
     setProjectScopeKeys(
       projectScopeKeys.includes(key)
@@ -1361,17 +1342,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     (item) => item.value,
     projectScopeMenuState.open,
   );
+  const selectedProjectScopeItem =
+    projectScopeKeys.length > 1
+      ? null
+      : (projectScopeItems.find((item) => item.value === (projectScopeKeys[0] ?? "all")) ??
+        projectScopeItems.find((item) => item.value === "all")!);
   const filteredProjectScopeItems = filterSidebarProjectScopeItems({
-    items: projectChooser.items, // fork-hook: workspaces/chooser-items
+    items: projectScopeItems,
     query: projectScopeMenuState.query,
     matches: (item, query) =>
       projectScopeFilter.contains(item, query, (candidate) => candidate.label),
   });
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
-  const windowProjectKeys = windowFilter.projectKeys; // fork-hook: workspaces/filter-project-keys
-  const scopedProjectKeys = useInboxProjectKeysFork(colleagueInboxFork, windowProjectKeys); // fork-hook: colleague-collab/inbox-project-keys
-  useWindowProjectFilterChange(clearSelection); // fork-hook: workspaces/chooser-clear-selection
+  const scopedProjectKeys = useInboxProjectKeysFork(
+    colleagueInboxFork,
+    revealWidensScope ? null : chosenScopeProjectKeys,
+  ); // fork-hook: colleague-collab/inbox-project-keys
   const threadSearch = useThreadSearch(
     connectedEnvironmentIds,
     threadSearchQuery,
@@ -1543,7 +1530,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     pinnedKeysById,
     activeKeysById,
   } = useSidebarThreads({
-    projectScopeKey: projectChooser.label, // fork-hook: workspaces/chooser-settled-reset
+    projectScopeKey,
     scopedProjectKeys,
     serverConfigs,
     connectedEnvironmentIds,
@@ -3550,20 +3537,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       return;
     }
     if (
-      startFilteredNewThreadFork(
-        {
-          activeDraftThread: newThreadContext.activeDraftThread,
-          activeThread: newThreadContext.activeThread ?? undefined,
-          defaultProjectRef: newThreadContext.defaultProjectRef,
-          handleNewThread: newThreadContext.handleNewThread,
-        },
-        event?.shiftKey ?? false,
-      )
-    ) {
-      if (isMobile) setOpenMobile(false);
-      return;
-    } // fork-hook: workspaces/filtered-new-thread
-    if (
       shouldCreateNewThreadInCurrentProject(
         event?.shiftKey ?? false,
         scopeGroups.length,
@@ -3607,8 +3580,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               hasProjects={projectGroups.length > 0}
               projectScope={
                 <Combobox
-                  multiple // fork-hook: workspaces/chooser-multiple
-                  items={projectChooser.items} // fork-hook: workspaces/chooser-items
+                  items={projectScopeItems}
                   filteredItems={filteredProjectScopeItems}
                   autoHighlight
                   itemToStringLabel={(item) => item.label}
@@ -3622,19 +3594,42 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   onItemHighlighted={(item) => {
                     highlightedProjectScopeKeyRef.current = item?.value ?? null;
                   }}
-                  value={projectChooser.value} // fork-hook: workspaces/chooser-value
-                  onValueChange={(items) => {
+                  value={selectedProjectScopeItem}
+                  onValueChange={(item, eventDetails) => {
                     if (suppressNextScopeChangeRef.current) {
                       suppressNextScopeChangeRef.current = false;
                       return;
                     }
-                    projectChooser.onValueChange(items);
-                  }} // fork-hook: workspaces/chooser-change
+                    if (!item) return;
+                    if (item.value === ADD_PROJECT_SCOPE_ITEM_VALUE) {
+                      dispatchProjectScopeMenu({ type: "open-changed", open: false });
+                      openAddProjectCommandPalette();
+                    } else if (item.value === "all") {
+                      setProjectScopeKeys([]);
+                    } else if (
+                      eventDetails.event instanceof MouseEvent &&
+                      eventDetails.event.shiftKey
+                    ) {
+                      // Canceling skips Base UI's commit, which would freeze the search query, and its close.
+                      eventDetails.cancel();
+                      toggleProjectScopeKey(item.value);
+                    } else {
+                      setProjectScopeKeys([item.value]);
+                    }
+                  }}
                 >
                   <ComboboxTrigger
                     render={
                       <SidebarHeaderIconButton
-                        label={projectChooser.label} // fork-hook: workspaces/chooser-label
+                        label={
+                          scopedProjectGroups.length > 0
+                            ? gt`Projects: ${{
+                                projects: scopedProjectGroups
+                                  .map((project) => project.displayName)
+                                  .join(", "),
+                              }}`
+                            : gt`Projects`
+                        }
                       />
                     }
                   >
@@ -3669,7 +3664,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         />
                       </span>
                     ) : (
-                      <ProjectChooserTriggerIconFork count={projectChooser.count} /> // fork-hook: workspaces/chooser-trigger-icon
+                      <FolderIcon className="size-4" />
                     )}
                   </ComboboxTrigger>
                   {/* Refocusing the trigger after a pointer close shows its focus ring and opens its tooltip. */}
@@ -3773,26 +3768,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               )}
                             </ProjectScopeRowIcon>
                             <span className="min-w-0 truncate text-sm">{item.label}</span>
-                            {/* fork-hook: workspaces/chooser-row-marks */}
-                            <ProjectChooserRowMarksFork
-                              excluded={projectChooser.excludedValues.has(item.value)}
-                            />
-                            {/* fork-hook-end */}
                             {/* fork-hook: colleague-collab/team-project-mark */}
                             <TeamProjectMarkFork project={project} />
-                            {/* fork-hook-end */}
-                            {/* fork-hook: workspaces/chooser-mode */}
-                            {item.value === "all" ? (
-                              <ProjectChooserModeFork
-                                filter={windowFilter.filter}
-                                setFilter={windowFilter.setFilter}
-                              />
-                            ) : null}
-                            {/* fork-hook-end */}
-                            {/* fork-hook: workspaces/chooser-row-unavailable */}
-                            <ProjectChooserUnavailableFork
-                              unavailable={projectChooser.unavailableValues.has(item.value)}
-                            />
                             {/* fork-hook-end */}
                             {project && showProjectEnvironments ? (
                               <ProjectEnvironmentBadge
@@ -3801,14 +3778,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 machineByEnvironmentId={environmentMachineById}
                               />
                             ) : null}
-                            {/* fork-hook: workspaces/chooser-row-show-only */}
-                            {project ? (
-                              <ProjectChooserShowOnlyButtonFork
-                                project={project}
-                                onShowOnly={projectChooser.showOnly}
-                              />
-                            ) : null}
-                            {/* fork-hook-end */}
                             {/* fork-hook: multi-window/sidebar-open-window-button */}
                             {project ? (
                               <SidebarOpenProjectWindowButtonFork

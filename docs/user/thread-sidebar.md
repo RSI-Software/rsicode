@@ -121,13 +121,8 @@ Web and mobile clients do not show window actions.
 
 ### Choose a window's projects
 
-Each window keeps its own project filter.
-Open the project chooser at the top of the sidebar, **Choose projects** in the command palette, or press `mod+alt+f`.
-The project label on Issues and Pull requests opens it too.
-On web and desktop, choose projects to show, or turn on **Exclude** to hide those picks while including new projects automatically.
-Choose **All projects** to reset the filter; clearing every pick with exclusion off shows no projects.
-A project's **Show only** button narrows the window to that project.
-On web the filter belongs to the browser tab, and on mobile to the device.
+Each desktop window keeps its own project scope in the project chooser at the top of the sidebar.
+Shift-click a project to show several; **All projects** shows every project.
 
 ## Usage limits, subagents, and thread details
 
