@@ -3,7 +3,6 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-import { SYNC_RESOLUTION_BRANCH } from "./fork-policy.ts";
 import { git, gitResult, lines, runRequire, type CommandRunner } from "./fork-sync-git.ts";
 import { FOLD_AMEND_LINE } from "./fork-sync-todo.ts";
 
@@ -14,8 +13,14 @@ import { FOLD_AMEND_LINE } from "./fork-sync-todo.ts";
  * pushed commit's workflow files, and those must be the trunk's, never a resolver's.
  */
 export const RESOLUTION_REF = "refs/fork-sync/resolution";
-const RESOLUTION_REMOTE_REF = `refs/remotes/origin/${SYNC_RESOLUTION_BRANCH}`;
 export const SYNC_DIR = ".t3/fork-sync";
+
+/** Where a run keeps its marker: the local ref, its branch, and the state dir under the checkout. */
+export interface MarkerRefs {
+  readonly marker: string;
+  readonly resolution: string;
+  readonly dir: string;
+}
 const DECISION_TRAILER = "Fork-Sync-Decision";
 const DECISION_LINE = new RegExp(`^${DECISION_TRAILER}: (.+)$`);
 const TAG_TRAILER = "Fork-Sync-Tag";
@@ -37,14 +42,14 @@ export interface Marker {
 }
 
 /** One decision item per line, beside the report; a bullet marker is optional. */
-const decisionsPath = (root: string, tag: string): string =>
-  NodePath.join(root, SYNC_DIR, `${tag}.decisions.md`);
+const decisionsPath = (dir: string, tag: string): string =>
+  NodePath.join(dir, `${tag}.decisions.md`);
 
-export const readDecisions = (root: string, tag: string): ReadonlyArray<string> =>
-  NodeFS.existsSync(decisionsPath(root, tag))
+export const readDecisions = (dir: string, tag: string): ReadonlyArray<string> =>
+  NodeFS.existsSync(decisionsPath(dir, tag))
     ? [
         ...new Set(
-          lines(NodeFS.readFileSync(decisionsPath(root, tag), "utf8"))
+          lines(NodeFS.readFileSync(decisionsPath(dir, tag), "utf8"))
             .map((line) => line.replace(/^[-*]\s+(?:\[[ x]\]\s+)?/, "").trim())
             .filter((line) => line !== ""),
         ),
@@ -52,13 +57,13 @@ export const readDecisions = (root: string, tag: string): ReadonlyArray<string> 
     : [];
 
 /** A run starting from a marker keeps its items, so a fresh checkout loses none. */
-export const carryDecisions = (root: string, marker: Marker): void => {
-  const local = readDecisions(root, marker.tag);
+export const carryDecisions = (dir: string, marker: Marker): void => {
+  const local = readDecisions(dir, marker.tag);
   const merged = [...new Set([...local, ...marker.decisions])];
   if (merged.length === local.length) return;
-  NodeFS.mkdirSync(NodePath.join(root, SYNC_DIR), { recursive: true });
+  NodeFS.mkdirSync(dir, { recursive: true });
   NodeFS.writeFileSync(
-    decisionsPath(root, marker.tag),
+    decisionsPath(dir, marker.tag),
     merged.map((item) => `- ${item}\n`).join(""),
   );
 };
@@ -108,16 +113,20 @@ export const readMarker = (runner: CommandRunner, root: string, ref: string): Ma
 };
 
 /**
- * Write the marker for `tip` at `RESOLUTION_REF`, carrying the tag's decision items. An unchanged
+ * Write the marker for `tip` at `refs.marker`, carrying the tag's decision items. An unchanged
  * marker, local or on origin, is reused, so a rerun that changed nothing pushes nothing new.
  */
 export const writeMarker = (
   runner: CommandRunner,
   root: string,
+  refs: MarkerRefs,
   written: Omit<Marker, "commit" | "decisions">,
 ): Marker => {
-  const marker = { ...written, decisions: readDecisions(root, written.tag) };
-  const same = [RESOLUTION_REF, RESOLUTION_REMOTE_REF]
+  const marker = {
+    ...written,
+    decisions: readDecisions(NodePath.join(root, refs.dir), written.tag),
+  };
+  const same = [refs.marker, `refs/remotes/origin/${refs.resolution}`]
     .map((ref) => readMarker(runner, root, ref))
     .find(
       (existing) =>
@@ -139,7 +148,7 @@ export const writeMarker = (
         input: markerMessage(marker),
       },
     ).trim();
-  git(runner, root, ["update-ref", RESOLUTION_REF, commit]);
+  git(runner, root, ["update-ref", refs.marker, commit]);
   return { ...marker, commit };
 };
 

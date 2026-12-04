@@ -4,7 +4,7 @@
 // `fork:sync [<tag>]` rebases the fork onto one upstream release tag in the kept sync worktree and
 // hands the tip on as a `sync/resolution` marker; rerunning the same command is always the next move.
 // `fork:sync --land` (sync workflow only) lease-pushes the trunk to a sha hyprws CI passed and files
-// or closes one issue per failing step; `--trial <name>` lands on `trial/<name>/…` and files nothing.
+// or closes one issue per failing step. `--trial <name>` moves either onto `trial/<name>/…`; it files nothing.
 
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -60,6 +60,7 @@ import {
   todoCommits,
   writeMarker,
   type Marker,
+  type MarkerRefs,
 } from "./lib/fork-sync-resolution.ts";
 import { driverSticky, type DriverState } from "./lib/fork-sync-sticky.ts";
 import {
@@ -116,16 +117,17 @@ const FAILURE_TITLE_PHRASE = '"hyprws sync failed" in:title';
 const REFOLD_TITLE_PHRASE = '"hyprws refold" in:title';
 const REPORT_SCHEMA = "fork.sync-report.v3";
 
-/** The branches a run reads and pushes. */
-interface SyncRefs {
+/** The branches a run reads and pushes, and its local marker and state. */
+interface SyncRefs extends MarkerRefs {
   readonly trunk: string;
   readonly candidate: string;
-  readonly resolution: string;
+  readonly trial: boolean;
 }
 
 /**
- * `--trial <name>` swaps every branch for `trial/<name>/…`, outside `sync/*` and
- * the trunk, and the run files, edits, and closes no issue.
+ * `--trial <name>` swaps every branch, the local marker, and the state dir for its own, for a
+ * session or a land run; neither files, edits, or closes an issue. The candidate sits under
+ * `release/**`, which every past trunk's hyprws CI already runs on push.
  */
 export const syncRefs = (trial: string | null): SyncRefs => {
   if (trial === null)
@@ -133,13 +135,19 @@ export const syncRefs = (trial: string | null): SyncRefs => {
       trunk: HYPRWS_BRANCH,
       candidate: SYNC_CANDIDATE_BRANCH,
       resolution: SYNC_RESOLUTION_BRANCH,
+      marker: RESOLUTION_REF,
+      dir: SYNC_DIR,
+      trial: false,
     };
-  if (!/^[\w.-]+$/.test(trial)) throw new Error(`--trial ${trial}: use letters, digits, . _ -`);
+  if (!/^\w[\w.-]*$/.test(trial)) throw new Error(`--trial ${trial}: use letters, digits, . _ -`);
   const prefix = `trial/${trial}`;
   return {
     trunk: `${prefix}/hyprws`,
-    candidate: `${prefix}/candidate`,
+    candidate: `release/${prefix}/candidate`,
     resolution: `${prefix}/resolution`,
+    marker: `refs/fork-sync/${prefix}/resolution`,
+    dir: NodePath.join(SYNC_DIR, prefix),
+    trial: true,
   };
 };
 
@@ -223,6 +231,8 @@ export const CandidateCi = Schema.Struct({
    */
   conclusion: Schema.String,
   jobs: Schema.Array(CiJob),
+  /** A trial's jobs the verdict ignores: merge-tree judges a past tag against today's upstream. */
+  uncounted: Schema.optionalKey(Schema.Array(CiJob)),
 });
 export interface CandidateCi extends Schema.Schema.Type<typeof CandidateCi> {}
 
@@ -261,7 +271,7 @@ export const ForkSyncReport = Schema.Struct({
   /** `rebased` ends a session; only a land run reaches `applied`. */
   outcome: Schema.Literals(["applied", "already-applied", "rebased", "blocked", "failed"]),
   land: Schema.Boolean,
-  /** The `--trial` name: a land run on `trial/<name>/…` branches that files no issue. */
+  /** The `--trial` name: a run on `trial/<name>/…` branches that files no issue. */
   trial: Schema.optionalKey(Schema.String),
   startedAt: Schema.String,
   finishedAt: Schema.String,
@@ -334,21 +344,25 @@ const mainCheckout = (runner: CommandRunner, cwd: string): string => {
   return git(runner, cwd, ["rev-parse", "--show-toplevel"]);
 };
 
-export const reportPath = (root: string, tag: string): string =>
-  NodePath.join(root, SYNC_DIR, `${tag}.json`);
+export const reportPath = (root: string, tag: string, trial: string | null = null): string =>
+  NodePath.join(root, syncRefs(trial).dir, `${tag}.json`);
 
 /** Prove the report against its schema, then persist it. Decisions hit disk before any post. */
 const writeReport = (root: string, report: ForkSyncReport): string => {
   decodeForkSyncReport(report);
-  const path = reportPath(root, report.target.tag);
+  const path = reportPath(root, report.target.tag, report.trial ?? null);
   NodeFS.mkdirSync(NodePath.dirname(path), { recursive: true });
   NodeFS.writeFileSync(path, `${JSON.stringify(report, null, 2)}\n`);
   return path;
 };
 
 /** Post-push recovery reads the typed report, never a rendered comment. */
-export const readReport = (root: string, tag: string): ForkSyncReport =>
-  decodeForkSyncReport(JSON.parse(NodeFS.readFileSync(reportPath(root, tag), "utf8")));
+export const readReport = (
+  root: string,
+  tag: string,
+  trial: string | null = null,
+): ForkSyncReport =>
+  decodeForkSyncReport(JSON.parse(NodeFS.readFileSync(reportPath(root, tag, trial), "utf8")));
 
 /**
  * The release tags upstream published onto `upstream/main`'s first-parent lane,
@@ -394,18 +408,20 @@ export const resolveTarget = (
  * `maintenance.auto=false`: an auto maintenance's `rerere gc` holds MERGE_RR.lock while the next
  * pick conflicts, and the rebase dies on that lock before recording the stop.
  */
-const REBASE_CONFIG = [
+const rebaseConfig = (refs: SyncRefs) => [
   "-c",
   "core.commentChar=;",
   "-c",
   "diff.algorithm=histogram",
   "-c",
-  "rerere.enabled=true",
+  // Trials skip rerere: its cache is shared, so one trial would replay another's resolutions.
+  `rerere.enabled=${refs.marker === RESOLUTION_REF}`,
   "-c",
   "maintenance.auto=false",
 ];
 
-export const worktreePath = (root: string): string => NodePath.join(root, SYNC_DIR, WORKTREE_DIR);
+const worktreePath = (root: string, refs: SyncRefs): string =>
+  NodePath.join(root, refs.dir, WORKTREE_DIR);
 
 /**
  * What the kept sync worktree was built for and what it carries between runs.
@@ -427,15 +443,17 @@ const WorktreeState = Schema.Struct({
 interface WorktreeState extends Schema.Schema.Type<typeof WorktreeState> {}
 const decodeWorktreeState = Schema.decodeUnknownSync(WorktreeState);
 
-const worktreeStatePath = (root: string): string =>
-  NodePath.join(root, SYNC_DIR, `${WORKTREE_DIR}.json`);
+const worktreeStatePath = (root: string, refs: SyncRefs): string =>
+  NodePath.join(root, refs.dir, `${WORKTREE_DIR}.json`);
 
-const writeWorktreeState = (root: string, state: WorktreeState): void =>
-  NodeFS.writeFileSync(worktreeStatePath(root), `${JSON.stringify(state, null, 2)}\n`);
+const writeWorktreeState = (root: string, refs: SyncRefs, state: WorktreeState): void =>
+  NodeFS.writeFileSync(worktreeStatePath(root, refs), `${JSON.stringify(state, null, 2)}\n`);
 
-const readWorktreeState = (root: string): WorktreeState | null => {
+const readWorktreeState = (root: string, refs: SyncRefs): WorktreeState | null => {
   try {
-    return decodeWorktreeState(JSON.parse(NodeFS.readFileSync(worktreeStatePath(root), "utf8")));
+    return decodeWorktreeState(
+      JSON.parse(NodeFS.readFileSync(worktreeStatePath(root, refs), "utf8")),
+    );
   } catch {
     return null;
   }
@@ -448,15 +466,16 @@ const isAncestor = (runner: CommandRunner, root: string, ancestor: string, of: s
 const keptWorktreeState = (
   runner: CommandRunner,
   root: string,
+  refs: SyncRefs,
   target: ReleaseTag,
   trunk: string,
 ): WorktreeState | null => {
-  const state = readWorktreeState(root);
+  const state = readWorktreeState(root, refs);
   if (state === null) return null;
   return state.tag === target.tag &&
     state.targetSha === target.sha &&
     isAncestor(runner, root, state.lease, trunk) &&
-    gitResult(runner, worktreePath(root), ["rev-parse", "--verify", "HEAD"]).status === 0
+    gitResult(runner, worktreePath(root, refs), ["rev-parse", "--verify", "HEAD"]).status === 0
     ? state
     : null;
 };
@@ -517,13 +536,14 @@ const pickInProgress = (runner: CommandRunner, worktree: string): boolean =>
 export const carryTrunk = (
   runner: CommandRunner,
   root: string,
+  refs: SyncRefs,
   state: WorktreeState,
   trunk: string,
 ): WorktreeState => {
-  const worktree = worktreePath(root);
+  const worktree = worktreePath(root, refs);
   const env = { ...process.env, GIT_EDITOR: "true" };
   const pick = (args: ReadonlyArray<string>): void => {
-    const picked = runner.run("git", [...REBASE_CONFIG, ...args], { cwd: worktree, env });
+    const picked = runner.run("git", [...rebaseConfig(refs), ...args], { cwd: worktree, env });
     if (picked.status !== 0 || picked.error !== undefined)
       throw new Error(
         `a trunk commit carried onto the rebased tip stops on a conflict in ${worktree}; resolve it, git add, then rerun`,
@@ -545,21 +565,21 @@ export const carryTrunk = (
       if (pickInProgress(runner, worktree)) pick(["cherry-pick", "--continue"]);
     } else landed = head() !== carry.from;
     current = landed ? { ...rest, lease: carry.trunk } : rest;
-    writeWorktreeState(root, current);
+    writeWorktreeState(root, refs, current);
   }
   if (current.lease === trunk) return current;
   const commits = lines(
     git(runner, root, ["rev-list", "--reverse", "--no-merges", `${current.lease}..${trunk}`]),
   );
   current = { ...current, carry: { trunk, from: head() } };
-  writeWorktreeState(root, current);
+  writeWorktreeState(root, refs, current);
   if (commits.length > 0) {
     process.stdout.write(`sync: carrying ${commits.length} trunk commit(s) onto the rebased tip\n`);
     pick(["cherry-pick", "--keep-redundant-commits", ...commits]);
   }
   const { carry: _carried, ...rest } = current;
   current = { ...rest, lease: trunk };
-  writeWorktreeState(root, current);
+  writeWorktreeState(root, refs, current);
   return current;
 };
 
@@ -567,9 +587,9 @@ export const carryTrunk = (
  * Drop the sync worktree and its state. The state goes first, so a killed
  * removal never leaves state naming a missing worktree.
  */
-const dropWorktree = (runner: CommandRunner, root: string): void => {
-  NodeFS.rmSync(worktreeStatePath(root), { force: true });
-  gitAllow(runner, root, ["worktree", "remove", "--force", worktreePath(root)]);
+const dropWorktree = (runner: CommandRunner, root: string, refs: SyncRefs): void => {
+  NodeFS.rmSync(worktreeStatePath(root, refs), { force: true });
+  gitAllow(runner, root, ["worktree", "remove", "--force", worktreePath(root, refs)]);
 };
 
 /**
@@ -929,12 +949,13 @@ export const refuseDroppedLinks = (
 const replayOnto = (
   runner: CommandRunner,
   root: string,
+  refs: SyncRefs,
   target: ReleaseTag,
   lease: string,
   start: ReplayStart,
   conflicts: ConflictRow[],
 ): RebaseOutcome => {
-  const worktree = worktreePath(root);
+  const worktree = worktreePath(root, refs);
   // The fork stack above `target` sits on this upstream commit, for a normal
   // run the previous release tag. Net-zero compares the fork trunk to it from
   // real refs, once per run, never from the worktree.
@@ -966,7 +987,7 @@ const replayOnto = (
     const head = git(runner, worktree, ["rev-parse", "HEAD"]);
     if (!isAncestor(runner, root, target.sha, head))
       throw new Error(
-        `the kept sync worktree at ${worktree} holds ${head.slice(0, 7)}, which does not contain ${target.tag}; delete ${worktreeStatePath(root)} and rerun`,
+        `the kept sync worktree at ${worktree} holds ${head.slice(0, 7)}, which does not contain ${target.tag}; delete ${worktreeStatePath(root, refs)} and rerun`,
       );
     return { status: "applied", newSha: head, conflicts: [] };
   }
@@ -977,7 +998,7 @@ const replayOnto = (
   } else if (start === "fresh") {
     status = runner.run(
       "git",
-      [...REBASE_CONFIG, "rebase", "-i", "--autosquash", "--rerere-autoupdate", target.sha],
+      [...rebaseConfig(refs), "rebase", "-i", "--autosquash", "--rerere-autoupdate", target.sha],
       { cwd: worktree, env: editorEnv },
     );
   } else {
@@ -988,7 +1009,7 @@ const replayOnto = (
     NodeFS.writeFileSync(todoFile, ["exec true", ...start.resume, ""].join("\n"));
     status = runner.run(
       "git",
-      [...REBASE_CONFIG, "rebase", "-i", "--rerere-autoupdate", "--onto", "HEAD", "HEAD"],
+      [...rebaseConfig(refs), "rebase", "-i", "--rerere-autoupdate", "--onto", "HEAD", "HEAD"],
       { cwd: worktree, env: { ...editorEnv, GIT_SEQUENCE_EDITOR: `cp ${shellQuote(todoFile)}` } },
     );
   }
@@ -1092,7 +1113,7 @@ const replayOnto = (
       });
     }
     if (manual.length > 0) return { status: "blocked", conflicts };
-    status = runner.run("git", [...REBASE_CONFIG, "rebase", "--continue"], {
+    status = runner.run("git", [...rebaseConfig(refs), "rebase", "--continue"], {
       cwd: worktree,
       env: editorEnv,
     });
@@ -1121,20 +1142,21 @@ export type SyncRebase = RebaseOutcome & {
 export const rebaseOnto = (
   runner: CommandRunner,
   root: string,
+  refs: SyncRefs,
   target: ReleaseTag,
   trunk: string,
   marker: Marker | null,
 ): SyncRebase => {
-  const worktree = worktreePath(root);
-  let state = keptWorktreeState(runner, root, target, trunk);
+  const worktree = worktreePath(root, refs);
+  let state = keptWorktreeState(runner, root, refs, target, trunk);
   let start: ReplayStart = "adopted";
   if (state === null) {
-    dropWorktree(runner, root);
+    dropWorktree(runner, root, refs);
     git(runner, root, ["worktree", "prune"]);
     git(runner, root, ["worktree", "add", "--quiet", "--detach", worktree, marker?.tip ?? trunk]);
     runWorktreeSetup(runner, root, worktree);
     if (marker !== null) {
-      carryDecisions(root, marker);
+      carryDecisions(NodePath.join(root, refs.dir), marker);
       process.stdout.write(
         `sync: starting from marker ${marker.commit.slice(0, 7)} on ${marker.tip.slice(0, 7)}${marker.todo === null ? "" : `, ${todoCommits(marker.todo).length} fork commit(s) left`}\n`,
       );
@@ -1149,24 +1171,24 @@ export const rebaseOnto = (
   } else if (state.rebased === undefined && !rebaseInProgress(runner, worktree)) {
     // Its rebase never started, or finished outside a run: HEAD proves neither.
     throw new Error(
-      `the kept sync worktree at ${worktree} holds no rebase this run can trust; delete ${worktreeStatePath(root)} and rerun`,
+      `the kept sync worktree at ${worktree} holds no rebase this run can trust; delete ${worktreeStatePath(root, refs)} and rerun`,
     );
   }
-  writeWorktreeState(root, state);
+  writeWorktreeState(root, refs, state);
   const carried = state.conflicts ?? [];
   const conflicts: ConflictRow[] = [];
   let outcome: RebaseOutcome;
   try {
-    outcome = replayOnto(runner, root, target, state.lease, start, conflicts);
+    outcome = replayOnto(runner, root, refs, target, state.lease, start, conflicts);
   } finally {
     state = { ...state, conflicts: mergeStops(carried, conflicts) };
-    writeWorktreeState(root, state);
+    writeWorktreeState(root, refs, state);
   }
   const recorded = mergeStops(carried, outcome.conflicts);
   if (outcome.status === "blocked") {
     const read = (name: string): string =>
       NodeFS.readFileSync(gitPath(runner, worktree, `rebase-merge/${name}`), "utf8");
-    const partial = writeMarker(runner, root, {
+    const partial = writeMarker(runner, root, refs, {
       tip: git(runner, worktree, ["rev-parse", "HEAD"]),
       tag: target.tag,
       lease: state.lease,
@@ -1174,7 +1196,8 @@ export const rebaseOnto = (
     });
     return { ...outcome, recorded, marker: partial };
   }
-  if (state.rebased === undefined) writeWorktreeState(root, { ...state, rebased: outcome.newSha });
+  if (state.rebased === undefined)
+    writeWorktreeState(root, refs, { ...state, rebased: outcome.newSha });
   return { ...outcome, recorded, marker: null };
 };
 
@@ -1187,18 +1210,19 @@ export const rebaseOnto = (
 export const finishRebase = (
   runner: CommandRunner,
   root: string,
+  refs: SyncRefs,
   target: ReleaseTag,
   trunk: string,
 ): Marker => {
-  const state = readWorktreeState(root);
-  if (state === null) throw new Error(`no sync worktree state at ${worktreeStatePath(root)}`);
-  const { lease } = carryTrunk(runner, root, state, trunk);
-  const worktree = worktreePath(root);
+  const state = readWorktreeState(root, refs);
+  if (state === null) throw new Error(`no sync worktree state at ${worktreeStatePath(root, refs)}`);
+  const { lease } = carryTrunk(runner, root, refs, state, trunk);
+  const worktree = worktreePath(root, refs);
   const base = git(runner, worktree, ["merge-base", lease, target.sha]);
   commitUpstreamContextRenames(runner, worktree, base, target.sha);
   const tip = git(runner, worktree, ["rev-parse", "HEAD"]);
   refuseDroppedLinks(root, target, lease, tip);
-  return writeMarker(runner, root, { tip, tag: target.tag, lease, todo: null });
+  return writeMarker(runner, root, refs, { tip, tag: target.tag, lease, todo: null });
 };
 
 /** Marked lines per hook key in `ref`'s tree. */
@@ -1340,6 +1364,8 @@ const CI_READ_TIMEOUT_MS = 60_000;
 const CI_FLAKE_SIGNATURES = ["Browser connection was closed while running tests"];
 /** hyprws CI's summary job, red whenever another job is. */
 const CI_SUMMARY_JOB = "CI";
+/** The jobs a trial's verdict ignores: merge-tree, and the summary it reds. */
+const TRIAL_UNCOUNTED_JOBS = new Set(["merge-tree", CI_SUMMARY_JOB]);
 
 interface CiRun {
   readonly databaseId: number;
@@ -1436,8 +1462,15 @@ const rerunFlake = (
  * conclusion, or null when green. A session runs it before it hands off and a
  * land run before its candidate push, so neither hands on a tip CI refuses.
  */
-const localForkCi = (runner: CommandRunner, root: string, sha: string): string | null => {
-  const worktree = worktreePath(root);
+const localForkCi = (
+  runner: CommandRunner,
+  root: string,
+  refs: SyncRefs,
+  sha: string,
+): string | null => {
+  // A past tag's own fork:ci runs merge-tree against today's upstream, so it is always red.
+  if (refs.trial) return null;
+  const worktree = worktreePath(root, refs);
   // The rebase may have moved the lockfile past what setup installed before
   // it. Setup itself refuses an unpublished HEAD, so install directly.
   const install = runner.run("vp", ["i", "--frozen-lockfile", "--", "--yes"], {
@@ -1468,11 +1501,12 @@ export const candidateCi = (
   runner: CommandRunner,
   root: string,
   sha: string,
-  branch: string,
+  refs: SyncRefs,
 ): CandidateCi => {
+  const branch = refs.candidate;
   let latest = latestCiRun(runner, root, sha, branch);
   if (latest === null) {
-    const refused = localForkCi(runner, root, sha);
+    const refused = localForkCi(runner, root, refs, sha);
     if (refused !== null) return { run: "", conclusion: refused, jobs: [] };
     const ref = `refs/heads/${branch}`;
     // A retry after a push that started no run would push an unchanged ref,
@@ -1489,9 +1523,20 @@ export const candidateCi = (
     // Waits out the whole run: the report must name every red job, or each
     // fix round finds only the next one.
     if (latest?.status === "completed" && latest.attempt > replaced) {
-      const jobs = runJobs(runner, root, latest);
-      if (!rerunFlake(runner, root, latest, jobs))
-        return { run: latest.url, conclusion: latest.conclusion, jobs };
+      const all = runJobs(runner, root, latest);
+      const jobs = refs.trial ? all.filter((job) => !TRIAL_UNCOUNTED_JOBS.has(job.name)) : all;
+      if (!rerunFlake(runner, root, latest, jobs)) {
+        if (!refs.trial) return { run: latest.url, conclusion: latest.conclusion, jobs };
+        // As the summary job judges a push, where no job is gated off: a skipped job is red.
+        const green = jobs.length > 0 && jobs.every((job) => job.conclusion === "success");
+        const conclusion = green
+          ? "success"
+          : latest.conclusion === "success"
+            ? "failure"
+            : latest.conclusion;
+        const uncounted = all.filter((job) => TRIAL_UNCOUNTED_JOBS.has(job.name));
+        return { run: latest.url, conclusion, jobs, uncounted };
+      }
       replaced = latest.attempt;
     }
     // Wall time counts slow GitHub reads; the sleep count bounds a faked sleep.
@@ -2016,14 +2061,14 @@ export const renderReport = (report: ForkSyncReport): string => {
   }[report.outcome];
   const rows = [
     `Run: ${head}${report.trial !== undefined ? ` (trial ${report.trial})` : report.land ? " (land)" : ""} — ${report.target.tag}@${report.target.sha.slice(0, 7)}`,
-    `Trunk: ${report.trunk.before.slice(0, 7)} → ${report.trunk.after === null ? "unchanged" : report.trunk.after.slice(0, 7)}`,
+    `Trunk: ${report.trunk.before.slice(0, 7)} → ${report.trunk.after === null || report.outcome === "failed" ? "unchanged" : report.trunk.after.slice(0, 7)}`,
     `Lease: origin/${syncRefs(report.trial ?? null).trunk} at ${report.lease.expectedOld.slice(0, 7)}`,
     ...(report.marker === null
       ? []
       : [
           `Marker: ${report.marker.commit.slice(0, 7)} on ${report.marker.tip.slice(0, 7)}, ${report.marker.finished ? "finished" : `partial (${report.marker.remaining} left)`}, ${report.marker.decisions.length} decision(s)`,
         ]),
-    `Report: ${SYNC_DIR}/${report.target.tag}.json`,
+    `Report: ${reportPath("", report.target.tag, report.trial ?? null)}`,
   ];
   const blocks =
     report.closedBlocks.length === 0
@@ -2057,6 +2102,11 @@ export const renderReport = (report: ForkSyncReport): string => {
           ...redJobs(report.ci.jobs).map(
             (job) => `- ${ciMark(job.conclusion)} ${job.name} — ${job.url}`,
           ),
+          ...(report.ci.uncounted === undefined
+            ? []
+            : [
+                `Not counted in a trial: ${report.ci.uncounted.map((job) => `${ciMark(job.conclusion)} ${job.name}`).join(", ")}`,
+              ]),
         ];
   const decision =
     report.decision.worktree === ""
@@ -2085,7 +2135,7 @@ export interface RunOptions {
   readonly now?: () => Date;
 }
 
-const USAGE = "usage: vp run fork:sync [<tag>] [--refold | --land | --trial <name>]";
+const USAGE = "usage: vp run fork:sync [<tag>] [--refold | --land] [--trial <name>]";
 
 /** A tree-equal rewrite of `lease`: a fold of a stack the trunk already carries. */
 const isRefold = (runner: CommandRunner, root: string, tip: string, lease: string): boolean =>
@@ -2095,7 +2145,7 @@ const isRefold = (runner: CommandRunner, root: string, tip: string, lease: strin
 
 /** The session's hand-off of the marker it wrote. */
 const handoff = (refs: SyncRefs): string =>
-  `git push --force origin ${RESOLUTION_REF}:refs/heads/${refs.resolution}`;
+  `git push --force origin ${refs.marker}:refs/heads/${refs.resolution}`;
 
 /**
  * The fetched marker when it can start this run: same tag, a lease still in
@@ -2150,8 +2200,8 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
     return 1;
   }
   const trial = parsed.values.get("--trial");
-  // A trial is a land run on its own branches; only the real one touches issues.
-  const land = parsed.flags.has("--land") || trial !== undefined;
+  const land = parsed.flags.has("--land");
+  // Only a real land run touches issues; a trial's stays on its own branches.
   const files = land && trial === undefined;
   const refoldFlag = parsed.flags.has("--refold");
   if (land && refoldFlag) {
@@ -2232,12 +2282,12 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
     // it, else the newest: a release cut mid-session never drops the session's resolutions
     step = "target";
     const candidates = releaseTags(runner, root);
-    const keptTag = explicit === null ? readWorktreeState(root)?.tag : undefined;
+    const keptTag = explicit === null ? readWorktreeState(root, refs)?.tag : undefined;
     const keptTarget = candidates.find(
       (candidate) =>
         candidate.tag === keptTag &&
         !isAncestor(runner, root, candidate.sha, expectedOld) &&
-        keptWorktreeState(runner, root, candidate, expectedOld) !== null,
+        keptWorktreeState(runner, root, refs, candidate, expectedOld) !== null,
     );
     const markerAge =
       fetched === null
@@ -2376,7 +2426,12 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
       status = startStatus(target.tag, marker?.commit ?? null);
       status({ kind: marker === null ? "rebasing" : "adopting" });
     }
-    const worktree = worktreePath(root);
+    const worktree = worktreePath(root, refs);
+    const command = (flags: string): string =>
+      `vp run fork:sync ${target.tag}${flags}${trial === undefined ? "" : ` --trial ${trial}`}`;
+    const rerun = command("");
+    // A trial lands outside Actions, so retrying its land run stays a land run.
+    const retry = land && trial !== undefined ? command(" --land") : rerun;
     const blockedStop = (blockingSha: string): ForkSyncReport["blocked"] => ({
       issue: null,
       title: syncIssueTitle("blocked", "rebase", target.tag),
@@ -2392,16 +2447,19 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
         frame({
           outcome: "blocked",
           marker: markerReport(marker),
-          decision: { worktree: "", paths: [], resume: `vp run fork:sync ${target.tag}` },
+          decision: { worktree: "", paths: [], resume: rerun },
           blocked: blockedStop(marker.tip),
           error: `partial marker ${marker.commit.slice(0, 7)}: ${remaining} fork commit${remaining === 1 ? "" : "s"} left`,
         }),
       );
     }
 
-    // rebase
+    // rebase — a land run's marker beats the kept worktree its own earlier run left (a trial's),
+    // unless that worktree adopted this marker: a land retry keeps its staged carry resolution
     step = "rebase";
-    const rebase = rebaseOnto(runner, root, target, expectedOld, marker);
+    if (land && marker !== null && readWorktreeState(root, refs)?.rebased !== marker.tip)
+      dropWorktree(runner, root, refs);
+    const rebase = rebaseOnto(runner, root, refs, target, expectedOld, marker);
     if (rebase.status === "blocked") {
       // This run's rows: earlier stops' manual paths are already resolved.
       const manualPaths = rebase.conflicts
@@ -2420,7 +2478,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
             // gets hook re-apply and regeneration before a human sees it.
             resume: [
               `git -C ${worktree} add -- ${manualPaths.map((path) => `"${path}"`).join(" ")}`,
-              `vp run fork:sync ${target.tag}`,
+              rerun,
               ...(land ? [] : [`# or hand off the partial: ${handoff(refs)}`]),
             ].join("\n"),
           },
@@ -2434,28 +2492,27 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
     step = "carry";
     let finished: Marker;
     try {
-      finished = finishRebase(runner, root, target, expectedOld);
+      finished = finishRebase(runner, root, refs, target, expectedOld);
     } catch (error) {
       return fail({
         conflicts: [...rebase.recorded],
         decision: {
           worktree,
           paths: [],
-          resume: [
-            `# resolve the pick in ${worktree}, git add it, then rerun:`,
-            `vp run fork:sync ${target.tag}`,
-          ].join("\n"),
+          resume: [`# resolve the pick in ${worktree}, git add it, then rerun:`, retry].join("\n"),
         },
         error: error instanceof Error ? error.message : String(error),
       });
     }
     const newSha = finished.tip;
+    const trunk = { before: expectedOld, after: newSha };
 
     // hooks — every fork hook the trunk marks survives on the tip, or a tip commit retires it
     step = "hooks";
     const lost = lostHooks(runner, root, expectedOld, newSha);
     if (lost.length > 0)
       return fail({
+        trunk,
         conflicts: [...rebase.recorded],
         marker: markerReport(finished),
         decision: {
@@ -2465,7 +2522,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
           resume: [
             `# restore each hook as tip work, or retire one the target made obsolete with a`,
             `# '${HOOK_RETIRED_TRAILER}: <domain/name>' trailer on a tip commit; then rerun:`,
-            `vp run fork:sync ${target.tag}`,
+            rerun,
           ].join("\n"),
         },
         error: `${lost.length} fork hook(s) lost marked lines against ${expectedOld.slice(0, 7)}: ${lost.join(", ")}`,
@@ -2474,9 +2531,10 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
     if (!land) {
       // check — the land run's local battery, so a handed-off tip is one it accepts
       step = "check";
-      const refused = localForkCi(runner, root, newSha);
+      const refused = localForkCi(runner, root, refs, newSha);
       if (refused !== null)
         return fail({
+          trunk,
           conflicts: [...rebase.recorded],
           ci: { run: "", conclusion: refused, jobs: [] },
           marker: markerReport(finished),
@@ -2484,17 +2542,14 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
             worktree,
             tip: newSha,
             paths: [],
-            resume: [
-              `# fix the refusal as tip work in ${worktree}, then rerun:`,
-              `vp run fork:sync ${target.tag}`,
-            ].join("\n"),
+            resume: [`# fix the refusal as tip work in ${worktree}, then rerun:`, rerun].join("\n"),
           },
           error: `${refused} on ${newSha.slice(0, 7)}; fix it at the tip, or hand off the marker to keep the work`,
         });
       return finish(
         frame({
           outcome: "rebased",
-          trunk: { before: expectedOld, after: newSha },
+          trunk,
           conflicts: [...rebase.recorded],
           marker: markerReport(finished),
           decision: {
@@ -2513,10 +2568,11 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
     // ci — hyprws CI on the candidate sha is the one gate before the trunk moves
     step = "ci";
     status?.({ kind: "ci", candidate: newSha });
-    const ci = candidateCi(runner, root, newSha, refs.candidate);
+    const ci = candidateCi(runner, root, newSha, refs);
     if (ci.conclusion !== "success") {
       const red = redJobs(ci.jobs).map((job) => job.name);
       return fail({
+        trunk,
         conflicts: [...rebase.recorded],
         ci,
         marker: markerReport(finished),
@@ -2531,7 +2587,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
               : [
                   `#   a flake: gh run rerun ${ci.run.split("/").at(-1)} --failed --repo ${FORK_REPOSITORY}`,
                 ]),
-            `vp run fork:sync ${target.tag}`,
+            rerun,
           ].join("\n"),
         },
         error: `hyprws CI ${ci.conclusion} on candidate ${newSha.slice(0, 7)}${red.length === 0 ? "" : `: ${red.join(", ")}`}${ci.run === "" ? "" : ` (${ci.run})`}`,
@@ -2549,6 +2605,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
     ]);
     if (pushed.status !== 0 || pushed.error !== undefined)
       return fail({
+        trunk,
         conflicts: [...rebase.recorded],
         ci,
         marker: markerReport(finished),
@@ -2556,11 +2613,11 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
           worktree: "",
           tip: newSha,
           paths: [],
-          resume: `vp run fork:sync ${target.tag}`,
+          resume: retry,
         },
         error: `push refused: ${pushed.stderr.trim() || pushed.error?.message || "unknown"}`,
       });
-    dropWorktree(runner, root);
+    dropWorktree(runner, root, refs);
     followTrunk(runner, root, refs.trunk, expectedOld, newSha);
 
     status?.({ kind: "landed", sha: newSha });
@@ -2574,7 +2631,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
     return finish(
       frame({
         outcome: "applied",
-        trunk: { before: expectedOld, after: newSha },
+        trunk,
         conflicts: [...rebase.recorded],
         ci,
         marker: markerReport(finished),

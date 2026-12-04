@@ -14,6 +14,7 @@ The [`fork-sync`](../../../.agents/skills/fork-sync/SKILL.md) skill owns the **s
 - `fork:sync [<tag>]`: a **session**; rebases only
 - `fork:sync --land`: the **land run**; workflow only
 - `fork:sync <tag> --refold`: **folds** an **applied tag**
+- `--trial <name>`: either, on [trial branches](#trial-run)
 
 A session **writes no trunk**, candidate, or issue; `--land` **refuses to run** unless `GITHUB_ACTIONS=true`.
 The **lease** is the `origin/hyprws` sha the stack replays; the trunk push is **`--force-with-lease=hyprws:<lease>`**.
@@ -153,6 +154,7 @@ It lives in the **main checkout's `.t3/fork-sync/`**, as `worktree/` and `worktr
 - **`t3.json` setup** installs its dependencies
 - The gate **reinstalls the frozen lockfile**
 - It **keeps every stop's rows** between runs
+- A land run's **marker beats** it, unless it **adopted that marker**
 
 ## Resolution marker
 
@@ -210,18 +212,31 @@ A partial marker's issue **names the commits left**; the next `vp run fork:sync 
 
 ### Trial run
 
-A trial **replays a past tag** through the land run, to compare sync tooling.
+A trial **replays a past tag** through a checkout of the tooling under test, to compare sync tooling.
 
 ```bash
-git push --force origin <fork-tip>:refs/heads/trial/<name>/hyprws
-vp run fork:sync <tag> --trial <name>
+git push --force origin <old trunk>:refs/heads/trial/<name>/hyprws
+vp run fork:sync <tag> --land --trial <name>   # land run
+vp run fork:sync <tag> --trial <name>          # session, as a fix
 ```
 
-- Pushes **only `trial/<name>/*`** branches
-- **Never touches** `hyprws`, `sync/*`, or any issue
-- Runs **outside Actions** too
+`--trial` swaps each branch and the local state for its own:
+
+| Live                        | Trial                                    |
+| --------------------------- | ---------------------------------------- |
+| `hyprws`                    | `trial/<name>/hyprws`                    |
+| `sync/candidate`            | `release/trial/<name>/candidate`         |
+| `sync/resolution`           | `trial/<name>/resolution`                |
+| `refs/fork-sync/resolution` | `refs/fork-sync/trial/<name>/resolution` |
+| `.t3/fork-sync/`            | `.t3/fork-sync/trial/<name>/`            |
+
+- **`release/**`**: an **old trunk's CI** runs on it
+- Runs **no local `fork:ci`**; merge-tree is red
+- Verdict: **`ci.uncounted`** holds merge-tree and `CI`
+- **Files**, edits, and closes **no issue**
+- Lands **outside Actions** too
 - Its [report](#the-report) names the `trial`
-- **Delete** the trial branches when done
+- **Delete** its branches and state when done
 
 ### Decision issue
 
