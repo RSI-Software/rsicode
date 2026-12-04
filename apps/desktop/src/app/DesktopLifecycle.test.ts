@@ -72,14 +72,6 @@ function layerElectronWindow(destroyAll: Effect.Effect<void> = Effect.void) {
   return Layer.succeed(ElectronWindow.ElectronWindow, {
     create: () => Effect.die("unexpected window creation"),
     main: Effect.die("unexpected main window read"),
-    get: () => Effect.die("unexpected identity window read"), // fork-hook: multi-window/identity-window-get
-    getById: () => Effect.die("unexpected window id read"), // fork-hook: multi-window/window-id-get-by-id
-    getOrCreate: () => Effect.die("unexpected identity window creation"), // fork-hook: multi-window/identity-window-get-or-create
-    createNew: () => Effect.die("unexpected new window creation"), // fork-hook: multi-window/dispatch-create-new
-    close: () => Effect.void, // fork-hook: multi-window/identity-window-close
-    windowIdFor: () => Effect.succeedNone, // fork-hook: multi-window/window-id-for
-    listWindows: Effect.succeed([]), // fork-hook: multi-window/window-id-list
-    windowsByRecency: Effect.succeed([]), // fork-hook: multi-window/window-targets-by-recency
     currentMainOrFirst: Effect.die("unexpected current window read"),
     focusedMainOrFirst: Effect.die("unexpected focused window read"),
     setMain: () => Effect.void,
@@ -102,10 +94,6 @@ function layerDesktopWindow(
     createMain: Effect.die("unexpected window creation"),
     ensureMain: Effect.die("unexpected window creation"),
     revealOrCreateMain: Effect.die("unexpected window creation"),
-    requestWindow: () => Effect.die("unexpected window request"), // fork-hook: multi-window/dispatch-request
-    openArguments: () => Effect.void, // fork-hook: multi-window/open-arguments
-    restoreWindowSession: Effect.void, // fork-hook: multi-window/restore-window-session
-    closeIdentity: () => Effect.void, // fork-hook: multi-window/close-identity
     activate: input.activate ?? Effect.void,
     createMainIfBackendReady: Effect.void,
     showConnectingSplash: Effect.void,

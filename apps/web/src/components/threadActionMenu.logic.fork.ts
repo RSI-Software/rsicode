@@ -25,18 +25,6 @@ export function resetOrderMenuItems(
     : [];
 }
 
-/**
- * Fork: Open in New Window for a thread (RSI-Software/t3code-hyprws#1343).
- * Present only where the client can open desktop windows.
- */
-export function openInNewWindowMenuItems(
-  state: Pick<ThreadActionMenuState, "openInNewWindow">,
-): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
-  return state.openInNewWindow === true
-    ? [{ id: "open-in-new-window" as const, label: "Open in New Window", icon: "external-link" }]
-    : [];
-}
-
 /** Fork (colleague-collab): the "Share with" submenu and its colleague entries. */
 export type ColleagueShareMenuIdFork = "share-with" | `share-colleague:${string}`;
 

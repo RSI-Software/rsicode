@@ -4,54 +4,10 @@ I hate reading agent yap in a terminal.
 T3 Code fixes that.
 Love it.
 
-I am also particular about how my workstation is laid out.
-One app window holding every project feels like opening VS Code at `/`.
-Visual workspaces already solve that separation.
-
-Upstream T3 Code is one window.
-`hyprws` allows for multiple windows, and you can set them up however you like!
-Select one (or more) projects in each window; Hyprland decides where it lives.
-They are not separate instances: every window shares one Electron process, backend, auth, providers, and state.
-
-```text
-┌─ Virtual desktop 1 ──────────┐   ┌─ Virtual desktop 2 ──────────┐
-│ T3 Code · Project A          │   │ T3 Code · Projects B, C      │
-│ editor · browsers            │   │ editor · browsers            │
-└──────────────────────────────┘   └──────────────────────────────┘
-               └──────── one backend, one state ────────┘
-```
-
 My setup around it is opinionated: Hyprland, dual-monitor virtual desktops, and Worktrunk.
 The fork encodes none of that policy.
 
-## Multiple windows
-
-| Key           | Does                                           |
-| ------------- | ---------------------------------------------- |
-| `mod+shift+w` | New window on all projects                     |
-| `mod+alt+o`   | Reuse a window showing this project, else open |
-
-- **Shift-click** a project to show several
-- **All projects** shows every project
-- **Open threads stay** when the filter narrows
-- **Both windows stay live** on one thread
-- **Windows return** to their workspaces on update
-- **Old `#/project/...` links** still open
-
-**One window per project, one backend**
-
-https://github.com/user-attachments/assets/33164357-eb9c-4778-b0b7-6a0a2c9a04d6
-
-<details>
-<summary>More clips</summary>
-
-**One thread in two windows, streaming in both**
-
-https://github.com/user-attachments/assets/4295662d-e021-4296-9ee4-7c0c4c736987
-
-</details>
-
-## What else the fork adds
+## What the fork adds
 
 Every fork commit belongs to one domain, and each domain retires when upstream covers it.
 The [fork delta](docs/fork/internals/fork-delta.md) owns the full list.
@@ -240,12 +196,6 @@ Outside agents use **upstream's `/mcp`**; see the **[guide](docs/fork/user/outsi
 - **Focused fixes**, dropped once upstream lands
 
 See the **[guide](docs/fork/user/install-and-update.md)**.
-
-## Why a fork?
-
-Upstream has no multi-window concept at all.
-A browser on a self-hosted backend comes close, but still trails Electron for terminals and nested browser windows.
-At parity, the window domains retire; the others stand on their own.
 
 ## Fork development
 

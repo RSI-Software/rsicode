@@ -75,8 +75,7 @@ import {
 import * as DesktopBrowserHost from "./DesktopBrowserHost.ts";
 import * as PreviewPasskeys from "./Passkeys.ts";
 import * as BrowserSession from "./BrowserSession.ts";
-import * as PreviewWindowPolicy from "./WindowPolicy.ts";
-import { makeWheelZoomFork } from "./WindowPolicy.wheel.fork.ts"; // fork-hook: multi-window/preview-wheel-import
+import { makeWheelZoomFork } from "./WheelZoom.fork.ts"; // fork-hook: upstream-fixes/preview-wheel-import
 import {
   ANNOTATION_CAPTURED_CHANNEL,
   ANNOTATION_SEND_ENABLED_CHANNEL,
@@ -1861,7 +1860,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
 
   const closeTabUnlocked = Effect.fn("PreviewManager.closeTabUnlocked")(function* (tabId: string) {
     if (!(yield* SynchronizedRef.get(tabsRef)).has(tabId)) return;
-    yield* wheelZoomFork.remove(tabId); // fork-hook: multi-window/preview-wheel-close
+    yield* wheelZoomFork.remove(tabId); // fork-hook: upstream-fixes/preview-wheel-close
     clearPendingRecording(tabId);
     annotationSendEnabled.delete(tabId);
     yield* Effect.all(
@@ -2062,7 +2061,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       return yield* new PreviewTabNotFoundError({ tabId });
     }
     const { state: registered, pendingUrl } = registration.value;
-    yield* wheelZoomFork.install(tabId, wc); // fork-hook: multi-window/preview-wheel-register
+    yield* wheelZoomFork.install(tabId, wc); // fork-hook: upstream-fixes/preview-wheel-register
     // Concurrent actions targeted the previous guest; reconcile this one with committed zoom and mute.
     yield* assertTabZoom(tabId);
     yield* assertTabAudioMuted(tabId).pipe(Effect.ignore);
@@ -2605,7 +2604,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
 
   const wheelZoomFork = yield* makeWheelZoomFork((tabId, direction) =>
     applyZoom(tabId, (current) => nextZoomLevel(current, direction)),
-  ); // fork-hook: multi-window/preview-wheel-state
+  ); // fork-hook: upstream-fixes/preview-wheel-state
 
   // Media emulation belongs to the debugger session and must be restored after every reattach.
   const applyColorScheme = Effect.fn("PreviewManager.applyColorScheme")(function* (
@@ -3849,9 +3848,6 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         }),
     ).pipe(Effect.asVoid);
 
-  const hasTab = Effect.fn("PreviewManager.hasTab")(function* (tabId: string) {
-    return (yield* SynchronizedRef.get(tabsRef)).has(tabId);
-  }); // fork-hook: multi-window/preview-has-tab
   const destroy = Effect.fn("PreviewManager.destroy")(function* () {
     const tabs = yield* SynchronizedRef.get(tabsRef);
     yield* Effect.forEach(tabs.keys(), closeTab, { discard: true });
@@ -3879,7 +3875,6 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     goBack,
     goForward,
     hardReload,
-    hasTab, // fork-hook: multi-window/preview-has-tab-entry
     navigate,
     openPictureInPicture,
     openDevTools,
@@ -3919,7 +3914,6 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     subscribeRecordingInputs: (listener: RecordingInputListener) =>
       subscribe(recordingInputListenersRef, listener),
     subscribeStateChanges: (listener: Listener) => subscribe(listenersRef, listener),
-    destroy, // fork-hook: multi-window/preview-destroy-entry
     zoomIn: (tabId: string) => applyZoom(tabId, (current) => nextZoomLevel(current, "in")),
     zoomOut: (tabId: string) => applyZoom(tabId, (current) => nextZoomLevel(current, "out")),
   };
@@ -4071,7 +4065,6 @@ export class PreviewAutomationDebuggerAttachedError extends Schema.TaggedError<P
 
 export const PreviewManagerError = Schema.Union([
   PreviewTabNotFoundError,
-  PreviewWindowPolicy.PreviewTabOwnershipError, // fork-hook: multi-window/preview-ownership-error
   PreviewWebContentsNotFoundError,
   PreviewWebviewNotInitializedError,
   PreviewMainWindowClosedError,
@@ -4094,14 +4087,6 @@ export class PreviewManager extends Context.Service<
     readonly setForwardedShortcuts: (
       shortcuts: ReadonlyArray<PreviewForwardedShortcut>,
     ) => Effect.Effect<void>;
-    readonly setWindow: (
-      owner: PreviewWindowPolicy.PreviewOwner,
-      window: BrowserWindow,
-    ) => Effect.Effect<void, PreviewManagerError>; // fork-hook: multi-window/preview-set-window
-    readonly disposeWindow: (owner: PreviewWindowPolicy.PreviewOwner) => Effect.Effect<void>; // fork-hook: multi-window/preview-owner-dispose
-    readonly forWindow: (
-      owner: PreviewWindowPolicy.PreviewOwner,
-    ) => Effect.Effect<PreviewWindowPolicy.PreviewWindowManager>; // fork-hook: multi-window/preview-for-window
     readonly getBrowserSession: (
       scope?: string,
       persistent?: boolean,
@@ -4209,21 +4194,6 @@ export class PreviewManager extends Context.Service<
     readonly subscribeRecordingInputs: (
       listener: RecordingInputListener,
     ) => Effect.Effect<void, never, Scope.Scope>;
-    readonly subscribeOwnedStateChanges: (
-      listener: PreviewWindowPolicy.OwnedStateListener,
-    ) => Effect.Effect<void, never, Scope.Scope>; // fork-hook: multi-window/preview-owned-state-changes-type
-    readonly subscribeOwnedPointerEvents: (
-      listener: PreviewWindowPolicy.OwnedPointerEventListener,
-    ) => Effect.Effect<void, never, Scope.Scope>; // fork-hook: multi-window/preview-owned-pointer-events-type
-    readonly subscribeOwnedOpenLinks: (
-      listener: (
-        owner: PreviewWindowPolicy.PreviewOwner,
-        event: DesktopPreviewOpenLinkEvent,
-      ) => Effect.Effect<void>,
-    ) => Effect.Effect<void, never, Scope.Scope>; // fork-hook: multi-window/preview-owned-open-links-type
-    readonly subscribeOwnedRecordingInputs: (
-      listener: PreviewWindowPolicy.OwnedRecordingInputListener,
-    ) => Effect.Effect<void, never, Scope.Scope>; // fork-hook: multi-window/preview-owned-recording-inputs-type
   }
 >()("@t3tools/desktop/preview/Manager/PreviewManager") {}
 
@@ -4289,16 +4259,6 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     environment.path.join(environment.dirname, "preview-pip-preload.cjs"),
   );
 
-  const ownership = yield* PreviewWindowPolicy.makeWindowOwnershipFromOperations(
-    operations,
-    () =>
-      makeNativeOperations(
-        environment.browserArtifactsDir,
-        environment.path.join(environment.dirname, "preview-pip-preload.cjs"),
-      ),
-    (tabId, requestingWindow) =>
-      new PreviewWindowPolicy.PreviewTabOwnershipError({ tabId, requestingWindow }),
-  ); // fork-hook: multi-window/preview-window-ownership
   return PreviewManager.of({
     setMainWindow: operations.setMainWindow,
     setForwardedShortcuts: operations.setForwardedShortcuts,
@@ -4385,7 +4345,6 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     subscribeOpenLinks: operations.subscribeOpenLinks,
     subscribeFindResults: operations.subscribeFindResults,
     subscribeRecordingInputs: operations.subscribeRecordingInputs,
-    ...PreviewWindowPolicy.windowManagerExtension(ownership), // fork-hook: multi-window/preview-window-extension
   });
 }).pipe(Effect.withSpan("PreviewManager.make"));
 

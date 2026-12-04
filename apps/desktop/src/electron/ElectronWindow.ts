@@ -11,11 +11,9 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import * as Semaphore from "effect/Semaphore"; // fork-hook: multi-window/registry-semaphore-import
 
 import * as Electron from "electron";
 
-import * as WindowRegistry from "./WindowRegistry.fork.ts"; // fork-hook: multi-window/window-registry-import
 import {
   activateWindowsForeground,
   isWindowsShellHostedForeground,
@@ -118,14 +116,6 @@ export class ElectronWindow extends Context.Service<
       behavior?: { readonly auxiliary?: boolean },
     ) => Effect.Effect<Electron.BrowserWindow, ElectronWindowCreateError>;
     readonly main: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
-    readonly get: WindowRegistry.WindowRegistryService["get"]; // fork-hook: multi-window/window-registry-get
-    readonly getById: WindowRegistry.WindowRegistryService["getById"]; // fork-hook: multi-window/window-id-get-by-id
-    readonly getOrCreate: WindowRegistry.WindowRegistryService["getOrCreate"]; // fork-hook: multi-window/window-id-get-or-create
-    readonly createNew: WindowRegistry.WindowRegistryService["createNew"]; // fork-hook: multi-window/dispatch-create-new
-    readonly close: WindowRegistry.WindowRegistryService["close"]; // fork-hook: multi-window/window-registry-close
-    readonly windowIdFor: WindowRegistry.WindowRegistryService["windowIdFor"]; // fork-hook: multi-window/window-id-for
-    readonly listWindows: WindowRegistry.WindowRegistryService["listWindows"]; // fork-hook: multi-window/window-id-list
-    readonly windowsByRecency: WindowRegistry.WindowRegistryService["windowsByRecency"]; // fork-hook: multi-window/window-targets-by-recency
     readonly currentMainOrFirst: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly focusedMainOrFirst: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly setMain: (window: Electron.BrowserWindow) => Effect.Effect<void>;
@@ -159,13 +149,6 @@ export const make = Effect.gen(function* () {
   const mainWindowRef = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
   const auxiliaryWindows = new WeakSet<Electron.BrowserWindow>();
   const titleBarOverlayWindows = new WeakSet<Electron.BrowserWindow>();
-  const registry = WindowRegistry.makeWindowRegistry(); // fork-hook: multi-window/window-registry
-  const registrySemaphore = yield* Semaphore.make(1); // fork-hook: multi-window/registry-semaphore
-  const registryService = WindowRegistry.makeWindowRegistryService(
-    registry,
-    registrySemaphore,
-    mainWindowRef,
-  ); // fork-hook: multi-window/window-targets-registry-service
 
   const listWindows = Effect.try({
     try: () => Electron.BrowserWindow.getAllWindows(),
@@ -193,8 +176,6 @@ export const make = Effect.gen(function* () {
     }).pipe(Effect.orDie);
 
   const liveMain = Effect.gen(function* () {
-    const forkTarget = yield* registryService.requestTarget; // fork-hook: multi-window/window-targets-main
-    if (Option.isSome(forkTarget)) return forkTarget; // fork-hook: multi-window/window-targets-main-return
     const main = yield* Ref.get(mainWindowRef);
     if (Option.isNone(main) || (yield* isWindowDestroyed(main.value))) {
       return Option.none<Electron.BrowserWindow>();
@@ -218,8 +199,6 @@ export const make = Effect.gen(function* () {
   });
 
   const focusedMainOrFirst = Effect.gen(function* () {
-    const forkTarget = yield* registryService.requestTarget; // fork-hook: multi-window/window-targets-focused
-    if (Option.isSome(forkTarget)) return forkTarget; // fork-hook: multi-window/window-targets-focused-return
     const focused = yield* Effect.try({
       try: () => Option.fromNullishOr(Electron.BrowserWindow.getFocusedWindow() ?? null),
       catch: (cause) =>
@@ -275,7 +254,6 @@ export const make = Effect.gen(function* () {
       });
     }),
     main: liveMain,
-    ...registryService, // fork-hook: multi-window/window-registry-service
     currentMainOrFirst,
     focusedMainOrFirst,
     setMain: Effect.fn("ElectronWindow.setMain")(function (window) {
