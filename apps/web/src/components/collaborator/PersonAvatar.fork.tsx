@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { colleagueNamesAtomFork, personGitHubLoginsAtomFork } from "~/state/colleagues.fork";
-import { colleagueLoginKeyFork } from "./colleaguePeople.logic.fork";
+import { githubLoginOfFork } from "./colleaguePeople.logic.fork";
 
 const initialsOf = (name: string) =>
   name
@@ -68,10 +68,7 @@ export function PersonAvatarFork(props: {
 /** The GitHub login of whoever `environmentId` shows under a subject; "host" is its owner. */
 export function usePersonGitHubLoginFork(environmentId: EnvironmentId | null) {
   const logins = useAtomValue(personGitHubLoginsAtomFork);
-  return (subject: string | null | undefined) =>
-    environmentId === null || subject == null
-      ? undefined
-      : logins.get(colleagueLoginKeyFork(environmentId, subject));
+  return (subject: string | null | undefined) => githubLoginOfFork(logins, environmentId, subject);
 }
 
 /** A face in a context chip's 1em icon box, as its svg icons sit; the initial inside stays small. */
