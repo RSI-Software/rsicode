@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 
 import { colleagueNamesAtomFork, personGitHubLoginsAtomFork } from "~/state/colleagues.fork";
 import { environmentSummaries } from "~/state/presentation";
-import { colleagueLoginKeyFork } from "./colleaguePeople.logic.fork";
+import { githubLoginOfFork } from "./colleaguePeople.logic.fork";
 import { PersonAvatarFork } from "./PersonAvatar.fork";
 import { hostNamesAtomFork, sharedWithAtomFork, type SharedWithFork } from "./colleagueShare.fork";
 
@@ -68,7 +68,7 @@ export function useSharedCardPropsFork() {
           from: nameByEnvironment.get(thread.environmentId) ?? null,
           host: hostByEnvironment.get(thread.environmentId) ?? null,
           machine: machineByEnvironment.get(thread.environmentId) ?? null,
-          githubLogin: githubLogins.get(colleagueLoginKeyFork(thread.environmentId, "host")),
+          githubLogin: githubLoginOfFork(githubLogins, thread.environmentId, "host"),
           viaTeam: thread.collaboratorViaTeamFork === true,
         },
       };

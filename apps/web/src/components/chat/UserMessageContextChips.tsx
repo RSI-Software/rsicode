@@ -555,6 +555,7 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
 export function UserMessageContextReferenceChip(props: {
   reference: ChatMarkdownContextReference;
   record: KnownComposerContextRecord | undefined;
+  personRecordFork?: unknown; // fork-hook: colleague-collab/person-mentions
   annotationImage: ChatImageAttachment | null;
   attachment: ChatImageAttachment | ChatFileAttachment | null;
   onExpandImage: (image: ChatImageAttachment) => void;
@@ -574,7 +575,7 @@ export function UserMessageContextReferenceChip(props: {
       <PersonMentionChipFork
         label={props.reference.label}
         environmentId={activeThreadEnvironmentId}
-        record={props.record}
+        record={props.personRecordFork}
       />
     ); // fork-hook: colleague-collab/person-mentions
   return userMessageContextPresentationRegistry.render(props.reference.kind, props.record, {

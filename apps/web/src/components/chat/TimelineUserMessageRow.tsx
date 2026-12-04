@@ -776,6 +776,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         <UserMessageContextReferenceChip
           reference={reference}
           record={record}
+          personRecordFork={resolvedContext.recordsById.get(reference.contextId)} // fork-hook: colleague-collab/person-mentions
           annotationImage={annotationImage}
           attachment={attachment}
           onExpandImage={(image) => {
