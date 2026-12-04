@@ -398,11 +398,6 @@ Retired with the fork, or when upstream publishes builds the fork can ship uncha
 | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/install.sh`, `scripts/resolve-nightly-release.ts`, `scripts/build-desktop-artifact.ts`, `scripts/build-desktop-artifact.test.ts`, `scripts/update-release-package-versions.ts`, `package.json`, `docs/fork/internals/scripts.md`, `README.md`, `docs/README.md`, `docs/user/install.md`, `docs/user/updating.md` | Shared tooling, workflows, and docs                |
 | `apps/server/src/cloud/pinnedRuntime.test.ts`                                                                                                                                                                                                                                                                                                                                          | Authenticated release test fixture                 |
 
-## backend-attach
-
-Retired: run a `t3 service` and turn the desktop's **Local environment** off.
-The revert sits **on top of the domain's commits**; a fold drops them together.
-
 ## workspace-files
 
 ### Need
