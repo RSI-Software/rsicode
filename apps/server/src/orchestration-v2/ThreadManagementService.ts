@@ -40,7 +40,6 @@ import {
   type ProviderSessionId,
   resolveProjectProviderInstanceEnabled,
   RunId,
-  type RunAttemptId, // fork-hook: device-auth/send-steer-attempt-type
   type ScheduledTaskId,
   ThreadId,
   type TurnItemId,
@@ -77,11 +76,6 @@ import { cancelledBeforeStart, latestRestartContinuation } from "./RestartBackgr
 import { contextBoundaryOrdinal } from "./contextBoundary.ts";
 import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import {
-  type ExpectedModesFork,
-  pinSteerTargetFork,
-  sendGuardFieldsFork,
-} from "./steerTarget.fork.ts"; // fork-hook: device-auth/send-steer-target-import
 import { ThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
 import { checkOutput, outputRequestProblem } from "./runOutput.ts";
 import { routineSpan } from "@t3tools/shared/observability";
@@ -172,8 +166,6 @@ export interface ThreadManagementSendInput {
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly modelSelection?: ModelSelection;
   readonly mode: ThreadManagementSendMode;
-  readonly steerTarget?: RunAttemptId | null; // fork-hook: device-auth/send-steer-target-input
-  readonly expectedModes?: ExpectedModesFork; // fork-hook: device-auth/send-expected-modes-input
   /** Start a new provider session; the orchestrator queues it instead of steering. */
   readonly freshContext?: boolean;
   /** Ask the run for a result as data matching this JSON Schema; it is queued, never steered. */
@@ -210,7 +202,7 @@ export interface ThreadManagementWaitInput {
    * its agent waits to be woken, and submit it from a later turn.
    */
   readonly untilOutput?: boolean;
-  readonly terminalOnly?: boolean; // fork-hook: device-auth/thread-wait-terminal-only
+  readonly terminalOnly?: boolean; // fork-hook: upstream-fixes/thread-wait-terminal-only
 }
 
 export interface ThreadManagementWaitResult {
@@ -219,7 +211,7 @@ export interface ThreadManagementWaitResult {
   readonly timedOut: boolean;
   /** With `untilDelegatedWorkSettled`, once settled: the run with the thread's final answer. */
   readonly resultRun?: OrchestrationV2Run;
-  readonly pendingRequestCount?: number; // fork-hook: device-auth/thread-wait-request-count
+  readonly pendingRequestCount?: number; // fork-hook: upstream-fixes/thread-wait-request-count
 }
 
 export interface ThreadManagementInterruptInput {
@@ -619,7 +611,7 @@ export function pendingRequestCount(
   projection: Pick<OrchestrationV2ThreadProjection, "runtimeRequests">,
 ): number {
   return projection.runtimeRequests.filter((request) => request.status === "pending").length;
-} // fork-hook: device-auth/thread-wait-request-count
+} // fork-hook: upstream-fixes/thread-wait-request-count
 
 export function latestActiveRun(
   projection: Pick<OrchestrationV2ThreadProjection, "runs">,
@@ -959,12 +951,6 @@ const make = Effect.gen(function* () {
             : "start_immediately",
       };
     }
-    dispatchMode = yield* pinSteerTargetFork(
-      input,
-      target.runs,
-      dispatchMode,
-      (mode) => new ThreadManagementNoSteerableRunError({ threadId: input.threadId, mode }),
-    ); // fork-hook: device-auth/send-steer-target
 
     // Turn start would fail on its own after the send reported success; a replay keeps its answer.
     // A live steer and a receipt replay without a target turn need no workspace.
@@ -1001,7 +987,6 @@ const make = Effect.gen(function* () {
       ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
       dispatchMode,
       ...(mode === "auto" ? { deliveryIntent: "auto" } : {}),
-      ...sendGuardFieldsFork(input), // fork-hook: device-auth/send-steer-attempt
       ...(mode === "queue" ? { explicitQueue: true as const } : {}),
       createdBy: input.createdBy,
       creationSource: input.creationSource,
@@ -1233,7 +1218,7 @@ const make = Effect.gen(function* () {
             "run.updated",
             "thread.deleted",
             ...(input.untilOutput === true ? (["run.output-submitted"] as const) : []),
-            "runtime-request.updated", // fork-hook: device-auth/thread-wait-requests
+            "runtime-request.updated", // fork-hook: upstream-fixes/thread-wait-requests
             // What delegated work reads besides runs: tasks and their
             // deliveries, and a provider thread's background tasks.
             ...(untilDelegatedWorkSettled
@@ -1284,7 +1269,7 @@ const make = Effect.gen(function* () {
       ...input,
       timeoutMs: SETTLE_AFTER_RUN_WAIT_MS,
       terminalOnly: true,
-    }); // fork-hook: device-auth/thread-wait-settlement
+    }); // fork-hook: upstream-fixes/thread-wait-settlement
     if (run?.status !== "completed") return;
     // A message steered into this run and read after the request supersedes it.
     const { turnItems } = yield* getProjectThreadRecords(input, ["turnItems"], {

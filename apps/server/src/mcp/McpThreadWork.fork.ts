@@ -1,4 +1,4 @@
-// Fork-owned work view for thread reads on `/mcp` and `/api/mcp/external`. Run status alone
+// Fork-owned work view for thread reads on `/mcp`. Run status alone
 // reads a thread as finished while the provider still works: a turn that ended with subagents
 // or monitors running, or a provider-native subagent thread with no runs. This reads the same
 // projection as the sidebar's "Waiting on N subagents".
@@ -10,7 +10,6 @@ import {
   type OrchestrationV2ExecutionNode,
   OrchestratorMcpFailure,
   OrchestratorMcpThreadDetail,
-  OrchestratorMcpThreadListItem,
   OrchestratorMcpThreadReadResult,
   type OrchestratorMcpThreadWaitInput,
   OrchestratorMcpThreadWaitResult,
@@ -107,13 +106,6 @@ export const threadWork = (shell: WorkShell, nativeTurn: McpNativeTurn | null): 
       .at(-1)!,
   };
 };
-
-// `/mcp` carries `work` optionally on upstream's contract; the external
-// surface always reports it.
-export const McpThreadListItem = Schema.Struct({
-  ...OrchestratorMcpThreadListItem.fields,
-  work: McpThreadWorkFork,
-});
 
 export const McpThreadReadResult = Schema.Struct({
   ...OrchestratorMcpThreadReadResult.fields,

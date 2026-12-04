@@ -1,4 +1,4 @@
-// The work view on `/mcp` and `/api/mcp/external` against the shapes the UI reads: an owner
+// The work view on `/mcp` against the shapes the UI reads: an owner
 // whose run completed with subagents still running, and provider-native subagent threads with
 // no runs. Shells come from the real shell projection, so the view and the sidebar's "Waiting
 // on N subagents" read the same derivation.
@@ -6,9 +6,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import {
-  AuthSessionId,
   EnvironmentId,
-  type OrchestrationProjectShell,
   type OrchestrationV2ThreadProjection,
   ProjectId,
   ProviderInstanceId,
@@ -25,17 +23,14 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import { threadShellFromProjection } from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
-import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
-import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
-import * as ExternalMcpService from "./external/ExternalMcpService.fork.ts";
 import type { McpInvocationScope } from "./McpInvocationContext.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 import * as ThreadWorkFork from "./toolkits/orchestrator/threadWork.fork.ts";
@@ -206,7 +201,7 @@ const pendingApproval = {
 const workOfProjection = (projection: OrchestrationV2ThreadProjection) =>
   threadWork(threadShellFromProjection(projection), nativeTurnOf(projection.nodes));
 
-describe("external MCP thread work", () => {
+describe("MCP thread work", () => {
   it("reads an owner whose run completed as waiting on its five subagents", () => {
     const projection = ownerProjection();
     const shell = threadShellFromProjection(projection);
@@ -361,22 +356,6 @@ describe("external MCP thread work", () => {
   });
 });
 
-const principal: ExternalMcpService.ExternalMcpPrincipal = {
-  sessionId: AuthSessionId.make("session-work"),
-  subject: "device-authorization",
-  clientLabel: "dot cloud",
-  expiresAt: null,
-  policy: {
-    projectIds: [granted],
-    coordinate: true,
-    maxRuntimeMode: "full-access",
-    maxInteractionMode: "default",
-  },
-};
-
-const projectShell = (id: ProjectId) =>
-  ({ id, title: String(id), workspaceRoot: `/work/${id}` }) as unknown as OrchestrationProjectShell;
-
 /** Projections live in a map a test rewrites; every read derives the shell from it. */
 const makeHarness = () => {
   const projections = new Map<ThreadId, OrchestrationV2ThreadProjection>([
@@ -437,240 +416,8 @@ const makeHarness = () => {
         return { threadId: input.threadId, run, timedOut: live, pendingRequestCount: 0 };
       }),
   });
-  const layer = ExternalMcpService.layer.pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        threadManagement,
-        Layer.mock(ProjectService.ProjectService)({
-          getShell: (projectId) => Effect.succeedSome(projectShell(projectId)),
-          listShells: () => Effect.succeed([projectShell(granted), projectShell(other)]),
-        }),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
-          list: () => Effect.succeed([]),
-        }),
-        Layer.mock(ServerSettings.ServerSettingsService)({
-          getSettings: Effect.succeed({} as never),
-        }),
-        Layer.fresh(SqlitePersistence.layerMemory),
-        Layer.succeed(ServerEnvironment.ServerEnvironmentIdentity, {
-          getEnvironmentId: Effect.succeed(EnvironmentId.make("external-mcp-work")),
-        }),
-      ),
-    ),
-    Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-  );
-  const withService = <A, E>(
-    body: (service: ExternalMcpService.ExternalMcpServiceShape) => Effect.Effect<A, E>,
-  ) => Effect.flatMap(ExternalMcpService.ExternalMcpServiceFork, body).pipe(Effect.provide(layer));
-  return { projections, runWaits, pendingContinuations, threadManagement, withService };
+  return { projections, runWaits, pendingContinuations, threadManagement };
 };
-
-describe("ExternalMcpServiceFork work", () => {
-  it.effect("read and list show the owner's background work and each child's turn", () => {
-    const harness = makeHarness();
-    return harness.withService((service) =>
-      Effect.gen(function* () {
-        const read = yield* service.readThread(principal, { threadId: owner });
-        assert.strictEqual(read.thread.status, "waiting");
-        assert.strictEqual(read.thread.pendingRequestCount, 0);
-        assert.strictEqual(read.thread.work.state, "waiting_on_background");
-        assert.strictEqual(read.thread.work.background.length, 5);
-
-        const child = yield* service.readThread(principal, { threadId: childIds[0]! });
-        assert.strictEqual(child.thread.runCount, 0);
-        assert.strictEqual(child.thread.status, "idle");
-        assert.strictEqual(child.thread.work.state, "running");
-        assert.strictEqual(child.thread.work.nativeTurn?.status, "running");
-
-        const list = yield* service.listThreads(principal, { projectId: granted });
-        assert.deepStrictEqual(
-          list.threads.map((thread) => [thread.threadId, thread.status, thread.work.state]),
-          [
-            [owner, "waiting", "waiting_on_background"],
-            ...childIds.map((id) => [id, "idle", "running"]),
-          ],
-        );
-      }),
-    );
-  });
-
-  it.effect("a filtered page carries each row's own work", () => {
-    const harness = makeHarness();
-    harness.projections.set(childIds[1]!, childProjection(childIds[1]!, "failed"));
-    return harness.withService((service) =>
-      Effect.gen(function* () {
-        const page = yield* service.listThreads(principal, {
-          projectId: granted,
-          statuses: ["idle"],
-          cursor: 1,
-          limit: 2,
-        });
-        assert.deepStrictEqual(
-          page.threads.map((thread) => [thread.threadId, thread.work.nativeTurn?.status]),
-          [
-            [childIds[1], "failed"],
-            [childIds[2], "running"],
-          ],
-        );
-        assert.deepStrictEqual([page.total, page.nextCursor], [5, 3]);
-      }),
-    );
-  });
-
-  it.effect("a work wait returns once the subagents end, keeping the latest run", () => {
-    const harness = makeHarness();
-    return harness.withService((service) =>
-      Effect.gen(function* () {
-        const fiber = yield* service
-          .waitForThread(principal, { threadId: owner, until: "work", timeoutMs: 10_000 })
-          .pipe(Effect.forkChild);
-        yield* TestClock.adjust("1 second");
-        assert.isUndefined(fiber.pollUnsafe());
-        harness.projections.set(owner, ownerProjection("completed"));
-        yield* TestClock.adjust("1 second");
-        const result = yield* Fiber.join(fiber);
-        assert.deepStrictEqual(
-          [result.runId, result.status, result.timedOut, result.work.state],
-          [ownerRun, "completed", false, "idle"],
-        );
-      }),
-    );
-  });
-
-  it.effect("a work wait that times out reports the work still running", () => {
-    const harness = makeHarness();
-    return harness.withService((service) =>
-      Effect.gen(function* () {
-        const fiber = yield* service
-          .waitForThread(principal, { threadId: childIds[0]!, until: "work", timeoutMs: 2_000 })
-          .pipe(Effect.forkChild);
-        yield* TestClock.adjust("3 seconds");
-        const result = yield* Fiber.join(fiber);
-        assert.deepStrictEqual(
-          [result.runId, result.timedOut, result.work.state],
-          [null, true, "running"],
-        );
-      }),
-    );
-  });
-
-  it.effect("a work wait counts work that settled while the timeout won the race", () => {
-    const harness = makeHarness();
-    return harness.withService((service) =>
-      Effect.gen(function* () {
-        // The timeout is shorter than one poll, so only the final read sees the change.
-        const fiber = yield* service
-          .waitForThread(principal, { threadId: childIds[0]!, until: "work", timeoutMs: 300 })
-          .pipe(Effect.forkChild);
-        yield* TestClock.adjust("100 millis");
-        harness.projections.set(childIds[0]!, childProjection(childIds[0]!, "completed"));
-        yield* TestClock.adjust("1 second");
-        const result = yield* Fiber.join(fiber);
-        assert.deepStrictEqual(
-          [result.timedOut, result.work.state, result.work.nativeTurn?.status],
-          [false, "idle", "completed"],
-        );
-      }),
-    );
-  });
-
-  it.effect("a work wait returns when a request starts waiting on a person", () => {
-    const harness = makeHarness();
-    return harness.withService((service) =>
-      Effect.gen(function* () {
-        const fiber = yield* service
-          .waitForThread(principal, { threadId: owner, until: "work", timeoutMs: 10_000 })
-          .pipe(Effect.forkChild);
-        yield* TestClock.adjust("1 second");
-        harness.projections.set(
-          owner,
-          projectionOf({
-            id: owner,
-            runs: [run(owner, ownerRun, "completed")],
-            turnItems: [subagentItem(1, "running")],
-            runtimeRequests: [pendingApproval],
-          }),
-        );
-        yield* TestClock.adjust("1 second");
-        const result = yield* Fiber.join(fiber);
-        assert.deepStrictEqual(
-          [result.timedOut, result.work.state, result.work.background.length],
-          [false, "awaiting_response", 1],
-        );
-      }),
-    );
-  });
-
-  it.effect("a pinned run wait keeps the run's outcome and adds the work after it", () => {
-    const harness = makeHarness();
-    return harness.withService((service) =>
-      Effect.gen(function* () {
-        const result = yield* service.waitForThread(principal, {
-          threadId: owner,
-          runId: ownerRun,
-        });
-        assert.deepStrictEqual(
-          [result.runId, result.status, result.timedOut, result.work.state],
-          [ownerRun, "completed", false, "waiting_on_background"],
-        );
-        assert.deepStrictEqual(
-          harness.runWaits.map((wait) => wait.runId),
-          [ownerRun],
-        );
-      }),
-    );
-  });
-
-  it.effect("rejects a work wait pinned to a run", () => {
-    const harness = makeHarness();
-    return harness.withService((service) =>
-      Effect.gen(function* () {
-        const error = yield* service
-          .waitForThread(principal, { threadId: owner, runId: ownerRun, until: "work" })
-          .pipe(Effect.flip);
-        assert.strictEqual(error.code, "invalid_request");
-      }),
-    );
-  });
-
-  it.effect("a thread outside the grant stays hidden from read and work wait", () => {
-    const harness = makeHarness();
-    const hidden = ThreadId.make("thread:hidden");
-    return harness.withService((service) =>
-      Effect.gen(function* () {
-        const read = yield* service.readThread(principal, { threadId: hidden }).pipe(Effect.flip);
-        const wait = yield* service
-          .waitForThread(principal, { threadId: hidden, until: "work", timeoutMs: 1 })
-          .pipe(Effect.flip);
-        assert.strictEqual(read.code, wait.code);
-        assert.strictEqual(read.message, wait.message);
-      }),
-    );
-  });
-
-  it.effect("a deleted thread reads as missing to read and work wait", () => {
-    const harness = makeHarness();
-    const deleted = childIds[0]!;
-    const projection = childProjection(deleted, "running");
-    harness.projections.set(deleted, {
-      ...projection,
-      thread: { ...projection.thread, deletedAt: runEnd },
-    });
-    return harness.withService((service) =>
-      Effect.gen(function* () {
-        const read = yield* service.readThread(principal, { threadId: deleted }).pipe(Effect.flip);
-        const wait = yield* service
-          .waitForThread(principal, { threadId: deleted, until: "work", timeoutMs: 1 })
-          .pipe(Effect.flip);
-        assert.deepStrictEqual(
-          [read.code, wait.code, read.message, wait.message],
-          ["thread_not_found", "thread_not_found", read.message, read.message],
-        );
-      }),
-    );
-  });
-});
 
 /** The fork handlers over upstream's real in-thread service, on the harness's projections. */
 const inThread = (harness: ReturnType<typeof makeHarness>) =>

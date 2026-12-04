@@ -21,16 +21,5 @@ A code works **once**, for **5 minutes**, and approves **only that level**.
 
 ## Agents without a browser
 
-A headless agent or bot signs in with a **device grant**, approved **on the host**:
-
-```bash
-t3 auth device list
-t3 auth device approve <user-code> --mcp-all-projects
-```
-
-- **Read only** by default
-- `--mcp-coordinate` lets it **start and steer** threads
-- `--mcp-project <id>` limits it to **one project**
-- **Revoke** with `t3 auth session revoke <id>`
-
-Such a client calls **`/api/mcp/external`**, not `/mcp`.
+A headless agent or bot uses **upstream's `/mcp` sign-in**, like any other client.
+Approve it with a **pairing code** from `t3 auth pairing create`; see [Approve access](../../user/outside-agents.md#approve-access-and-permissions).
