@@ -95,6 +95,7 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
+import * as RuntimeLayer from "../orchestration-v2/runtimeLayer.ts";
 import * as ColleagueThreadReads from "./ColleagueThreadReads.fork.ts";
 import * as CollaboratorShares from "./CollaboratorShares.fork.ts";
 import { makeColleagueOutbox } from "./ColleagueOutbox.fork.ts";
@@ -1638,4 +1639,10 @@ const make = Effect.gen(function* () {
 export const layer = Layer.merge(
   Layer.effect(ColleaguesFork, make),
   ColleagueThreadReads.layer,
-).pipe(Layer.provideMerge(CollaboratorShares.layer.pipe(Layer.provide(CommandReceiptStore.layer))));
+).pipe(
+  Layer.provideMerge(
+    CollaboratorShares.layer.pipe(
+      Layer.provide(Layer.merge(CommandReceiptStore.layer, RuntimeLayer.layerEventSink)),
+    ),
+  ),
+);
