@@ -6236,6 +6236,7 @@
   "c9b52596d9e065c0": "Ignorer",
   "3156e97be5954f86": "Worktree actuel",
   "cd3933c4d1740135": "Worktree",
+  "beb2286a4d9c291d": "Checkout local",
   "b1c1e5a7e24221a9": ["Worktree précédent (", ["branch"], ")"],
   "f21a2cf51b1d4f5b": "Worktree précédent",
   "08313078e159e90b": "Sélectionner une ref",
@@ -7701,6 +7702,7 @@
   "5e26a7ec14a66804": ["Supprimer le fil « ", ["title"], " » ?"],
   "58be89b53188dea6": "Cela efface définitivement l’historique de conversation de ce fil.",
   "2713f967f437f01d": "Échec de la suppression du fil",
+  "2a75a0477e58f02c": ["Projets : ", ["projects"]],
   "985e9f1dac7c604e": "Rechercher des projets",
   "c5411f9b4e5753a8": "Rechercher des projets...",
   "a39800db88f2d5c6": ["Paramètres du projet ", ["project"]],
@@ -11115,6 +11117,36 @@
   "d68b45e475008816": [["text"], " Plus de détails dans le fil."],
   "463fcb12d9b63828": "Impossible d’appliquer le choix du modèle",
   "7e29ccd5cb6fa639": ["Ce choix de modèle n’a pas été enregistré. ", ["detail"]],
+  "47290c89be393cdb": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Mise à jour de ", ["count"], " machine"],
+        "other": ["Mise à jour de ", ["count"], " machines"]
+      }
+    ]
+  ],
+  "347da191c68aa9ea": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Impossible de mettre à jour ", ["count"], " machine"],
+        "other": ["Impossible de mettre à jour ", ["count"], " machines"]
+      }
+    ]
+  ],
+  "445a26f24b421c06": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Mise à jour disponible pour ", ["count"], " machine"],
+        "other": ["Mise à jour disponible pour ", ["count"], " machines"]
+      }
+    ]
+  ],
   "661ddbd3ed65717d": [["title"], ". Voir les machines"],
   "e7c6cc381ebae7f4": ["Prêt pour la mise à jour vers ", ["version"]],
   "0a3e1d8a05d8e7be": "Reconnectez cette machine pour la mettre à jour",
@@ -11399,6 +11431,10 @@
   "03f60bfa49fac05f": [["environment"], " est hors ligne"],
   "231ebd12f91c2ba1": "Réessayer maintenant",
   "79be67c8885af022": "Se reconnecter",
+  "48ce6c77a1a4c1a7": ["Impossible de mettre à jour le serveur ", ["environment"]],
+  "58c3051c49053aca": ["Mise à jour du serveur ", ["environment"]],
+  "4ed36b1c42bbf339": "Impossible de mettre à jour le serveur",
+  "8ebd39a6456ca0d9": "Mise à jour du serveur",
   "56f4a07d3a111330": "Réessayer",
   "9d743826a077a1dd": "Déconnecter le serveur",
   "ae38902a1e844e8a": "Échec du changement de checkout",
@@ -11473,10 +11509,6 @@
     },
     "."
   ],
-  "60b68a9c401acc81": "Refusé par l’hôte",
-  "1e358d7eaaf622b5": "L’agent est resté silencieux",
-  "4f113bb0bc732b3d": "Effacer",
-  "0bbf2aafc8237b02": "Envoyé par l’hôte",
   "3bd17825c03a079e": "Retirer de cet appareil",
   "16a86ee8ddca9ea4": [
     "Associez un compte T3 Chat payant pour plus de tunnels T3 Connect : jusqu’à ",
@@ -15592,7 +15624,6 @@
   "f9688fef8cc2ff10": "Libellé du client (facultatif)",
   "f65d50129cd76fd7": "Limitez ce que le client appairé peut faire.",
   "4e3d361728cb9b37": "Lecture seule",
-  "ba7211c5a3839e14": [["access"], " · Invité"],
   "e9b142be5c4b1e9a": "Sélectionnez au moins une autorisation.",
   "3ac47fc45cfe7327": "Ce client peut créer ou révoquer l’accès d’autres appareils.",
   "d7b3a54919b1e460": "Aucun lien d’appairage ni aucune session client.",
@@ -17500,6 +17531,8 @@
   "3ce0179b0a9e5c69": "Aucun fournisseur disponible",
   "aee9e20e0eff89be": "Où démarrent les nouveaux fils de ce projet.",
   "fe36b9c792852ca1": "Où démarrent les nouveaux fils. Les projets et leur t3.json peuvent le remplacer.",
+  "7e8a1d4610743a59": "Réinitialiser l’espace de travail par défaut à la valeur par défaut",
+  "8a0d63098b57730b": "Espace de travail par défaut",
   "8c7ad7f810c97e18": "Indisponible",
   "8ee7d7ae0ae8d019": "Utilisé pour les nouveaux fils quand le fournisseur du modèle par défaut a épuisé son utilisation.",
   "63e5ae80405f2664": "Réinitialiser le modèle de secours à la valeur par défaut",
@@ -22507,374 +22540,5 @@
         "other": [["count"], " autres attendent hors de ce filtre."]
       }
     ]
-  ],
-  "956a7b6b6f235643": "Partager avec un collaborateur…",
-  "9a59103507140549": "Partager avec",
-  "e639b6c372b4dfaf": "Quelqu’un de nouveau…",
-  "d25604b5a71479ca": "Dupliquer sur ma machine…",
-  "7a94b9df115fc804": "Hôte",
-  "698cac328896b425": ["Cité par ", ["name"]],
-  "e109559ab8ad8cf9": "Collaborateurs",
-  "bbb056dfb2f5537f": "Artefacts",
-  "5894c3be3dfba510": "L’hôte",
-  "b37c698d34bea86f": [["name"], " (hôte)"],
-  "e58bff28ba693234": "Déconnecté de l’hôte",
-  "dc15a73df59b4017": "L’hôte a arrêté de partager ce fil. Vous pouvez toujours le lire et le copier.",
-  "8a7ed6725b05d1bb": "Ce fil fait partie d’un projet d’équipe. Vous pouvez le lire et le copier.",
-  "2488bcb3485a155c": "Tu peux envoyer ici",
-  "2dfa31f5940a35d4": "Tes messages vont directement à l’agent.",
-  "15c0645b7dc911ac": "L’hôte envoie vos messages",
-  "806ae1bc3db3cd19": "Chaque message attend que l’hôte l’envoie à l’agent.",
-  "4618a27ff5782bed": "Quitter",
-  "e10337ed8d041b75": "Quitter le fil",
-  "5b8efd693e3ce750": "Impossible de rejoindre le fil",
-  "c065319e56bb4a85": "Impossible de quitter le fil",
-  "7ed257a17b4f0f13": "Rejoindre",
-  "7cd47ad5cecc14b4": [["name"], " envoie vos demandes"],
-  "6959aa4b87dfe026": ["Chaque demande attend que ", ["name"], " l’envoie à l’agent."],
-  "39244b291fbfa3c1": ["Votre demande partira quand ", ["name"], " sera de retour."],
-  "5dbe109959bf436c": "Impossible de remettre le message.",
-  "05cb595547b057e0": "Demander « Peut envoyer »",
-  "c7b7ca24797cd800": "Impossible de demander « Peut envoyer »",
-  "d11f4996a8cc2e2d": "Les pièces jointes n’ont pas été envoyées",
-  "8bb9bf4ed84c6d01": "Réessayez ou retirez les envois échoués, puis renvoyez.",
-  "9196f789f0a5d74f": "Impossible d’envoyer pour approbation",
-  "3f5b1c51030d82e7": "Impossible de mettre le message en file d’attente",
-  "bf5181ce71943d7f": "Impossible d’envoyer la réponse",
-  "831c35efb630719a": "L’hôte a arrêté de partager ce fil.",
-  "b6361c5acfa37311": "Les fils des projets d’équipe sont en lecture seule.",
-  "e341a17eb34ed09b": ["Le message de ", ["name"], " n'est plus en attente"],
-  "844f581f32518746": ["Réponse à ", ["name"]],
-  "5364b7b35600458d": "Lecture seule ici. Passez à Ma boîte de réception pour répondre.",
-  "b8d9b8b0dda27a31": ["Boîte de réception de ", ["name"]],
-  "b3eed3ed45bd61d2": "Vous avez demandé « Peut envoyer »",
-  "87147b71f8547069": "Demande « Peut envoyer »",
-  "6b0273043c36bdce": "Demande à l’agent",
-  "6bcf6692e0565d08": "En attente de l’hôte",
-  "2e7c33cb9bcfe65d": ["Donner « Peut envoyer » à ", ["name"]],
-  "aeb01164f1817aea": "Accorder",
-  "ef990227c2c409e3": "Ses messages vont directement à l’agent ; accès complet à ce fil",
-  "947bf68b5d2456f8": ["Envoyer le message de ", ["name"]],
-  "3c1b66a2c683daa3": "Envoyer",
-  "b7c775a76ddf1d23": "Envoyer à l’agent",
-  "f67e3bc321c6dc1f": ["Répondre à ", ["name"]],
-  "be686d11478d2fec": "Répondre",
-  "865a85d0b8bd1a35": ["Répondre à ", ["name"], " dans le fil"],
-  "9177f9699606dbaf": "Retirer le message",
-  "28f20a31015701f1": ["Refuser la demande de ", ["name"]],
-  "b0a04389a281bed2": ["Ignorer le message de ", ["name"]],
-  "de4977dbf0ee93d5": "Retirer",
-  "b3b64259d6648e1d": "Refuser",
-  "92532e1cb41bed87": [["name"], " demande « Peut envoyer »"],
-  "ac3985f72cc782a3": [["name"], " a envoyé un message pour approbation"],
-  "80eea8bf570080ab": "Examiner",
-  "7b8b60c658a5d352": "Vous êtes invité comme collègue",
-  "dced3546288ff96b": "Ouvrez ce lien dans votre propre app T3 Code. Vous vous enregistrez mutuellement, puis partagez des fils sans lien.",
-  "485c9aa968ec657c": "Un fil a été partagé avec vous",
-  "0a44d8c253a7e005": "Ouvrez-le dans T3 Code ou continuez dans ce navigateur. Vos messages s’exécutent sur la machine de la personne qui l’a partagé.",
-  "c534366b9556edb7": "Continuer dans ce navigateur",
-  "c75d5e2ffe2accb1": "Accordé par l’hôte",
-  "508239637bd832ef": "Refusé par l’hôte",
-  "44d34e643dcafdd5": "Effacer la réponse",
-  "0dbdeeb088d6458f": "Effacer le message refusé",
-  "9c6da85cd4e708b7": "Réponses de l’hôte",
-  "7a0ec299c64018a7": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " message en attente de l’hôte"],
-        "other": [["count"], " messages en attente de l’hôte"]
-      }
-    ]
-  ],
-  "5b3421cf56f71b2c": [
-    "Réponse à ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "6afd6466ed91a990": ["Impossible de partager avec ", ["name"]],
-  "b06e64ba2db68a45": "Collègues, sans lien :",
-  "e3d2fd30dc37ab00": [
-    ["name"],
-    " le voit maintenant dans sa barre latérale. Aucun lien nécessaire."
-  ],
-  "a9dba25056e7809c": "lien de collaboration",
-  "43cb34a7de57012e": "Impossible de créer un lien de collaboration.",
-  "1438b6596a43bbf8": "Partager avec un collaborateur",
-  "21ec1bb662631f3c": "Les collaborateurs suivent ce fil en direct et écrivent à l’agent sous leur nom.",
-  "61f395f346ea79ae": "Nom du collaborateur",
-  "c5a080fccddc6e2f": "Partage...",
-  "6a46665bf291e113": "Partager",
-  "8ef5d5e6b5c7ecd2": "Enregistrer aussi comme collègue",
-  "130c1befa6c79ff5": "Déjà partagé avec :",
-  "f43d8c055a884871": [
-    "Envoyez ce lien à ",
-    ["name"],
-    ". Ouvert dans T3 Code, il ouvre le fil et vous enregistre comme collègues l’un de l’autre."
-  ],
-  "397051f63f3ed5a4": [
-    ["name"],
-    " le voit déjà dans sa barre latérale. Pour un autre appareil, envoyez ce lien."
-  ],
-  "1106fcecbfefc912": ["Envoyez ce lien à ", ["name"], " pour ouvrir le fil dans T3 Code."],
-  "0e19635239f19b0a": "Lien de collaboration",
-  "3b2edba07a8dc475": "Aucune adresse publique trouvée : ce lien ne fonctionne que sur votre réseau.",
-  "2ad8bd93c0b0aa64": "Mettez à jour T3 Code sur ce serveur pour voir qui a accès.",
-  "a2c51b539ee428c8": "Personnes ayant accès",
-  "4fb60d1f79908334": ["Accès de ", ["name"]],
-  "41ec5d61088ba242": ["Arrêter le partage avec ", ["name"]],
-  "cf022fee5e77cd2f": "Arrêter le partage",
-  "a2abf7c762846f68": "Image",
-  "191d679d77d4fa30": "Fichier",
-  "751fae71bb196603": "Réponse",
-  "7f1425c500b77520": "Citation",
-  "128bb15a07de464b": "L’hôte est en train de taper…",
-  "285f9d500fe29eaf": [["name"], " est en train de taper…"],
-  "adda6f17231e9671": "L’hôte rédige",
-  "b676b538ce71f172": [["name"], " rédige"],
-  "291961412e568628": [["kind"], " : ", ["label"]],
-  "8abf9cef36446068": "l’hôte",
-  "39ade15116a4560f": "Impossible de dupliquer le fil sur cette machine.",
-  "ebe87c5009684835": "Lecture du fil…",
-  "48c77d0a828e9960": [
-    "Cet appareil n’en a aucune copie et ",
-    ["host"],
-    " est hors ligne : le nouveau fil commence vide et renvoie à l’original."
-  ],
-  "78005bbcc7abaa8b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          ["host"],
-          " est hors ligne : ceci copie le ",
-          0,
-          " message conservé par votre appareil."
-        ],
-        "other": [
-          ["host"],
-          " est hors ligne : ceci copie les ",
-          0,
-          " messages conservés par votre appareil."
-        ]
-      }
-    ]
-  ],
-  "c2b800d779d88d32": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Ceci copie le ", 0, " message de ", ["host"], "."],
-        "other": ["Ceci copie les ", 0, " messages de ", ["host"], "."]
-      }
-    ]
-  ],
-  "338474145f05a3cb": "Dupliquer sur ma machine",
-  "ed097676e2e545ee": [
-    "Un nouveau fil dans votre projet poursuit le fil de ",
-    ["host"],
-    ". Votre agent repart de zéro, avec les messages comme contexte."
-  ],
-  "0cd559634f6c8b7a": "Ajoutez d’abord un projet sur cette machine.",
-  "36261c64e6828f28": "Ses messages les plus anciens ne sont pas inclus.",
-  "f262018e2a3d15ee": "Les images et les fichiers ne sont pas copiés.",
-  "e13bad2621512451": "Duplication…",
-  "9d1aac49527a2227": "Dupliquer",
-  "b9a66af9a0c2c78d": "Ma boîte de réception",
-  "cc059f86f0920d11": "Partagés",
-  "cc61c0e08d01bcfe": "Tous",
-  "aaae00a58a23ebc4": "Changer de boîte de réception",
-  "dc793c7b8cba8092": "Collègues",
-  "33375d7faf57ac9c": "Nommer ce collègue",
-  "927cb92cad327f12": "Nom du collègue",
-  "3e23ada1ea0b2fc3": "Le nom sous lequel vos collègues vous voient. Vide, c'est votre git user.name.",
-  "66ac6138671a861f": "Vos collègues voient le nom de votre machine tant que vous n'en choisissez pas un.",
-  "72382a7497df1fe3": "lien d’invitation de collègue",
-  "3270dc9549b9a71e": "Impossible de créer une invitation de collègue.",
-  "7af75ab4bcbbe94b": "Inviter un collègue",
-  "0ebccc7a0bbf6493": "Un lien qui vous enregistre comme collègues l’un de l’autre. Il ne partage aucun fil.",
-  "955e87ad6103efbc": "Lien d’invitation de collègue",
-  "98535236393edd3b": "Sa machine n'a pas répondu.",
-  "aa5f8fedf4019675": [["name"], " → vous"],
-  "f731bef72ca95d99": ["Vous → ", ["name"]],
-  "33536faf24cfae41": "Rien de partagé",
-  "586c5d81aa0f9329": ["Lit tous les fils des projets d’équipe : ", ["projects"]],
-  "b5cc93367b16a722": ["Fils partagés avec ", ["name"]],
-  "46295e23baa3af8a": "Retirer",
-  "5f31184c44519403": "Les collègues apparaissent ici dès que quelqu’un accepte votre invitation de collègue.",
-  "d53647871c8ac6cf": "Aucune copie sur cet appareil",
-  "68b337fca949d7de": "L’hôte a arrêté de partager ce fil. Une copie n’est gardée que sur les appareils qui l’ont ouvert avant.",
-  "e542f93a3fe868c1": "Marquer la mention comme lue",
-  "3b996df4f5da7f69": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " vous a mentionné"
-  ],
-  "9a74f17387a6bcbf": "Impossible de demander à l’agent",
-  "c11f30de6787dae8": "Demander à l’agent",
-  "dc3d3bd918a0f002": "Projet d’équipe",
-  "9c953cea1df257ee": "Partagé avec vous",
-  "fb02034b02d0bbbf": "Tous les collègues",
-  "bf1eaad21319e24e": "Équipe",
-  "9e188adb2d88c5ef": "Les collègues enregistrés lisent tous ses fils, y compris les anciens et les archivés. Leurs messages attendent ton approbation.",
-  "de51abe2c46e6a9c": "Impossible de marquer le projet d’équipe",
-  "afed0cc3b17d0a70": "Impossible de retirer la marque de projet d’équipe",
-  "9601e39b26ac432c": "Ne plus marquer comme projet d’équipe",
-  "8c61a28899909a40": "Marquer comme projet d’équipe",
-  "41c15a1810da15dd": ["Laisser ", ["name"], " envoyer sans approbation"],
-  "3c4842a44164197e": "Désactivez pour approuver chaque message d’abord",
-  "5c8c90e66038b9a8": "Activez pour que les messages parviennent directement à l’agent",
-  "777af47e2e999b6b": "Chaque message attend que vous l’envoyiez",
-  "f930fb861cb0a137": "Peut envoyer",
-  "392073f126f663c8": "Les messages vont directement à l’agent",
-  "7fbfaf0f431908c0": "Ce fil n’existe plus.",
-  "1e5d1fd552ca6231": "Impossible de partager le fil.",
-  "5040d4c513091966": "Ce message a déjà été envoyé ou ignoré.",
-  "f9ed023a5dc0f36f": "Attendez que l’hôte réponde à vos messages précédents.",
-  "1f241763836b1c38": "Ce message est déjà en cours d’envoi.",
-  "928f5ff0ec09bc04": "Impossible d’ouvrir le fil partagé",
-  "8b2bacff7d58c46d": "Impossible de joindre l’hôte.",
-  "963c193705d368ca": [
-    "Enregistrer ",
-    ["origin"],
-    " comme collègue ? Vous partagerez ensuite des fils sans lien."
-  ],
-  "397c442dfb647015": [
-    "Ouvrir le fil partagé avec vous depuis ",
-    ["origin"],
-    " et l’enregistrer comme collègue ? Vos messages s’exécutent sur sa machine."
-  ],
-  "7f8c59d980cbef54": [
-    "Ouvrir le fil partagé avec vous depuis ",
-    ["origin"],
-    " ? Vos messages s’exécutent sur sa machine."
-  ],
-  "abf63d2753c195bd": "Fil partagé ajouté",
-  "ee8f21df28b7f8b1": "Il apparaît dans votre barre latérale à côté de vos propres fils.",
-  "9d86a140b014e4ad": "Vous lisez votre copie de ce fil.",
-  "029a5e8e862314fa": [
-    "Vous lisez votre copie, synchronisée pour la dernière fois ",
-    ["time"],
-    "."
-  ],
-  "5f121b77c1546f93": ["Joignez à nouveau ", ["name"], " pour le mettre en file d’attente."],
-  "4bcfd9e5cbcba7b7": ["Impossible de copier ", ["name"], "."],
-  "897af967925ec570": "Impossible de retirer le message",
-  "d87189f4efe88d9a": "Réessayez dans un instant.",
-  "fb497cd1db794eb2": ["Envoyé au retour de ", ["name"]],
-  "3a7f91da7f92baec": "Non envoyé : n’est plus partagé",
-  "cc1c37eeca5b05e9": "Échec de l’envoi, nouvelle tentative",
-  "be53fcb88a74fd09": "Modifier",
-  "f730fb0960cde8e7": "Retirer le message",
-  "ada6bdee195caf09": "Retirer",
-  "0df81d451d435c3a": ["Impossible d’envoyer votre message en attente à ", ["name"]],
-  "0c300484c8bb6edb": ["Partage arrêté avec ", ["name"]],
-  "619a7c0fe738f8cc": ["Partagé avec ", ["name"]],
-  "f80eff4b8a85a831": "Sa copie se fige, marquée Déconnecté de l’hôte.",
-  "d4650e1f6bdff5ec": "Il apparaît maintenant dans sa barre latérale. Aucun lien nécessaire.",
-  "7718ad6e99798c10": ["Impossible d’arrêter le partage avec ", ["name"]],
-  "8426aee5a9d2ad4b": ["Impossible d’enregistrer ", ["name"], " comme collègue"],
-  "16dc3cb09afb9295": [["name"], " n’a pas répondu à temps."],
-  "22eca2997cd739e7": [
-    ["name"],
-    " utilise une version de T3 Code qui ne peut pas enregistrer de collègues."
-  ],
-  "9ab4050f79328337": [["name"], " enregistré, mais ", ["name"], " ne peut pas te joindre"],
-  "cd3c20e4f70563d3": [
-    "La machine de ",
-    ["name"],
-    " ne peut pas ouvrir ",
-    ["url"],
-    ", donc les fils que tu partages ne lui parviendront pas."
-  ],
-  "012aa06a3b5054cc": [["name"], " enregistré comme collègue"],
-  "228d04d184ee99a0": "Les fils que vous partagez entre vous apparaissent désormais sans nouveau lien.",
-  "35ecace0c6663ca3": [["name"], " ne fait plus partie de vos collègues"],
-  "6bd15ef01db6cccd": "Les fils partagés entre vous ont disparu de cette app.",
-  "8d6cd588836ab111": "Impossible de charger le message.",
-  "214a1321e5392f42": "Impossible d’ouvrir le message mentionné.",
-  "82e51b23022c7c0d": "Propriétaire",
-  "9322350663ff1535": "Personnes",
-  "86729bc15c0095cc": "Autres façons d’envoyer",
-  "92aba548183b6674": [
-    "T3 Connect est désactivé dans cette version. Les apps cloud comme Claude et Poke ne peuvent pas atteindre ",
-    ["url"],
-    ". Utilisez une app sur cet ordinateur ou une route https comme Tailscale HTTPS."
-  ],
-  "7d84cd9ce9fd253c": "Terminal: Focus",
-  "61e83e3746d221bf": "Window: New",
-  "c945f293e60c6e93": "Window: Open Project",
-  "f3545c165fed88f1": "Project Filter: Choose",
-  "e837dc30703d4a7b": "Chat: Focus Composer",
-  "1cf8e98bf433a2ab": "collègues enregistrés personnes fils partagés retirer collaborateur nom affiché",
-  "155f7678d0995d73": "Exclu",
-  "4bb3d77eb970e76e": ["Demandé par ", ["name"]],
-  "5ecf7f70a95c6397": "Hôte",
-  "6cc006eb8305a323": [["name"], " regarde"],
-  "7e961304696ca5ab": [["name"], " est absent·e"],
-  "19130e40b85bb7a5": "Compte GitHub",
-  "7788ce357b45adbc": "Facultatif. Vos collègues voient sa photo à côté de votre nom.",
-  "17610def15d93446": ["Connecté à GitHub en tant que ", ["login"], "."],
-  "c8b0051538df22c3": "Utiliser ce compte",
-  "eb0ccd7dfd7cabc6": "Connectez-vous d'abord à GitHub avec gh.",
-  "0ec6f6043ed0e233": ["Hébergé par ", ["name"]],
-  "e516791741ce5e80": ["sur la machine ", ["machine"], " de ", ["name"]],
-  "da45823b2a30c060": "Quelle machine garde ce collègue ?",
-  "90f05080bac39d7d": "Plusieurs de tes machines peuvent garder des collègues. Les nouveaux sont enregistrés sur celle que tu choisis.",
-  "851798a4c85015c2": "Vérification",
-  "946ade4965446f01": "Se connecter aux collègues demande un accès complet à cette machine.",
-  "f89e9068d31035b0": "Cette app ne peut pas joindre cette machine ni lire ses collègues.",
-  "6a80f3a09295fb1c": "Enregistrer les nouveaux collègues ici",
-  "239cc55d0f32eb63": "Utiliser cette machine",
-  "f991d7ef25b2894b": "Chargement des collègues…",
-  "b148d7136141f428": "Aucune de tes machines qui garde des collègues n'est connectée. Connectes-en une avec un accès complet.",
-  "0c27ae59d8fb5e92": [
-    "Impossible de joindre ",
-    ["machine"],
-    " (",
-    ["status"],
-    "). Les liens avec les collègues s'affichent dès qu'elle se connecte."
-  ],
-  "966b07111e100d1a": [
-    ["machine"],
-    " est désactivée dans Environnements. Les liens avec les collègues s'affichent dès que vous l'activez."
-  ],
-  "375503bb9855e7d5": ["Impossible de charger vos collègues : ", ["error"]],
-  "272ea2df723bf64f": "Choisis une machine qui les garde, puis réessaie.",
-  "a333a601374a1a11": "Tes machines n'ont pas répondu à temps.",
-  "e4f371d8f09c18d0": "Enregistrer des collègues demande un accès complet à ta machine.",
-  "a25c5c6260be1da6": ["Vous → ", ["name"], " (", ["machine"], ")"],
-  "93192586e6f2beab": [
-    "Retirer ",
-    ["name"],
-    " de cette machine ?\nCette personne perd tous les fils que cette machine partage avec elle, sur chacune de ses machines, et chacune est invitée à l’oublier. Vos autres machines qui ont enregistré ",
-    ["name"],
-    " continuent de partager jusqu’à ce que vous le retiriez là aussi."
-  ],
-  "61eb4b3061c7057d": ["Retiré : ", ["name"]],
-  "578be8bd46845ebd": "Ses machines qui ont répondu vous ont aussi oublié.",
-  "eae57913e137282e": ["Retiré ici ; aucune machine de ", ["name"], " ne l'a confirmé"],
-  "3c5e5eb9177956aa": "Son accès ici a pris fin. Ses machines vous affichent peut-être encore.",
-  "559ed569d865be93": "Les nouveaux collègues sont enregistrés sur une de tes machines.",
-  "b472a0c87554259f": ["Accès retiré pour l’une des machines de ", ["name"]],
-  "9cf1e0289d924425": [["name"], " reste votre collègue sur ses autres machines."],
-  "d74e38ffba922d90": [["target"], " marquée comme la vôtre sur ", ["source"], " seulement"],
-  "1ffaa1098e017461": [
-    "Sur ",
-    ["target"],
-    ", ouvrez Environnements liés et marquez aussi ",
-    ["source"],
-    " comme la vôtre."
-  ],
-  "8d8843e389ad7655": [["target"], " est ma machine"],
-  "7a9f012d1991e03e": [["target"], " ne marque pas encore ", ["source"], " comme la vôtre."],
-  "340cc84f2e30b134": "Marquées l'une sur l'autre avec un accès complet dans les deux sens, les deux machines partagent vos collègues.",
-  "cc0b96ea3f5fda31": "Inviter"
+  ]
 }
