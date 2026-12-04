@@ -275,8 +275,7 @@ const make = Effect.gen(function* () {
   const threads = yield* ThreadManagement.ThreadManagementService;
   const httpClient = yield* HttpClient.HttpClient;
   const digest = yield* Digest.Digest;
-  // The CLI builds these shares with no event sink; only a server session ever leaves.
-  const eventSink = yield* Effect.serviceOption(EventSink.EventSinkV2);
+  const eventSink = yield* EventSink.EventSinkV2;
   // The table keeps only a digest, so a database read cannot spend an invite.
   const inviteDigest = Effect.fn("CollaboratorSharesFork.inviteDigest")(function* (token: string) {
     return Base64Url.encode(yield* digest.digest(Digest.sha256, new TextEncoder().encode(token)));
@@ -360,10 +359,9 @@ const make = Effect.gen(function* () {
   // shows it as a plain notice. The leave already happened, so a failed write only logs.
   const noteLeft = Effect.fn("CollaboratorSharesFork.noteLeft")(
     function* (threadId: ThreadId, name: string) {
-      if (Option.isNone(eventSink)) return;
       const now = yield* DateTime.now;
       const id = `fork:colleague-left:${threadId}:${yield* random.uuidV4()}`;
-      yield* eventSink.value.write({
+      yield* eventSink.write({
         events: [
           {
             id: EventId.make(id),
@@ -413,7 +411,9 @@ const make = Effect.gen(function* () {
     leave: Effect.fn("CollaboratorSharesFork.leave")(function* (subject, threadId) {
       const fail = (operation: CollaboratorShareErrorFork["operation"]) => (cause: unknown) =>
         new CollaboratorShareErrorFork({ operation, threadId, cause });
-      const name = current.get(subject)?.name;
+      // Read under the caller's lock, so a second concurrent Leave finds no share and writes no line.
+      const share = current.get(subject);
+      const name = share?.threadIds.has(threadId) ? share.name : undefined;
       yield* sql`
         DELETE FROM fork_colleague_shares WHERE subject = ${subject} AND thread_id = ${threadId}
       `.pipe(Effect.mapError(fail("remove-share")));
