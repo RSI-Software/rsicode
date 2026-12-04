@@ -30,19 +30,14 @@ vi.mock("~/state/colleagues.fork", async (original) => ({
 
 beforeEach(() => {
   vi.mocked(toastManager.add).mockClear();
-  appAtomRegistry.set(home, { kind: "choose", options: [EnvironmentId.make("mine")] });
 });
 
-it("canceling the machine picker keeps the paired invite for a retry", async () => {
-  // Before: canceling returned silently; the link was already spent, so the save needed a new one.
-  await useSaveColleagueFork()(EnvironmentId.make("sharer"), "invite", "Jordan");
-  const toast = vi.mocked(toastManager.add).mock.calls[0]?.[0];
-  expect(toast).toMatchObject({ type: "error", actionProps: { onClick: expect.any(Function) } });
-});
-
-it("an offline save machine keeps the paired invite for a retry", async () => {
-  // Before: no machine of mine connected gave a toast with no Retry; the link was already spent.
-  appAtomRegistry.set(home, { kind: "none" });
+// Before: each failure gave no Retry after pairing had spent the link, so the save needed a new one.
+it.each([
+  ["canceling the machine picker", { kind: "choose", options: [EnvironmentId.make("mine")] }],
+  ["an offline save machine", { kind: "none" }],
+] as const)("%s keeps the paired invite for a retry", async (_, state) => {
+  appAtomRegistry.set(home, state);
   await useSaveColleagueFork()(EnvironmentId.make("sharer"), "invite", "Jordan");
   const toast = vi.mocked(toastManager.add).mock.calls[0]?.[0];
   expect(toast).toMatchObject({ type: "error", actionProps: { onClick: expect.any(Function) } });
