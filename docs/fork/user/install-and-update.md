@@ -13,6 +13,10 @@ t3 service install
 This installs `t3` and runs it as a [background service](../../user/background-service.md).
 It **replaces an upstream `t3`**; running both is unsupported.
 
+## Desktop app
+
+Download `T3-Code-Nightly-x86_64.AppImage` from [Releases](https://github.com/RSI-Software/t3code-hyprws/releases), make it executable, and run it.
+
 ## Update
 
 Update as [Updating T3 Code](../../user/updating.md) describes; `t3 update` reads this repository's releases.
