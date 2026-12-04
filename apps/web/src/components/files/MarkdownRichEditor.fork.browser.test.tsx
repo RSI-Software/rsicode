@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import { MarkdownRichEditor } from "./MarkdownRichEditor";
@@ -36,6 +37,39 @@ describe("rich Markdown editor disk changes", () => {
     await vi.waitFor(() => expect(container.textContent).toContain("After disk edit"));
     expect(container.textContent).toContain("two");
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  // RSI-1709: Ctrl+Z after an agent edit reverted the agent's text.
+  it("keeps the cursor and leaves the disk change out of undo", async () => {
+    const onChange = vi.fn();
+    await using screen = await render(editor("# Title\n\nalpha\n", onChange), {
+      router: false,
+    });
+    const { container } = screen;
+    const prose = await vi.waitFor(() => {
+      const element = container.querySelector<HTMLElement>(".ProseMirror");
+      expect(element?.textContent).toContain("alpha");
+      return element!;
+    });
+    const alpha = [...prose.querySelectorAll("p")].find((p) => p.textContent === "alpha")!;
+    prose.focus();
+    getSelection()!.collapse(alpha.firstChild, "alpha".length);
+    await userEvent.keyboard("1");
+    await vi.waitFor(() => expect(onChange).toHaveBeenLastCalledWith("# Title\n\nalpha1\n"));
+
+    // The agent edits above the cursor, so the cursor and the undo history must follow the text.
+    await screen.rerender(editor("agent line\n\n# Title\n\nalpha1\n", onChange));
+    await vi.waitFor(() => expect(prose.textContent).toContain("agent line"));
+    await userEvent.keyboard("2");
+    await vi.waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith("agent line\n\n# Title\n\nalpha12\n"),
+    );
+
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await vi.waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith("agent line\n\n# Title\n\nalpha\n"),
+    );
   });
 });
 
