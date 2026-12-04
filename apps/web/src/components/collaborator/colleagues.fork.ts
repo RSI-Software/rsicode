@@ -153,6 +153,7 @@ export function useSaveColleagueFork() {
         home.kind === "loading"
           ? gt`Your machines did not answer in time.`
           : gt`No machine of yours that keeps colleagues is connected. Connect one with full access.`,
+        own !== sharer,
       );
     }
     const sharerKnown = await waitForAtomValue({
