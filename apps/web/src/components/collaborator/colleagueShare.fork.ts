@@ -61,7 +61,7 @@ export const colleagueShareThreadCommand = createEnvironmentRpcCommand(connectio
   tag: WS_METHODS.colleagueShareThreadFork,
 });
 
-export const unshareThreadCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
+const unshareThreadCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "stop sharing thread with collaborator",
   tag: WS_METHODS.collaboratorUnshareThreadFork,
 });

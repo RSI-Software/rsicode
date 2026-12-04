@@ -327,7 +327,11 @@ function CollaboratorShareDialog({
                         threadRef={threadRef}
                         collaborator={collaborator}
                         disabled={!canShare}
-                        onStopped={() => setState({ status: "idle" })}
+                        onStopped={() =>
+                          setState((now) =>
+                            now === state && now.status !== "creating" ? { status: "idle" } : now,
+                          )
+                        }
                       />
                     </li>
                   ))}
