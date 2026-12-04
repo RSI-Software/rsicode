@@ -1,6 +1,7 @@
 import { EnvironmentId } from "@t3tools/contracts";
-import { expect, it, vi } from "vite-plus/test";
+import { beforeEach, expect, it, vi } from "vite-plus/test";
 
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { toastManager } from "../ui/toast";
 import { useSaveColleagueFork } from "./colleagues.fork";
 
@@ -17,16 +18,26 @@ vi.mock("./ColleagueMachineDialog.fork", () => ({
   ColleagueMachineDialogHostFork: () => null,
   requestColleagueMachineFork: async () => undefined,
 }));
-vi.mock("~/state/colleagues.fork", async (original) => {
+const { home } = await vi.hoisted(async () => {
   const Atom = await import("effect/reactivity/Atom");
-  return {
-    ...(await original<typeof import("~/state/colleagues.fork")>()),
-    colleagueHomeAtomFork: Atom.make({ kind: "choose", options: ["mine", "work"] }),
-  };
+  type Home = import("./colleagueHome.logic.fork").ColleagueHomeFork;
+  return { home: Atom.make<Home>({ kind: "loading" }) };
+});
+vi.mock("~/state/colleagues.fork", async (original) => ({
+  ...(await original<typeof import("~/state/colleagues.fork")>()),
+  colleagueHomeAtomFork: home,
+}));
+
+beforeEach(() => {
+  vi.mocked(toastManager.add).mockClear();
 });
 
-it("canceling the machine picker keeps the paired invite for a retry", async () => {
-  // Before: canceling returned silently; the link was already spent, so the save needed a new one.
+// Before: each failure gave no Retry after pairing had spent the link, so the save needed a new one.
+it.each([
+  ["canceling the machine picker", { kind: "choose", options: [EnvironmentId.make("mine")] }],
+  ["an offline save machine", { kind: "none" }],
+] as const)("%s keeps the paired invite for a retry", async (_, state) => {
+  appAtomRegistry.set(home, state);
   await useSaveColleagueFork()(EnvironmentId.make("sharer"), "invite", "Jordan");
   const toast = vi.mocked(toastManager.add).mock.calls[0]?.[0];
   expect(toast).toMatchObject({ type: "error", actionProps: { onClick: expect.any(Function) } });
