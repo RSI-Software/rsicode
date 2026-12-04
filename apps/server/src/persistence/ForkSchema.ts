@@ -13,10 +13,6 @@ const FORK_COLUMNS: ReadonlyArray<{
 }> = [
   { table: "fork_collaborator_messages", column: "mentions_json", definition: "TEXT" },
   { table: "fork_colleague_outbox", column: "mentions_json", definition: "TEXT" },
-  // The external MCP policy an owner attached to a device approval.
-  { table: "auth_device_authorizations", column: "mcp_policy_json", definition: "TEXT" },
-  // The run an external MCP interrupt committed to, read back by its retry.
-  { table: "auth_external_mcp_requests", column: "pinned_target", definition: "TEXT" },
   // A stopped collaborator share's thread shell, frozen when sharing stopped; null while live.
   { table: "fork_colleague_shares", column: "frozen_shell_json", definition: "TEXT" },
   // What a live share's collaborator messages may do: `send`, or `approve` to wait for the host.
@@ -105,25 +101,6 @@ const FORK_TABLES = [
     decided_at TEXT,
     session_id TEXT
   )`,
-  // External MCP policies for device-authorized sessions, keyed by the session
-  // the grant issued; the session's own expiry and revocation end the grant.
-  `CREATE TABLE IF NOT EXISTS auth_external_mcp_grants (
-    session_id TEXT PRIMARY KEY,
-    policy_json TEXT NOT NULL,
-    client_label TEXT,
-    created_at TEXT NOT NULL
-  )`,
-  // External MCP retry keys: each binds one request's fingerprint to the
-  // result it produced, so a retry replays it instead of acting again.
-  `CREATE TABLE IF NOT EXISTS auth_external_mcp_requests (
-    session_id TEXT NOT NULL,
-    operation TEXT NOT NULL,
-    client_request_id TEXT NOT NULL,
-    request_hash TEXT NOT NULL,
-    result_json TEXT,
-    created_at TEXT NOT NULL,
-    PRIMARY KEY (session_id, operation, client_request_id)
-  )`,
   // Sidebar thread groups for the thread-ordering domain, in sidebar order.
   // Members are a JSON array of thread ids; a thread is in at most one group.
   `CREATE TABLE IF NOT EXISTS fork_thread_groups (
@@ -195,6 +172,15 @@ const FORK_TABLES = [
     marked_at TEXT NOT NULL
   )`,
 ] as const;
+
+// Retired external MCP storage, dropped where an older build created it.
+const RETIRED_FORK_TABLES = ["auth_external_mcp_grants", "auth_external_mcp_requests"] as const;
+const RETIRED_FORK_COLUMNS = [{ table: "auth_device_authorizations", column: "mcp_policy_json" }];
+
+const hasColumn = (sql: SqlClient.SqlClient, table: string, column: string) =>
+  sql<{ readonly name: string }>`PRAGMA table_info(${sql.literal(table)})`.pipe(
+    Effect.map((columns) => columns.some((existing) => existing.name === column)),
+  );
 
 // Payload columns that hold thread issue links under `$.issues`.
 const ISSUE_LINK_PAYLOADS = [
@@ -344,10 +330,15 @@ const hasLegacyIssueLinks = Effect.fn("hasLegacyIssueLinks")(function* () {
 export const hasPendingForkSchema = Effect.fn("hasPendingForkSchema")(function* () {
   const sql = yield* SqlClient.SqlClient;
   if (yield* hasLegacyIssueLinks()) return true;
+  for (const table of RETIRED_FORK_TABLES) {
+    if (yield* tableExists(sql, table)) return true;
+  }
+  for (const { table, column } of RETIRED_FORK_COLUMNS) {
+    if (yield* hasColumn(sql, table, column)) return true;
+  }
   if (yield* colleaguesKeyedBySubject(sql)) return true;
   for (const { table, column } of FORK_COLUMNS) {
-    const columns = yield* sql<{ readonly name: string }>`PRAGMA table_info(${sql.literal(table)})`;
-    if (!columns.some((existing) => existing.name === column)) return true;
+    if (!(yield* hasColumn(sql, table, column))) return true;
   }
   for (const statement of FORK_TABLES) {
     const indexedTable = /CREATE INDEX.*\sON (\w+)/s.exec(statement)?.[1];
@@ -364,6 +355,15 @@ export const ensureForkSchema = Effect.fn("ensureForkSchema")(function* () {
   const added: string[] = [];
   if (!(yield* hasPendingForkSchema())) return added;
 
+  for (const table of RETIRED_FORK_TABLES) {
+    yield* sql`DROP TABLE IF EXISTS ${sql.literal(table)}`;
+  }
+  for (const { table, column } of RETIRED_FORK_COLUMNS) {
+    if (yield* hasColumn(sql, table, column)) {
+      yield* sql`ALTER TABLE ${sql.literal(table)} DROP COLUMN ${sql.literal(column)}`;
+    }
+  }
+
   // Tables first, so a column can extend a fork table on a fresh database.
   for (const statement of FORK_TABLES) {
     const indexedTable = /CREATE INDEX.*\sON (\w+)/s.exec(statement)?.[1];
@@ -372,8 +372,7 @@ export const ensureForkSchema = Effect.fn("ensureForkSchema")(function* () {
   }
 
   for (const { table, column, definition } of FORK_COLUMNS) {
-    const columns = yield* sql<{ readonly name: string }>`PRAGMA table_info(${sql.literal(table)})`;
-    if (columns.some((existing) => existing.name === column)) continue;
+    if (yield* hasColumn(sql, table, column)) continue;
     yield* sql`ALTER TABLE ${sql.literal(table)} ADD COLUMN ${sql.literal(column)} ${sql.literal(definition)}`;
     added.push(`${table}.${column}`);
   }
