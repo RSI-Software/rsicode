@@ -76,7 +76,7 @@ const fixture =
     "feat(desktop): register windows | by identity",
     "Fork-Domain: github-issues\nFork-Tier: core\n",
   ) +
-  record("ccccccccc", "docs(readme): hyprws", "Fork-Domain: fork-meta\nFork-Tier: qol\n") +
+  record("ccccccccc", "docs(readme): rsi", "Fork-Domain: fork-meta\nFork-Tier: qol\n") +
   record("ddddddddd", "chore: untagged", "") +
   record("eeeeeeeee", "fix(web): wrong tier", "Fork-Domain: github-issues\nFork-Tier: polish\n");
 
@@ -158,7 +158,7 @@ it("validates Fork-Domain and Fork-Upstreamable values", () => {
   );
 });
 
-it("accepts the multi-window and workspaces domains (RSI-Software/t3code-hyprws#1339)", () => {
+it("accepts the multi-window and workspaces domains (RSI-Software/t3code-rsi#1339)", () => {
   const commitments = collectFindings(
     parseForkLog(
       record("hhhhhhhhh", "feat: x", "Fork-Domain: multi-window\nFork-Tier: core\n") +
@@ -186,7 +186,7 @@ it("reads trailers a stack comment and co-author paragraph sit below (134a11855d
     record(
       "888888888",
       "feat(zmux-estate): checkout moves",
-      'Fork-Domain: zmux-estate\nFork-Tier: core\n\n<!-- gh-bot:stack {"v":1,"parent":609,"root":"hyprws"} -->\n\nCo-authored-by: donjor <38745786+donjor@users.noreply.github.com>\n',
+      'Fork-Domain: zmux-estate\nFork-Tier: core\n\n<!-- gh-bot:stack {"v":1,"parent":609,"root":"rsi"} -->\n\nCo-authored-by: donjor <38745786+donjor@users.noreply.github.com>\n',
     ),
   );
   assert.strictEqual(commit?.domain, "zmux-estate");
@@ -279,7 +279,7 @@ it("checks a squash body alone, with no base or head ref", () => {
 
 it("checks the pull-request body without commit refs in the Body workflow", () => {
   const workflow = NodeFS.readFileSync(
-    NodePath.join(import.meta.dirname, "../.github/workflows/hyprws-body.yml"),
+    NodePath.join(import.meta.dirname, "../.github/workflows/rsi-body.yml"),
     "utf8",
   );
   assert.include(workflow, 'fork:delta --check --squash-body "$RUNNER_TEMP/pull-request-body.md"');

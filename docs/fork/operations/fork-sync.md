@@ -1,15 +1,15 @@
 # Fork sync
 
-> Runbook for `RSI-Software/t3code-hyprws`. Using T3 Code? See [docs/user](../user/).
+> Runbook for `RSI-Software/t3code-rsi`. Using T3 Code? See [docs/user](../user/).
 
-The `hyprws upstream sync` workflow is the **normal operator**; a maintainer steps in only to **unblock a run** or **cut a release**.
+The `rsi upstream sync` workflow is the **normal operator**; a maintainer steps in only to **unblock a run** or **cut a release**.
 This runbook owns the **driver, its report, and the land run**.
 The [`fork-sync`](../../../.agents/skills/fork-sync/SKILL.md) skill owns the **session procedure**: target, start order, resolving, tip work, hand-off.
 [Fork development](../internals/fork-development.md) owns stack discipline.
 
 ## Model
 
-`hyprws` is the **single fork trunk**; `scripts/fork-sync.ts` runs **one upstream release tag** per run, with one exit code and one report.
+`rsi` is the **single fork trunk**; `scripts/fork-sync.ts` runs **one upstream release tag** per run, with one exit code and one report.
 
 - `fork:sync [<tag>]`: a **session**; rebases only
 - `fork:sync --land`: the **land run**; workflow only
@@ -17,7 +17,7 @@ The [`fork-sync`](../../../.agents/skills/fork-sync/SKILL.md) skill owns the **s
 - `--trial <name>`: either, on [trial branches](#trial-run)
 
 A session **writes no trunk**, candidate, or issue; `--land` **refuses to run** unless `GITHUB_ACTIONS=true`.
-The **lease** is the `origin/hyprws` sha the stack replays; the trunk push is **`--force-with-lease=hyprws:<lease>`**.
+The **lease** is the `origin/rsi` sha the stack replays; the trunk push is **`--force-with-lease=rsi:<lease>`**.
 
 The rebase **never merges** upstream and **never drops** a commit:
 
@@ -33,7 +33,7 @@ Typecheck and tests miss a dropped hook, so the `hooks` step **counts marked lin
 
 | Step    | Does                                           | Fails when               |
 | ------- | ---------------------------------------------- | ------------------------ |
-| fetch   | `upstream` tags, `origin/hyprws`, the marker   | fetch error              |
+| fetch   | `upstream` tags, `origin/rsi`, the marker      | fetch error              |
 | target  | named, kept, marker's, or newest tag           | not a release tag        |
 | rebase  | `git rebase -i --autosquash <tag>`             | a seam no resolver fixes |
 | carry   | cherry-picks trunk commits since the lease     | a pick conflicts         |
@@ -44,11 +44,11 @@ Typecheck and tests miss a dropped hook, so the `hooks` step **counts marked lin
 | blocked | land: the [attention issue](#attention-issue)  | `gh` refuses the write   |
 | report  | `.t3/fork-sync/<tag>.json`, before any post    |                          |
 
-An applied run **cuts the nightly** by itself: `hyprws-release.yml` runs on `hyprws CI` completion and needs a **green run on the current trunk tip**.
+An applied run **cuts the nightly** by itself: `rsi-release.yml` runs on `rsi CI` completion and needs a **green run on the current trunk tip**.
 
 ## Candidate CI
 
-The land run pushes the trunk directly, so **`sync/candidate` runs `hyprws CI`** in place of a pull request.
+The land run pushes the trunk directly, so **`sync/candidate` runs `rsi CI`** in place of a pull request.
 
 1. A sha with a candidate run **reuses it**
 2. A new sha **passes `vp run fork:ci --sync-candidate`** first
@@ -60,22 +60,22 @@ The land run pushes the trunk directly, so **`sync/candidate` runs `hyprws CI`**
 `sync/candidate` has **no ruleset**; waiting out the run makes **every red job show**.
 A run that **never starts or never finishes** inside its deadline is red; `candidateCi` in `scripts/fork-sync.ts` owns the deadlines and the **flake signatures**.
 A **second attempt** never reruns, and a red **reused run** gets the same one rerun.
-On red, **`hyprws` stays** and `ci.jobs` names each red job.
+On red, **`rsi` stays** and `ci.jobs` names each red job.
 `fork:ci` **skips stale-delete** on a candidate: every commit is a replay.
 The sync runs it with **`--sync-candidate`**, which **skips budget**: no candidate runs the budget job.
-A `hyprws` push of a sha **already green on `sync/candidate`** skips every `hyprws CI` job.
+An `rsi` push of a sha **already green on `sync/candidate`** skips every `rsi CI` job.
 
 The land run is the **only trunk writer**; a [`fork-fold`](../../../.agents/skills/fork-fold/SKILL.md) fold lands through the **same marker and gate**.
 
 ### Workflow copies
 
-Each `hyprws-*.yml` copy of an upstream workflow **pins** the upstream file and commit it last matched: `# fork-mirror: <path>@<full sha>`.
+Each `rsi-*.yml` copy of an upstream workflow **pins** the upstream file and commit it last matched: `# fork-mirror: <path>@<full sha>`.
 Each `.rsi-agent/workflows/` conversion of an upstream `.macroscope/check-run-agents/` file **pins the same way**; one without a pin is fork-only.
 Convert by rsi-agent's [conversion guide](https://github.com/RSI-Software/rsi/blob/main/apps/rsi-agent/docs/repo-workflows.md#convert-another-bots-definitions).
 On a candidate, **`fork:scan --mirror-pins` fails**:
 
 - A copy whose **upstream file changed** since its pin
-- A `hyprws-*.yml` copy with **no pin**
+- An `rsi-*.yml` copy with **no pin**
 - An upstream check agent with **no pinned copy**
 - A workflow **`context:` file** gone from the tip
 
@@ -86,12 +86,12 @@ Before the marker, the sync **follows upstream renames** in those lines as one t
 
 ## Local trunk
 
-The land run **force-pushes** `origin/hyprws`, so `git pull --ff-only` cannot follow it.
-**Reset local `hyprws`** in the canonical checkout, then rerun whatever refused:
+The land run **force-pushes** `origin/rsi`, so `git pull --ff-only` cannot follow it.
+**Reset local `rsi`** in the canonical checkout, then rerun whatever refused:
 
 ```bash
-git fetch origin hyprws
-git reset --hard origin/hyprws
+git fetch origin rsi
+git reset --hard origin/rsi
 ```
 
 Worktree setup **refuses a branch** cut from the stale history.
@@ -129,7 +129,7 @@ Conflict resolution is **machine-owned**, in this order:
 - A **regenerable file waits** for the other paths
 
 There is **no "upstream superseded this" rule**: retirement is a traced verdict in [fork-delta](../internals/fork-delta.md), never a merge rule.
-**Rerere records nothing** for a delete/modify conflict: the fix is a driver rule or a pre-adopt commit on `hyprws`.
+**Rerere records nothing** for a delete/modify conflict: the fix is a driver rule or a pre-adopt commit on `rsi`.
 
 ### Reshape
 
@@ -173,20 +173,20 @@ A session hands its tip to the land run as **one marker commit**, `refs/fork-syn
 A marker is **ignored**, with a printed note and a fresh rebase, when:
 
 - its **tag** is not the target
-- its **lease** is not in `origin/hyprws`
+- its **lease** is not in `origin/rsi`
 - its **tree** is not its lease's
 - its **tip** lacks the target
 - its **todo** names commits outside the stack
 
 **Anything else** on the branch is ignored with a note.
 
-A push to `sync/resolution` runs `hyprws-sync-resolution.yml`, which **dispatches `hyprws-upstream-sync.yml`** on `hyprws` with **`rerun`**.
+A push to `sync/resolution` runs `rsi-sync-resolution.yml`, which **dispatches `rsi-upstream-sync.yml`** on `rsi` with **`rerun`**.
 An rsi-agent **sticky that settles without a push** fires the same workflow; a pod killed mid-job leaves it `running`, and the **hourly rerun** covers that.
 
 ### Repeat runs
 
 rsi-agent's [workflow heartbeat](https://github.com/RSI-Software/rsi/blob/main/apps/rsi-agent/docs/control-plane.md#workflow-heartbeats) **dispatches the sync every 15 min**; the workflow has **no `schedule`**.
-The mirror job keys the run's inputs: **upstream tags, `hyprws`, `sync/resolution`**, and the **UTC hour**.
+The mirror job keys the run's inputs: **upstream tags, `rsi`, `sync/resolution`**, and the **UTC hour**.
 
 - Key **reached the driver** this hour: **Sync skips**
 - So the same inputs run **once an hour**, any outcome
@@ -194,7 +194,7 @@ The mirror job keys the run's inputs: **upstream tags, `hyprws`, `sync/resolutio
 - `rerun: true` **never skips**
 - The **stable cut** follows only a Sync that ran
 
-Rerun by hand with `gh workflow run hyprws-upstream-sync.yml --ref hyprws -f rerun=true`.
+Rerun by hand with `gh workflow run rsi-upstream-sync.yml --ref rsi -f rerun=true`.
 
 ### The land run
 
@@ -215,7 +215,7 @@ A partial marker's issue **names the commits left**; the next `vp run fork:sync 
 A trial **replays a past tag** through a checkout of the tooling under test, to compare sync tooling.
 
 ```bash
-git push --force origin <old trunk>:refs/heads/trial/<name>/hyprws
+git push --force origin <old trunk>:refs/heads/trial/<name>/rsi
 vp run fork:sync <tag> --land --trial <name>   # land run
 vp run fork:sync <tag> --trial <name>          # session, as a fix
 ```
@@ -224,7 +224,7 @@ vp run fork:sync <tag> --trial <name>          # session, as a fix
 
 | Live                        | Trial                                    |
 | --------------------------- | ---------------------------------------- |
-| `hyprws`                    | `trial/<name>/hyprws`                    |
+| `rsi`                       | `trial/<name>/rsi`                       |
 | `sync/candidate`            | `release/trial/<name>/candidate`         |
 | `sync/resolution`           | `trial/<name>/resolution`                |
 | `refs/fork-sync/resolution` | `refs/fork-sync/trial/<name>/resolution` |
@@ -242,7 +242,7 @@ vp run fork:sync <tag> --trial <name>          # session, as a fix
 
 A job decides every seam alone, so each **user-visible call** must outlive the attention issue the land closes.
 The marker's `Fork-Sync-Decision` trailers come from the skill's [decisions](../../../.agents/skills/fork-sync/SKILL.md#decisions) file.
-The land run files them as **one `hyprws sync landed <tag>` issue**, a task per item.
+The land run files them as **one `rsi sync landed <tag>` issue**, a task per item.
 
 - **No items**, no issue
 - **A human closes it**, never a sync run
@@ -253,7 +253,7 @@ The land run files them as **one `hyprws sync landed <tag>` issue**, a task per 
 
 Every **red land run** rewrites **one standing attention issue** through plain `gh`, after writing its report.
 Its title names the **step and target**, so reruns never rename it; its body carries the conflict or failure details and recent runs.
-The run **adopts the newest open `ci` issue** titled `hyprws sync blocked` or `hyprws sync failed`.
+The run **adopts the newest open `ci` issue** titled `rsi sync blocked` or `rsi sync failed`.
 
 - **Older matches close**, pointing at the kept one
 - A **new one files** only when none match
@@ -267,8 +267,8 @@ A rerun on the **same key relabels once**, as soon as the job's sticky comment *
 The settled sticky itself dispatches that rerun, so the retry **never waits** for the hour.
 While the issue carries **`rsi:agent-halted`**, the driver adds no label and the body says a human must act.
 
-The land run also keeps **one driver comment**, `<!-- hyprws:sync-driver -->`, edited in place at each step.
-It **never starts a job**: `hyprws-sync-resolution.yml` reacts only to rsi-agent's comments.
+The land run also keeps **one driver comment**, `<!-- rsi:sync-driver -->`, edited in place at each step.
+It **never starts a job**: `rsi-sync-resolution.yml` reacts only to rsi-agent's comments.
 
 ## Regenerable files
 
@@ -289,8 +289,8 @@ On a branch that changes a package manifest, **regenerate the lockfile before pu
 ## Reading a bot run
 
 ```bash
-gh run list --workflow hyprws-upstream-sync.yml --limit 1 -R RSI-Software/t3code-hyprws
-gh run view <run-id> [--log-failed] -R RSI-Software/t3code-hyprws
+gh run list --workflow rsi-upstream-sync.yml --limit 1 -R RSI-Software/t3code-rsi
+gh run view <run-id> [--log-failed] -R RSI-Software/t3code-rsi
 ```
 
 The **Sync job summary** carries the rendered report; **conflict tables** live in the attention issue.
@@ -300,30 +300,30 @@ The **Sync job summary** carries the rendered report; **conflict tables** live i
 ### Bot token
 
 Each job **mints an hour-long `rsi-software-agent` token** for this repository: **Contents** and **Workflows** write, plus **Actions** for the flake rerun.
-The app's private key is the **`HYPRWS_SYNC_APP_KEY` secret** of the `hyprws-sync` environment, which **only `hyprws` can deploy** to.
-The `hyprws` and `main` rulesets **let the app bypass** their pull request rule.
-**Only its `sync/candidate` push starts `hyprws CI`**; a `GITHUB_TOKEN` push starts no workflow.
+The app's private key is the **`HYPRWS_SYNC_APP_KEY` secret** of the `hyprws-sync` environment, which **only `rsi` can deploy** to.
+The `rsi` and `main` rulesets **let the app bypass** their pull request rule.
+**Only its `sync/candidate` push starts `rsi CI`**; a `GITHUB_TOKEN` push starts no workflow.
 A `sync/resolution` push **runs only trunk files**, so a resolver never reaches the token.
 **Never widen** the job's own `GITHUB_TOKEN`.
 
 ### Required checks
 
-The `hyprws` ruleset requires **two `hyprws-ci.yml` contexts**: `CI` and `merge-tree`.
+The `rsi` ruleset requires **two `rsi-ci.yml` contexts**: `CI` and `merge-tree`.
 `CI` **fails unless every other job passed**, or skipped because `Changes` found it unaffected.
-`hyprws-body.yml` stays **advisory**: no ruleset requires its `Body` context.
+`rsi-body.yml` stays **advisory**: no ruleset requires its `Body` context.
 Each workflow's `on:` block and comments **own its triggers**.
 
 ### Upstream workflows and merge settings
 
-**Keep only the `hyprws-*.yml` workflows enabled**; disable every other with `gh workflow disable`, since they expect upstream secrets and runners.
+**Keep only the `rsi-*.yml` workflows enabled**; disable every other with `gh workflow disable`, since they expect upstream secrets and runners.
 The one exception, `upstream-ci-hosted.yml`, lives only on `contrib/ci-base`: it runs upstream's CI on hosted runners for `contrib/*` previews.
-A sync can add an upstream workflow, which **arrives enabled**: disable it, or adapt it as a `hyprws-*.yml` copy.
+A sync can add an upstream workflow, which **arrives enabled**: disable it, or adapt it as an `rsi-*.yml` copy.
 
 ```bash
-gh repo edit RSI-Software/t3code-hyprws \
+gh repo edit RSI-Software/t3code-rsi \
   --enable-squash-merge --enable-rebase-merge=false --enable-merge-commit=false \
   --delete-branch-on-merge
-gh api -X PATCH repos/RSI-Software/t3code-hyprws \
+gh api -X PATCH repos/RSI-Software/t3code-rsi \
   -f squash_merge_commit_title=COMMIT_OR_PR_TITLE \
   -f squash_merge_commit_message=COMMIT_MESSAGES
 ```
@@ -332,7 +332,7 @@ gh api -X PATCH repos/RSI-Software/t3code-hyprws \
 
 Applied **by hand** in **Settings > Rules > Rulesets**, all `active`; **nothing changes them unattended**.
 
-- `hyprws`: **pull request**, 0 approvals, both checks
+- `rsi`: **pull request**, 0 approvals, both checks
 - `main`: **pull request**; only the **mirror job** writes
 - Both trunks: **admin bypass**, no force-push rule
 - `no trunk deletion`: both trunks, **no bypass**
@@ -341,26 +341,26 @@ Applied **by hand** in **Settings > Rules > Rulesets**, all `active`; **nothing 
 
 ### Release workflow
 
-`hyprws-release.yml` **publishes a nightly** on every trunk landing that passes the release gate, with a **scheduled fallback**.
+`rsi-release.yml` **publishes a nightly** on every trunk landing that passes the release gate, with a **scheduled fallback**.
 It **prunes old nightlies** with their tags; **stable is never pruned**.
 
-`hyprws-stable.yml` **cuts stable automatically** after every sync run that [reaches Sync](#repeat-runs):
+`rsi-stable.yml` **cuts stable automatically** after every sync run that [reaches Sync](#repeat-runs):
 
 1. **Newest upstream stable** without a fork stable
 2. **Fork nightly on exactly its commit**, newest first
 3. **Dispatch** the release from the trunk
-4. **File** a `hyprws refold` issue, unless one is open
+4. **File** an `rsi refold` issue, unless one is open
 
-`hyprws-release.yml` takes the tag and sha as inputs; **publishing creates the tag**, so a failed release retries on the next run.
+`rsi-release.yml` takes the tag and sha as inputs; **publishing creates the tag**, so a failed release retries on the next run.
 
 No nightly on that commit means **no cut**; recut instead.
-**Recut** with `gh workflow run hyprws-stable.yml`: the trunk tip becomes the next `.N` of the newest upstream stable it contains.
+**Recut** with `gh workflow run rsi-stable.yml`: the trunk tip becomes the next `.N` of the newest upstream stable it contains.
 The release gate takes an **older stable sha only with a fork nightly tag** on it.
 A missing runner tool is a **workflow task**, never a reason to patch the build script.
 
 ### Optional T3 Connect config
 
-T3 Connect **stays dark** unless every `T3CODE_RELAY_URL` and `T3CODE_CLERK_*` **repository variable** `hyprws-release.yml` reads exists.
+T3 Connect **stays dark** unless every `T3CODE_RELAY_URL` and `T3CODE_CLERK_*` **repository variable** `rsi-release.yml` reads exists.
 
 ## Failure handling
 
