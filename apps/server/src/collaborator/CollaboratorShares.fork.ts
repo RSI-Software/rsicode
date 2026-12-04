@@ -359,6 +359,8 @@ const make = Effect.gen(function* () {
   // shows it as a plain notice. The leave already happened, so a failed write only logs.
   const noteLeft = Effect.fn("CollaboratorSharesFork.noteLeft")(
     function* (threadId: ThreadId, name: string) {
+      // A run-less item sorts before every run, so the line joins the latest run to land last.
+      const runId = (yield* threads.getThreadShell(threadId))?.latestRunId ?? null;
       const now = yield* DateTime.now;
       const id = `fork:colleague-left:${threadId}:${yield* random.uuidV4()}`;
       yield* eventSink.write({
@@ -371,7 +373,7 @@ const make = Effect.gen(function* () {
             payload: {
               id: TurnItemId.make(id),
               threadId,
-              runId: null,
+              runId,
               nodeId: null,
               providerThreadId: null,
               providerTurnId: null,
