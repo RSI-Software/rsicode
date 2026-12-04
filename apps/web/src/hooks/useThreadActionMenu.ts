@@ -35,7 +35,6 @@ import {
   readForkProviderFork,
   useThreadForkDispatchFork,
 } from "./useThreadActionMenu.fork"; // fork-hook: thread-fork/header-import
-import { canOpenDesktopWindow, openThreadInNewWindow } from "../desktopWindows.fork"; // fork-hook: multi-window/dispatch-thread-menu-import
 import { openCollaboratorShareDialog } from "../components/collaborator/collaboratorShareDialogState.fork"; // fork-hook: colleague-collab/menu-dispatch-import
 import {
   dispatchColleagueShareFork,
@@ -183,7 +182,6 @@ export function useThreadActionMenu(input: {
         forkRefInFlightFork(threadRef), // fork-hook: thread-fork/header-in-flight
         ...forkThreadStateTailFork(thread, now.toISOString()), // fork-hook: thread-fork/header-state
       ), // fork-hook: thread-fork/header-menu-state
-      openInNewWindow: canOpenDesktopWindow(), // fork-hook: multi-window/dispatch-thread-menu-state
       canShareWithCollaboratorFork: collaboratorShareOfferedFork(threadRef.environmentId), // fork-hook: colleague-collab/menu-share-state
       colleaguesFork, // fork-hook: colleague-collab/colleague-menu-state
       colleagueForkFork: canForkColleagueThreadFork(thread), // fork-hook: colleague-collab/fork-menu-state
@@ -303,8 +301,6 @@ export function useThreadActionMenu(input: {
           return;
         case "fork":
           return forkThreadDispatch(threadRef); // fork-hook: thread-fork/header-dispatch
-        case "open-in-new-window": // fork-hook: multi-window/dispatch-thread-menu
-          return openThreadInNewWindow(threadRef, thread.projectId); // fork-hook: multi-window/dispatch-thread-menu
         case "reset-order":
           return reportResetOrderThreadAction({
             threadRef,

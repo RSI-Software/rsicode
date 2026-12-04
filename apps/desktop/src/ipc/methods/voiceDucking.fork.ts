@@ -9,13 +9,12 @@ import {
 } from "../../voice-input/DesktopVoiceDucking.fork.ts";
 import * as Channels from "../../voice-input/channels.fork.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
-import { resolveRegisteredSenderWindow } from "./snapShotSender.fork.ts";
 
 const owner = Effect.fn(function* (event?: DesktopIpc.DesktopIpcInvokeEvent) {
-  const windows = yield* ElectronWindow;
-  if (!event || Option.isNone(yield* resolveRegisteredSenderWindow(windows, event))) {
+  const main = yield* (yield* ElectronWindow).main;
+  if (!event || Option.isNone(main) || main.value.webContents.id !== event.sender.id) {
     return yield* new VoiceDuckingErrorFork({
-      message: "Speaker volume requires a registered desktop window.",
+      message: "Speaker volume requires the desktop app window.",
     });
   }
   return event.sender.id;

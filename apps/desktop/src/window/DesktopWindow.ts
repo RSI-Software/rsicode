@@ -7,6 +7,7 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Schedule from "effect/Schedule";
+import * as Semaphore from "effect/Semaphore";
 
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
@@ -42,41 +43,16 @@ import {
 } from "../preview/GuestProtocol.ts";
 import * as PreviewManager from "../preview/Manager.ts";
 import * as PreviewPasskeys from "../preview/Passkeys.ts";
-import {
-  makePinnedSnapShotDispatch,
-  endSnapShotReveal,
-  withSnapShotRevealTarget,
-} from "../snapShot/SnapShotTarget.fork.ts"; // fork-hook: multi-window/window-targets-snap-shot-import
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import { m } from "../i18n/messages.ts";
 import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts";
-import {
-  makeStartupDrain,
-  makeStartupDrainOpeners,
-  makeStartupEnsureMainFork,
-} from "./DesktopStartupDrain.fork.ts"; // fork-hook: multi-window/startup-drain-import
-import * as DesktopWindowSession from "./DesktopWindowSession.ts"; // fork-hook: multi-window/window-session-import
-import { HyprlandPlacement } from "./HyprlandPlacement.ts"; // fork-hook: multi-window/hyprland-placement-import
-import type { WindowId } from "./WindowId.fork.ts"; // fork-hook: multi-window/window-id-import
-import {
-  HUB_WINDOW_IDENTITY,
-  type WindowIdentity,
-  windowPreloadArguments,
-} from "./WindowIdentity.ts"; // fork-hook: multi-window/window-identity-import
 import { makeQuitShortcutHandler } from "./QuitHold.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
-import * as WindowDispatch from "./DesktopWindowDispatch.fork.ts"; // fork-hook: multi-window/dispatch-import
-import * as WindowPlacement from "./WindowPlacement.fork.ts"; // fork-hook: multi-window/placement-import
 import { trimAppContextMenuFork } from "./AppContextMenu.fork.ts"; // fork-hook: upstream-fixes/themed-context-menu-import
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
 import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
-import {
-  resolveLaunchRequest,
-  type WindowCreateRequest,
-  type WindowRequest,
-} from "./WindowDispatch.fork.ts"; // fork-hook: multi-window/dispatch-type-import
 
 const TITLEBAR_HEIGHT = 40;
 
@@ -160,10 +136,6 @@ export class DesktopWindow extends Context.Service<
     readonly createMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly ensureMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly revealOrCreateMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
-    readonly requestWindow: (request: WindowRequest) => Effect.Effect<void, DesktopWindowError>; // fork-hook: multi-window/dispatch-request
-    readonly openArguments: (argv: readonly string[]) => Effect.Effect<void, DesktopWindowError>; // fork-hook: multi-window/open-arguments-type
-    readonly restoreWindowSession: Effect.Effect<void>; // fork-hook: multi-window/restore-window-session-type
-    readonly closeIdentity: (identity: WindowIdentity) => Effect.Effect<void>; // fork-hook: multi-window/close-identity-type
     readonly activate: Effect.Effect<void, DesktopWindowError>;
     readonly createMainIfBackendReady: Effect.Effect<void, DesktopWindowError>;
     readonly showConnectingSplash: Effect.Effect<void>;
@@ -438,17 +410,14 @@ export const make = Effect.gen(function* () {
   const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
   const electronApp = yield* ElectronApp.ElectronApp;
   const rendererHistory = yield* DesktopRendererHistory.DesktopRendererHistory;
-  const hyprlandPlacement = yield* HyprlandPlacement; // fork-hook: multi-window/hyprland-placement
-  const titleClaimsFork = WindowPlacement.makeTitleClaimsFork(); // fork-hook: multi-window/claim-title-gate
-  const windowSession = yield* DesktopWindowSession.DesktopWindowSession; // fork-hook: multi-window/window-session
   const backendReadyRef = yield* Ref.make(false);
-  const startupDrain = yield* makeStartupDrain; // fork-hook: multi-window/startup-drain-state
   let backendHasStarted = false;
   let mainClosedDuringStartup = false;
   const splashWindowRef = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
   const context = yield* Effect.context<DesktopWindowRuntimeServices>();
   const runFork = Effect.runForkWith(context);
   const runPromise = Effect.runPromiseWith(context);
+  const mainWindowMutex = yield* Semaphore.make(1);
   const pendingMainReveals = new WeakMap<Electron.BrowserWindow, Effect.Effect<void>>();
   const revealMain = Effect.fn("desktop.window.revealMain")((window: Electron.BrowserWindow) =>
     Effect.suspend(() => pendingMainReveals.get(window) ?? electronWindow.reveal(window)),
@@ -474,18 +443,11 @@ export const make = Effect.gen(function* () {
     );
 
   const currentMainWindow = electronWindow.currentMainOrFirst.pipe(Effect.flatMap(withoutSplash));
-  const currentMainBoundsFork = WindowDispatch.makeCurrentMainBoundsFork(() =>
-    Effect.runSyncWith(context)(currentMainWindow),
-  ); // fork-hook: multi-window/bounds-current-main
-  const requestTargetWindow = electronWindow.currentMainOrFirst.pipe(Effect.flatMap(withoutSplash)); // fork-hook: multi-window/window-targets-request-target
-  const captureRevealWindow = withSnapShotRevealTarget(requestTargetWindow); // fork-hook: multi-window/window-targets-capture-reveal-target
 
-  const previewForWindowFork = yield* WindowDispatch.makeWindowPreviewFork; // fork-hook: multi-window/window-zoom-factory
   const zoomWindow = Effect.fn("desktop.window.zoomWindow")(function* (
     window: Electron.BrowserWindow,
     direction: MainWindowZoomDirection,
   ) {
-    const previewManager = yield* previewForWindowFork(window); // fork-hook: multi-window/window-id-zoom
     const webContents = window.webContents;
     webContents.setZoomLevel(
       direction === "reset" ? 0 : webContents.getZoomLevel() + (direction === "in" ? 0.5 : -0.5),
@@ -499,34 +461,14 @@ export const make = Effect.gen(function* () {
     Option.Option<Electron.BrowserWindow>,
     DesktopWindowError
   > {
-    const { identity, windowId, dispatched } = yield* WindowDispatch.requireWindowCreateTargetFork; // fork-hook: multi-window/create-target
     if (yield* Ref.get(desktopState.quitting)) return Option.none();
-    if (identity.kind === "hub") yield* previewManager.getBrowserSession(); // fork-hook: multi-window/hub-preview-session
+    yield* previewManager.getBrowserSession();
     const applicationUrl = getDesktopUrl(environment.isDevelopment);
-    const dispatchedUrlFork = WindowDispatch.dispatchedWindowUrlFork(applicationUrl, dispatched); // fork-hook: multi-window/dispatch-url
-    const normalWindowTitle =
-      identity.kind === "hub" ? environment.displayName : identity.ref.projectId; // fork-hook: multi-window/placement-title
-    const mapPlacementFork = WindowPlacement.resolveMapPlacementFork({
-      hyprlandAvailable: hyprlandPlacement.isAvailable,
-      windowId,
-      restoredWorkspace: dispatched?.restored?.workspace,
-    }); // fork-hook: multi-window/placement-resolve
-    const claimTitleFork = WindowPlacement.reserveClaimTitleFork({
-      hyprlandAvailable: hyprlandPlacement.isAvailable,
-      windowId,
-      placement: mapPlacementFork,
-      titleClaims: titleClaimsFork,
-    }); // fork-hook: multi-window/claim-title
-    const initialWindowTitle = mapPlacementFork?.title ?? claimTitleFork ?? normalWindowTitle; // fork-hook: multi-window/placement-title
     const iconPaths = yield* assets.iconPaths;
     const iconOption = getIconOption(iconPaths, environment.platform);
     const shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
     const persistedSettings = yield* desktopSettings.get;
-    const persistedBounds = WindowDispatch.initialWindowBoundsFork(
-      identity,
-      dispatched,
-      persistedSettings.mainWindowBounds,
-    ); // fork-hook: multi-window/restore-initial-bounds
+    const persistedBounds = persistedSettings.mainWindowBounds;
     const displayBoundsResult = yield* Effect.sync(() => {
       try {
         return {
@@ -559,11 +501,9 @@ export const make = Effect.gen(function* () {
       backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors),
       ...iconOption,
       title: environment.displayName,
-      ...WindowPlacement.titleOptionFork(initialWindowTitle), // fork-hook: multi-window/placement-title
       ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform),
       webPreferences: {
         preload: environment.preloadPath,
-        additionalArguments: windowPreloadArguments(windowId, dispatched?.seed), // fork-hook: multi-window/window-id-preload-argument
         // Hidden-renderer throttling stalls first paint; re-enable it after the first reveal.
         backgroundThrottling: false,
         contextIsolation: true,
@@ -585,14 +525,6 @@ export const make = Effect.gen(function* () {
     if (environment.platform === "darwin") {
       window.setAutoHideCursor(false);
     }
-    WindowPlacement.retitleWindowFork(window, (pageTitle) =>
-      identity.kind === "hub" ? null : pageTitle.trim() || null,
-    ); // fork-hook: multi-window/project-title
-    const titleHoldFork =
-      mapPlacementFork === null && claimTitleFork === null
-        ? null
-        : WindowPlacement.holdWindowTitleFork(window, initialWindowTitle, normalWindowTitle); // fork-hook: multi-window/placement-title-hold
-    const knownAddressesFork = runPromise(hyprlandPlacement.snapshotAddresses); // fork-hook: multi-window/claim-baseline
     let boundsPersistFiber: Fiber.Fiber<void, never> | undefined;
     let pendingBoundsPersistFiber: Fiber.Fiber<void, never> | undefined;
     let boundsPersistenceEnabled = persistedBounds === null || restoredPersistedBounds;
@@ -636,7 +568,6 @@ export const make = Effect.gen(function* () {
       if (!boundsPersistenceEnabled) {
         return pendingBoundsPersistFiber;
       }
-      if (!currentMainBoundsFork.isCurrentMain(window)) return pendingBoundsPersistFiber; // fork-hook: multi-window/bounds-current-main
       const state = readPersistableState();
       if (state === null) {
         return pendingBoundsPersistFiber;
@@ -698,10 +629,8 @@ export const make = Effect.gen(function* () {
       ),
     );
     flushMainWindowBounds = flushBoundsPersist;
-    flushMainWindowBounds = currentMainBoundsFork.flush; // fork-hook: multi-window/bounds-current-main
-    if (identity.kind === "hub") currentMainBoundsFork.track(window, flushBoundsPersist); // fork-hook: multi-window/bounds-current-main
 
-    yield* previewManager.setWindow(windowId, window); // fork-hook: multi-window/window-id-preview-owner
+    yield* previewManager.setMainWindow(window);
     if (yield* Ref.get(desktopState.quitting)) {
       yield* electronWindow.destroyAll;
       return Option.none();
@@ -1003,8 +932,6 @@ export const make = Effect.gen(function* () {
       if (window.isDestroyed()) {
         return;
       }
-      if (dispatchedUrlFork !== applicationUrl)
-        return void window.loadURL(dispatchedUrlFork).catch(() => undefined); // fork-hook: multi-window/dispatch-url
       void window.loadURL(applicationUrl).catch(() => undefined);
     };
     const scheduleDevelopmentLoadRetry = () => {
@@ -1144,32 +1071,7 @@ export const make = Effect.gen(function* () {
     pendingMainReveals.set(window, revealWhenReady);
     bindFirstRevealTrigger(revealSubscribers, () => {
       rendererReady = true;
-      const mapFork =
-        mapPlacementFork === null || titleHoldFork === null
-          ? null
-          : WindowPlacement.placeAtMapFork({
-              hyprlandPlacement,
-              window,
-              windowId,
-              placement: mapPlacementFork,
-              titleHold: titleHoldFork,
-              maximize: persistedSettings.mainWindowMaximized, // fork-hook: multi-window/placement-maximize
-              dismissSplash: dismissConnectingSplash,
-            }); // fork-hook: multi-window/placement-map-effect
-      if (mapFork !== null) return void runPromise(mapFork); // fork-hook: multi-window/placement-map
       void runPromise(revealWhenReady);
-      void runPromise(
-        // The compositor maps the window a beat after it is shown, so bind it to
-        // its Hyprland client now while the title is still the one it mapped with.
-        WindowPlacement.claimShownFork({
-          hyprlandPlacement,
-          windowId,
-          title: window.getTitle(),
-          knownAddresses: knownAddressesFork,
-          titleHold: titleHoldFork, // fork-hook: multi-window/claim-title-hold
-          titleClaims: titleClaimsFork, // fork-hook: multi-window/claim-title-release
-        }),
-      ); // fork-hook: multi-window/window-id-claim
     });
 
     // Desktop IPC only answers the main window, so register it before its renderer can call in.
@@ -1189,6 +1091,7 @@ export const make = Effect.gen(function* () {
     );
     loadApplication();
     if (environment.isDevelopment && environment.devToolsEnabled) {
+      // fork-hook: fork-meta/devtools-enabled
       window.webContents.openDevTools({ mode: "detach" });
     }
 
@@ -1200,54 +1103,41 @@ export const make = Effect.gen(function* () {
         remoteRequestHeaderOwner = null;
         detachRemoteRequestHeaders();
       }
-      void runPromise(hyprlandPlacement.forget(windowId)); // fork-hook: multi-window/window-id-forget
-      titleClaimsFork.release(windowId); // fork-hook: multi-window/claim-title-closed
-      currentMainBoundsFork.untrack(window); // fork-hook: multi-window/bounds-current-main
       void runPromise(electronWindow.clearMain(Option.some(window)));
     });
 
     return Option.some(window);
   });
 
+  const createMain = Effect.gen(function* () {
+    const window = yield* createWindow();
+    if (Option.isSome(window)) {
+      mainClosedDuringStartup = false;
+      yield* logWindowInfo("main window created");
+    }
+    return window;
+  }).pipe(Effect.withSpan("desktop.window.createMain"));
+
+  const ensureMain = Effect.gen(function* () {
+    if (yield* Ref.get(desktopState.quitting)) return Option.none<Electron.BrowserWindow>();
+    const existingWindow = yield* electronWindow.main;
+    if (Option.isSome(existingWindow)) {
+      return existingWindow;
+    }
+    return yield* createMain;
+  }).pipe(mainWindowMutex.withPermits(1), Effect.withSpan("desktop.window.ensureMain"));
+
   const requireWindow = (window: Option.Option<Electron.BrowserWindow>) =>
     Option.match(window, {
       onNone: () => Effect.interrupt,
       onSome: Effect.succeed,
     });
-  const createWindowOrInterrupt = (
-    identity: WindowIdentity,
-    windowId: WindowId,
-    dispatched: WindowCreateRequest,
-  ) =>
-    createWindow().pipe(
-      WindowDispatch.withWindowCreateTargetFork({ identity, windowId, dispatched }),
-      Effect.flatMap(requireWindow),
-    ); // fork-hook: multi-window/quit-create-or-interrupt
 
-  const ensureIdentity = yield* WindowDispatch.makeEnsureIdentityFork(createWindow); // fork-hook: multi-window/ensure-identity
-
-  const revealOrCreateIdentity = Effect.fn("desktop.window.revealOrCreateIdentity")(function* (
-    identity: WindowIdentity,
-  ) {
-    const window = yield* ensureIdentity(identity).pipe(
-      Effect.map(Option.map((ensured) => ensured.window)),
-      Effect.flatMap(requireWindow),
-    ); // fork-hook: multi-window/window-id-reveal
+  const revealOrCreateMain = Effect.gen(function* () {
+    const window = yield* ensureMain.pipe(Effect.flatMap(requireWindow));
     yield* revealMain(window);
     return window;
-  }); // fork-hook: multi-window/reveal-or-create-identity
-
-  const createMain = ensureIdentity(HUB_WINDOW_IDENTITY).pipe(
-    Effect.map(Option.map(({ window }) => window)), // fork-hook: multi-window/window-id-create-main
-    Effect.withSpan("desktop.window.createMain"),
-  );
-  const ensureMain = ensureIdentity(HUB_WINDOW_IDENTITY).pipe(
-    Effect.map(Option.map(({ window }) => window)), // fork-hook: multi-window/window-id-ensure-main
-    Effect.withSpan("desktop.window.ensureMain"),
-  );
-  const revealOrCreateMain = revealOrCreateIdentity(HUB_WINDOW_IDENTITY).pipe(
-    Effect.withSpan("desktop.window.revealOrCreateMain"),
-  );
+  }).pipe(Effect.withSpan("desktop.window.revealOrCreateMain"));
 
   const waitingForBackend = Effect.gen(function* () {
     if (yield* Ref.get(backendReadyRef)) return false;
@@ -1356,75 +1246,18 @@ export const make = Effect.gen(function* () {
     yield* dispatch;
   });
 
-  const forkSnapShotDispatch = makePinnedSnapShotDispatch(requestTargetWindow, (event) =>
-    dispatchRendererEvent(SNAP_SHOT_EVENT_CHANNEL, event, { reveal: event.type === "started" }),
-  ); // fork-hook: multi-window/window-targets-snap-shot-dispatch
-
-  const requestWindow = WindowDispatch.makeDesktopWindowRequestFork({
-    electronWindow,
-    createWindow: createWindowOrInterrupt,
-    openPrimary: revealOrCreateMain,
-    createPrimary: createMainIfBackendReady,
-  }); // fork-hook: multi-window/dispatch-request-def
-
-  const restoreWindow = WindowDispatch.makeDesktopWindowRestoreFork({
-    electronWindow,
-    createWindow: createWindowOrInterrupt,
-  }); // fork-hook: multi-window/restore-opener
-  const drainServices = { windowSession }; // fork-hook: multi-window/startup-drain-services
-  const resolveDrainOpeners = makeStartupDrainOpeners(
-    () => restoreWindow, // fork-hook: multi-window/restore-opener
-    () => requestWindow, // fork-hook: multi-window/dispatch-drain-opener
-    () => createMainIfBackendReady,
-  ); // fork-hook: multi-window/startup-drain-openers
-
-  const startupDrainRestore = startupDrain
-    .stageRestore(drainServices)
-    .pipe(Effect.withSpan("desktop.window.restoreWindowSession")); // fork-hook: multi-window/startup-drain-stage-restore-def
-  const startupDrainOpenArguments = Effect.fn("desktop.window.openArguments")(
-    (argv: readonly string[]) =>
-      startupDrain
-        .stageArguments(drainServices, resolveLaunchRequest, argv) // fork-hook: multi-window/dispatch-drain-arguments
-        .pipe(
-          Effect.flatMap((staged) => (staged.queued ? Effect.void : requestWindow(staged.request))), // fork-hook: multi-window/dispatch-drain-arguments
-        ),
-  ); // fork-hook: multi-window/startup-drain-stage-arguments-def
-  const startupDrainLocalOff: Partial<Pick<DesktopWindow["Service"], "createMainIfBackendReady">> =
-    {
-      // With Local environment off no backend signals ready, so the bootstrap's open call drains.
-      createMainIfBackendReady: Effect.suspend(() =>
-        startupDrain.drain(drainServices, resolveDrainOpeners),
-      ),
-    }; // fork-hook: multi-window/startup-drain-local-off-def
-  const startupEnsureMainFork = makeStartupEnsureMainFork({
-    earlyProjectLink: startupDrain.earlyProjectLink,
-    ensureMain: ensureMain.pipe(Effect.flatMap(requireWindow)),
-    requestWindow,
-    projectWindow: (ref) => electronWindow.get({ kind: "project", ref }),
-  }); // fork-hook: multi-window/startup-ensure-main-def
-
   return DesktopWindow.of({
     createMain: createMain.pipe(Effect.flatMap(requireWindow)),
     ensureMain: ensureMain.pipe(Effect.flatMap(requireWindow)),
-    ...startupEnsureMainFork, // fork-hook: multi-window/startup-ensure-main
     revealOrCreateMain,
     prepareCaptureReveal: Effect.gen(function* () {
-      const forkTarget = yield* captureRevealWindow; // fork-hook: multi-window/window-targets-capture-reveal
-      if (Option.isSome(forkTarget)) return yield* electronWindow.prepareReveal(forkTarget.value); // fork-hook: multi-window/window-targets-capture-reveal-return
       const existingWindow = yield* currentMainWindow;
       if (Option.isSome(existingWindow) && !pendingMainReveals.has(existingWindow.value)) {
         yield* electronWindow.prepareReveal(existingWindow.value);
       }
     }),
-    requestWindow, // fork-hook: multi-window/dispatch-request
-    restoreWindowSession: startupDrainRestore, // fork-hook: multi-window/startup-drain-stage-restore
-    openArguments: startupDrainOpenArguments, // fork-hook: multi-window/startup-drain-stage-arguments
-    closeIdentity: electronWindow.close, // fork-hook: multi-window/close-identity
     activate: Effect.gen(function* () {
       if (yield* Ref.get(desktopState.quitting)) return;
-      const forkTarget = yield* captureRevealWindow; // fork-hook: multi-window/window-targets-activate
-      yield* endSnapShotReveal; // fork-hook: multi-window/window-targets-activate-end-reveal
-      if (Option.isSome(forkTarget)) return yield* revealMain(forkTarget.value); // fork-hook: multi-window/window-targets-activate-return
       const existingWindow = yield* currentMainWindow;
       if (Option.isSome(existingWindow)) {
         yield* revealMain(existingWindow.value);
@@ -1445,21 +1278,15 @@ export const make = Effect.gen(function* () {
       yield* createMainIfBackendReady;
     }).pipe(Effect.withSpan("desktop.window.activate")),
     createMainIfBackendReady,
-    ...startupDrainLocalOff, // fork-hook: multi-window/startup-drain-local-off
     showConnectingSplash,
     handleBackendReady: Effect.fn("desktop.window.handleBackendReady")(function* (httpBaseUrl) {
       backendHasStarted = true;
       yield* Ref.set(backendReadyRef, true);
       yield* logWindowInfo("backend ready", { source: "http", url: httpBaseUrl.href });
-      const createMainIfBackendReady = Effect.suspend(() =>
-        // The drain opens the restore and queued intents, and the main window only on a cold start.
-        startupDrain.drain(drainServices, resolveDrainOpeners),
-      ); // fork-hook: multi-window/startup-drain-backend-ready
       if (!mainClosedDuringStartup) yield* createMainIfBackendReady;
     }),
     handleBackendNotReady: Ref.set(backendReadyRef, false).pipe(
       Effect.withSpan("desktop.window.handleBackendNotReady"),
-      Effect.andThen(startupDrain.markNotReady), // fork-hook: multi-window/startup-drain-not-ready
     ),
     flushMainWindowBounds: Effect.suspend(() => flushMainWindowBounds).pipe(
       Effect.withSpan("desktop.window.flushMainWindowBounds"),
@@ -1473,7 +1300,6 @@ export const make = Effect.gen(function* () {
         event: event.type,
         captureId: "id" in event ? (event.id ?? null) : null,
       });
-      if (yield* forkSnapShotDispatch(event)) return; // fork-hook: multi-window/window-targets-snap-shot
       yield* dispatchRendererEvent(SNAP_SHOT_EVENT_CHANNEL, event, {
         reveal: event.type === "started",
       });
