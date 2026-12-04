@@ -165,6 +165,45 @@ export const fixupTarget = (
   return owners.has(named) ? named : named.replace(LANDING_SUFFIX, "");
 };
 
+export interface SubjectCommit {
+  readonly sha: string;
+  readonly subject: string;
+}
+
+export interface FixupResolution {
+  /** `[fixup sha, owner sha]`, oldest fixup first. */
+  readonly owners: ReadonlyArray<readonly [fixup: string, owner: string]>;
+  readonly refusals: ReadonlyArray<string>;
+}
+
+/**
+ * Resolve each `fixup!` commit to the one fork commit above `target` it names.
+ * A name absent from, or named more than once by, the stack refuses before the
+ * rebase starts: an orphan would silently become a regular commit, and an
+ * ambiguous name could fold into the wrong commit.
+ */
+export const resolveFixups = (commits: ReadonlyArray<SubjectCommit>): FixupResolution => {
+  const ownerShas = new Map<string, Array<string>>();
+  for (const commit of commits) {
+    if (commit.subject.startsWith(FIXUP_PREFIX)) continue;
+    ownerShas.set(commit.subject, [...(ownerShas.get(commit.subject) ?? []), commit.sha]);
+  }
+  const owners: Array<readonly [string, string]> = [];
+  const refusals: Array<string> = [];
+  for (const { sha, subject } of commits) {
+    const named = fixupTarget(subject, ownerShas);
+    if (named === undefined) continue;
+    const shas = ownerShas.get(named) ?? [];
+    const [owner] = shas;
+    if (owner === undefined)
+      refusals.push(`fixup "${subject}" names no fork commit above the target`);
+    else if (shas.length > 1)
+      refusals.push(`fixup "${subject}" names ${shas.length} fork commits above the target`);
+    else owners.push([sha, owner]);
+  }
+  return { owners, refusals };
+};
+
 /**
  * Walk-authored `fixup!` commits are transient: they are trailer-free by
  * design, and the sync rebase autosquashes them into their owners immediately
