@@ -27,6 +27,7 @@ import * as ServerConfig from "../config.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { ensureForkSchema } from "../persistence/ForkSchema.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
+import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
@@ -233,6 +234,20 @@ const events = Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({
     projectEvents.queue ? (Stream.fromQueue(projectEvents.queue) as never) : Stream.never,
 });
 
+// Each thread line the server wrote, as `threadId: message`.
+export const threadNotices: Array<string> = [];
+const eventSink = Layer.mock(EventSink.EventSinkV2)({
+  write: ({ events }) =>
+    Effect.sync(() => {
+      for (const event of events) {
+        if (event.type === "turn-item.updated" && event.payload.type === "system_notice") {
+          threadNotices.push(`${event.threadId}: ${event.payload.message}`);
+        }
+      }
+      return [];
+    }),
+});
+
 // The threads' one provider instance, which names an agent's mentions.
 const providers = Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
   getInstance: (id) =>
@@ -253,6 +268,7 @@ export const database = it.layer(
     auth,
     git,
     events,
+    eventSink,
     Layer.mergeAll(config, DocumentText.layer).pipe(Layer.provideMerge(NodeServices.layer)),
     ServerSettingsService.layerTest(),
   ),

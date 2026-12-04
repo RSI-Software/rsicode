@@ -54,6 +54,7 @@ import {
   rejectedReceipts,
   shared,
   sharedProject,
+  threadNotices,
   threadShell,
   tunnelClient,
   withService,
@@ -1318,10 +1319,12 @@ database("CollaboratorSessionFork", (it) => {
             Exit.isFailure(yield* Effect.exit(hostJoin({ threadId: other, joined: true }))),
           );
 
-          // Leaving removes the share; team access still reads the thread.
+          // Leaving removes the share and tells the host who left; team access still reads it.
+          threadNotices.length = 0;
           yield* join(other, false);
           assert.isUndefined(yield* Queue.take(raeAccess));
           assert.isTrue(yield* service.canRead("colleague:rae", other));
+          assert.deepStrictEqual(threadNotices, [`${other}: Rae left this thread.`]);
 
           // Leaving withdraws a waiting ask for Can send, so the host cannot grant it later.
           yield* service.messageHandlers("colleague:rae")["collaborator.submitMessageFork"]({
@@ -1378,8 +1381,10 @@ database("CollaboratorSessionFork", (it) => {
             threadId: shared,
             text: "before I go",
           });
+          threadNotices.length = 0;
           yield* join(shared, false);
           assert.isFalse(yield* service.canRead("colleague:rae", shared));
+          assert.deepStrictEqual(threadNotices, [`${shared}: Rae left this thread.`]);
           assert.isTrue(service.isShared("colleague:kit", shared));
           // Leaving deletes the share, so no frozen copy stays in Rae's list.
           const raeShell = yield* service
