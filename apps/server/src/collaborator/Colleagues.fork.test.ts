@@ -152,6 +152,8 @@ interface Server {
   readonly linkGitHub: (login: string) => Effect.Effect<void>;
   /** Takes one per colleague's name this server has heard and answered. */
   readonly heardNames: Queue.Queue<void>;
+  /** Takes one per vouched machine this server has answered, kept or refused. */
+  readonly vouchesAnswered: Queue.Queue<void>;
   /** The service answering this server's routes; a test swaps in a restarted one. */
   colleagues: Colleagues.ColleaguesFork["Service"];
   readonly shares: CollaboratorShares.CollaboratorSharesFork["Service"];
@@ -266,7 +268,10 @@ const networkClient = HttpClient.make((request) => {
                     { ...session, scopes: session.scopes ?? COLLABORATOR_SCOPES },
                     decodeAddMachine(bodyOf(request)),
                   )
-                  .pipe(Effect.map(encodeGrant))
+                  .pipe(
+                    Effect.map(encodeGrant),
+                    Effect.ensuring(Queue.offer(server.vouchesAnswered, undefined)),
+                  )
               : Effect.undefined;
   return answer.pipe(
     Effect.map((body) =>
@@ -491,6 +496,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     goBy: (name) => Ref.set(displayName, name).pipe(Effect.andThen(publishSettings)),
     linkGitHub: (login) => Ref.set(githubLogin, login).pipe(Effect.andThen(publishSettings)),
     heardNames: yield* Queue.unbounded<void>(),
+    vouchesAnswered: yield* Queue.unbounded<void>(),
     colleagues: Context.get(context, Colleagues.ColleaguesFork),
     personSync: Context.get(personContext, PersonSync.PersonSyncFork),
     get labs() {
@@ -2074,6 +2080,51 @@ it.effect("marking a machine of mine syncs both sides at once, without the re-li
       yield* markMine(host, laptop);
       yield* laptop.colleagues.changes.pipe(
         Stream.filter((list) => list.some((c) => c.environmentId === sam.environmentId)),
+        Stream.runHead,
+      );
+    }),
+  ),
+);
+
+it.effect("a colleague added on one of my machines shows on the others at once, no re-list", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host } = yield* acceptedInvite;
+      const laptop = yield* makeServer("laptop", 3803);
+      for (const [a, b] of [
+        [host, laptop],
+        [laptop, host],
+      ] as const) {
+        a.labs = true;
+        peerLink(a, b);
+        yield* markMine(a, b);
+      }
+
+      // Kim accepts the laptop's invite. Its save syncs at once, before Kim's side keeps the
+      // laptop, so Kim refuses the host's vouch.
+      const kim = yield* makeServer("kim", 3804);
+      const { pairingUrl } = yield* laptop.shares.inviteColleague({ name: "Kim" });
+      const { subject } = laptop.links.at(-1)!;
+      const kimGrant = yield* kim.colleagues.invite({
+        environmentId: laptop.environmentId,
+        name: "Jo",
+      });
+      const laptopGrant = yield* laptop.colleagues.save(
+        { subject, scopes: COLLABORATOR_SCOPES },
+        { grant: kimGrant, invite: inviteOf(pairingUrl)! },
+      );
+      yield* Queue.take(kim.vouchesAnswered);
+      assert.deepStrictEqual(yield* environmentsOf(kim), []);
+
+      // Kim's side keeps the laptop: the host joins Kim, and the clock never moves.
+      yield* kim.colleagues.connect({
+        subject: kimGrant.subject,
+        name: "Jo",
+        grant: laptopGrant,
+        grantId: kimGrant.grantId,
+      });
+      yield* host.colleagues.changes.pipe(
+        Stream.filter((list) => list.some((c) => c.environmentId === kim.environmentId)),
         Stream.runHead,
       );
     }),

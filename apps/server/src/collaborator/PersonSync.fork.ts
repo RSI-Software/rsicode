@@ -255,9 +255,10 @@ const make = Effect.gen(function* () {
     Effect.withSpan("PersonSyncFork.myMachines"),
   );
 
-  // On start, on each slow re-list, and whenever a colleague machine is saved or moves here.
+  // On start, on each slow re-list, whenever a colleague machine is saved or moves here, and when
+  // one speaks here: a save here syncs before their side keeps this machine and takes a vouch.
   yield* Stream.merge(
-    Stream.tick(RELIST_INTERVAL),
+    Stream.merge(Stream.tick(RELIST_INTERVAL), colleagues.heard),
     colleagues.changes.pipe(
       Stream.map((list) => list.map((c) => `${c.environmentId}:${c.subject}`).join()),
       Stream.changes,
