@@ -11,7 +11,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 import { commandText, type CommandResult } from "./fork-command.ts";
-import type { ParsedForkCommit } from "./fork-trailers.ts";
+import type { ForkDomain, ParsedForkCommit } from "./fork-trailers.ts";
 
 /**
  * The fold's shared data shapes and git interface, home here so every fold
@@ -37,12 +37,15 @@ export interface PlanLine {
   /** Fork PR refs the plan attaches to this commit, as `RSI-Software/t3code-hyprws#N`. */
   readonly links?: ReadonlyArray<string>;
   readonly subject?: string;
+  /** The `Fork-Domain` the line's commit takes; a mixed line needs one. */
+  readonly domain?: ForkDomain;
 }
 
 export interface FoldBlock {
   readonly members: ReadonlyArray<FoldCommit>;
   readonly links?: ReadonlyArray<string>;
   readonly subject?: string;
+  readonly domain?: ForkDomain;
 }
 
 export interface FoldGit {

@@ -60,11 +60,12 @@ One line per output commit: member shas, tab-separated, in stack order.
 # a comment
 9e2656daeb	4f7a0802b5	fix(fork): optional subject override
 25bf181b2a	RSI-Software/t3code-hyprws#395
+3e2627b692	Fork-Domain: zmux-estate
 ```
 
 - Coverage: **every ahead commit**, exactly once
 - Order: **line order** is the new stack order
-- One member: message **kept verbatim**
+- One bare member: message **kept verbatim**
 - Fold: **lead prose**, merged trailers
 - Every other member **trailer kept**
 - `Squashes:` **each member's** PR references
@@ -72,12 +73,16 @@ One line per output commit: member shas, tab-separated, in stack order.
 A `RSI-Software/t3code-hyprws#N` field attaches that PR link to the lead's `Squashes:` line; a lone member then renders as a fold.
 Backfill a link an earlier fold lost this way.
 
+A `Fork-Domain: <domain>` field sets the commit's domain, from `FORK_DOMAINS`; a lone member then renders as a fold.
+Move a misfiled commit to its owner this way.
+
 ## Fold rule
 
 One PR-sized intent per output commit: a feature absorbs its fixes and resolutions.
 
 Fold by [owning intent or cancellation](../../../docs/fork/internals/fork-development.md#fold-to-stay-tight), never by domain alone.
-The plan refuses a mixed-domain line: across domains the ledger would lose one.
+A mixed-domain line **needs a `Fork-Domain` field**: the fold keeps one domain, so name the owner.
+A fix folds with its retire commit this way.
 
 ## Prove
 
