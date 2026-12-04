@@ -35,7 +35,7 @@ on:
           - nightly
           - stable
       tag:
-        description: "Stable only: the vX.Y.Z-hyprws.N tag to publish"
+        description: "Stable only: the vX.Y.Z-rsi.N tag to publish"
         required: false
         type: string
       sha:
@@ -149,8 +149,8 @@ jobs:
             exit 1
           fi
           if [[ "$channel" == "stable" ]]; then
-            if [[ ! "$STABLE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-hyprws\.[0-9]+$ || ! "$STABLE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-              echo "channel=stable needs a vX.Y.Z-hyprws.N tag input and a full commit sha input." >&2
+            if [[ ! "$STABLE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rsi\.[0-9]+$ || ! "$STABLE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "channel=stable needs a vX.Y.Z-rsi.N tag input and a full commit sha input." >&2
               exit 1
             fi
           fi

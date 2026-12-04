@@ -321,7 +321,7 @@ Applied **by hand** in **Settings > Rules > Rulesets**, all `active`; **nothing 
 - `main`: **pull request**; only the **mirror job** writes
 - Both trunks: **admin bypass**, no force-push rule
 - `no trunk deletion`: both trunks, **no bypass**
-- `stable tags`: **`v*-hyprws.*`** minus nightlies
+- `stable tags`: **`v*-rsi.*`** and **`v*-hyprws.*`** minus nightlies
 - `stable tags`: **blocks delete and update**
 
 ### Release workflow
@@ -362,5 +362,5 @@ T3 Connect **stays dark** unless every `T3CODE_RELAY_URL` and `T3CODE_CLERK_*` *
 
 ## Version ordering caveat
 
-**Semver precedence is global** even though the updater separates channels: `0.0.36-hyprws-nightly.20260828.1208` sorts above `0.0.35-hyprws.2` and promotes nothing.
-**Never infer channel or recency** from a mixed sort; filter by the `-hyprws-nightly.` or `-hyprws.<n>` shape first.
+**Semver precedence is global** even though the updater separates channels: `0.0.36-hyprws-nightly.20260828.1208` sorts above `0.0.35-rsi.2` and promotes nothing.
+**Never infer channel or recency** from a mixed sort; filter by the `-hyprws-nightly.` or `-rsi.<n>` shape first; pre-rename stables say `hyprws.<n>`.

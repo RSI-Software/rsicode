@@ -8,10 +8,9 @@ import { afterEach, describe, expect, it } from "vite-plus/test";
 
 // Newest first, as the releases API lists them; a nightly outranks every stable here.
 const RELEASES = `[
-  { "tag_name": "v0.0.43-hyprws-nightly.20260923.695" },
-  { "tag_name": "v0.0.43-hyprws.3" },
-  { "tag_name": "v0.0.43-hyprws-nightly.20260923.693" },
-  { "tag_name": "v0.0.43-hyprws.2" }
+  { "tag_name": "v0.1.14-hyprws-nightly.20261205.1600" },
+  { "tag_name": "v0.1.14-rsi.1" },
+  { "tag_name": "v0.1.13-hyprws.1" }
 ]
 `;
 
@@ -28,7 +27,7 @@ while [ $# -gt 0 ]; do
 done
 printf '%s\\n' "$url" >> "$STUB_DIR/urls"
 case "$url" in
-  */releases/latest) printf '{"tag_name":"v0.0.43-hyprws.3"}' > "$out"; printf 200 ;;
+  */releases/latest) printf '{"tag_name":"v0.1.14-rsi.1"}' > "$out"; printf 200 ;;
   https://api.github.com/*) cp "$STUB_DIR/releases.json" "$out"; printf 200 ;;
   *) : > "$out"; printf 404 ;;
 esac
@@ -74,19 +73,19 @@ const runInstaller = async (input: { uname: string; env?: Record<string, string>
 describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("fork installer", () => {
   it("resolves the stable from the fork's latest release", async () => {
     const { stderr, urls } = await runInstaller({ uname: "Linux x86_64" });
-    expect(stderr).toContain("Installing T3 Code 0.0.43-hyprws.3\n");
+    expect(stderr).toContain("Installing T3 Code 0.1.14-rsi.1\n");
     expect(urls).toEqual([
       "https://github.com/RSI-Software/t3code-hyprws/releases/latest",
-      "https://github.com/RSI-Software/t3code-hyprws/releases/download/v0.0.43-hyprws.3/SHA256SUMS",
+      "https://github.com/RSI-Software/t3code-hyprws/releases/download/v0.1.14-rsi.1/SHA256SUMS",
     ]);
   });
 
-  it("resolves the newest -hyprws-nightly on the nightly channel", async () => {
+  it("resolves the newest fork nightly on the nightly channel", async () => {
     const { stderr } = await runInstaller({
       uname: "Linux x86_64",
       env: { T3CODE_CHANNEL: "nightly" },
     });
-    expect(stderr).toContain("Installing T3 Code 0.0.43-hyprws-nightly.20260923.695\n");
+    expect(stderr).toContain("Installing T3 Code 0.1.14-hyprws-nightly.20261205.1600\n");
   });
 
   it.each(["Darwin arm64", "Linux aarch64"])("refuses %s in one line", async (uname) => {
