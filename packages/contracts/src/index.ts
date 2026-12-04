@@ -53,7 +53,6 @@ export * from "./threadSearch.ts";
 export * from "./threadTags.ts";
 export * from "./threadTitle.ts";
 export * from "./threadArtifacts.fork.ts"; // fork-hook: thread-artifacts/contracts-reexport
-export * from "./desktopWindow.fork.ts"; // fork-hook: multi-window/contracts-reexport
 export * from "./mcpThreadWork.fork.ts"; // fork-hook: upstream-fixes/mcp-thread-work-export
 export * from "./t3ProjectFile.ts";
 export * from "./editor.ts";

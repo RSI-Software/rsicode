@@ -86,11 +86,6 @@ The last matching rule in `keybindings.json` wins, even across different command
 - `navigation.back` (`mod+[`) / `navigation.forward` (`mod+]`): Moves through visited pages.
 - `chat.new` / `chat.newLocal` / `chat.newWithoutProject` (`mod+alt+n`): Start new threads using your [new-thread defaults](./thread-sidebar.md#start-a-thread) or [without a project](./thread-sidebar.md#start-without-a-project).
 
-`window.new` opens a new desktop window on all projects and defaults to `mod+shift+w`.
-`window.openProject` focuses a window opened on the active project, or opens one filtered to it, and defaults to `mod+alt+o`.
-A saved binding named `project.openWindow` or `window.openInNew` still works.
-Both window commands and their keybindings are shown only in the desktop app.
-
 `terminal.focus` moves focus into the thread terminal drawer, opening it if needed.
 `chat.focusComposer` moves focus back to the composer without closing the drawer.
 Both default to `` ctrl+` ``, so the one shortcut hops between the composer and the terminal.

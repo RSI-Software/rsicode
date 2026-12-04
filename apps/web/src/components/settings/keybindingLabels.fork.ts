@@ -3,7 +3,5 @@ import { msg } from "gt-react";
 
 export const forkKeybindingLabels: Partial<Record<KeybindingCommand, string>> = {
   "terminal.focus": msg("Terminal: Focus"),
-  "window.new": msg("Window: New"),
-  "window.openProject": msg("Window: Open Project"),
   "chat.focusComposer": msg("Chat: Focus Composer"),
 };

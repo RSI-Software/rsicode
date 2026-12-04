@@ -92,52 +92,23 @@ A domain is **a reason the fork exists**, not a feature area; each section state
 
 ## multi-window
 
-### Need
+**Retired.** The desktop app has **one window**, as upstream.
+Two shims keep old saved data working:
 
-- **Many windows**, one shared backend
-- An **opaque window id**, stable across restore
+- `keybindings.fork.ts` **drops old window keys**
+- `draftBucketMigration.fork.ts` **folds old drafts**
 
-### Shape
-
-A **window registry** keyed by an opaque `WindowId`, with sender-owned dispatch and a per-window manifest restore.
-
-| Seam     | Fork boundary                                   |
-| -------- | ----------------------------------------------- |
-| Identity | `WindowId` minted in main, a preload argument   |
-| Dispatch | `main` consumers resolve to sender or latest    |
-| Requests | `WindowDispatch.fork.ts`: create, reuse, focus  |
-| Startup  | Bounded intent queue, drained at renderer load  |
-| Restore  | Manifest v2: id, route, bounds, workspace       |
-| Scope    | Sidebar project scope per `WindowId`            |
-| Legacy   | `legacyProjectLink.fork.ts` decodes old links   |
-| Drafts   | `projectDraftMigration.fork.ts` folds them once |
-| Provider | Env names the project and thread, never window  |
-
-`$XDG_RUNTIME_DIR/t3code/windows-<pid>.json` **maps each Hyprland address** to its project scope.
-**Hyprland places windows**; update restore only returns each to its recorded workspace, a no-op off Hyprland.
-
-### Retirement condition
-
-Upstream ships its own multi-window support.
-Browser-mode parity with Electron also retires it: plain browser windows or a small Electron shell then suffice.
+Its commits and their removal **fold out at the next sync**; delete the shims a release later, then this section and the trailer value.
 
 ### Rebase scan
 
-| Path                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Why it matters                            |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `apps/desktop/src/window/DesktopWindow.ts`, `apps/desktop/src/app/DesktopApp.ts`, `apps/desktop/src/ipc/methods/window.ts`, `apps/desktop/src/window/hyprland.ts`                                                                                                                                                                                                                                                                                                                                                                       | Registry, dispatch, startup, restore      |
-| `apps/desktop/src/window/WindowIdentity.ts`, `apps/desktop/src/window/DesktopWindowSession.ts`, `apps/desktop/src/preview/WindowPolicy*.ts`, `apps/desktop/src/ipc/**`, `packages/contracts/src/ipc.ts`                                                                                                                                                                                                                                                                                                                                 | Identity, session manifest, previews, IPC |
-| `apps/web/src/uiStateStore.ts`, `apps/web/src/components/Sidebar.tsx`, `apps/web/src/windowSidebarScope.fork.ts`, `apps/desktop/src/window/WindowScopeSeed.fork.ts`                                                                                                                                                                                                                                                                                                                                                                     | Per-window sidebar scope                  |
-| `apps/desktop/src/electron/ElectronWindow.ts`, `apps/desktop/src/app/DesktopAppActivation.ts`, `apps/desktop/src/snapShot/DesktopSnapShot.ts`                                                                                                                                                                                                                                                                                                                                                                                           | Sender and most-recent window targets     |
-| `apps/desktop/src/app/DesktopClerk*.ts`, `apps/desktop/src/app/DesktopConfig.ts`, `apps/desktop/src/app/DesktopEnvironment*.ts`, `apps/desktop/src/app/DesktopLifecycle.test.ts`, `apps/desktop/src/backend/DesktopBackendPool.test.ts`, `apps/desktop/src/electron/ElectronWindow.test.ts`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`, `apps/desktop/src/preview/Manager*.ts`, `apps/desktop/src/updates/**`, `apps/desktop/src/ssh/DesktopSshPasswordPrompts.test.ts`, `apps/desktop/src/window/*.ts`, `.env.example` | Desktop app, preview, and update restore  |
-| `packages/provider-core/src/server/providerSessionEnvironment.fork.ts`, `packages/contracts/src/provider.ts`                                                                                                                                                                                                                                                                                                                                                                                                                            | Provider project and thread ids           |
-| `apps/web/src/routes/__root.tsx`, `apps/web/src/routes/_chat*.tsx`, `apps/web/src/routeTree.gen.ts`, `apps/web/src/threadRoutes*.ts`, `apps/web/src/components/ThreadRouteView.tsx`, `apps/web/src/hooks/useHandleNewThread.ts`, `apps/web/src/hooks/useThreadActions.ts`, `apps/web/src/state/shell.ts`, `apps/web/src/lib/t3ProjectFileDefaults.ts`, `apps/web/src/composerDraftStore*.ts`                                                                                                                                            | Routes, navigation, drafts                |
-| `apps/web/src/components/AppSidebarLayout.tsx`, `apps/web/src/components/ChatView.tsx`, `apps/web/src/components/CommandPalette.tsx`, `apps/web/src/components/Sidebar.logic*.ts`, `apps/web/src/components/sidebar/SidebarChrome.tsx`, `apps/web/src/components/pullRequest/PullRequestListFilters.tsx`, `apps/web/src/components/settings/KeybindingsSettings.tsx`, `apps/web/test/browserSetup.ts`                                                                                                                                   | Window actions in shared web surfaces     |
-| `packages/contracts/src/keybindings.ts`, `packages/shared/src/keybindings.ts`, `package.json`, `docs/user/keybindings.md`, `docs/user/thread-sidebar.md`                                                                                                                                                                                                                                                                                                                                                                                | Keybindings and docs                      |
+| Path | Why it matters                                  |
+| ---- | ----------------------------------------------- |
+| `**` | Retired; keep upstream's side of every conflict |
 
 ## workspaces
 
-**Retired.** The per-window project chooser is gone; the sidebar uses upstream's multi-project scope, kept per window by `multi-window`.
+**Retired.** The per-window project chooser is gone; the sidebar uses upstream's multi-project scope.
 Its commits and their removal **fold out at the next sync**; then delete this section and the trailer value.
 
 ### Rebase scan
@@ -350,7 +321,7 @@ Retired with the fork.
 | `README.md`, `AGENTS.md`, `docs/README.md`, `package.json`, `vite.config.ts`, `docs/fork/internals/scripts.md`, `docs/internals/00_glossary.md`, `scripts/*.ts`, `.github/workflows/hyprws-upstream-sync.yml`, `.github/pull_request_template.md`, `docs/operations/03_release.md`, `docs/operations/00_development.md`, `docs/user/source-control.md`, `docs/user/thread-sidebar.md`, `docs/user/keybindings.md`, `apps/web/src/index.css`, `apps/desktop/src/ssh/DesktopSshPasswordPrompts.test.ts`, `apps/desktop/src/updates/updatesTestHarness.ts` | Shared tooling, workflows, and docs                                  |
 | `apps/server/src/provider/AgentContextBudget.test.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Exact context accounting for the existing fork footprint             |
 | `pnpm-lock.yaml`, `third-party-licenses.config.json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Other shared paths                                                   |
-| `apps/desktop/src/app/DesktopAppIdentity.ts`, `apps/desktop/src/app/DesktopClerk.test.ts`, `apps/desktop/src/app/DesktopConfig.ts`, `apps/desktop/src/ipc/methods/preview*.ts`, `apps/desktop/src/preview/Manager.fork.test.ts`, `apps/desktop/src/window/*.ts`, `apps/*/vite.config.ts`, `apps/web/src/components/ChatView.tsx`, `apps/web/src/hooks/useThreadActions.ts`, `apps/web/src/state/shell.ts`, `apps/web/src/state/windowProjectBootstrap.fork.ts`, `apps/web/src/state/issues.ts`, `apps/web/src/lucideOptimizer.test.ts`                  | Dev desktop and window seams                                         |
+| `apps/desktop/src/app/DesktopAppIdentity.ts`, `apps/desktop/src/app/DesktopClerk.test.ts`, `apps/desktop/src/app/DesktopConfig.ts`, `apps/desktop/src/ipc/methods/preview*.ts`, `apps/desktop/src/window/*.ts`, `apps/*/vite.config.ts`, `apps/web/src/components/ChatView.tsx`, `apps/web/src/hooks/useThreadActions.ts`, `apps/web/src/state/shell.ts`, `apps/web/src/state/issues.ts`, `apps/web/src/lucideOptimizer.test.ts`                                                                                                                        | Dev desktop and window seams                                         |
 | `apps/web/src/i18n/translations/*.json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Older commits' catalog keys; `fork-translations` now holds fork copy |
 | `apps/web/src/i18n/initializeI18n.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Loads fork catalogs beside upstream's                                |
 

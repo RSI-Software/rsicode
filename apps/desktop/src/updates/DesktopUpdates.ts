@@ -41,7 +41,6 @@ import * as IpcChannels from "../ipc/channels.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopSshEnvironment from "../ssh/DesktopSshEnvironment.ts";
 import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
-import * as DesktopWindowSession from "../window/DesktopWindowSession.ts"; // fork-hook: multi-window/window-session-import
 import {
   normalizeDesktopUpdateReleaseNotes,
   releaseNotesOfOfferedVersion,
@@ -933,7 +932,6 @@ export const make = Effect.gen(function* () {
     );
   });
 
-  const windowSession = yield* DesktopWindowSession.DesktopWindowSession; // fork-hook: multi-window/window-session
   const installDownloadedUpdate = (expectedVersion?: string) =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -997,7 +995,6 @@ export const make = Effect.gen(function* () {
             ],
             { concurrency: "unbounded" },
           );
-          yield* windowSession.capture(yield* electronWindow.listWindows, "update"); // fork-hook: multi-window/window-id-update-capture
           yield* electronUpdater.quitAndInstall({
             isSilent: true,
             isForceRunAfter: true,

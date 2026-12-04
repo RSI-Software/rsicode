@@ -108,8 +108,7 @@ import { UnifiedSettings } from "@t3tools/contracts/settings";
 
 const isElementContextDetails = Schema.is(ElementContextDetails);
 import { ReviewCommentContextSchema, type ReviewCommentContext } from "./reviewCommentContext";
-import * as forkDraftScope from "./windowDraftScope.fork"; // fork-hook: multi-window/draft-scope-import
-import { migrateProjectDraftBucketsInBrowser } from "./projectDraftMigration.fork"; // fork-hook: multi-window/project-draft-migration-import
+import { migrateDraftBucketsInBrowser } from "./draftBucketMigration.fork"; // fork-hook: multi-window/draft-bucket-migration-import
 import {
   PersonMentionRecordFork,
   isPersonMentionRecordFork,
@@ -251,8 +250,7 @@ const composerPersistStorage: PersistStorage<ComposerPersistState> = {
   setItem: (name, value) => composerDebouncedStorage.setItem(name, value),
   removeItem: (name) => composerDebouncedStorage.removeItem(name),
 };
-migrateProjectDraftBucketsInBrowser(COMPOSER_DRAFT_STORAGE_KEY); // fork-hook: multi-window/project-draft-migration
-forkDraftScope.install(composerDebouncedStorage, partializeComposerDraftStoreState); // fork-hook: multi-window/draft-scope-install
+migrateDraftBucketsInBrowser(COMPOSER_DRAFT_STORAGE_KEY); // fork-hook: multi-window/draft-bucket-migration
 
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("beforeunload", () => {
@@ -2644,9 +2642,6 @@ function readPersistedAttachmentIdsFromStorage(threadKey: string): string[] {
   if (threadKey.length === 0) {
     return [];
   }
-  if (forkDraftScope.ownsDraft(threadKey)) {
-    return forkDraftScope.attachmentIds(threadKey);
-  } // fork-hook: multi-window/draft-scope-attachments
   try {
     const persisted = getLocalStorageItem(
       COMPOSER_DRAFT_STORAGE_KEY,
@@ -4679,7 +4674,6 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
 composerDraftLoadedState = partializeComposerDraftStoreState(composerDraftStore.getState());
 
 export const useComposerDraftStore = composerDraftStore;
-forkDraftScope.adoptInto(composerDraftStore); // fork-hook: multi-window/draft-scope-adopt
 
 export function subscribeComposerDraftModelReconciliation(input: {
   readonly registry: AtomRegistry.AtomRegistry;

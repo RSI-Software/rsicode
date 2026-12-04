@@ -50,12 +50,10 @@ import * as DesktopClientSettings from "../../settings/DesktopClientSettings.ts"
 import { PREVIEW_WEBVIEW_PREFERENCES } from "../../preview/WebviewPreferences.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
-import * as PreviewIpcFork from "./preview.fork.ts"; // fork-hook: multi-window/preview-fork-import
 
 export const installPreviewEventForwarding = Effect.fn(
   "desktop.ipc.preview.installEventForwarding",
 )(function* () {
-  if (yield* PreviewIpcFork.installOwnedEventForwarding()) return; // fork-hook: multi-window/preview-event-forwarding
   const electronWindow = yield* ElectronWindow.ElectronWindow;
   const manager = yield* PreviewManager.PreviewManager;
   yield* manager.subscribeStateChanges((tabId, state) =>
@@ -603,15 +601,3 @@ export const methods = [
   stopRecording,
   saveRecording,
 ] as const;
-PreviewIpcFork.scopeMethodsToSender(methods); // fork-hook: multi-window/preview-window-requester
-
-// fork-hook: multi-window/preview-methods-export
-export {
-  clearCache,
-  clearCookies,
-  closeTab,
-  createTab,
-  getPreviewConfig,
-  navigate,
-  registerWebview,
-};

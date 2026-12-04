@@ -62,7 +62,6 @@ import {
 } from "@t3tools/contracts";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { buildShowArtifactsActionItemFork } from "./threadArtifacts/threadArtifactsPalette.fork"; // fork-hook: thread-artifacts/command-palette-show-artifacts-import
-import { buildOpenThreadWindowActionItemFork } from "./threadWindowPalette.fork"; // fork-hook: multi-window/palette-open-thread-window-import
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
@@ -71,7 +70,6 @@ import {
   CheckIcon,
   ChevronRightIcon,
   CornerLeftUpIcon,
-  ExternalLinkIcon, // fork-hook: multi-window/palette-external-link-icon
   FileSearchIcon,
   FolderGit2Icon,
   FolderIcon,
@@ -110,7 +108,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
 import { useDesktopLocalBootstraps } from "../connection/useDesktopLocalBootstraps";
-import { requestDesktopWindow, supportsDesktopProjectWindows } from "../desktopWindows.fork"; // fork-hook: multi-window/dispatch-palette-import
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useOpenPanelPullRequestUrl } from "../hooks/useOpenPanelPullRequestUrl";
 import { copyThreadReference } from "../lib/copyThreadReference";
@@ -540,10 +537,6 @@ function OpenCommandPaletteDialog(props: {
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
-  const desktopBridge =
-    typeof window !== "undefined" && supportsDesktopProjectWindows(window.desktopBridge)
-      ? window.desktopBridge
-      : null; // fork-hook: multi-window/palette-desktop-bridge
   const desktopLocalBootstraps = useDesktopLocalBootstraps();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const settingsSearchItems = useCommandPaletteSettingsItems(deferredQuery.trim().length > 0);
@@ -1968,35 +1961,6 @@ function OpenCommandPaletteDialog(props: {
   }
   pushTeamProjectItemFork(actionItems, currentProjectGroup); // fork-hook: colleague-collab/team-project-palette
   const contextualProjectGroup = currentProjectGroup ?? projectGroups[0] ?? null;
-  if (desktopBridge) {
-    actionItems.push({
-      kind: "action",
-      value: "action:new-window",
-      searchTerms: ["new", "window", "desktop", "separate", "all projects"],
-      title: "New window",
-      icon: <ExternalLinkIcon className={ITEM_ICON_CLASS} />,
-      shortcutCommand: "window.new",
-      run: async () => {
-        requestDesktopWindow(desktopBridge, { kind: "new-window" });
-      },
-    });
-  } // fork-hook: multi-window/dispatch-palette-new-window
-  if (desktopBridge && contextualProjectRef) {
-    actionItems.push({
-      kind: "action",
-      value: "action:open-project-window",
-      searchTerms: ["open", "project", "window", "desktop", "separate"],
-      title: "Open project window", // fork-hook: multi-window/dispatch-palette-open-project
-      description: contextualProjectGroup?.displayName,
-      icon: <ExternalLinkIcon className={ITEM_ICON_CLASS} />,
-      shortcutCommand: "window.openProject", // fork-hook: multi-window/dispatch-palette-open-project
-      run: async () => {
-        requestDesktopWindow(desktopBridge, { kind: "project-link", ref: contextualProjectRef }); // fork-hook: multi-window/dispatch-palette-open-project
-      },
-    });
-  } // fork-hook: multi-window/palette-open-project-window
-  const threadWindowItem = buildOpenThreadWindowActionItemFork(activeThread); // fork-hook: multi-window/palette-open-thread-window
-  if (threadWindowItem) actionItems.push(threadWindowItem); // fork-hook: multi-window/palette-open-thread-window-push
   if (contextualProjectGroup) {
     actionItems.push({
       kind: "action",
