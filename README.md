@@ -1,207 +1,55 @@
-# T3 Code - hyprws
+# T3 Code, RSI fork
 
 I hate reading agent yap in a terminal.
 T3 Code fixes that.
 Love it.
 
-My setup around it is opinionated: Hyprland, dual-monitor virtual desktops, and Worktrunk.
-The fork encodes none of that policy.
+Then I wanted my team in the same thread.
+Now a colleague joins from their own app, and their messages run on my agents with their name on them.
+We see each other type, and the agent knows who said what.
+No T3 Connect, just a link.
 
 ## What the fork adds
 
-Every fork commit belongs to one domain, and each domain retires when upstream covers it.
-The [fork delta](docs/fork/internals/fork-delta.md) owns the full list.
-
-### Custom agents
-
-- **Discovers** native Claude and Codex agents
-- **One runs** as the main thread
-- **Persists** across new and resumed sessions
-
-https://github.com/user-attachments/assets/29c94d1c-cbf2-477f-b4ea-52193ccc5b5a
-
-<details>
-<summary>More clips</summary>
-
-**The project agent behind it: `.claude/agents/pirate.md`**
-
-https://github.com/user-attachments/assets/78f1f4b6-1162-4498-b5ca-95542e40f15f
-
-</details>
-
-### Remote voice models
-
-- **Any OpenAI-compatible** transcription service
-- Shows as a **model under Transcription**
-- **Live preview** over OpenAI Realtime
-- **Ducks speakers** while recording on desktop
-- Set up in **Settings → Voice → Remote model**
-
-### Rich Markdown editing
-
-- **Rich and Source** modes for Markdown files
-- **Saves CommonMark**, GFM, frontmatter intact
-- **MDX** stays a read-only preview
-
-See the **[guide](docs/fork/user/markdown-editing.md)**.
-
-https://github.com/user-attachments/assets/f3b4c546-8c33-4f11-97bc-1c2eff67d195
-
-<details>
-<summary>More clips</summary>
-
-**Rich and Source views of an existing file**
-
-https://github.com/user-attachments/assets/4dc25fb0-3ed7-4cc2-9eee-d5b34eb3cd57
-
-</details>
-
-### Worktrunk worktrees
-
-- **New worktrunk** mode for a thread
-- **`wt` hooks run** on create and remove
-- **`pre-start` writes** `.env.local` in the clip
-- **Plain worktrees** without `wt`
-
-https://github.com/user-attachments/assets/1758bb95-19f6-4ed1-a8d8-56366444f62f
-
-<details>
-<summary>More clips</summary>
-
-**Removal runs `pre-remove`**
-
-https://github.com/user-attachments/assets/0dfb8ebb-2145-4a81-92b5-d9c3b3a02a16
-
-</details>
-
-### GitHub issues
-
-- **Browse issues** on web and desktop
-- **Filters, comments**, and tabs in detail
-- **Hand off** an issue to a new thread as a draft
-- **Issues and threads link** both ways
-
-https://github.com/user-attachments/assets/9d21df4b-8a5f-425e-9a59-2de67b2e7520
-
-<details>
-<summary>Linked threads</summary>
-
-![An issue lists its linked thread](https://github.com/user-attachments/assets/39af8559-f194-4ae6-bba2-e6e8d9cd6a2d)
-
-</details>
-
-### Threads
-
-- **Drag a thread** under another to group
-- **Each group names** its shared subject
-- **The parent leads**; its title is a tab
-- **A working parent** carries the group
-- **One group spans** several projects
-- **Agents group threads** through MCP tools
-- **Fork a thread** on the same provider
-
-https://github.com/user-attachments/assets/dfb1fa2f-1d93-4bfa-bc83-c1d36261a9f1
-
-<details>
-<summary>More clips</summary>
-
-**A working parent carries its group to Working**
-
-https://github.com/user-attachments/assets/93618826-3a1d-4c86-bc89-3202b406af39
-
-</details>
-
-### Delegated follow-up rounds
-
-- **The same child** keeps its context
-- **Each round wakes** the parent
-- **Track or cancel** the current round
-
-**Two rounds, one child: typing 8×, work 6×**
-
-https://github.com/user-attachments/assets/ac99f00f-f561-4b8e-b1c6-403708464b54
-
-### Browser bookmarks
-
-- **Global and per-project** collections
-- **Star** to save, move, or remove a page
-- **New tabs list** bookmarks first
-
-See the **[guide](docs/fork/user/browser.md)**.
-
-https://github.com/user-attachments/assets/0992bf8a-37c7-425b-992c-5d08c61cc22e
-
-### Workspace files
-
-- **Reveal** gitignored agent artifacts on demand
-- **Hidden by default**, remembered per device
-- **Containment holds** unless trusted
-
-See the **[guide](docs/fork/user/workspace-files.md)**.
-
-https://github.com/user-attachments/assets/46931a1e-d0f3-41d2-bf61-8fb79db19713
-
-### Thread artifacts
-
-- **Agents link** trackers, plans, and notes
-- **Previews follow** each edit
-- **Any host path**, scratch included
-- **T3 never creates** or deletes the files
-
-See the **[guide](docs/fork/user/thread-artifacts.md)**.
-
-https://github.com/user-attachments/assets/39efca0a-eeed-45c0-8f4a-8076da05dfc5
-
-<details>
-<summary>More clips</summary>
-
-**A linked HTML tracker open beside its thread**
-
-![A linked HTML tracker open beside its thread](https://github.com/user-attachments/assets/82265826-4ea8-42d6-a6bb-611c787c9e38)
-
-</details>
-
-### Collaborator sharing
-
-- **Share a thread** to a collaborator's own app
-- **Pairs with your server**, no T3 Connect
-- **Change access live**, no new link
-- **Messages carry** their name
-- **You approve** each message by default
-- **See each other's draft** live, read-only
-- **Cited passages wear** each person's colour
-
-See the **[guide](docs/fork/user/collaborator-sharing.md)**.
-
-**Host left, collaborator on a separate VM right**
-
-https://github.com/user-attachments/assets/a1746504-9151-470c-90e2-80a01e617e70
-
-**Each side sees the other's draft as they type**
-
-https://github.com/user-attachments/assets/6d650a70-073f-4933-a0b5-ac50b5380da7
-
-**Each side sees whose citations are whose, inline**
-
-https://github.com/user-attachments/assets/12339d3e-ba6b-4670-880f-7766472114ad
-
-### Outside agents
-
-Outside agents use **upstream's `/mcp`**; see the **[guide](docs/fork/user/outside-agents.md)**.
-
-### Releases and upstream fixes
-
-- **Linux AppImage** releases
-- **Nightly** on every trunk push
-- **Focused fixes**, dropped once upstream lands
-
-See the **[guide](docs/fork/user/install-and-update.md)**.
-
-## Fork development
-
-**Change fork code** with [Fork development](docs/fork/internals/fork-development.md).
-**Every domain** and its retirement live in the [Fork delta](docs/fork/internals/fork-delta.md).
-**Rebase and release** follow [Fork sync](docs/fork/operations/fork-sync.md).
+| Adds                                      | Why I wanted it                          |
+| ----------------------------------------- | ---------------------------------------- |
+| [Colleague sharing][collaborator-sharing] | My team in one thread                    |
+| [Cited passages][citation-annotations]    | See who quoted what                      |
+| [Thread groups][thread-ordering]          | Related work stays together              |
+| [Fork a thread][thread-fork]              | Try another path with its context        |
+| [Delegated rounds][delegated-rounds]      | One child keeps its context              |
+| [Custom agents][custom-agents]            | My own agent runs the thread             |
+| [Thread artifacts][thread-artifacts]      | Plans and trackers beside the thread     |
+| [Issue chips][github-issues]              | Issue links read as titles               |
+| [Rich Markdown][markdown-editing]         | Edit docs as docs                        |
+| [Workspace files][workspace-files]        | See agent files Git ignores              |
+| [Browser bookmarks][browser]              | My pages, one tab away                   |
+| [Worktrunk worktrees][worktrunk-hooks]    | My `wt` hooks run, like the CLI          |
+| [Remote voice][voice-input]               | Dictate with any OpenAI-compatible model |
+| [PR watch step][pr-watch-step]            | `rsi pr watch` wakes like T3             |
+| [Linux builds][install-and-update]        | Nightly AppImage of all this             |
+| [Upstream fixes][upstream-fixes]          | Bugs I couldn't wait on                  |
+
+[collaborator-sharing]: docs/fork/user/collaborator-sharing.md
+[citation-annotations]: docs/fork/internals/fork-delta.md#citation-annotations
+[thread-ordering]: docs/fork/internals/fork-delta.md#thread-ordering
+[thread-fork]: docs/fork/internals/fork-delta.md#thread-fork
+[delegated-rounds]: docs/fork/internals/fork-delta.md#delegated-rounds
+[custom-agents]: docs/fork/internals/fork-delta.md#custom-agents
+[thread-artifacts]: docs/fork/user/thread-artifacts.md
+[github-issues]: docs/fork/internals/fork-delta.md#github-issues
+[markdown-editing]: docs/fork/user/markdown-editing.md
+[workspace-files]: docs/fork/user/workspace-files.md
+[browser]: docs/fork/user/browser.md
+[worktrunk-hooks]: docs/fork/internals/fork-delta.md#worktrunk-hooks
+[voice-input]: docs/fork/internals/fork-delta.md#voice-input
+[pr-watch-step]: docs/fork/internals/fork-delta.md#pr-watch-step
+[install-and-update]: docs/fork/user/install-and-update.md
+[upstream-fixes]: docs/fork/internals/fork-delta.md#upstream-fixes
+
+**Change the fork** with [Fork development](docs/fork/internals/fork-development.md); **sync it** with [Fork sync](docs/fork/operations/fork-sync.md).
+
+Upstream's README follows, unchanged.
 
 <p align="center">
   <a href="https://t3.codes">
@@ -291,7 +139,6 @@ We wanted something performant, remote-ready, and truly open. If we ever go the 
 ## Documentation
 
 - [Install and first run](./docs/user/install.md)
-- [Browser bookmarks](./docs/fork/user/browser.md)
 - [Remote access from a phone or another machine](./docs/user/remote-access.md)
 - [Permission modes](./docs/user/permission-modes.md)
 - [Source control](./docs/user/source-control.md)
