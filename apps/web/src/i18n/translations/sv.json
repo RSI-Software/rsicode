@@ -6138,6 +6138,7 @@
   "c9b52596d9e065c0": "Hoppa över",
   "3156e97be5954f86": "Aktuell worktree",
   "cd3933c4d1740135": "Worktree",
+  "beb2286a4d9c291d": "Lokal utcheckning",
   "b1c1e5a7e24221a9": ["Föregående worktree (", ["branch"], ")"],
   "f21a2cf51b1d4f5b": "Föregående worktree",
   "08313078e159e90b": "Välj ref",
@@ -7592,6 +7593,7 @@
   "5e26a7ec14a66804": ["Ta bort tråden ”", ["title"], "”?"],
   "58be89b53188dea6": "Det här rensar konversationshistoriken för den här tråden permanent.",
   "2713f967f437f01d": "Det gick inte att ta bort tråden",
+  "2a75a0477e58f02c": ["Projekt: ", ["projects"]],
   "985e9f1dac7c604e": "Sök projekt",
   "c5411f9b4e5753a8": "Sök projekt...",
   "a39800db88f2d5c6": ["Projektinställningar för ", ["project"]],
@@ -11003,6 +11005,36 @@
   "d68b45e475008816": [["text"], " Mer i tråden."],
   "463fcb12d9b63828": "Kunde inte tillämpa modellvalet",
   "7e29ccd5cb6fa639": ["Det här modellvalet sparades inte. ", ["detail"]],
+  "47290c89be393cdb": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Uppdaterar ", ["count"], " dator"],
+        "other": ["Uppdaterar ", ["count"], " datorer"]
+      }
+    ]
+  ],
+  "347da191c68aa9ea": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Kunde inte uppdatera ", ["count"], " dator"],
+        "other": ["Kunde inte uppdatera ", ["count"], " datorer"]
+      }
+    ]
+  ],
+  "445a26f24b421c06": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Uppdatering tillgänglig för ", ["count"], " dator"],
+        "other": ["Uppdatering tillgänglig för ", ["count"], " datorer"]
+      }
+    ]
+  ],
   "661ddbd3ed65717d": [["title"], ". Visa datorer"],
   "e7c6cc381ebae7f4": ["Redo att uppdatera till ", ["version"]],
   "0a3e1d8a05d8e7be": "Återanslut den här datorn för att uppdatera",
@@ -11275,6 +11307,10 @@
   "03f60bfa49fac05f": [["environment"], " är offline"],
   "231ebd12f91c2ba1": "Försök igen nu",
   "79be67c8885af022": "Återanslut",
+  "48ce6c77a1a4c1a7": ["Kunde inte uppdatera servern ", ["environment"]],
+  "58c3051c49053aca": ["Uppdaterar servern ", ["environment"]],
+  "4ed36b1c42bbf339": "Kunde inte uppdatera servern",
+  "8ebd39a6456ca0d9": "Uppdaterar servern",
   "56f4a07d3a111330": "Försök igen",
   "9d743826a077a1dd": "Koppla från server",
   "ae38902a1e844e8a": "Det gick inte att byta utcheckning",
@@ -11345,10 +11381,6 @@
     },
     " för att avregistrera den där."
   ],
-  "60b68a9c401acc81": "Avvisat av värden",
-  "1e358d7eaaf622b5": "Agenten höll tyst",
-  "4f113bb0bc732b3d": "Rensa",
-  "0bbf2aafc8237b02": "Skickat av värden",
   "3bd17825c03a079e": "Ta bort från den här enheten",
   "16a86ee8ddca9ea4": [
     "Länka ett betalt T3 Chat-konto för fler T3 Connect-tunnlar: upp till ",
@@ -15077,28 +15109,14 @@
     "+ resultat i ",
     ["files"],
     " ",
-    [
-      "fileCount",
-      "plural",
-      {
-        "one": "fil",
-        "other": "filer"
-      }
-    ]
+    ["fileCount", "plural", { "one": "fil", "other": "filer" }]
   ],
   "3a11ba8042e776cd": [
     ["results"],
     " resultat i ",
     ["files"],
     " ",
-    [
-      "fileCount",
-      "plural",
-      {
-        "one": "fil",
-        "other": "filer"
-      }
-    ]
+    ["fileCount", "plural", { "one": "fil", "other": "filer" }]
   ],
   "3f7cc599f76d9a2b": "Kontrollerar filåtkomst…",
   "1dba319be363366f": "Inga resultat hittades.",
@@ -15445,7 +15463,6 @@
   "f9688fef8cc2ff10": "Klientetikett (valfritt)",
   "f65d50129cd76fd7": "Begränsa vad den parkopplade klienten kan göra.",
   "4e3d361728cb9b37": "Endast läsning",
-  "ba7211c5a3839e14": [["access"], " · Gäst"],
   "e9b142be5c4b1e9a": "Välj minst en behörighet.",
   "3ac47fc45cfe7327": "Den här klienten kan skapa eller återkalla åtkomst för andra enheter.",
   "d7b3a54919b1e460": "Inga parkopplingslänkar eller klientsessioner.",
@@ -17314,6 +17331,8 @@
   "3ce0179b0a9e5c69": "Inga leverantörer tillgängliga",
   "aee9e20e0eff89be": "Var nya trådar i det här projektet startar.",
   "fe36b9c792852ca1": "Var nya trådar startar. Projekt och deras t3.json kan åsidosätta det.",
+  "7e8a1d4610743a59": "Återställ standardarbetsyta till standard",
+  "8a0d63098b57730b": "Standardarbetsyta",
   "8c7ad7f810c97e18": "Inte tillgänglig",
   "8ee7d7ae0ae8d019": "Används för nya trådar när standardmodellens leverantör har slut på användning.",
   "63e5ae80405f2664": "Återställ reservmodell till standard",
@@ -22249,365 +22268,5 @@
         "other": [["count"], " till väntar utanför det här filtret."]
       }
     ]
-  ],
-  "956a7b6b6f235643": "Dela med medarbetare…",
-  "9a59103507140549": "Dela med",
-  "e639b6c372b4dfaf": "Någon ny…",
-  "d25604b5a71479ca": "Forka till min dator…",
-  "7a94b9df115fc804": "Värd",
-  "698cac328896b425": ["Citerat av ", ["name"]],
-  "e109559ab8ad8cf9": "Medarbetare",
-  "bbb056dfb2f5537f": "Artefakter",
-  "5894c3be3dfba510": "Värden",
-  "b37c698d34bea86f": [["name"], " (värd)"],
-  "e58bff28ba693234": "Frånkopplad från värden",
-  "dc15a73df59b4017": "Värden slutade dela den här tråden. Du kan fortfarande läsa och kopiera den.",
-  "8a7ed6725b05d1bb": "Den här tråden finns i ett teamprojekt. Du kan läsa och kopiera den.",
-  "2488bcb3485a155c": "Du kan skicka här",
-  "2dfa31f5940a35d4": "Dina meddelanden går direkt till agenten.",
-  "15c0645b7dc911ac": "Värden skickar dina meddelanden",
-  "806ae1bc3db3cd19": "Varje meddelande väntar på att värden skickar det till agenten.",
-  "4618a27ff5782bed": "Lämna",
-  "e10337ed8d041b75": "Lämna tråden",
-  "5b8efd693e3ce750": "Det gick inte att gå med i tråden",
-  "c065319e56bb4a85": "Det gick inte att lämna tråden",
-  "7ed257a17b4f0f13": "Gå med",
-  "7cd47ad5cecc14b4": [["name"], " skickar dina förfrågningar"],
-  "6959aa4b87dfe026": ["Varje förfrågan väntar på att ", ["name"], " skickar den till agenten."],
-  "39244b291fbfa3c1": ["Din förfrågan skickas när ", ["name"], " är tillbaka."],
-  "5dbe109959bf436c": "Meddelandet kunde inte levereras.",
-  "05cb595547b057e0": "Be om Kan skicka",
-  "c7b7ca24797cd800": "Kunde inte be om Kan skicka",
-  "d11f4996a8cc2e2d": "Bilagorna laddades inte upp",
-  "8bb9bf4ed84c6d01": "Försök igen eller ta bort misslyckade uppladdningar och skicka sedan igen.",
-  "9196f789f0a5d74f": "Kunde inte skicka för godkännande",
-  "3f5b1c51030d82e7": "Kunde inte köa meddelandet",
-  "bf5181ce71943d7f": "Kunde inte skicka svaret",
-  "831c35efb630719a": "Värden slutade dela den här tråden.",
-  "b6361c5acfa37311": "Trådar i teamprojekt är skrivskyddade.",
-  "e341a17eb34ed09b": ["Meddelandet från ", ["name"], " väntar inte längre"],
-  "844f581f32518746": ["Svarar ", ["name"]],
-  "5364b7b35600458d": "Endast läsning här. Byt till Min inkorg för att svara.",
-  "b8d9b8b0dda27a31": [["name"], "s inkorg"],
-  "b3eed3ed45bd61d2": "Du bad om Kan skicka",
-  "87147b71f8547069": "Ber om Kan skicka",
-  "6b0273043c36bdce": "Frågar agenten",
-  "6bcf6692e0565d08": "Väntar på värden",
-  "2e7c33cb9bcfe65d": ["Ge ", ["name"], " Kan skicka"],
-  "aeb01164f1817aea": "Bevilja",
-  "ef990227c2c409e3": "Meddelanden når agenten direkt; full åtkomst till tråden",
-  "947bf68b5d2456f8": ["Skicka meddelandet från ", ["name"]],
-  "3c1b66a2c683daa3": "Skicka",
-  "b7c775a76ddf1d23": "Skicka till agenten",
-  "f67e3bc321c6dc1f": ["Svara ", ["name"]],
-  "be686d11478d2fec": "Svara",
-  "865a85d0b8bd1a35": ["Svara ", ["name"], " i tråden"],
-  "9177f9699606dbaf": "Dra tillbaka meddelandet",
-  "28f20a31015701f1": ["Avböj ", ["name"], "s förfrågan"],
-  "b0a04389a281bed2": ["Avvisa meddelandet från ", ["name"]],
-  "de4977dbf0ee93d5": "Dra tillbaka",
-  "b3b64259d6648e1d": "Avböj",
-  "92532e1cb41bed87": [["name"], " ber om Kan skicka"],
-  "ac3985f72cc782a3": [["name"], " skickade ett meddelande för godkännande"],
-  "80eea8bf570080ab": "Granska",
-  "7b8b60c658a5d352": "Du är inbjuden som kollega",
-  "dced3546288ff96b": "Öppna länken i din egen T3 Code-app. Ni sparar varandra och delar sedan trådar utan länk.",
-  "485c9aa968ec657c": "En tråd har delats med dig",
-  "0a44d8c253a7e005": "Öppna den i T3 Code eller fortsätt i den här webbläsaren. Dina meddelanden körs på delarens dator.",
-  "c534366b9556edb7": "Fortsätt i den här webbläsaren",
-  "c75d5e2ffe2accb1": "Beviljat av värden",
-  "508239637bd832ef": "Avböjt av värden",
-  "44d34e643dcafdd5": "Rensa svar",
-  "0dbdeeb088d6458f": "Rensa avvisat meddelande",
-  "9c6da85cd4e708b7": "Besvarat av värden",
-  "7a0ec299c64018a7": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " meddelande väntar på värden"],
-        "other": [["count"], " meddelanden väntar på värden"]
-      }
-    ]
-  ],
-  "5b3421cf56f71b2c": [
-    "Svarade ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "6afd6466ed91a990": ["Kunde inte dela med ", ["name"]],
-  "b06e64ba2db68a45": "Kollegor, ingen länk behövs:",
-  "e3d2fd30dc37ab00": [["name"], " ser den i sidofältet nu. Ingen länk behövs."],
-  "a9dba25056e7809c": "medarbetarlänk",
-  "43cb34a7de57012e": "Kunde inte skapa en medarbetarlänk.",
-  "1438b6596a43bbf8": "Dela med medarbetare",
-  "21ec1bb662631f3c": "Medarbetare följer tråden live och skriver till agenten under sitt eget namn.",
-  "61f395f346ea79ae": "Medarbetarens namn",
-  "c5a080fccddc6e2f": "Delar...",
-  "6a46665bf291e113": "Dela",
-  "8ef5d5e6b5c7ecd2": "Spara även som kollega",
-  "130c1befa6c79ff5": "Delat tidigare med:",
-  "f43d8c055a884871": [
-    "Skicka länken till ",
-    ["name"],
-    ". Öppnad i T3 Code öppnar den tråden och sparar er som varandras kollegor."
-  ],
-  "397051f63f3ed5a4": [
-    ["name"],
-    " ser den redan i sitt sidofält. Skicka den här länken för en annan enhet."
-  ],
-  "1106fcecbfefc912": ["Skicka den här länken till ", ["name"], " för att öppna tråden i T3 Code."],
-  "0e19635239f19b0a": "Medarbetarlänk",
-  "3b2edba07a8dc475": "Ingen offentlig adress hittades, så länken fungerar bara i ditt nätverk.",
-  "2ad8bd93c0b0aa64": "Uppdatera T3 Code på den här servern för att se vem som har åtkomst.",
-  "a2c51b539ee428c8": "Personer med åtkomst",
-  "4fb60d1f79908334": ["Åtkomst för ", ["name"]],
-  "41ec5d61088ba242": ["Sluta dela med ", ["name"]],
-  "cf022fee5e77cd2f": "Sluta dela",
-  "a2abf7c762846f68": "Bild",
-  "191d679d77d4fa30": "Fil",
-  "751fae71bb196603": "Svar",
-  "7f1425c500b77520": "Citat",
-  "128bb15a07de464b": "Värden skriver…",
-  "285f9d500fe29eaf": [["name"], " skriver…"],
-  "adda6f17231e9671": "Värden skriver ett utkast",
-  "b676b538ce71f172": [["name"], " skriver ett utkast"],
-  "291961412e568628": [["kind"], ": ", ["label"]],
-  "8abf9cef36446068": "värden",
-  "39ade15116a4560f": "Det gick inte att forka tråden till den här datorn.",
-  "ebe87c5009684835": "Läser tråden…",
-  "48c77d0a828e9960": [
-    "Den här enheten har ingen kopia och ",
-    ["host"],
-    " är offline, så den nya tråden börjar tom och länkar till originalet."
-  ],
-  "78005bbcc7abaa8b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          ["host"],
-          " är offline, så det här kopierar det ",
-          0,
-          " meddelande som din enhet sparade."
-        ],
-        "other": [
-          ["host"],
-          " är offline, så det här kopierar de ",
-          0,
-          " meddelanden som din enhet sparade."
-        ]
-      }
-    ]
-  ],
-  "c2b800d779d88d32": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Det här kopierar ", 0, " meddelande från ", ["host"], "."],
-        "other": ["Det här kopierar alla ", 0, " meddelanden från ", ["host"], "."]
-      }
-    ]
-  ],
-  "338474145f05a3cb": "Forka till min dator",
-  "ed097676e2e545ee": [
-    "En ny tråd i ditt projekt fortsätter tråden från ",
-    ["host"],
-    ". Din agent börjar om, med meddelandena som kontext."
-  ],
-  "0cd559634f6c8b7a": "Lägg först till ett projekt på den här datorn.",
-  "36261c64e6828f28": "De äldsta meddelandena ingår inte.",
-  "f262018e2a3d15ee": "Bilder och filer kopieras inte.",
-  "e13bad2621512451": "Forkar…",
-  "9d1aac49527a2227": "Forka",
-  "b9a66af9a0c2c78d": "Min inkorg",
-  "cc059f86f0920d11": "Delade",
-  "cc61c0e08d01bcfe": "Alla",
-  "aaae00a58a23ebc4": "Byt inkorg",
-  "dc793c7b8cba8092": "Kollegor",
-  "33375d7faf57ac9c": "Namnge den här kollegan",
-  "927cb92cad327f12": "Kollegans namn",
-  "3e23ada1ea0b2fc3": "Så ser kollegor dig. Tomt betyder ditt git user.name.",
-  "66ac6138671a861f": "Kollegor ser datorns namn tills du anger ett.",
-  "72382a7497df1fe3": "kollegainbjudningslänk",
-  "3270dc9549b9a71e": "Kunde inte skapa en kollegainbjudan.",
-  "7af75ab4bcbbe94b": "Bjud in kollega",
-  "0ebccc7a0bbf6493": "En länk som sparar er som varandras kollegor. Den delar ingen tråd.",
-  "955e87ad6103efbc": "Kollegainbjudningslänk",
-  "98535236393edd3b": "Deras dator svarade inte.",
-  "aa5f8fedf4019675": [["name"], " → du"],
-  "f731bef72ca95d99": ["Du → ", ["name"]],
-  "33536faf24cfae41": "Inget delat",
-  "586c5d81aa0f9329": ["Läser alla trådar i teamprojekt: ", ["projects"]],
-  "b5cc93367b16a722": ["Trådar delade med ", ["name"]],
-  "46295e23baa3af8a": "Ta bort",
-  "5f31184c44519403": "Kollegor visas här när någon accepterar din kollegainbjudan.",
-  "d53647871c8ac6cf": "Ingen kopia på den här enheten",
-  "68b337fca949d7de": "Värden slutade dela den här tråden. En kopia finns bara på enheter som har öppnat den tidigare.",
-  "e542f93a3fe868c1": "Markera omnämnande som läst",
-  "3b996df4f5da7f69": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " nämnde dig"
-  ],
-  "9a74f17387a6bcbf": "Kunde inte fråga agenten",
-  "c11f30de6787dae8": "Fråga agenten",
-  "dc3d3bd918a0f002": "Teamprojekt",
-  "9c953cea1df257ee": "Delad med dig",
-  "fb02034b02d0bbbf": "Alla kollegor",
-  "bf1eaad21319e24e": "Team",
-  "9e188adb2d88c5ef": "Sparade kollegor läser alla dess trådar, även tidigare och arkiverade. Deras meddelanden väntar på ditt godkännande.",
-  "de51abe2c46e6a9c": "Det gick inte att markera teamprojektet",
-  "afed0cc3b17d0a70": "Det gick inte att avmarkera teamprojektet",
-  "9601e39b26ac432c": "Avmarkera teamprojekt",
-  "8c61a28899909a40": "Markera som teamprojekt",
-  "41c15a1810da15dd": ["Låt ", ["name"], " skicka utan godkännande"],
-  "3c4842a44164197e": "Stäng av för att godkänna varje meddelande först",
-  "5c8c90e66038b9a8": "Slå på så att meddelanden når agenten direkt",
-  "777af47e2e999b6b": "Varje meddelande väntar på att du skickar det",
-  "f930fb861cb0a137": "Kan skicka",
-  "392073f126f663c8": "Meddelanden går direkt till agenten",
-  "7fbfaf0f431908c0": "Den här tråden finns inte längre.",
-  "1e5d1fd552ca6231": "Tråden kunde inte delas.",
-  "5040d4c513091966": "Meddelandet har redan skickats eller förkastats.",
-  "f9ed023a5dc0f36f": "Vänta tills värden har svarat på dina tidigare meddelanden.",
-  "1f241763836b1c38": "Meddelandet skickas redan.",
-  "928f5ff0ec09bc04": "Kunde inte öppna den delade tråden",
-  "8b2bacff7d58c46d": "Kunde inte nå värden.",
-  "963c193705d368ca": [
-    "Spara ",
-    ["origin"],
-    " som kollega? Sedan delar ni trådar med varandra utan länk."
-  ],
-  "397c442dfb647015": [
-    "Öppna tråden som delats med dig från ",
-    ["origin"],
-    " och spara dem som kollega? Dina meddelanden körs på deras dator."
-  ],
-  "7f8c59d980cbef54": [
-    "Öppna tråden som delats med dig från ",
-    ["origin"],
-    "? Dina meddelanden körs på delarens dator."
-  ],
-  "abf63d2753c195bd": "Delad tråd tillagd",
-  "ee8f21df28b7f8b1": "Den ligger i sidofältet bredvid dina egna trådar.",
-  "9d86a140b014e4ad": "Du läser din kopia av den här tråden.",
-  "029a5e8e862314fa": ["Du läser din kopia, senast synkad ", ["time"], "."],
-  "5f121b77c1546f93": ["Bifoga ", ["name"], " igen för att köa den."],
-  "4bcfd9e5cbcba7b7": ["Det gick inte att kopiera ", ["name"], "."],
-  "897af967925ec570": "Det gick inte att dra tillbaka meddelandet",
-  "d87189f4efe88d9a": "Försök igen om en stund.",
-  "fb497cd1db794eb2": ["Skickas när ", ["name"], " är tillbaka"],
-  "3a7f91da7f92baec": "Inte skickat: delas inte längre",
-  "cc1c37eeca5b05e9": "Kunde inte skicka, försöker igen",
-  "be53fcb88a74fd09": "Redigera",
-  "f730fb0960cde8e7": "Ta bort meddelande",
-  "ada6bdee195caf09": "Ta bort",
-  "0df81d451d435c3a": ["Kunde inte skicka ditt köade meddelande till ", ["name"]],
-  "0c300484c8bb6edb": ["Slutade dela med ", ["name"]],
-  "619a7c0fe738f8cc": ["Delad med ", ["name"]],
-  "f80eff4b8a85a831": "Deras kopia fryses, markerad Frånkopplad från värden.",
-  "d4650e1f6bdff5ec": "Den syns i deras sidofält nu. Ingen länk behövs.",
-  "7718ad6e99798c10": ["Kunde inte sluta dela med ", ["name"]],
-  "8426aee5a9d2ad4b": ["Kunde inte spara ", ["name"], " som kollega"],
-  "16dc3cb09afb9295": [["name"], " svarade inte i tid."],
-  "22eca2997cd739e7": [["name"], " kör en version av T3 Code som inte kan spara kollegor."],
-  "9ab4050f79328337": ["Sparade ", ["name"], ", men ", ["name"], " når inte dig"],
-  "cd3c20e4f70563d3": [
-    ["name"],
-    "s dator kan inte öppna ",
-    ["url"],
-    ", så trådar du delar når inte fram."
-  ],
-  "012aa06a3b5054cc": ["Sparade ", ["name"], " som kollega"],
-  "228d04d184ee99a0": "Trådar ni delar med varandra visas nu utan en ny länk.",
-  "35ecace0c6663ca3": [["name"], " är inte längre en kollega"],
-  "6bd15ef01db6cccd": "Trådar ni delade finns inte längre i den här appen.",
-  "8d6cd588836ab111": "Det gick inte att läsa in meddelandet.",
-  "214a1321e5392f42": "Det gick inte att öppna meddelandet med omnämnandet.",
-  "82e51b23022c7c0d": "Ägare",
-  "9322350663ff1535": "Personer",
-  "86729bc15c0095cc": "Fler sätt att skicka",
-  "92aba548183b6674": [
-    "T3 Connect är avstängt i den här versionen. Molnappar som Claude och Poke kan inte nå ",
-    ["url"],
-    ". Använd en app på den här datorn eller en https-väg som Tailscale HTTPS."
-  ],
-  "7d84cd9ce9fd253c": "Terminal: Focus",
-  "61e83e3746d221bf": "Window: New",
-  "c945f293e60c6e93": "Window: Open Project",
-  "f3545c165fed88f1": "Project Filter: Choose",
-  "e837dc30703d4a7b": "Chat: Focus Composer",
-  "1cf8e98bf433a2ab": "sparade kollegor personer delade trådar ta bort medarbetare visningsnamn",
-  "155f7678d0995d73": "Exkluderat",
-  "4bb3d77eb970e76e": ["Begärt av ", ["name"]],
-  "5ecf7f70a95c6397": "Värd",
-  "6cc006eb8305a323": [["name"], " tittar"],
-  "7e961304696ca5ab": [["name"], " är borta"],
-  "19130e40b85bb7a5": "GitHub-konto",
-  "7788ce357b45adbc": "Valfritt. Kolleger ser dess bild bredvid ditt namn.",
-  "17610def15d93446": ["Inloggad på GitHub som ", ["login"], "."],
-  "c8b0051538df22c3": "Använd det här kontot",
-  "eb0ccd7dfd7cabc6": "Logga först in på GitHub med gh.",
-  "0ec6f6043ed0e233": [["name"], " är värd"],
-  "e516791741ce5e80": ["på ", ["name"], "s ", ["machine"]],
-  "da45823b2a30c060": "Vilken maskin sparar den här kollegan?",
-  "90f05080bac39d7d": "Flera av dina maskiner kan spara kollegor. Nya sparas på den du väljer.",
-  "851798a4c85015c2": "Kontrollerar",
-  "946ade4965446f01": "Att ansluta till kollegor kräver full åtkomst till den här maskinen.",
-  "f89e9068d31035b0": "Appen når inte den här maskinen eller kan inte läsa dess kollegor.",
-  "6a80f3a09295fb1c": "Spara nya kollegor här",
-  "239cc55d0f32eb63": "Använd den här datorn",
-  "f991d7ef25b2894b": "Läser in kollegor…",
-  "b148d7136141f428": "Ingen av dina datorer som håller kollegor är ansluten. Anslut en med full åtkomst.",
-  "0c27ae59d8fb5e92": [
-    "Når inte ",
-    ["machine"],
-    " (",
-    ["status"],
-    "). Kollegakopplingar visas när den ansluter."
-  ],
-  "966b07111e100d1a": [
-    ["machine"],
-    " är avstängd under Miljöer. Kollegakopplingar visas när du slår på den."
-  ],
-  "375503bb9855e7d5": ["Kunde inte läsa in dina kollegor: ", ["error"]],
-  "272ea2df723bf64f": "Välj en maskin som sparar dem och försök igen.",
-  "a333a601374a1a11": "Dina datorer svarade inte i tid.",
-  "e4f371d8f09c18d0": "Att spara kollegor kräver full åtkomst till din maskin.",
-  "a25c5c6260be1da6": ["Du → ", ["name"], " (", ["machine"], ")"],
-  "93192586e6f2beab": [
-    "Ta bort ",
-    ["name"],
-    " från den här datorn?\nPersonen förlorar alla trådar den delar, på alla sina datorer, och var och en ombeds glömma den. Dina andra datorer som sparat ",
-    ["name"],
-    " fortsätter dela tills du tar bort ",
-    ["name"],
-    " där också."
-  ],
-  "61eb4b3061c7057d": [["name"], " borttagen"],
-  "578be8bd46845ebd": "Deras datorer som svarade glömde dig också.",
-  "eae57913e137282e": ["Borttagen här; ingen av ", ["name"], "s maskiner bekräftade"],
-  "3c5e5eb9177956aa": "Deras åtkomst här har upphört. Deras maskiner kan fortfarande lista dig.",
-  "559ed569d865be93": "Nya kollegor sparas på en av dina maskiner.",
-  "b472a0c87554259f": ["Tog bort åtkomsten för en av ", ["name"], "s datorer"],
-  "9cf1e0289d924425": [["name"], " är fortfarande en kollega på sina andra datorer."],
-  "d74e38ffba922d90": [["target"], " markerad som din endast på ", ["source"]],
-  "1ffaa1098e017461": [
-    "Öppna Länkade miljöer på ",
-    ["target"],
-    " och markera även ",
-    ["source"],
-    " som din."
-  ],
-  "8d8843e389ad7655": [["target"], " är min maskin"],
-  "7a9f012d1991e03e": [["target"], " markerar ännu inte ", ["source"], " som din."],
-  "340cc84f2e30b134": "Markerade på varandra och länkade med full åtkomst åt båda hållen delar båda maskinerna dina kollegor.",
-  "cc0b96ea3f5fda31": "Bjud in"
+  ]
 }
