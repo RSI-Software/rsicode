@@ -65,7 +65,7 @@ One line per output commit: member shas, tab-separated, in stack order.
 
 - Coverage: **every ahead commit**, exactly once
 - Order: **line order** is the new stack order
-- One member: message **kept verbatim**
+- One bare member: message **kept verbatim**
 - Fold: **lead prose**, merged trailers
 - Every other member **trailer kept**
 - `Squashes:` **each member's** PR references

@@ -27,10 +27,10 @@ import {
 } from "./lib/fork-fold-rebase.ts";
 import {
   bodyProse,
-  FORK_DOMAINS,
   type ForkDomain,
   forkLogArguments,
   HOOK_RETIRED_TRAILER,
+  isForkDomain,
   parseForkLog,
   trailerLines,
 } from "./lib/fork-trailers.ts";
@@ -177,7 +177,7 @@ export const parsePlan = (text: string): ReadonlyArray<PlanLine> =>
       .filter((field) => field.length > 0);
     const links = [...new Set(all.filter((field) => PLAN_LINK.test(field)))];
     const domains = all.flatMap((field) => PLAN_DOMAIN.exec(field)?.[1] ?? []);
-    const domain = FORK_DOMAINS.find((known) => known === domains[0]);
+    const domain = domains.find(isForkDomain);
     if (domains.length > 1 || (domains.length === 1 && domain === undefined)) {
       throw new FoldError({
         message: `plan line ${index + 1}: expected one Fork-Domain from FORK_DOMAINS, got ${domains.join(", ")}`,
