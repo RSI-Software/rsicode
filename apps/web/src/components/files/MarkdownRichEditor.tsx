@@ -3,12 +3,8 @@ import {
   Editor,
   editorViewCtx,
   editorViewOptionsCtx,
-  parserCtx,
   rootCtx,
-  serializerCtx,
 } from "@milkdown/core";
-import { Plugin } from "@milkdown/prose/state";
-import { $prose } from "@milkdown/utils";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useFileEditorSaveShortcutFork } from "./fileEditorSaveShortcut.fork";
@@ -18,6 +14,7 @@ import {
 } from "./markdownEditorPresentation";
 import type { WorkspaceImageUrl } from "./markdownImages.fork";
 import { markdownPipeline } from "./markdownPipeline";
+import { markdownSource } from "./markdownSource.fork";
 import "./markdown-rich-editor.css";
 
 interface MarkdownRichEditorProps {
@@ -99,7 +96,7 @@ export function MarkdownRichEditor({
   const initialValueRef = useRef(value);
   const onChangeRef = useRef(onChange);
   const lastMarkdownRef = useRef(value);
-  const syncingValueRef = useRef(false);
+  const sourceRef = useRef<ReturnType<typeof markdownSource> | null>(null);
   const cwdRef = useRef(cwd);
   const sourcePathRef = useRef(relativePath);
   const onOpenFileRef = useRef(onOpenFile);
@@ -116,26 +113,12 @@ export function MarkdownRichEditor({
   });
 
   const { editor, ready } = useMilkdownEditor(rootRef, (root) => {
-    const publishChanges = $prose(
-      (ctx) =>
-        new Plugin({
-          view: () => ({
-            update(view, previousState) {
-              if (view.state.doc.eq(previousState.doc)) return;
-              const markdown = ctx.get(serializerCtx)(view.state.doc);
-              // A disk change loaded below is not an edit: saving its serialized
-              // form would rewrite the file the user never touched.
-              if (syncingValueRef.current) {
-                lastMarkdownRef.current = markdown;
-                return;
-              }
-              if (markdown === lastMarkdownRef.current) return;
-              lastMarkdownRef.current = markdown;
-              onChangeRef.current(markdown);
-            },
-          }),
-        }),
-    );
+    const source = markdownSource((markdown) => {
+      if (markdown === lastMarkdownRef.current) return;
+      lastMarkdownRef.current = markdown;
+      onChangeRef.current(markdown);
+    });
+    sourceRef.current = source;
 
     return markdownPipeline(
       Editor.make().config((ctx) => {
@@ -159,7 +142,7 @@ export function MarkdownRichEditor({
           imageUrl: imageUrlRef,
         }),
       )
-      .use(publishChanges);
+      .use(source.plugins);
   });
 
   // `value` echoes this editor's own changes back through the optimistic file,
@@ -168,26 +151,9 @@ export function MarkdownRichEditor({
   // they arrive here as the echo and are never replaced.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes disk changes of `value` into the Milkdown editor instance.
   useEffect(() => {
-    if (!ready || value === lastMarkdownRef.current) return;
-    // No try/finally: the React Compiler skips a hook that uses one.
-    syncingValueRef.current = true;
-    editor.current?.action((ctx) => {
-      const view = ctx.get(editorViewCtx);
-      const { doc, tr } = view.state;
-      const next = ctx.get(parserCtx)(value);
-      // Replace only the changed range, so the caret and undo steps map through it;
-      // the disk change stays out of undo so Ctrl+Z never reverts it.
-      const start = doc.content.findDiffStart(next.content);
-      if (start !== null) {
-        let { a: endA, b: endB } = doc.content.findDiffEnd(next.content)!;
-        const overlap = Math.max(0, start - Math.min(endA, endB));
-        endA += overlap;
-        endB += overlap;
-        tr.replace(start, endA, next.slice(start, endB));
-      }
-      view.dispatch(tr.setMeta("addToHistory", false));
-    });
-    syncingValueRef.current = false;
+    if (!ready || value === lastMarkdownRef.current || !sourceRef.current) return;
+    lastMarkdownRef.current = value;
+    editor.current?.action(sourceRef.current.load(value));
   }, [editor, ready, value]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes the theme into the Milkdown editor view's presentation.
