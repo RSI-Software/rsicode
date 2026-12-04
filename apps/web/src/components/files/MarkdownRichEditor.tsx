@@ -3,11 +3,12 @@ import {
   Editor,
   editorViewCtx,
   editorViewOptionsCtx,
+  parserCtx,
   rootCtx,
   serializerCtx,
 } from "@milkdown/core";
 import { Plugin } from "@milkdown/prose/state";
-import { $prose, replaceAll } from "@milkdown/utils";
+import { $prose } from "@milkdown/utils";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useFileEditorSaveShortcutFork } from "./fileEditorSaveShortcut.fork";
@@ -170,7 +171,22 @@ export function MarkdownRichEditor({
     if (!ready || value === lastMarkdownRef.current) return;
     // No try/finally: the React Compiler skips a hook that uses one.
     syncingValueRef.current = true;
-    editor.current?.action(replaceAll(value));
+    editor.current?.action((ctx) => {
+      const view = ctx.get(editorViewCtx);
+      const { doc, tr } = view.state;
+      const next = ctx.get(parserCtx)(value);
+      // Replace only the changed range, so the caret and undo steps map through it;
+      // the disk change stays out of undo so Ctrl+Z never reverts it.
+      const start = doc.content.findDiffStart(next.content);
+      if (start !== null) {
+        let { a: endA, b: endB } = doc.content.findDiffEnd(next.content)!;
+        const overlap = Math.max(0, start - Math.min(endA, endB));
+        endA += overlap;
+        endB += overlap;
+        tr.replace(start, endA, next.slice(start, endB));
+      }
+      view.dispatch(tr.setMeta("addToHistory", false));
+    });
     syncingValueRef.current = false;
   }, [editor, ready, value]);
 
