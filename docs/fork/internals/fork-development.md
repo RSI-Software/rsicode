@@ -139,7 +139,7 @@ Fork-only paths need **no granularity curation**.
 **Fold ahead commits to one PR-sized intent each**: a feature absorbs its fixes and resolutions, so a seam conflicts once per replay, not once per commit.
 The [`fork-fold`](../../../.agents/skills/fork-fold/SKILL.md) skill runs it **inside a sync session** and owns its gates.
 Fold commits that **share one owning intent or cancel each other's upstream hunks**, never only because they share a domain.
-A **cancelling pair across domains** cannot share a plan line: drop both hunks by hand at the fold, and `prove` checks the tree.
+A **plan line across domains** names its owner with a `Fork-Domain` field; `prove` checks the tree.
 
 `fork:ci` refuses two shapes that pass at the tip but block the next sync.
 [`fork:stale-delete`](../../../scripts/lib/fork-stale-delete.ts) refuses an **upstream line one commit deletes and a later one restores**.
