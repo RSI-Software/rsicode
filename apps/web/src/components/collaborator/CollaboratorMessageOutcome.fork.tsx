@@ -5,7 +5,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type CollaboratorMessageFork,
   type EnvironmentId,
-  isCollaboratorGrantFork,
+  isCollaboratorSessionFork,
   type OrchestrationMessageContext,
 } from "@t3tools/contracts";
 import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
@@ -111,7 +111,7 @@ export function CollaboratorSentByHostFork({
 function SentByHost({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const session = useAtomValue(environmentSession.sessionStateAtom(environmentId));
   // The host sent it, so only collaborators need telling.
-  if (session._tag !== "Success" || !isCollaboratorGrantFork(session.value.permissions)) {
+  if (session._tag !== "Success" || !isCollaboratorSessionFork(session.value)) {
     return null;
   }
   return (

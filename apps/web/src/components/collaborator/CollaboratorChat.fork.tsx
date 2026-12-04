@@ -21,7 +21,7 @@ import {
   type CollaboratorTypingStateFork,
   type CollaboratorTypistFork,
   type EnvironmentId,
-  isCollaboratorGrantFork,
+  isCollaboratorSessionFork,
   type OrchestrationV2ThreadShell,
   type ProjectId,
   type ScopedThreadRef,
@@ -805,8 +805,7 @@ function WaitingMessages({
 function EnvironmentMessageToasts({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const session = useAtomValue(environmentSession.sessionStateAtom(environmentId));
-  const asCollaborator =
-    session._tag === "Success" && isCollaboratorGrantFork(session.value.permissions);
+  const asCollaborator = session._tag === "Success" && isCollaboratorSessionFork(session.value);
   const messages = useWaitingMessages(asCollaborator ? null : environmentId);
   const navigate = useNavigate();
   const route = resolveThreadRouteTarget(useParams({ strict: false }));
