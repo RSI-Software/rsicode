@@ -6332,15 +6332,6 @@
     },
     " et apporter les fichiers locaux que git ne suit pas."
   ],
-  "8cc15a6f70507c21": "Partagé avec vous",
-  "3b725f8fc56f81e0": [
-    "Partagé par ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "77494a56d6315a2e": "Cloner via",
   "1c7a3992dd8e38af": "Copier les fichiers ignorés",
   "7d4bb884e519b298": "Les fichiers sont copiés une fois le clonage terminé. Les dossiers entièrement ignorés par git, comme node_modules, sont exclus.",
@@ -11649,13 +11640,6 @@
     },
     "."
   ],
-  "bc1ebf16b72c9ce5": "Effacer le message refusé",
-  "60b68a9c401acc81": "Refusé par l’hôte",
-  "1e358d7eaaf622b5": "L’agent est resté silencieux",
-  "f117327416f9e171": "Impossible de demander à l’agent",
-  "4f113bb0bc732b3d": "Effacer",
-  "0bbf2aafc8237b02": "Envoyé par l’hôte",
-  "24c8dfc068a42d78": "Messages refusés par l’hôte",
   "3bd17825c03a079e": "Retirer de cet appareil",
   "16a86ee8ddca9ea4": [
     "Associez un compte T3 Chat payant pour plus de tunnels T3 Connect : jusqu’à ",
@@ -13301,32 +13285,6 @@
     "."
   ],
   "f9048e2ce643daba": "Essayez de :",
-  "d43b4cb93152ec22": "Partager avec",
-  "a3de37a9e34b6692": "Quelqu’un de nouveau…",
-  "1769c79bc7874e0d": "Une réponse ne contient que du texte",
-  "0e4bda2d2988268b": "Le message de {name} n'est plus en attente",
-  "6287dd07811b8a57": "Retirez les pièces jointes pour envoyer cette réponse.",
-  "464a49aad5d86598": "Impossible d’envoyer la réponse",
-  "1b8a86f46f4a4d2f": "Réponse à {name}",
-  "e58c5d7f64cf9542": "Répondre à {name}",
-  "58796398a662498a": "Répondre",
-  "97e33748c177bbb4": "Répondre à {name} dans le fil",
-  "1128ba70b2c59c51": [
-    "Réponse à ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "0da38806c68e1f16": "Impossible de partager avec {name}",
-  "d85dfc66abf19ee9": "Collègues, sans lien :",
-  "13c57da4b01e00a2": "{name} le voit maintenant dans sa barre latérale. Aucun lien nécessaire.",
-  "1afac27d8e35bb95": "Partage arrêté avec {name}",
-  "4bab0b65fb678f6a": "Partagé avec {name}",
-  "d94eb3883bdcc496": "Sa copie se fige, marquée Déconnecté de l’hôte.",
-  "c901713eea9b05a6": "Il apparaît maintenant dans sa barre latérale. Aucun lien nécessaire.",
-  "78fe178eaf25d514": "Impossible d’arrêter le partage avec {name}",
   "8b47fb7d2c864432": "Vérifier votre connexion",
   "6ed1357c34d130ae": "Vérifier que le serveur de dev est lancé",
   "8dde65fb15633837": "L’ouvrir dans le navigateur de l’environnement, qui a accès à son réseau",
@@ -15797,7 +15755,6 @@
   "f9688fef8cc2ff10": "Libellé du client (facultatif)",
   "f65d50129cd76fd7": "Limitez ce que le client appairé peut faire.",
   "4e3d361728cb9b37": "Lecture seule",
-  "ba7211c5a3839e14": [["access"], " · Invité"],
   "e9b142be5c4b1e9a": "Sélectionnez au moins une autorisation.",
   "3ac47fc45cfe7327": "Ce client peut créer ou révoquer l’accès d’autres appareils.",
   "d7b3a54919b1e460": "Aucun lien d’appairage ni aucune session client.",

@@ -6291,15 +6291,6 @@
     },
     " e traga os arquivos locais que o git não rastreia."
   ],
-  "8cc15a6f70507c21": "Compartilhado com você",
-  "3b725f8fc56f81e0": [
-    "Compartilhado por ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "77494a56d6315a2e": "Clonar via",
   "1c7a3992dd8e38af": "Copiar arquivos ignorados",
   "7d4bb884e519b298": "Os arquivos são copiados depois que o clone termina. Pastas que o git ignora por inteiro, como node_modules, ficam de fora.",
@@ -11605,13 +11596,6 @@
     },
     "."
   ],
-  "bc1ebf16b72c9ce5": "Limpar mensagem descartada",
-  "60b68a9c401acc81": "Descartada pelo anfitrião",
-  "1e358d7eaaf622b5": "O agente ficou em silêncio",
-  "f117327416f9e171": "Não foi possível perguntar ao agente",
-  "4f113bb0bc732b3d": "Limpar",
-  "0bbf2aafc8237b02": "Enviada pelo anfitrião",
-  "24c8dfc068a42d78": "Mensagens descartadas pelo anfitrião",
   "3bd17825c03a079e": "Remover deste dispositivo",
   "16a86ee8ddca9ea4": [
     "Vincule uma conta paga do T3 Chat para ter mais túneis do T3 Connect: até ",
@@ -13263,32 +13247,6 @@
     "."
   ],
   "f9048e2ce643daba": "Tente:",
-  "d43b4cb93152ec22": "Compartilhar com",
-  "a3de37a9e34b6692": "Outra pessoa…",
-  "0da38806c68e1f16": "Não foi possível compartilhar com {name}",
-  "1769c79bc7874e0d": "Uma resposta só aceita texto",
-  "0e4bda2d2988268b": "A mensagem de {name} não está mais aguardando",
-  "6287dd07811b8a57": "Remova os anexos para enviar esta resposta.",
-  "464a49aad5d86598": "Não foi possível enviar a resposta",
-  "1b8a86f46f4a4d2f": "Respondendo a {name}",
-  "e58c5d7f64cf9542": "Responder a {name}",
-  "58796398a662498a": "Responder",
-  "97e33748c177bbb4": "Responder a {name} na conversa",
-  "1128ba70b2c59c51": [
-    "Respondeu a ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "d85dfc66abf19ee9": "Colegas, sem link:",
-  "13c57da4b01e00a2": "{name} já vê na barra lateral. Não precisa de link.",
-  "1afac27d8e35bb95": "Parou de compartilhar com {name}",
-  "4bab0b65fb678f6a": "Compartilhado com {name}",
-  "d94eb3883bdcc496": "A cópia da pessoa congela, marcada como Desconectado do host.",
-  "c901713eea9b05a6": "Aparece na barra lateral agora. Não precisa de link.",
-  "78fe178eaf25d514": "Não foi possível parar de compartilhar com {name}",
   "8b47fb7d2c864432": "Verificar sua conexão",
   "6ed1357c34d130ae": "Confirmar que o servidor de desenvolvimento está rodando",
   "8dde65fb15633837": "Abrir no navegador do ambiente, que acessa a rede dele",
@@ -15760,7 +15718,6 @@
   "f9688fef8cc2ff10": "Rótulo do cliente (opcional)",
   "f65d50129cd76fd7": "Limite o que o cliente pareado pode fazer.",
   "4e3d361728cb9b37": "Somente leitura",
-  "ba7211c5a3839e14": [["access"], " · Convidado"],
   "e9b142be5c4b1e9a": "Selecione pelo menos uma permissão.",
   "3ac47fc45cfe7327": "Este cliente pode criar ou revogar o acesso de outros dispositivos.",
   "d7b3a54919b1e460": "Nenhum link de pareamento ou sessão de cliente.",

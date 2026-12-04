@@ -6359,15 +6359,6 @@
     },
     " klonen und die lokalen Dateien mitnehmen, die git nicht verfolgt."
   ],
-  "8cc15a6f70507c21": "Mit dir geteilt",
-  "3b725f8fc56f81e0": [
-    "Geteilt von ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "77494a56d6315a2e": "Klonen über",
   "1c7a3992dd8e38af": "Ignorierte Dateien kopieren",
   "7d4bb884e519b298": "Dateien werden nach dem Klonen kopiert. Ordner, die git komplett ignoriert, etwa node_modules, werden ausgelassen.",
@@ -11697,13 +11688,6 @@
     },
     "."
   ],
-  "bc1ebf16b72c9ce5": "Verworfene Nachricht entfernen",
-  "60b68a9c401acc81": "Vom Gastgeber verworfen",
-  "1e358d7eaaf622b5": "Agent hat geschwiegen",
-  "f117327416f9e171": "Der Agent konnte nicht gefragt werden",
-  "4f113bb0bc732b3d": "Entfernen",
-  "0bbf2aafc8237b02": "Vom Gastgeber gesendet",
-  "24c8dfc068a42d78": "Vom Gastgeber verworfene Nachrichten",
   "3bd17825c03a079e": "Von diesem Gerät entfernen",
   "16a86ee8ddca9ea4": [
     "Verknüpfe ein kostenpflichtiges T3-Chat-Konto für mehr T3-Connect-Tunnel: bis zu ",
@@ -13364,32 +13348,6 @@
     "."
   ],
   "f9048e2ce643daba": "Versuche:",
-  "d43b4cb93152ec22": "Teilen mit",
-  "a3de37a9e34b6692": "Jemand Neues…",
-  "0da38806c68e1f16": "Konnte nicht mit {name} geteilt werden",
-  "d85dfc66abf19ee9": "Kolleg*innen, ohne Link:",
-  "1769c79bc7874e0d": "Eine Antwort kann nur Text enthalten",
-  "0e4bda2d2988268b": "Die Nachricht von {name} wartet nicht mehr",
-  "6287dd07811b8a57": "Entferne die Anhänge, um diese Antwort zu senden.",
-  "464a49aad5d86598": "Antwort konnte nicht gesendet werden",
-  "1b8a86f46f4a4d2f": "Antwort an {name}",
-  "e58c5d7f64cf9542": "{name} antworten",
-  "58796398a662498a": "Antworten",
-  "97e33748c177bbb4": "{name} im Thread antworten",
-  "1128ba70b2c59c51": [
-    "Geantwortet an ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "13c57da4b01e00a2": "{name} sieht es jetzt in der Seitenleiste. Kein Link nötig.",
-  "1afac27d8e35bb95": "Nicht mehr mit {name} geteilt",
-  "4bab0b65fb678f6a": "Mit {name} geteilt",
-  "d94eb3883bdcc496": "Die Kopie friert ein, markiert mit „Vom Host getrennt“.",
-  "c901713eea9b05a6": "Es erscheint jetzt in der Seitenleiste. Kein Link nötig.",
-  "78fe178eaf25d514": "Teilen mit {name} konnte nicht beendet werden",
   "8b47fb7d2c864432": "Deine Verbindung prüfen",
   "6ed1357c34d130ae": "Bestätigen, dass der Dev-Server läuft",
   "8dde65fb15633837": "Im Browser der Umgebung öffnen, der ihr Netzwerk erreicht",
@@ -15780,7 +15738,6 @@
   "f9688fef8cc2ff10": "Client-Bezeichnung (optional)",
   "f65d50129cd76fd7": "Einschränken, was der gekoppelte Client tun darf.",
   "4e3d361728cb9b37": "Nur lesen",
-  "ba7211c5a3839e14": [["access"], " · Gast"],
   "e9b142be5c4b1e9a": "Wähle mindestens eine Berechtigung.",
   "3ac47fc45cfe7327": "Dieser Client kann Zugriff für andere Geräte erstellen oder widerrufen.",
   "d7b3a54919b1e460": "Keine Kopplungslinks oder Client-Sitzungen.",

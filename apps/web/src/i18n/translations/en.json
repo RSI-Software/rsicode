@@ -6161,15 +6161,6 @@
     },
     " and bring the local files git does not track."
   ],
-  "8cc15a6f70507c21": "Shared with you",
-  "3b725f8fc56f81e0": [
-    "Shared by ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "77494a56d6315a2e": "Clone over",
   "1c7a3992dd8e38af": "Copy ignored files",
   "7d4bb884e519b298": "Files are copied after the clone finishes. Folders git ignores whole, like node_modules, are left out.",
@@ -11383,13 +11374,6 @@
     },
     "."
   ],
-  "bc1ebf16b72c9ce5": "Clear dismissed message",
-  "60b68a9c401acc81": "Dismissed by the host",
-  "1e358d7eaaf622b5": "Agent stayed quiet",
-  "f117327416f9e171": "Could not ask the agent",
-  "4f113bb0bc732b3d": "Clear",
-  "0bbf2aafc8237b02": "Sent by the host",
-  "24c8dfc068a42d78": "Messages the host dismissed",
   "3bd17825c03a079e": "Remove from this device",
   "16a86ee8ddca9ea4": [
     "Link a paid T3 Chat account for more T3 Connect tunnels: up to ",
@@ -13018,32 +13002,6 @@
     "."
   ],
   "f9048e2ce643daba": "Try:",
-  "d43b4cb93152ec22": "Share with",
-  "a3de37a9e34b6692": "Someone new…",
-  "0da38806c68e1f16": "Could not share with {name}",
-  "d85dfc66abf19ee9": "Colleagues, no link needed:",
-  "13c57da4b01e00a2": "{name} sees it in their sidebar now. No link needed.",
-  "1769c79bc7874e0d": "Only text goes in a reply",
-  "0e4bda2d2988268b": "{name}'s message is no longer waiting",
-  "6287dd07811b8a57": "Remove the attachments to send this reply.",
-  "464a49aad5d86598": "Could not send the reply",
-  "1b8a86f46f4a4d2f": "Replying to {name}",
-  "e58c5d7f64cf9542": "Reply to {name}",
-  "58796398a662498a": "Reply",
-  "97e33748c177bbb4": "Answer {name} in the thread",
-  "1128ba70b2c59c51": [
-    "Replied to ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "1afac27d8e35bb95": "Stopped sharing with {name}",
-  "4bab0b65fb678f6a": "Shared with {name}",
-  "d94eb3883bdcc496": "Their copy freezes, marked Disconnected from host.",
-  "c901713eea9b05a6": "It shows in their sidebar now. No link needed.",
-  "78fe178eaf25d514": "Could not stop sharing with {name}",
   "8b47fb7d2c864432": "Checking your connection",
   "6ed1357c34d130ae": "Confirming the dev server is running",
   "8dde65fb15633837": "Opening it in the environment’s browser, which reaches its network",
@@ -15533,7 +15491,6 @@
   "f9688fef8cc2ff10": "Client label (optional)",
   "f65d50129cd76fd7": "Limit what the paired client can do.",
   "4e3d361728cb9b37": "Read only",
-  "ba7211c5a3839e14": [["access"], " · Guest"],
   "e9b142be5c4b1e9a": "Select at least one permission.",
   "3ac47fc45cfe7327": "This client can create or revoke access for other devices.",
   "d7b3a54919b1e460": "No pairing links or client sessions.",

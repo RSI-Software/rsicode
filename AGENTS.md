@@ -32,6 +32,8 @@ Rebase targets are **stable or nightly tags**, never an untagged commit; never b
 Upstream edits stay **narrow extension hooks**; `fork:ci` **overrides the upstream restriction** on repo-wide checks.
 Windows keep all-projects available and share Electron, backend, auth, providers, and state.
 
+**Fork copy:** web keys live in `apps/web/src/i18n/fork-translations`; run `vp run fork:i18n --write`, never `i18n:generate` in `apps/web`.
+
 **Mobile:** we ship no mobile build; skip `apps/mobile` in the surface walk.
 Fork server and contract changes must stay usable from the stock upstream app, which simply lacks fork features.
 

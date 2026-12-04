@@ -6234,15 +6234,6 @@
     },
     " och ta med de lokala filer som git inte spårar."
   ],
-  "8cc15a6f70507c21": "Delad med dig",
-  "3b725f8fc56f81e0": [
-    "Delad av ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "77494a56d6315a2e": "Klona via",
   "1c7a3992dd8e38af": "Kopiera ignorerade filer",
   "7d4bb884e519b298": "Filerna kopieras när kloningen är klar. Mappar som git ignorerar helt, som node_modules, utelämnas.",
@@ -11521,13 +11512,6 @@
     },
     " för att avregistrera den där."
   ],
-  "bc1ebf16b72c9ce5": "Rensa avvisat meddelande",
-  "60b68a9c401acc81": "Avvisat av värden",
-  "1e358d7eaaf622b5": "Agenten höll tyst",
-  "f117327416f9e171": "Kunde inte fråga agenten",
-  "4f113bb0bc732b3d": "Rensa",
-  "0bbf2aafc8237b02": "Skickat av värden",
-  "24c8dfc068a42d78": "Meddelanden som värden avvisade",
   "3bd17825c03a079e": "Ta bort från den här enheten",
   "16a86ee8ddca9ea4": [
     "Länka ett betalt T3 Chat-konto för fler T3 Connect-tunnlar: upp till ",
@@ -13169,32 +13153,6 @@
     "."
   ],
   "f9048e2ce643daba": "Prova:",
-  "d43b4cb93152ec22": "Dela med",
-  "a3de37a9e34b6692": "Någon ny…",
-  "0da38806c68e1f16": "Kunde inte dela med {name}",
-  "d85dfc66abf19ee9": "Kollegor, ingen länk behövs:",
-  "13c57da4b01e00a2": "{name} ser den i sidofältet nu. Ingen länk behövs.",
-  "1769c79bc7874e0d": "Ett svar kan bara innehålla text",
-  "0e4bda2d2988268b": "Meddelandet från {name} väntar inte längre",
-  "6287dd07811b8a57": "Ta bort bilagorna för att skicka svaret.",
-  "464a49aad5d86598": "Kunde inte skicka svaret",
-  "1b8a86f46f4a4d2f": "Svarar {name}",
-  "e58c5d7f64cf9542": "Svara {name}",
-  "58796398a662498a": "Svara",
-  "97e33748c177bbb4": "Svara {name} i tråden",
-  "1128ba70b2c59c51": [
-    "Svarade ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "1afac27d8e35bb95": "Slutade dela med {name}",
-  "4bab0b65fb678f6a": "Delad med {name}",
-  "d94eb3883bdcc496": "Deras kopia fryses, markerad Frånkopplad från värden.",
-  "c901713eea9b05a6": "Den syns i deras sidofält nu. Ingen länk behövs.",
-  "78fe178eaf25d514": "Kunde inte sluta dela med {name}",
   "8b47fb7d2c864432": "Kontrollerar anslutningen",
   "6ed1357c34d130ae": "Bekräfta att utvecklingsservern körs",
   "8dde65fb15633837": "Öppna den i miljöns webbläsare, som når dess nätverk",
@@ -15650,7 +15608,6 @@
   "f9688fef8cc2ff10": "Klientetikett (valfritt)",
   "f65d50129cd76fd7": "Begränsa vad den parkopplade klienten kan göra.",
   "4e3d361728cb9b37": "Endast läsning",
-  "ba7211c5a3839e14": [["access"], " · Gäst"],
   "e9b142be5c4b1e9a": "Välj minst en behörighet.",
   "3ac47fc45cfe7327": "Den här klienten kan skapa eller återkalla åtkomst för andra enheter.",
   "d7b3a54919b1e460": "Inga parkopplingslänkar eller klientsessioner.",
