@@ -257,7 +257,6 @@ const project = {
 const forkSettings = {
   defaultThreadEnvMode: "worktree",
   defaultThreadEnvModeFork: "worktrunk",
-  followExternalWorkspaceSymlinks: true,
   projectSettingsOverrides: {
     [project.id]: { defaultThreadEnvMode: "worktree", defaultThreadEnvModeFork: "worktrunk" },
   },
