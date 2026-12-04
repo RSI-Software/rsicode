@@ -235,11 +235,7 @@ https://github.com/user-attachments/assets/6d650a70-073f-4933-a0b5-ac50b5380da7
 
 https://github.com/user-attachments/assets/12339d3e-ba6b-4670-880f-7766472114ad
 
-### Device approval
-
-- **RFC 8628-style** device flow
-- **The host approves** with `t3 auth device approve`
-- **The token never passes** through a person
+### Outside agents
 
 Outside agents use **upstream's `/mcp`**; see the **[guide](docs/fork/user/outside-agents.md)**.
 
