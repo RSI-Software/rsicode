@@ -130,18 +130,15 @@ export const providerSessionProjectId = <E>(
 
 type ThreadProjectRuntime = Pick<
   ProviderAdapterV2SessionRuntime,
-  "providerSession" | "ensureThread" | "resumeThread" | "forkThread" | "rollbackThread"
+  "ensureThread" | "resumeThread" | "forkThread" | "rollbackThread"
 >;
 
-/**
- * `runtime` with each thread call given its app thread's project id. A shared
- * runtime serves threads of many projects, so the id the session opened with
- * cannot stand in for the thread being started, resumed, forked, or reloaded.
- */
-export const withThreadProjects = <R extends ThreadProjectRuntime, E>(
+/** Add the calling thread's project to operations on the freshly decorated runtime. */
+export const attachThreadProjects = <E>(
   projections: ThreadShellProjections<E>,
-  runtime: R,
-): R => {
+  runtime: ThreadProjectRuntime,
+): void => {
+  const { ensureThread, resumeThread, forkThread, rollbackThread } = runtime;
   const projectOf = (threadId: ThreadId | null | undefined) =>
     threadId == null ? Effect.succeed({}) : providerSessionProjectId(projections, threadId);
   const withProject = <T extends { readonly projectId?: ProjectId }>(
@@ -151,26 +148,22 @@ export const withThreadProjects = <R extends ThreadProjectRuntime, E>(
     const { projectId: _projectId, ...rest } = input;
     return { ...rest, ...project };
   };
-  return {
-    ...runtime,
-    get providerSession() {
-      return runtime.providerSession;
-    },
+  Object.assign(runtime, {
     ensureThread: (input) =>
       projectOf(input.threadId).pipe(
-        Effect.flatMap((project) => runtime.ensureThread(withProject(input, project))),
+        Effect.flatMap((project) => ensureThread(withProject(input, project))),
       ),
     resumeThread: (input) =>
       projectOf(input.threadId ?? input.providerThread.appThreadId).pipe(
-        Effect.flatMap((project) => runtime.resumeThread(withProject(input, project))),
+        Effect.flatMap((project) => resumeThread(withProject(input, project))),
       ),
     forkThread: (input) =>
       projectOf(input.targetThreadId).pipe(
-        Effect.flatMap((project) => runtime.forkThread(withProject(input, project))),
+        Effect.flatMap((project) => forkThread(withProject(input, project))),
       ),
     rollbackThread: (input) =>
       projectOf(input.providerThread.appThreadId).pipe(
-        Effect.flatMap((project) => runtime.rollbackThread(withProject(input, project))),
+        Effect.flatMap((project) => rollbackThread(withProject(input, project))),
       ),
-  };
+  } satisfies ThreadProjectRuntime);
 };

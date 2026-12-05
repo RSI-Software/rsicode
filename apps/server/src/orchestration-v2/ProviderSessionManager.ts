@@ -94,8 +94,8 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import { detachedTurnEventsFork } from "./providerSessionDetach.fork.ts"; // fork-hook: upstream-fixes/session-detach-import
 import {
+  attachThreadProjects,
   providerSessionProjectId,
-  withThreadProjects,
 } from "@t3tools/provider-core/server/providerSessionEnvironment.fork"; // fork-hook: upstream-fixes/open-session-project-id-import
 
 const DEFAULT_IDLE_TIMEOUT_MS = 2 * 60 * 1000;
@@ -3882,10 +3882,8 @@ export const layerWithOptions = (
               const eventSubscribers = yield* Ref.make<
                 ReadonlyMap<number, Queue.Queue<ProviderSessionEventSignal, Cause.Done>>
               >(new Map());
-              const exposedRuntime = withThreadProjects(
-                projectionStore,
-                decorateRuntime(runtime, eventSubscribers),
-              ); // fork-hook: upstream-fixes/thread-project-runtime
+              const exposedRuntime = decorateRuntime(runtime, eventSubscribers);
+              attachThreadProjects(projectionStore, exposedRuntime); // fork-hook: upstream-fixes/thread-project-runtime
               const entry: LiveSessionEntry = {
                 attachedThreadIds: new Set([input.threadId]),
                 loadedProviderThreadKeyByThread: new Map(),

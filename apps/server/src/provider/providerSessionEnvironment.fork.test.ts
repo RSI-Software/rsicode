@@ -19,7 +19,7 @@ import {
   withoutProviderSessionIdentity,
   withProviderSessionIdentity,
   withSessionIdentityWhenKnown,
-  withThreadProjects,
+  attachThreadProjects,
 } from "@t3tools/provider-core/server/providerSessionEnvironment.fork";
 
 const threadId = "thread-1" as ThreadId;
@@ -138,7 +138,7 @@ describe("codexThreadIdentityConfig", () => {
   });
 });
 
-describe("withThreadProjects", () => {
+describe("attachThreadProjects", () => {
   type Runtime = Pick<
     ProviderAdapterV2SessionRuntime,
     "providerSession" | "ensureThread" | "resumeThread" | "forkThread" | "rollbackThread"
@@ -163,16 +163,17 @@ describe("withThreadProjects", () => {
     const projections = {
       getThreadShell: (id: ThreadId) => Effect.succeed(id === threadId ? { projectId } : null),
     };
-    return { seen, wrapped: withThreadProjects(projections, runtime) };
+    attachThreadProjects(projections, runtime);
+    return { seen, runtime };
   };
 
   it.effect("gives each thread call its own thread's project", () =>
     Effect.gen(function* () {
-      const { seen, wrapped } = makeRuntime();
-      yield* wrapped.ensureThread({ threadId } as never);
-      yield* wrapped.resumeThread({ providerThread: providerThread(threadId) } as never);
-      yield* wrapped.forkThread({ targetThreadId: threadId } as never);
-      yield* wrapped.rollbackThread({ providerThread: providerThread(threadId) } as never);
+      const { seen, runtime } = makeRuntime();
+      yield* runtime.ensureThread({ threadId } as never);
+      yield* runtime.resumeThread({ providerThread: providerThread(threadId) } as never);
+      yield* runtime.forkThread({ targetThreadId: threadId } as never);
+      yield* runtime.rollbackThread({ providerThread: providerThread(threadId) } as never);
       expect(seen).toEqual([
         { call: "ensure", projectId },
         { call: "resume", projectId },
@@ -184,11 +185,11 @@ describe("withThreadProjects", () => {
 
   it.effect("passes no project for an unknown thread or one without an app thread", () =>
     Effect.gen(function* () {
-      const { seen, wrapped } = makeRuntime();
-      yield* wrapped.ensureThread({ threadId: otherThreadId, projectId } as never);
-      yield* wrapped.resumeThread({ providerThread: providerThread(null), projectId } as never);
-      yield* wrapped.forkThread({ targetThreadId: otherThreadId, projectId } as never);
-      yield* wrapped.rollbackThread({
+      const { seen, runtime } = makeRuntime();
+      yield* runtime.ensureThread({ threadId: otherThreadId, projectId } as never);
+      yield* runtime.resumeThread({ providerThread: providerThread(null), projectId } as never);
+      yield* runtime.forkThread({ targetThreadId: otherThreadId, projectId } as never);
+      yield* runtime.rollbackThread({
         providerThread: providerThread(otherThreadId),
         projectId,
       } as never);
