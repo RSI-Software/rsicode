@@ -944,10 +944,10 @@ const make = Effect.gen(function* () {
         }
         const issued = yield* sql<{ readonly session_id: string }>`SELECT session_id
           FROM fork_colleague_grants WHERE environment_id = ${held.environment_id}`.pipe(context);
-        const live = new Set<string>(sessions.map((session) => session.sessionId));
         if (
           issued.some(
-            (grant) => grant.session_id !== held.grant_session_id && live.has(grant.session_id),
+            (grant) =>
+              grant.session_id !== held.grant_session_id && subjectOf.has(grant.session_id),
           )
         ) {
           return;
