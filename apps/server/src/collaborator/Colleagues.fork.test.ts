@@ -1997,18 +1997,18 @@ const peerLink = (from: Server, to: Server, access: AuthMcpClientAccess = "full-
 };
 const markMine = (on: Server, other: Server) =>
   on.personSync.markMine({ environmentId: other.environmentId, mine: true });
-/** `on` marks `other` as mine again, which asks for a sync, and waits for a pass started after. */
+/**
+ * `on` marks `other` as mine again, which asks for a sync, and waits for a pass started after the
+ * test's last step to end. The mark's wake always starts one, so this never hangs.
+ */
 const resync = (on: Server, other: Server) =>
-  markMine(on, other).pipe(
-    Effect.andThen(
-      Effect.suspend(() => {
-        const after = on.syncPasses.started;
-        return Queue.take(on.syncPasses.ended).pipe(
-          Effect.repeat({ until: (pass) => pass > after }),
-        );
-      }),
-    ),
-  );
+  Effect.suspend(() => {
+    const before = on.syncPasses.started;
+    const ended = Queue.take(on.syncPasses.ended).pipe(
+      Effect.repeat({ until: (pass) => pass > before }),
+    );
+    return Effect.andThen(markMine(on, other), ended);
+  });
 const environmentsOf = (server: Server) =>
   server.colleagues.list.pipe(
     Effect.map((list) => list.map((colleague) => [colleague.subject, colleague.environmentId])),
