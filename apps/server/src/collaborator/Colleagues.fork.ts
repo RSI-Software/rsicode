@@ -514,7 +514,7 @@ const make = Effect.gen(function* () {
   // Who is saved, re-emitted only when that changes, never on a name or address edit.
   const savedSubjects = SubscriptionRef.changes(ref).pipe(
     Stream.map((rows): ReadonlySet<string> => new Set(rows.map((row) => row.subject))),
-    Stream.changesWith((a, b) => a.size === b.size && [...a].every((subject) => b.has(subject))),
+    Stream.changes,
   );
   const threadShares: ColleaguesFork["Service"]["threadShares"] = (threadId, viewer) =>
     shares.threadShares(threadId, viewer, savedSubjects);
