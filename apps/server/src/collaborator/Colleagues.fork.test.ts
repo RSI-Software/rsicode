@@ -2184,19 +2184,19 @@ it.effect("syncs asked during one run merge into one more; only a change asks a 
       yield* Deferred.succeed(release, undefined);
 
       // Once the merged sync reaches the host, a pull back alone runs after it and asks for none.
-      yield* SubscriptionRef.changes(host.syncsAsked).pipe(
-        Stream.filter((log) => log.length >= 2),
-        Stream.runHead,
-      );
+      const reached = (count: number) =>
+        SubscriptionRef.changes(host.syncsAsked).pipe(
+          Stream.filter((log) => log.length >= count),
+          Stream.runHead,
+        );
+      yield* reached(2);
       yield* pullBack;
-      const asked = yield* SubscriptionRef.changes(host.syncsAsked).pipe(
-        Stream.filter((log) => log.some((input) => !input.pullBack)),
-        Stream.runHead,
-        Effect.map(Option.getOrThrow),
-      );
+      yield* reached(3);
+      // A last sync waits for the worker to drain, so nothing in the log can still be coming.
+      yield* laptop.personSync.syncNow;
       assert.deepStrictEqual(
-        asked.map((input) => input.pullBack),
-        [true, true, false],
+        (yield* SubscriptionRef.get(host.syncsAsked)).map((input) => input.pullBack),
+        [true, true, false, true],
       );
     }),
   ),
