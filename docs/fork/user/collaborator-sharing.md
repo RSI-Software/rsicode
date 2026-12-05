@@ -146,9 +146,10 @@ If they stop sharing first, it reads **Not sent: no longer shared**, with **Copy
 
 ## Stop sharing
 
-Open **Share with collaborator** on the thread, then **Stop sharing** beside their name.
+Choose **Stop sharing** beside their name, under **Collaborators** in the thread details or in **Share with collaborator**.
 For a saved colleague, **pick their checked name** under **Share with** again.
-Their waiting messages are dropped, and their copy **freezes**, marked **Disconnected from host**.
+This ends only the **direct share**: in a **team project**, they keep access through the project.
+Their waiting messages are dropped. Outside a team project, their copy **freezes**, marked **Disconnected from host**.
 That copy stays **only where they opened the thread before**; any other device or browser shows **No copy on this device**.
 Sharing again brings it back to live, at their **first** access: Can send, or Needs approval for a link guest.
 
