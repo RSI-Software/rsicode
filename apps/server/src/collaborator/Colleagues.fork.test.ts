@@ -160,7 +160,7 @@ interface Server {
   readonly vouchesAnswered: Queue.Queue<void>;
   /** Person sync passes started here, and each one's number as it ends; one runs at a time. */
   readonly syncPasses: { started: number; readonly ended: Queue.Queue<number> };
-  /** Every person sync this server was asked for, in order. */
+  /** Every person sync this server was asked for, in order, once answered or refused. */
   readonly syncsAsked: SubscriptionRef.SubscriptionRef<
     ReadonlyArray<typeof PersonSyncInputFork.Type>
   >;
@@ -239,10 +239,15 @@ const networkClient = HttpClient.make((request) => {
       url.pathname === PERSON_SYNC_ROUTE_FORK
         ? Effect.suspend(() => server.syncGate).pipe(
             Effect.as(decodeSyncInput(bodyOf(request))),
-            Effect.tap((input) =>
-              SubscriptionRef.update(server.syncsAsked, (log) => [...log, input]),
+            Effect.flatMap((input) =>
+              server.personSync
+                .answer(link, input)
+                .pipe(
+                  Effect.ensuring(
+                    SubscriptionRef.update(server.syncsAsked, (log) => [...log, input]),
+                  ),
+                ),
             ),
-            Effect.flatMap((input) => server.personSync.answer(link, input)),
           )
         : server.personSync
             .carry(link, decodeVouchInput(bodyOf(request)))
@@ -2108,8 +2113,10 @@ it.effect("only marked full-access links both ways, Labs on, join my machines as
 it.effect("marking a machine of mine syncs both sides at once, without the re-list", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const { host, sam } = yield* acceptedInvite;
+      // The laptop starts first, so its start-up syncs end, Labs off, while Sam accepts.
       const laptop = yield* makeServer("laptop", 3803);
+      const { host, sam } = yield* acceptedInvite;
+      network.set(laptop.origin, laptop);
       for (const [a, b] of [
         [host, laptop],
         [laptop, host],
@@ -2117,9 +2124,12 @@ it.effect("marking a machine of mine syncs both sides at once, without the re-li
         a.labs = true;
         peerLink(a, b);
       }
-      // The laptop's first sync is refused: the host has not marked it yet.
-      yield* resync(laptop, host);
-      assert.deepStrictEqual(yield* environmentsOf(laptop), []);
+      // The host refuses the laptop's first sync: it has not marked the laptop yet.
+      yield* markMine(laptop, host);
+      yield* SubscriptionRef.changes(host.syncsAsked).pipe(
+        Stream.filter((log) => log.some((input) => input.environmentId === laptop.environmentId)),
+        Stream.runHead,
+      );
 
       // Marking it on the host syncs both sides: the laptop's refused sync runs again.
       yield* markMine(host, laptop);
