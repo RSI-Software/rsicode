@@ -8,10 +8,12 @@ import {
   COLLEAGUE_NAME_ROUTE_FORK,
   COLLEAGUE_PAIR_CLIENT_ROUTE_FORK,
   COLLEAGUE_PROBE_ROUTE_FORK,
+  COLLEAGUE_REFUSED_HEADER_FORK,
   COLLEAGUE_THREAD_ROUTE_FORK,
   ColleagueAddMachineInputFork,
   ColleagueGrantFork,
   ColleagueNotInvitedErrorFork,
+  ColleagueProbeInputFork,
   COLLEAGUE_THREADS_ROUTE_FORK,
   type ColleagueErrorFork,
   ColleagueNameFork,
@@ -88,6 +90,10 @@ const route = <A>(
     session: EnvironmentAuth.AuthenticatedSession,
     request: HttpServerRequest.HttpServerRequest,
   ) => Effect.Effect<A, RouteErrorFork>,
+  refused?: (
+    colleagues: Colleagues.ColleaguesFork["Service"],
+    request: HttpServerRequest.HttpServerRequest,
+  ) => Effect.Effect<Record<string, string>>,
 ) =>
   HttpRouter.add(
     "POST",
@@ -96,7 +102,12 @@ const route = <A>(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const colleagues = yield* Colleagues.ColleaguesFork;
       const session = yield* authenticate(request);
-      if (Result.isFailure(session)) return session.failure;
+      if (Result.isFailure(session)) {
+        const { failure } = session;
+        return failure.status !== 401 || refused === undefined
+          ? failure
+          : HttpServerResponse.setHeaders(failure, yield* refused(colleagues, request));
+      }
       return yield* answer(colleagues, session.success, request).pipe(
         Effect.map((body) => json(body ?? {})),
         Effect.catch(colleagueFailure),
@@ -195,7 +206,20 @@ export const routeLayerFork = Layer.mergeAll(
   route(COLLEAGUE_PAIR_CLIENT_ROUTE_FORK, (colleagues, session) =>
     colleagues.issueClientPairing(session),
   ),
-  route(COLLEAGUE_PROBE_ROUTE_FORK, (colleagues, session) => colleagues.probe(session)),
+  // A refused probe says whether this server's user removed the machine it names.
+  route(
+    COLLEAGUE_PROBE_ROUTE_FORK,
+    (colleagues, session) => colleagues.probe(session),
+    (colleagues, request) =>
+      request.json.pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(ColleagueProbeInputFork)),
+        Effect.flatMap(({ environmentId }) => colleagues.removedHere(environmentId)),
+        Effect.orElseSucceed(() => false),
+        Effect.map((removed): Record<string, string> =>
+          removed ? { [COLLEAGUE_REFUSED_HEADER_FORK]: "removed" } : {},
+        ),
+      ),
+  ),
   route(COLLEAGUE_ADD_MACHINE_ROUTE_FORK, (colleagues, session, request) =>
     request.json.pipe(
       Effect.flatMap(Schema.decodeUnknownEffect(ColleagueAddMachineInputFork)),

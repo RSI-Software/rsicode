@@ -15,6 +15,7 @@ import {
   COLLEAGUE_NAME_ROUTE_FORK,
   COLLEAGUE_PAIR_CLIENT_ROUTE_FORK,
   COLLEAGUE_PROBE_ROUTE_FORK,
+  COLLEAGUE_REFUSED_HEADER_FORK,
   COLLEAGUE_THREAD_ROUTE_FORK,
   ColleagueAddMachineInputFork,
   type AuthMcpClientAccess,
@@ -201,6 +202,10 @@ const calls: Array<string> = [];
 /** Origins whose thread-read route answers no reason: an empty 404, or a body cut off. */
 const threadReadsMissing = new Map<string, () => Response>();
 const routeMissing = () => new Response(null, { status: 404 });
+/** Origins behind a proxy that denies every colleague call, probe too, with this bare status. */
+const proxyRefuses = new Map<string, number>();
+/** Origins on a server from before the removal marker: its 401 carries none. */
+const olderServers = new Set<string>();
 const bodyCutOff = () =>
   new Response(new ReadableStream({ start: (stream) => stream.error(new Error("reset")) }), {
     status: 404,
@@ -226,6 +231,8 @@ const networkClient = HttpClient.make((request) => {
   if (url.pathname === "/.well-known/t3/environment") {
     return json(request, Response.json({ environmentId: server.environmentId }));
   }
+  const denied = proxyRefuses.get(url.origin);
+  if (denied !== undefined) return json(request, new Response(null, { status: denied }));
   const token = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
   const link = server.linkSessions.get(token);
   if (url.pathname === PERSON_SYNC_ROUTE_FORK || url.pathname === PERSON_VOUCH_ROUTE_FORK) {
@@ -257,7 +264,26 @@ const networkClient = HttpClient.make((request) => {
     );
   }
   const session = server.sessions.get(token);
-  if (session === undefined) return json(request, new Response(null, { status: 401 }));
+  if (session === undefined) {
+    const named: string | undefined = bodyOf(request).environmentId;
+    const removed =
+      url.pathname === COLLEAGUE_PROBE_ROUTE_FORK &&
+      named !== undefined &&
+      !olderServers.has(url.origin)
+        ? server.colleagues.removedHere(named)
+        : Effect.succeed(false);
+    return removed.pipe(
+      Effect.orElseSucceed(() => false),
+      Effect.map(
+        (yes) =>
+          new Response(null, {
+            status: 401,
+            headers: yes ? { [COLLEAGUE_REFUSED_HEADER_FORK]: "removed" } : {},
+          }),
+      ),
+      Effect.flatMap((response) => json(request, response)),
+    );
+  }
   // Their read route refuses with a reason; this harness shares no thread to read.
   if (url.pathname === COLLEAGUE_THREAD_ROUTE_FORK) {
     const answer = threadReadsMissing.get(url.origin);
@@ -596,6 +622,7 @@ const accept = Effect.fn("accept")(function* (
 
 const servers = Effect.gen(function* () {
   network.clear();
+  olderServers.clear();
   calls.length = 0;
   unanswered = yield* Queue.unbounded<string>();
   const host = yield* makeServer("host", 3801);
@@ -973,14 +1000,17 @@ it.effect("a name and GitHub login reach each side, even one missed offline", ()
   ),
 );
 
-it.effect("an unreachable colleague is still removed here, and says so", () =>
+it.effect("an unreachable colleague stays saved, is still removed here, and says so", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam } = yield* acceptedInvite;
       network.delete(sam.origin);
 
+      // Sam's machine may only be off: neither a failed call nor a probe drops it.
       const pairing = yield* Effect.flip(host.colleagues.pairClient({ subject: "colleague:sam" }));
       assert.strictEqual(pairing._tag, "ColleagueRemoteErrorFork");
+      yield* TestClock.adjust("5 minutes");
+      assert.lengthOf(yield* host.colleagues.list, 1);
       assert.deepStrictEqual(yield* host.colleagues.remove("colleague:sam"), { endedThere: false });
       assert.deepStrictEqual(yield* host.colleagues.list, []);
       assert.notInclude(subjectsOf(host), "colleague:sam");
@@ -1007,8 +1037,23 @@ it.effect("an agent reads a colleague it names, refused plainly where their serv
       // A 404 whose reason never arrived is their server failing, not refusing.
       threadReadsMissing.set(host.origin, bodyCutOff);
       const cutOff = yield* Effect.flip(sam.colleagues.threadOf({ colleague: "jo", threadId }));
-      threadReadsMissing.delete(host.origin);
       assert.strictEqual(cutOff._tag, "ColleagueSilentErrorFork");
+      // A refused call drops nothing while the probe there still passes.
+      threadReadsMissing.set(host.origin, () => new Response(null, { status: 401 }));
+      const refusedCall = yield* Effect.flip(
+        sam.colleagues.threadOf({ colleague: "jo", threadId }),
+      );
+      threadReadsMissing.delete(host.origin);
+      assert.strictEqual(refusedCall._tag, "ColleagueRevokedErrorFork");
+      assert.lengthOf(yield* sam.colleagues.list, 1);
+      // Nor does a proxy before their server that denies the probe too: only their server refuses.
+      for (const status of [401, 403]) {
+        proxyRefuses.set(host.origin, status);
+        const proxied = yield* Effect.flip(sam.colleagues.threadOf({ colleague: "jo", threadId }));
+        proxyRefuses.delete(host.origin);
+        assert.strictEqual(proxied._tag, "ColleagueRevokedErrorFork");
+        assert.lengthOf(yield* sam.colleagues.list, 1);
+      }
       // Where the user may not read, their agent may not send: nothing waits to go.
       yield* Effect.flip(
         sam.colleagues.queueFromAgent({ colleague: "jo", threadId, text: "hello" }),
@@ -1029,29 +1074,34 @@ it.effect("an agent reads a colleague it names, refused plainly where their serv
       });
       kim.sessions.set("sam-app", { sessionId: "sam-app", subject: "colleague:sam" });
       yield* accept(kim, sam, inviteOf(kimLink.pairingUrl));
-      host.sessions.clear();
+      yield* host.revoke(yield* grantIdOf(host, sam.environmentId));
+      yield* listsMachines(host, 0);
+      // Nor while its address answers as another machine.
+      network.set(host.origin, { ...host, environmentId: EnvironmentId.make("env-elsewhere") });
+      yield* Effect.flip(sam.colleagues.threadOf({ colleague: "Jo", threadId }));
+      assert.lengthOf(yield* sam.colleagues.list, 2);
+      network.set(host.origin, host);
       calls.length = 0;
       const revoked = yield* Effect.flip(sam.colleagues.threadOf({ colleague: "Jo", threadId }));
       assert.strictEqual(revoked._tag, "ColleagueRevokedErrorFork");
       assert.sameMembers(
-        calls.map((call) => call.split(" ")[0]),
+        calls
+          .filter((call) => call.endsWith(COLLEAGUE_THREAD_ROUTE_FORK))
+          .map((call) => call.split(" ")[0]),
         [host.origin, kim.origin],
       );
 
-      // A 401 is only an error: the host's machine and its grant here stay.
-      assert.sameMembers(
+      // The refusing machine goes here, grant and all; the other Jo stays.
+      assert.deepStrictEqual(
         (yield* sam.colleagues.list).map(({ environmentId }) => environmentId),
-        [host.environmentId, kim.environmentId],
+        [kim.environmentId],
       );
-      assert.include(subjectsOf(sam), "colleague:jo");
+      assert.notInclude(subjectsOf(sam), "colleague:jo");
       network.delete(kim.origin);
       const { colleagues } = yield* sam.colleagues.threadsOf({});
       assert.deepStrictEqual(
         colleagues.map(({ name, threads, error }) => [name, threads, error !== undefined]),
-        [
-          ["Jo", undefined, true],
-          ["Jo", undefined, true],
-        ],
+        [["Jo", undefined, true]],
       );
     }),
   ),
@@ -1074,20 +1124,10 @@ it.effect("a colleague removed mid re-accept saves again under a fresh subject",
   ),
 );
 
-it.effect("a remote 401 never drops a machine; only its grant here going does", () =>
+it.effect("the saving app's session going keeps a machine; its grant here going drops it", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam } = yield* acceptedInvite;
-      // Sam's server refuses the host's grant, as an older one does on a fault too.
-      const [token, grant] = [...sam.sessions].find(
-        ([, { subject }]) => subject === "colleague:jo",
-      )!;
-      sam.sessions.delete(token);
-      const refused = yield* Effect.flip(host.colleagues.pairClient({ subject: samApp.subject }));
-      assert.strictEqual(refused._tag, "ColleagueRevokedErrorFork");
-      sam.sessions.set(token, grant);
-      yield* host.colleagues.pairClient({ subject: samApp.subject });
-
       // The app session that saved Sam is the person's, not the machine's credential.
       yield* host.revoke("sam-app");
       yield* host.colleagues.pairClient({ subject: samApp.subject });
@@ -1416,6 +1456,10 @@ it.effect("accepting again replaces each side's grant instead of adding one", ()
         name: "Jo",
       });
       const hostGrant = yield* host.colleagues.save(samApp, { grant: samGrant, invite });
+      // The host's save replaced the grant Sam calls with; until connect, step 1's grant holds the row.
+      const refused = yield* Effect.flip(sam.colleagues.pairClient({ subject: samGrant.subject }));
+      assert.strictEqual(refused._tag, "ColleagueRevokedErrorFork");
+      assert.lengthOf(yield* sam.colleagues.list, 1);
       // The last step needs step 1's live grant, under step 1's subject.
       const connect = (grantId?: string, grant = hostGrant) =>
         sam.colleagues.connect({
@@ -1972,6 +2016,61 @@ it.effect("a machine removed at a colleague never comes back through my other ma
   ),
 );
 
+it.effect(
+  "a join under way, or one whose answer was lost, keeps the colleague; a retry joins",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { host, sam } = yield* acceptedInvite;
+        const laptop = yield* makeServer("laptop", 3803);
+        // The laptop saved Sam on its own, as a second "Jo" there, under a label the join replaces.
+        laptop.sessions.set("guest-sam", { sessionId: "guest-sam", subject: samApp.subject });
+        const { pairingUrl } = yield* laptop.shares.inviteColleague({ name: "Sam" });
+        const { subject } = laptop.links.at(-1)!;
+        assert.notStrictEqual(subject, samApp.subject);
+        laptop.sessions.set("sam-app", { sessionId: "sam-app", subject });
+        yield* accept(laptop, sam, inviteOf(pairingUrl), { ...samApp, subject });
+        yield* laptop.revoke("guest-sam");
+
+        // Sam saved the host's vouch, revoking the laptop's old grant there; the laptop has yet to store.
+        const [saved, release] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+        const peers = yield* host.colleagues.machines;
+        const joining = yield* Effect.forkChild(
+          laptop.colleagues.join(
+            peers[0]!,
+            peers,
+            (grant) =>
+              host.colleagues.vouch(sam.environmentId, grant).pipe(
+                Effect.tap(() => Deferred.succeed(saved, undefined)),
+                Effect.tap(() => Deferred.await(release)),
+                Effect.andThen(Effect.fail("answer lost" as const)),
+              ),
+            undefined,
+          ),
+        );
+        yield* Deferred.await(saved);
+        yield* TestClock.adjust("5 minutes");
+        assert.lengthOf(yield* laptop.colleagues.list, 1);
+        // Its answer is lost: the laptop revokes the grant it sent, and Sam's probe there, refused
+        // plainly, keeps the row it saved.
+        yield* Deferred.succeed(release, undefined);
+        assert.strictEqual(yield* Effect.flip(Fiber.join(joining)), "answer lost");
+        yield* TestClock.adjust("5 minutes");
+        assert.sameDeepMembers(
+          (yield* environmentsOf(sam)).map(([, environmentId]) => environmentId),
+          [host.environmentId, laptop.environmentId],
+        );
+        assert.lengthOf(yield* laptop.colleagues.list, 1);
+
+        yield* joinThroughHost(host, laptop);
+        assert.deepStrictEqual(yield* environmentsOf(laptop), [
+          [samApp.subject, sam.environmentId],
+        ]);
+        yield* laptop.colleagues.pairClient({ subject: samApp.subject });
+      }),
+    ),
+);
+
 /** `from` links to `to` at `access`, as Settings → Linked environments does on `from`. */
 const peerLink = (from: Server, to: Server, access: AuthMcpClientAccess = "full-access") => {
   const token = `link-${from.environmentId}-${to.environmentId}`;
@@ -2260,26 +2359,112 @@ it.effect("a colleague invited again on one machine of mine reaches the others a
   ),
 );
 
-it.effect("a colleague who removed me while one machine was off reaches it again by invite", () =>
+/**
+ * The laptop joins through the host, and `during` runs while Sam probes the laptop's grant, between
+ * the vouch's checks and its commit. Returns the join's failure.
+ */
+const vouchWhile = <E>(host: Server, laptop: Server, during: Effect.Effect<void, E>) =>
+  Effect.gen(function* () {
+    const [reached, release] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+    const { colleagues } = laptop;
+    laptop.colleagues = {
+      ...colleagues,
+      probe: (caller) =>
+        Deferred.succeed(reached, undefined).pipe(
+          Effect.andThen(Deferred.await(release)),
+          Effect.andThen(colleagues.probe(caller)),
+        ),
+    };
+    const joining = yield* Effect.forkChild(joinThroughHost(host, laptop));
+    yield* Deferred.await(reached);
+    yield* during;
+    yield* Deferred.succeed(release, undefined);
+    return yield* Effect.flip(Fiber.join(joining));
+  });
+
+it.effect("a vouch whose voucher goes while its machine is probed saves nothing", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam } = yield* acceptedInvite;
       const laptop = yield* makeServer("laptop", 3803);
-      for (const [a, b] of [
-        [host, laptop],
-        [laptop, host],
-      ] as const) {
-        a.labs = true;
-        peerLink(a, b);
-        yield* markMine(a, b);
-      }
-      yield* holds(sam, host, laptop);
+      const voucher = yield* grantIdOf(sam, host.environmentId);
+      yield* vouchWhile(host, laptop, Effect.andThen(sam.revoke(voucher), listsMachines(sam, 0)));
+      assert.deepStrictEqual(yield* sam.colleagues.list, []);
+    }),
+  ),
+);
+
+it.effect("a vouch commit reads a revoke its sweep has not yet, and refuses the machine", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const laptop = yield* makeServer("laptop", 3803);
+      // The laptop saved Sam on its own, under a label the join through the host replaces.
+      const { pairingUrl } = yield* laptop.shares.inviteColleague({ name: "Sam" });
+      const { subject } = laptop.links.at(-1)!;
+      laptop.sessions.set("sam-app", { sessionId: "sam-app", subject });
+      yield* accept(laptop, sam, inviteOf(pairingUrl), { ...samApp, subject });
+      // Sam revokes the laptop while the host's vouch for it is probed, before any sweep reads it.
+      const target = yield* grantIdOf(sam, laptop.environmentId);
+      yield* vouchWhile(
+        host,
+        laptop,
+        Effect.sync(() => {
+          for (const [token, session] of sam.sessions) {
+            if (session.sessionId === target) sam.sessions.delete(token);
+          }
+        }),
+      );
+      assert.deepStrictEqual(yield* environmentsOf(sam), [["colleague:jo", host.environmentId]]);
+      assert.isTrue(yield* sam.colleagues.removedHere(laptop.environmentId));
+    }),
+  ),
+);
+
+it.effect("a machine a colleague revoked drops them for good; my other machine keeps them", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam, invite } = yield* acceptedInvite;
+      const laptop = yield* makeServer("laptop", 3803);
+      yield* joinThroughHost(host, laptop);
+      // The host saves again at Sam, after the laptop and before the revoke.
+      yield* TestClock.adjust("1 minute");
+      yield* accept(host, sam, invite);
+      yield* TestClock.adjust("1 minute");
+
+      yield* sam.revoke(yield* grantIdOf(sam, laptop.environmentId));
+      yield* listsMachines(sam, 1);
+
+      // Its next call there is refused as removed, so it drops Sam; the host's vouch, from a save
+      // newer than the laptop's but older than the revoke, never carries it back.
+      const refused = yield* Effect.flip(laptop.colleagues.pairClient({ subject: samApp.subject }));
+      assert.strictEqual(refused._tag, "ColleagueRevokedErrorFork");
+      assert.deepStrictEqual(yield* laptop.colleagues.list, []);
+      yield* Effect.flip(joinThroughHost(host, laptop));
+      assert.deepStrictEqual(yield* laptop.colleagues.list, []);
+      assert.deepStrictEqual(yield* environmentsOf(sam), [["colleague:jo", host.environmentId]]);
+      assert.deepStrictEqual(yield* environmentsOf(host), [["colleague:sam", sam.environmentId]]);
+    }),
+  ),
+);
+
+const removedWhileOff = (older: boolean) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const laptop = yield* makeServer("laptop", 3803);
+      yield* joinThroughHost(host, laptop);
+      assert.lengthOf(yield* sam.colleagues.list, 2);
 
       // Sam removes me while the laptop is off; the laptop keeps its grant there.
+      if (older) olderServers.add(sam.origin);
       network.delete(laptop.origin);
       yield* sam.colleagues.remove("colleague:jo");
+      // Back on, the laptop's next probe there hears it was removed, so it drops Sam too; an older
+      // server's unmarked refusal leaves the row, which the rejoin below still replaces.
       network.set(laptop.origin, laptop);
-      assert.lengthOf(yield* laptop.colleagues.list, 1);
+      yield* TestClock.adjust("5 minutes");
+      assert.lengthOf(yield* laptop.colleagues.list, older ? 1 : 0);
 
       // Sam invites the host again, under a fresh label there.
       yield* TestClock.adjust("1 minute");
@@ -2301,8 +2486,7 @@ it.effect("a colleague who removed me while one machine was off reaches it again
         grantId: grant.grantId,
       });
 
-      yield* markMine(laptop, host);
-      yield* holds(sam, host, laptop);
+      yield* joinThroughHost(host, laptop);
       assert.sameDeepMembers(yield* environmentsOf(sam), [
         [subject, host.environmentId],
         [subject, laptop.environmentId],
@@ -2311,7 +2495,40 @@ it.effect("a colleague who removed me while one machine was off reaches it again
       const pairing = yield* laptop.colleagues.pairClient({ subject: atSam!.subject });
       assert.strictEqual(pairing.environmentId, sam.environmentId);
     }),
+  );
+
+it.effect("a removal cleared between the drop's two probes keeps the row", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      network.delete(host.origin);
+      yield* sam.colleagues.remove("colleague:jo");
+      network.set(host.origin, host);
+      // Sam's record of the host goes once its first probe has read it, as a newer save clears it.
+      const { colleagues } = sam;
+      sam.colleagues = {
+        ...colleagues,
+        removedHere: (environmentId) =>
+          colleagues.removedHere(environmentId).pipe(
+            Effect.tap(() =>
+              environmentId === host.environmentId
+                ? sam.sql`DELETE FROM fork_colleague_removed_machines
+                    WHERE environment_id = ${environmentId}`.pipe(Effect.orDie)
+                : Effect.void,
+            ),
+          ),
+      };
+      yield* TestClock.adjust("5 minutes");
+      assert.lengthOf(yield* host.colleagues.list, 1);
+    }),
   ),
+);
+
+it.effect("a colleague who removed me while one machine was off reaches it again by invite", () =>
+  removedWhileOff(false),
+);
+it.effect("the same holds for a colleague whose older server marks no refusal", () =>
+  removedWhileOff(true),
 );
 
 it.effect("a colleague who saved two machines of mine apart ends with one me once they vouch", () =>
