@@ -925,7 +925,11 @@ export const ColleagueMachineFork = Schema.Struct({
 });
 export type ColleagueMachineFork = typeof ColleagueMachineFork.Type;
 
-export const PersonSyncInputFork = Schema.Struct({ environmentId: EnvironmentId });
+export const PersonSyncInputFork = Schema.Struct({
+  environmentId: EnvironmentId,
+  /** Asks the answering machine to pull from the caller once, so both sides sync at once. */
+  pullBack: Schema.optional(Schema.Boolean),
+});
 export const PersonSyncAnswerFork = Schema.Struct({
   environmentId: EnvironmentId,
   person: Schema.String,

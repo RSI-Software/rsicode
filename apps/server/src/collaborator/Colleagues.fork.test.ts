@@ -52,6 +52,7 @@ import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import { HttpClient, HttpClientResponse } from "effect/http";
@@ -134,6 +135,8 @@ interface Server {
   readonly secrets: Map<string, Uint8Array>;
   /** Runs before each pairing code is recorded; a test holds it to interleave another call. */
   pairingGate: Effect.Effect<void>;
+  /** Runs before each person sync this server answers. */
+  syncGate: Effect.Effect<void>;
   /**
    * Runs before each secret write or removal; a test holds it to stop a save just before it
    * commits, or breaks a drop between its delete and its reload.
@@ -153,6 +156,12 @@ interface Server {
   readonly linkGitHub: (login: string) => Effect.Effect<void>;
   /** Takes one per colleague's name this server has heard and answered. */
   readonly heardNames: Queue.Queue<void>;
+  /** Takes one per vouched machine this server has answered, kept or refused. */
+  readonly vouchesAnswered: Queue.Queue<void>;
+  /** Every person sync this server was asked for, in order, once answered or refused. */
+  readonly syncsAsked: SubscriptionRef.SubscriptionRef<
+    ReadonlyArray<typeof PersonSyncInputFork.Type>
+  >;
   /** The service answering this server's routes; a test swaps in a restarted one. */
   colleagues: Colleagues.ColleaguesFork["Service"];
   readonly shares: CollaboratorShares.CollaboratorSharesFork["Service"];
@@ -226,7 +235,18 @@ const networkClient = HttpClient.make((request) => {
       PersonSync.PersonSyncRefusedErrorFork | ColleagueErrorFork
     > =
       url.pathname === PERSON_SYNC_ROUTE_FORK
-        ? server.personSync.answer(link, decodeSyncInput(bodyOf(request)))
+        ? Effect.suspend(() => server.syncGate).pipe(
+            Effect.as(decodeSyncInput(bodyOf(request))),
+            Effect.flatMap((input) =>
+              server.personSync
+                .answer(link, input)
+                .pipe(
+                  Effect.ensuring(
+                    SubscriptionRef.update(server.syncsAsked, (log) => [...log, input]),
+                  ),
+                ),
+            ),
+          )
         : server.personSync
             .carry(link, decodeVouchInput(bodyOf(request)))
             .pipe(Effect.map(encodeGrant));
@@ -267,7 +287,10 @@ const networkClient = HttpClient.make((request) => {
                     { ...session, scopes: session.scopes ?? COLLABORATOR_SCOPES },
                     decodeAddMachine(bodyOf(request)),
                   )
-                  .pipe(Effect.map(encodeGrant))
+                  .pipe(
+                    Effect.map(encodeGrant),
+                    Effect.ensuring(Queue.offer(server.vouchesAnswered, undefined)),
+                  )
               : Effect.undefined;
   return answer.pipe(
     Effect.map((body) =>
@@ -481,6 +504,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     links,
     secrets,
     pairingGate: Effect.void,
+    syncGate: Effect.void,
     secretGate: Effect.void,
     revokeGate: Effect.void,
     listGate,
@@ -493,6 +517,8 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     goBy: (name) => Ref.set(displayName, name).pipe(Effect.andThen(publishSettings)),
     linkGitHub: (login) => Ref.set(githubLogin, login).pipe(Effect.andThen(publishSettings)),
     heardNames: yield* Queue.unbounded<void>(),
+    vouchesAnswered: yield* Queue.unbounded<void>(),
+    syncsAsked: yield* SubscriptionRef.make<ReadonlyArray<typeof PersonSyncInputFork.Type>>([]),
     colleagues: Context.get(context, Colleagues.ColleaguesFork),
     personSync: Context.get(personContext, PersonSync.PersonSyncFork),
     get labs() {
@@ -1959,6 +1985,32 @@ const peerLink = (from: Server, to: Server, access: AuthMcpClientAccess = "full-
 };
 const markMine = (on: Server, other: Server) =>
   on.personSync.markMine({ environmentId: other.environmentId, mine: true });
+/**
+ * `on` marks `other` as mine, and waits until `other` answered a sync `on` started after the mark.
+ * The first answer may be from a sync already running, so it marks again after it: syncs run one at
+ * a time, so the next answer is from one that started after the first mark.
+ */
+const resync = (on: Server, other: Server) => {
+  const fromOn = (log: ReadonlyArray<typeof PersonSyncInputFork.Type>) =>
+    log.filter((input) => input.environmentId === on.environmentId).length;
+  const markAndAnswer = Effect.gen(function* () {
+    const before = fromOn(yield* SubscriptionRef.get(other.syncsAsked));
+    yield* markMine(on, other);
+    yield* SubscriptionRef.changes(other.syncsAsked).pipe(
+      Stream.filter((log) => fromOn(log) > before),
+      Stream.runHead,
+    );
+  });
+  return Effect.andThen(markAndAnswer, markAndAnswer);
+};
+/** Waits until `server` holds each of `others` as a colleague machine. */
+const holds = (server: Server, ...others: ReadonlyArray<Server>) =>
+  server.colleagues.changes.pipe(
+    Stream.filter((list) =>
+      others.every((other) => list.some((c) => c.environmentId === other.environmentId)),
+    ),
+    Stream.runHead,
+  );
 const environmentsOf = (server: Server) =>
   server.colleagues.list.pipe(
     Effect.map((list) => list.map((colleague) => [colleague.subject, colleague.environmentId])),
@@ -1971,9 +2023,9 @@ it.effect("only marked full-access links both ways, Labs on, join my machines as
       const laptop = yield* makeServer("laptop", 3803);
       const people = Effect.all([host.colleagues.person, laptop.colleagues.person]);
       const [hostPerson, laptopPerson] = yield* people;
-      const pull = Effect.andThen(laptop.personSync.syncNow, host.personSync.syncNow);
+      const pull = Effect.andThen(resync(laptop, host), resync(host, laptop));
       const joinsNothing = Effect.gen(function* () {
-        yield* pull;
+        yield* resync(laptop, host);
         assert.deepStrictEqual(yield* environmentsOf(laptop), []);
         assert.deepStrictEqual(yield* people, [hostPerson, laptopPerson]);
       });
@@ -1989,8 +2041,8 @@ it.effect("only marked full-access links both ways, Labs on, join my machines as
       peerLink(host, laptop);
       yield* host.personSync.markMine({ environmentId: laptop.environmentId, mine: false });
       yield* joinsNothing; // Unmarked.
-      yield* markMine(host, laptop);
       host.labs = false;
+      yield* markMine(host, laptop);
       yield* joinsNothing; // Labs off at one end.
 
       // Kim is saved on the laptop only. Named "sam…" so, as Sam, they gave git no name.
@@ -2010,13 +2062,6 @@ it.effect("only marked full-access links both ways, Labs on, join my machines as
       // No pull by hand: the next re-list carries each colleague both ways.
       host.labs = true;
       yield* TestClock.adjust("10 minutes");
-      const holds = (server: Server, ...others: ReadonlyArray<Server>) =>
-        server.colleagues.changes.pipe(
-          Stream.filter((list) =>
-            others.every((other) => list.some((c) => c.environmentId === other.environmentId)),
-          ),
-          Stream.runHead,
-        );
       yield* holds(host, sam, kim);
       yield* holds(laptop, sam, kim);
       const smaller = hostPerson < laptopPerson ? hostPerson : laptopPerson;
@@ -2054,6 +2099,133 @@ it.effect("only marked full-access links both ways, Labs on, join my machines as
   ),
 );
 
+// The clock never moves here, so no 10-minute re-list carries anything.
+it.effect("marking a machine of mine syncs both sides at once, without the re-list", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      // The laptop starts first, so its start-up syncs end, Labs off, while Sam accepts.
+      const laptop = yield* makeServer("laptop", 3803);
+      const { host, sam } = yield* acceptedInvite;
+      network.set(laptop.origin, laptop);
+      for (const [a, b] of [
+        [host, laptop],
+        [laptop, host],
+      ] as const) {
+        a.labs = true;
+        peerLink(a, b);
+      }
+      // The host refuses the laptop's first sync: it has not marked the laptop yet.
+      yield* markMine(laptop, host);
+      yield* SubscriptionRef.changes(host.syncsAsked).pipe(
+        Stream.filter((log) => log.some((input) => input.environmentId === laptop.environmentId)),
+        Stream.runHead,
+      );
+
+      // Marking it on the host syncs both sides: the laptop's refused sync runs again.
+      yield* markMine(host, laptop);
+      yield* holds(laptop, sam);
+    }),
+  ),
+);
+
+it.effect("a colleague added on one of my machines shows on the others at once, no re-list", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      network.clear();
+      unanswered = yield* Queue.unbounded<string>();
+      const host = yield* makeServer("host", 3801);
+      const laptop = yield* makeServer("laptop", 3803);
+      for (const [a, b] of [
+        [host, laptop],
+        [laptop, host],
+      ] as const) {
+        a.labs = true;
+        peerLink(a, b);
+        yield* markMine(a, b);
+      }
+
+      // Kim accepts the laptop's invite. Its save syncs at once, before Kim's side keeps the
+      // laptop, so Kim refuses the host's vouch.
+      const kim = yield* makeServer("kim", 3804);
+      const { pairingUrl } = yield* laptop.shares.inviteColleague({ name: "Kim" });
+      const { subject } = laptop.links.at(-1)!;
+      const kimGrant = yield* kim.colleagues.invite({
+        environmentId: laptop.environmentId,
+        name: "Jo",
+      });
+      const laptopGrant = yield* laptop.colleagues.save(
+        { subject, scopes: COLLABORATOR_SCOPES },
+        { grant: kimGrant, invite: inviteOf(pairingUrl)! },
+      );
+      yield* Queue.take(kim.vouchesAnswered);
+      assert.deepStrictEqual(yield* environmentsOf(kim), []);
+
+      // Kim's side keeps the laptop: the host joins Kim, and the clock never moves.
+      yield* kim.colleagues.connect({
+        subject: kimGrant.subject,
+        name: "Jo",
+        grant: laptopGrant,
+        grantId: kimGrant.grantId,
+      });
+      yield* holds(host, kim);
+    }),
+  ),
+);
+
+// The clock never moves here, so only marks and pull backs sync.
+it.effect("syncs asked during one run merge into one more; a pull back asks for none", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      network.clear();
+      unanswered = yield* Queue.unbounded<string>();
+      const host = yield* makeServer("host", 3801);
+      const laptop = yield* makeServer("laptop", 3803);
+      peerLink(host, laptop);
+      peerLink(laptop, host);
+      yield* markMine(host, laptop);
+      yield* markMine(laptop, host);
+      // The host's Labs stay off until the laptop's sync waits there, so only the laptop syncs it.
+      const entered = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      host.syncGate = Deferred.succeed(entered, undefined).pipe(
+        Effect.andThen(Deferred.await(release)),
+      );
+      laptop.labs = true;
+      yield* markMine(laptop, host);
+      yield* Deferred.await(entered);
+      host.labs = true;
+      host.syncGate = Effect.void;
+
+      const fromHost = laptop.linkSessions.get(
+        `link-${host.environmentId}-${laptop.environmentId}`,
+      )!;
+      const pullBack = laptop.personSync.answer(fromHost, {
+        environmentId: host.environmentId,
+        pullBack: true,
+      });
+      for (let i = 0; i < 3; i++) yield* markMine(laptop, host);
+      for (let i = 0; i < 3; i++) yield* pullBack;
+      yield* Deferred.succeed(release, undefined);
+
+      // Once the merged sync reaches the host, a pull back alone runs after it and asks for none.
+      const reached = (count: number) =>
+        SubscriptionRef.changes(host.syncsAsked).pipe(
+          Stream.filter((log) => log.length >= count),
+          Stream.runHead,
+        );
+      yield* reached(2);
+      yield* pullBack;
+      yield* reached(3);
+      // A last sync from after its marks ends the log, so nothing earlier can still be coming.
+      yield* resync(laptop, host);
+      assert.deepStrictEqual(
+        (yield* SubscriptionRef.get(host.syncsAsked)).map((input) => input.pullBack),
+        [true, true, false, true, true],
+      );
+    }),
+  ),
+);
+
 it.effect("a colleague invited again on one machine of mine reaches the others again", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -2067,8 +2239,7 @@ it.effect("a colleague invited again on one machine of mine reaches the others a
         peerLink(a, b);
         yield* markMine(a, b);
       }
-      yield* laptop.personSync.syncNow;
-      assert.lengthOf(yield* laptop.colleagues.list, 1);
+      yield* holds(laptop, sam);
 
       yield* host.colleagues.remove("colleague:sam");
       assert.deepStrictEqual(yield* laptop.colleagues.list, []);
@@ -2082,7 +2253,8 @@ it.effect("a colleague invited again on one machine of mine reaches the others a
         sessionId: AuthSessionId.make("sam-again"),
         scopes: COLLABORATOR_SCOPES,
       });
-      yield* laptop.personSync.syncNow;
+      yield* markMine(laptop, host);
+      yield* holds(laptop, sam);
       assert.deepStrictEqual(yield* environmentsOf(laptop), [[subject, sam.environmentId]]);
     }),
   ),
@@ -2101,8 +2273,7 @@ it.effect("a colleague who removed me while one machine was off reaches it again
         peerLink(a, b);
         yield* markMine(a, b);
       }
-      yield* laptop.personSync.syncNow;
-      assert.lengthOf(yield* sam.colleagues.list, 2);
+      yield* holds(sam, host, laptop);
 
       // Sam removes me while the laptop is off; the laptop keeps its grant there.
       network.delete(laptop.origin);
@@ -2130,7 +2301,8 @@ it.effect("a colleague who removed me while one machine was off reaches it again
         grantId: grant.grantId,
       });
 
-      yield* laptop.personSync.syncNow;
+      yield* markMine(laptop, host);
+      yield* holds(sam, host, laptop);
       assert.sameDeepMembers(yield* environmentsOf(sam), [
         [subject, host.environmentId],
         [subject, laptop.environmentId],
@@ -2199,9 +2371,16 @@ it.effect("a colleague who saved two machines of mine apart ends with one me onc
       // once the laptop joined `me` at Sam.
       host.labs = true;
       laptop.labs = true;
-      yield* host.personSync.syncNow;
-      yield* laptop.personSync.syncNow;
-      yield* host.personSync.syncNow;
+      yield* resync(host, laptop);
+      yield* resync(laptop, host);
+      yield* resync(host, laptop);
+      const onlyAs = (server: Server, subject: string) =>
+        server.colleagues.changes.pipe(
+          Stream.filter((list) => list.every((c) => c.subject === subject)),
+          Stream.runHead,
+        );
+      yield* onlyAs(sam, me!);
+      yield* onlyAs(host, "colleague:sam");
 
       assert.sameDeepMembers(yield* environmentsOf(sam), [
         [me, host.environmentId],

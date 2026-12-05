@@ -78,6 +78,7 @@ import * as Fiber from "effect/Fiber";
 import * as Hex from "effect/encoding/Hex";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -320,6 +321,11 @@ export class ColleaguesFork extends Context.Service<
       caller: ColleagueCaller,
       input: ColleagueNameFork,
     ) => Effect.Effect<ColleagueNameFork, ColleagueErrorFork>;
+    /**
+     * Each name a saved machine tells here with its grant. Its first follows its save there, the
+     * last accept step, so only then does it take a machine another of mine vouches for.
+     */
+    readonly heard: Stream.Stream<void>;
     /** The person this server belongs to: a grouping key only, never proof. */
     readonly person: Effect.Effect<string>;
     /** Keeps the smaller of the two ids, as each of my proven machines does. */
@@ -1172,7 +1178,7 @@ const make = Effect.gen(function* () {
     );
     yield* reload({ operation: "link-colleague-github", subject });
   });
-  /** `isAnswering` picks the machine that answered among the subject's rows. */
+  /** `isAnswering` picks the machine that answered among the subject's rows; it returns that row. */
   const applyAnswer = Effect.fn("ColleaguesFork.applyAnswer")(function* (
     subject: string,
     answer: ColleagueNameFork,
@@ -1183,6 +1189,7 @@ const make = Effect.gen(function* () {
     yield* applyName(subject, answer, answering, told);
     const machine = (yield* rowsOf(subject)).find(isAnswering);
     if (machine !== undefined) yield* applyLogin(machine, answer.githubLogin);
+    return machine;
   }, exclusive);
 
   const ownName = Effect.all([shares.hostName, ownLogin.current]).pipe(
@@ -1196,10 +1203,12 @@ const make = Effect.gen(function* () {
       person,
     })),
   );
+  const heard = yield* PubSub.unbounded<void>();
   const exchangeName: ColleaguesFork["Service"]["exchangeName"] = Effect.fn(
     "ColleaguesFork.exchangeName",
   )(function* ({ subject, sessionId }, input) {
-    yield* applyAnswer(subject, input, (row) => row.grant_session_id === sessionId);
+    const caller = yield* applyAnswer(subject, input, (row) => row.grant_session_id === sessionId);
+    if (caller !== undefined) yield* PubSub.publish(heard, undefined);
     return { ...(yield* ownName), subject };
   });
 
@@ -1629,6 +1638,7 @@ const make = Effect.gen(function* () {
     issueClientPairing,
     forget,
     exchangeName,
+    heard: Stream.fromPubSub(heard),
     threadsOf,
     threadOf,
     queueFromAgent,
