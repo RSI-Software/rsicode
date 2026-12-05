@@ -238,10 +238,7 @@ import { planThreadDeletion } from "./ThreadDeletion.ts";
 import { pullRequestWatchWakePrefix } from "./pullRequestWatch.ts";
 import { threadArtifactsDispatchFork } from "./ThreadArtifacts.fork.ts"; // fork-hook: thread-artifacts/orchestrator-artifacts-import
 import { threadArtifactNoOpAcceptedFork } from "./ThreadArtifacts.fork.ts"; // fork-hook: thread-artifacts/orchestrator-empty-plan-import
-import {
-  cancelStoppedRuntimeRequestsFork,
-  finishedRunIdsFork,
-} from "./providerSessionDetach.fork.ts"; // fork-hook: upstream-fixes/stopped-request-import
+import { cancelStoppedRuntimeRequestsFork } from "./providerSessionDetach.fork.ts"; // fork-hook: upstream-fixes/stopped-request-import
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
 import {
@@ -14964,8 +14961,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         "subagent",
         "assistant_message",
         "reasoning",
-        "user_input_request", // fork-hook: upstream-fixes/interrupt-request-items
-        "approval_request", // fork-hook: upstream-fixes/interrupt-request-items
       ],
       turnItemStatuses: ["pending", "running", "waiting"],
     });
@@ -15062,18 +15057,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           });
 
     const emitEvent = emit(events, command);
-    // fork-hook: upstream-fixes/interrupt-request-cleanup
     // The client's Stop rides run.interrupt (holdQueue), so ended-run and
     // runless request retirement cannot live only on thread.stop. Runs the
     // target's own paths still handle stay live here and are untouched.
     yield* cancelStoppedRuntimeRequestsFork({
       threadId: command.threadId,
-      runIds: finishedRunIdsFork(projection.runs),
       includeRunless: true,
-      projection,
+      projectionStore,
+      pendingRequests: projection.runtimeRequests,
       now,
       emit: emitEvent,
-    });
+    }).pipe(mapDispatchError(command)); // fork-hook: upstream-fixes/interrupt-request-cleanup
     const interruptRequestItem: OrchestrationV2TurnItem = {
       id: idAllocator.derive.runSignalTurnItem({
         runId: run.id,
@@ -15328,14 +15322,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ),
           );
     if (Option.isNone(sessionOption)) {
-      // fork-hook: upstream-fixes/dead-run-request-cleanup
       yield* cancelStoppedRuntimeRequestsFork({
         threadId: command.threadId,
         runIds: new Set([run.id]),
-        projection,
+        projectionStore,
+        pendingRequests: projection.runtimeRequests,
         now,
         emit: emitEvent,
-      });
+      }).pipe(mapDispatchError(command)); // fork-hook: upstream-fixes/dead-run-request-cleanup
       yield* emitEvent({
         type: "turn-item.updated",
         threadId: command.threadId,
@@ -15656,15 +15650,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       )
         ? Effect.void
         : Ref.update(effects, (existing) => [...existing, delegatedTasksStopEffect(command)]);
-    // fork-hook: upstream-fixes/stopped-thread-request-cleanup
     yield* cancelStoppedRuntimeRequestsFork({
       threadId: command.threadId,
-      runIds: finishedRunIdsFork(projection.runs),
       includeRunless: true,
-      projection,
+      projectionStore,
       now: yield* DateTime.now,
       emit: emit(events, command),
-    });
+    }).pipe(mapDispatchError(command)); // fork-hook: upstream-fixes/stopped-thread-request-cleanup
     const latestRun = projection.runs.findLast((run) => run.status !== "queued");
     const target =
       projection.runs.findLast(
