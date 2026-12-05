@@ -1,6 +1,7 @@
 // Fork-only (colleague-collab): my machines share one person id, and each colleague of one reaches
 // all. Two machines join only over full-access peer links both ways, Labs on at both ends, each
-// marked "this is my machine" on the other. Each side pulls from the other; a sync only adds.
+// marked "this is my machine" on the other. Each pulls from the other, only adding, and asks it to
+// pull back once unless this is a pull back, so a change arrives within seconds.
 import {
   type ColleagueErrorFork,
   ColleagueGrantFork,
@@ -18,8 +19,9 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -56,8 +58,6 @@ export class PersonSyncFork extends Context.Service<
     ) => Effect.Effect<void, ColleagueStorageErrorFork>;
     /** The linked environments marked as mine here. */
     readonly myMachines: Effect.Effect<ReadonlyArray<EnvironmentId>, ColleagueStorageErrorFork>;
-    /** Pulls from each of my proven machines, one at a time. */
-    readonly syncNow: Effect.Effect<void>;
     /** For one of my machines: this one's person and colleague machines. */
     readonly answer: (
       caller: EnvironmentAuth.McpClientSession,
@@ -84,7 +84,6 @@ const make = Effect.gen(function* () {
     Effect.provideService(response, FetchHttpClient.RequestInit, { redirect: "manual" }),
   );
   const selfId = environment.getDescriptor.pipe(Effect.map((self) => self.environmentId));
-  const serviceScope = yield* Effect.scope;
 
   const marked = Effect.fn("PersonSyncFork.marked")(function* (environmentId: string) {
     const rows =
@@ -119,23 +118,6 @@ const make = Effect.gen(function* () {
     return link.value;
   });
 
-  const answer: PersonSyncFork["Service"]["answer"] = Effect.fn("PersonSyncFork.answer")(
-    function* (caller, input) {
-      const link = yield* refuseUnlessMine(caller, input.environmentId);
-      // An address that answers as the caller now, so a colleague probes one that works.
-      const url = yield* peerLinks.resolve(input.environmentId).pipe(
-        Effect.map((resolved) => resolved.url),
-        Effect.orElseSucceed(() => link.urls[0] ?? null),
-      );
-      return {
-        environmentId: yield* selfId,
-        person: yield* colleagues.person,
-        machines: yield* colleagues.machines,
-        url,
-      };
-    },
-  );
-
   const carry: PersonSyncFork["Service"]["carry"] = Effect.fn("PersonSyncFork.carry")(
     function* (caller, input) {
       yield* refuseUnlessMine(caller, input.environmentId);
@@ -163,71 +145,102 @@ const make = Effect.gen(function* () {
       );
   });
 
-  const syncWith = Effect.fn("PersonSyncFork.syncWith")(function* (environmentId: EnvironmentId) {
-    if (Option.isNone(yield* provenHere(environmentId))) return;
-    const self = yield* selfId;
-    const { url, token } = yield* peerLinks.resolve(environmentId);
-    const theirs = yield* post(
-      `${url}${PERSON_SYNC_ROUTE_FORK}`,
-      token,
-      { environmentId: self },
-      PersonSyncAnswerFork,
-    );
-    if (theirs.environmentId !== environmentId) return;
-    yield* colleagues.adoptPerson(theirs.person);
-    // Each colleague machine it holds and this one lacks, or holds under a larger subject.
-    yield* Effect.forEach(
-      theirs.machines,
-      (seen) =>
-        colleagues
-          .join(
-            seen,
-            theirs.machines,
-            (grant) =>
-              post(
-                `${url}${PERSON_VOUCH_ROUTE_FORK}`,
-                token,
-                { environmentId: self, colleague: seen.environmentId, grant: encodeGrant(grant) },
-                ColleagueGrantFork,
-              ),
-            theirs.url ?? undefined,
-          )
-          .pipe(
-            Effect.catch((error) =>
-              Effect.logWarning("Could not join a colleague machine of mine").pipe(
-                Effect.annotateLogs({ environmentId: seen.environmentId, error: error._tag }),
-              ),
-            ),
-          ),
-      { discard: true },
-    );
-  });
-
-  const one = (yield* Semaphore.make(1)).withPermits(1);
-  const syncNow = one(
-    Effect.gen(function* () {
-      if (!(yield* peerLinks.enabled)) return;
-      const names = yield* peerLinks.names;
+  const syncWith = Effect.fn("PersonSyncFork.syncWith")(
+    function* (environmentId: EnvironmentId, pullBack: boolean) {
+      if (Option.isNone(yield* provenHere(environmentId))) return;
+      const self = yield* selfId;
+      const { url, token } = yield* peerLinks.resolve(environmentId);
+      const theirs = yield* post(
+        `${url}${PERSON_SYNC_ROUTE_FORK}`,
+        token,
+        { environmentId: self, pullBack },
+        PersonSyncAnswerFork,
+      );
+      if (theirs.environmentId !== environmentId) return;
+      yield* colleagues.adoptPerson(theirs.person);
+      // Each colleague machine it holds and this one lacks, or holds under a larger subject.
       yield* Effect.forEach(
-        names,
-        ({ environmentId }) =>
-          syncWith(environmentId).pipe(
-            Effect.catch((error) =>
-              Effect.logWarning("Person sync with a machine of mine failed").pipe(
-                Effect.annotateLogs({ environmentId, error: error._tag }),
+        theirs.machines,
+        (seen) =>
+          colleagues
+            .join(
+              seen,
+              theirs.machines,
+              (grant) =>
+                post(
+                  `${url}${PERSON_VOUCH_ROUTE_FORK}`,
+                  token,
+                  { environmentId: self, colleague: seen.environmentId, grant: encodeGrant(grant) },
+                  ColleagueGrantFork,
+                ),
+              theirs.url ?? undefined,
+            )
+            .pipe(
+              Effect.catch((error) =>
+                Effect.logWarning("Could not join a colleague machine of mine").pipe(
+                  Effect.annotateLogs({ environmentId: seen.environmentId, error: error._tag }),
+                ),
               ),
             ),
-          ),
         { discard: true },
       );
-    }).pipe(
-      Effect.catch((error) =>
-        Effect.logWarning("Could not list machines to sync").pipe(
-          Effect.annotateLogs({ error: error._tag }),
+    },
+    (effect, environmentId) =>
+      effect.pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("Person sync with a machine of mine failed").pipe(
+            Effect.annotateLogs({ environmentId, error: error._tag }),
+          ),
         ),
       ),
+  );
+
+  // One worker runs every sync. What is asked while one runs merges into the next: one refresh
+  // flag, one set of machines asking for a pull back, one wake.
+  const idle = { refresh: false, pullBacks: new Set<EnvironmentId>() };
+  const wanted = yield* Ref.make(idle);
+  const wake = yield* Queue.dropping<void>(1);
+  const ask = (refresh: boolean, pullBack?: EnvironmentId) =>
+    Ref.update(wanted, (was) => ({
+      refresh: was.refresh || refresh,
+      pullBacks: pullBack === undefined ? was.pullBacks : new Set(was.pullBacks).add(pullBack),
+    })).pipe(Effect.andThen(Queue.offer(wake, undefined)));
+  // A refresh pulls from every machine of mine and asks each to pull back; a pull back pulls only
+  // from those that asked, and asks for none, so two machines never ping-pong.
+  const sync = Effect.fn("PersonSyncFork.sync")(
+    function* () {
+      const { refresh, pullBacks } = yield* Ref.getAndSet(wanted, idle);
+      if (!(yield* peerLinks.enabled)) return;
+      const ids = refresh
+        ? (yield* peerLinks.names).map(({ environmentId }) => environmentId)
+        : pullBacks;
+      yield* Effect.forEach(ids, (id) => syncWith(id, refresh), { discard: true });
+    },
+    Effect.catch((error) =>
+      Effect.logWarning("Could not list machines to sync").pipe(
+        Effect.annotateLogs({ error: error._tag }),
+      ),
     ),
-  ).pipe(Effect.withSpan("PersonSyncFork.syncNow"));
+  );
+  yield* Queue.take(wake).pipe(Effect.andThen(sync()), Effect.forever, Effect.forkScoped);
+
+  const answer: PersonSyncFork["Service"]["answer"] = Effect.fn("PersonSyncFork.answer")(
+    function* (caller, input) {
+      const link = yield* refuseUnlessMine(caller, input.environmentId);
+      // An address that answers as the caller now, so a colleague probes one that works.
+      const url = yield* peerLinks.resolve(input.environmentId).pipe(
+        Effect.map((resolved) => resolved.url),
+        Effect.orElseSucceed(() => link.urls[0] ?? null),
+      );
+      if (input.pullBack) yield* ask(false, input.environmentId);
+      return {
+        environmentId: yield* selfId,
+        person: yield* colleagues.person,
+        machines: yield* colleagues.machines,
+        url,
+      };
+    },
+  );
 
   const markMine: PersonSyncFork["Service"]["markMine"] = Effect.fn("PersonSyncFork.markMine")(
     function* ({ environmentId, mine }) {
@@ -236,7 +249,7 @@ const make = Effect.gen(function* () {
           ? sql`INSERT OR IGNORE INTO fork_my_machines (environment_id) VALUES (${environmentId})`
           : sql`DELETE FROM fork_my_machines WHERE environment_id = ${environmentId}`
       ).pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ environmentId, cause })));
-      if (mine) yield* Effect.forkIn(syncNow, serviceScope);
+      if (mine) yield* ask(true);
     },
   );
 
@@ -248,19 +261,20 @@ const make = Effect.gen(function* () {
     Effect.withSpan("PersonSyncFork.myMachines"),
   );
 
-  // On start, on each slow re-list, and whenever a colleague machine is saved or moves here.
+  // On start, on each slow re-list, whenever a colleague machine is saved or moves here, and when
+  // one speaks here: a save here syncs before their side keeps this machine and takes a vouch.
   yield* Stream.merge(
-    Stream.tick(RELIST_INTERVAL),
+    Stream.merge(Stream.tick(RELIST_INTERVAL), colleagues.heard),
     colleagues.changes.pipe(
       Stream.map((list) => list.map((c) => `${c.environmentId}:${c.subject}`).join()),
       Stream.changes,
     ),
   ).pipe(
-    Stream.runForEach(() => syncNow),
+    Stream.runForEach(() => ask(true)),
     Effect.forkScoped({ startImmediately: true }),
   );
 
-  return PersonSyncFork.of({ markMine, myMachines, syncNow, answer, carry });
+  return PersonSyncFork.of({ markMine, myMachines, answer, carry });
 });
 
 export const layer = Layer.effect(PersonSyncFork, make);
