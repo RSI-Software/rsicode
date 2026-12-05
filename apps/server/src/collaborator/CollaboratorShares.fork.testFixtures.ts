@@ -1,4 +1,6 @@
 // Fork-only (colleague-collab): the collaborator tests' in-memory database and mocked host services.
+import * as NodeOS from "node:os";
+
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
@@ -30,6 +32,7 @@ import { ensureForkSchema } from "../persistence/ForkSchema.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
@@ -69,7 +72,7 @@ export const threadShell = (id: ThreadId): OrchestrationV2ThreadShell => ({
   runtimeMode: "full-access",
   interactionMode: "default",
   branch: null,
-  worktreePath: null,
+  worktreePath: id === shared ? SHARED_ROOT : null,
   activeProviderThreadId: null,
   lineage: { rootThreadId: id, parentThreadId: null, relationshipToParent: null },
   forkedFrom: null,
@@ -126,6 +129,34 @@ const queuedAttributions: Record<string, object | undefined> = {
 };
 // Every thread's timeline: one agent reply.
 export const AGENT_REPLY = "Raised the login timeout to 30 s.";
+// A shown image; the test later links it to a text file.
+export const SHOWN_LINK = `${NodeOS.tmpdir()}/t3-collaborator-shown-${process.pid}.png`;
+// An image only the unshared thread shows; the shared one names it only through `..`, or in a
+// rewound reply.
+export const OTHER_SHOT = `${NodeOS.tmpdir()}/t3-collaborator-other-${process.pid}.png`;
+// The shared thread's root. A reply names `ROOTED_SHOT` only with a fragment, which the root's
+// own `#q` makes look like a suffix of it.
+const rootName = `t3-collaborator-root-${process.pid}.png`;
+export const SHARED_ROOT = `${NodeOS.tmpdir()}/${rootName}#q`;
+export const ROOTED_SHOT = `${SHARED_ROOT}/${rootName}`;
+// Media the shared reply names relative to its root; the parser encodes the space and the `é`.
+export const RELATIVE_SHOTS = ["relative.png", "café shot.png", "clip.mp4"].map(
+  (name) => `${SHARED_ROOT}/${name}`,
+);
+// A 1×1 PNG: the guard reads an image's bytes.
+export const PNG = Uint8Array.from(
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  ),
+  (character) => character.charCodeAt(0),
+);
+const mediaRepliesOf: Record<string, string> = {
+  [shared]: `Recorded it: ![link](${SHOWN_LINK}) ![up](${NodeOS.tmpdir()}/x/../t3-collaborator-other-${process.pid}.png) ![enc](file://${NodeOS.tmpdir()}/x/%2e%2e/t3-collaborator-other-${process.pid}.png) ![frag](${OTHER_SHOT}/x/..#x) <img src="file://${NodeOS.tmpdir()}/x/.\t./t3-collaborator-other-${process.pid}.png"> ![root](${rootName}#q/${rootName}) ![rel](relative.png) ![cafe](<café shot.png>) ![clip](clip.mp4)`,
+  [other]: `![shot](${OTHER_SHOT})`,
+};
+const projects = Layer.mock(ProjectStore.ProjectStoreV2)({
+  getShell: () => Effect.succeedNone,
+});
 const threads = Layer.mock(ThreadManagement.ThreadManagementService)({
   getThreadShell: (threadId) => Effect.succeed(threadShell(ThreadId.make(threadId))),
   listProjectThreads: () =>
@@ -153,12 +184,33 @@ const threads = Layer.mock(ThreadManagement.ThreadManagementService)({
       ],
       hasEarlier: false,
     } as never),
-  getThreadRecords: (_threadId, _fields, filter) =>
+  getThreadRecords: (threadId, _fields, filter) =>
     Effect.succeed({
-      runs: (filter?.runIds ?? [])
-        .filter((id) => id in queuedAttributions)
-        .map((id) => ({ id, userMessageId: `message-${id}` })),
-      messages: (filter?.messageIds ?? []).map((id) => ({ id, createdBy: "agent" })),
+      runs: filter?.runStatuses?.includes("rolled_back")
+        ? [{ id: "run-rewound", status: "rolled_back" }]
+        : (filter?.runIds ?? [])
+            .filter((id) => id in queuedAttributions)
+            .map((id) => ({ id, userMessageId: `message-${id}` })),
+      messages: filter?.messageRoles?.includes("assistant")
+        ? [
+            {
+              id: "message-media",
+              role: "assistant",
+              runId: "run-reply",
+              text: mediaRepliesOf[threadId] ?? "",
+            },
+            ...(threadId === shared
+              ? [
+                  {
+                    id: "message-rewound",
+                    role: "assistant",
+                    runId: "run-rewound",
+                    text: `![shot](${OTHER_SHOT})`,
+                  },
+                ]
+              : []),
+          ]
+        : (filter?.messageIds ?? []).map((id) => ({ id, createdBy: "agent" })),
     } as never),
   getMessagesById: (threadId, messageIds) =>
     messageIds.some((id) => id === "message-run-unreadable")
@@ -268,6 +320,7 @@ export const database = it.layer(
     providers,
     NodeCrypto.layer,
     threads,
+    projects,
     receipts,
     auth,
     git,

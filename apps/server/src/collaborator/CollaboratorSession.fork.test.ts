@@ -1,3 +1,6 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- FileSystem cannot create a FIFO.
+import * as NodeChildProcess from "node:child_process";
+
 import { assert } from "@effect/vitest";
 import {
   type ChatAttachment,
@@ -27,6 +30,7 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -57,6 +61,12 @@ import {
   sharedProject,
   latestRuns,
   threadNotices,
+  OTHER_SHOT,
+  PNG,
+  RELATIVE_SHOTS,
+  ROOTED_SHOT,
+  SHARED_ROOT,
+  SHOWN_LINK,
   threadShell,
   tunnelClient,
   withService,
@@ -945,6 +955,8 @@ database("CollaboratorSessionFork", (it) => {
     ),
   );
 
+  // Every path the guard resolves, so a refusal can show it never touched the file.
+  const resolved: Array<string> = [];
   it.effect("refuses a collaborator's RPCs outside its closed set and unshared threads", () =>
     withService(
       Effect.gen(function* () {
@@ -1004,6 +1016,61 @@ database("CollaboratorSessionFork", (it) => {
         assert.isFalse(
           yield* asset({ _tag: "media-file", threadId: shared, path: "/host/secret.md" }),
         );
+        // An image or video an agent reply shows opens; another thread's, or one named through `..`, does not.
+        const media = (threadId: ThreadId, path: string) =>
+          asset({ _tag: "media-file", threadId, path });
+        const fs = yield* FileSystem.FileSystem;
+        const target = `${SHOWN_LINK}#.txt`;
+        yield* Effect.acquireRelease(
+          fs
+            .makeDirectory(SHARED_ROOT)
+            .pipe(
+              Effect.andThen(
+                Effect.forEach([SHOWN_LINK, OTHER_SHOT, ROOTED_SHOT, ...RELATIVE_SHOTS], (file) =>
+                  fs.writeFile(file, PNG),
+                ),
+              ),
+            ),
+          () =>
+            Effect.forEach([SHOWN_LINK, target, OTHER_SHOT, SHARED_ROOT], (file) =>
+              Effect.ignore(fs.remove(file, { recursive: true })),
+            ),
+        );
+        assert.isTrue(yield* media(shared, SHOWN_LINK));
+        for (const shot of RELATIVE_SHOTS) assert.isTrue(yield* media(shared, shot));
+        assert.isFalse(yield* media(shared, OTHER_SHOT));
+        assert.isFalse(yield* media(other, OTHER_SHOT));
+        // On POSIX, `//` names a network path that normalizing would erase.
+        assert.isFalse(yield* media(shared, `/${SHOWN_LINK}`));
+        // A reply source with a fragment never counts, though the path ends with it.
+        assert.isFalse(yield* media(shared, ROOTED_SHOT));
+        // A Windows host resolves no media: a link there can reach a network share.
+        assert.isFalse(
+          yield* media(shared, SHOWN_LINK).pipe(
+            Effect.provideService(HostProcess.Platform, "win32"),
+          ),
+        );
+        assert.deepStrictEqual(resolved, [SHOWN_LINK, ...RELATIVE_SHOTS]);
+        // An image's bytes must match its type, as on the guest route.
+        yield* fs.writeFileString(RELATIVE_SHOTS[0]!, "<html>");
+        assert.isFalse(yield* media(shared, RELATIVE_SHOTS[0]!));
+        // A named pipe under an image's name is refused, not read until a writer comes.
+        yield* fs.remove(RELATIVE_SHOTS[0]!);
+        yield* Effect.promise(
+          () =>
+            new Promise<void>((resolve, reject) =>
+              NodeChildProcess.execFile("mkfifo", [RELATIVE_SHOTS[0]!], (error) =>
+                error ? reject(error) : resolve(),
+              ),
+            ),
+        );
+        assert.isFalse(yield* media(shared, RELATIVE_SHOTS[0]!));
+        // A shown image that links to another kind of file stays shut, though a URL reads as `.png`.
+        yield* fs.remove(SHOWN_LINK);
+        yield* fs
+          .writeFileString(target, "secret")
+          .pipe(Effect.andThen(fs.symlink(target, SHOWN_LINK)));
+        assert.isFalse(yield* media(shared, SHOWN_LINK));
         const read = (cwd: string, relativePath: string) =>
           allowed(WS_METHODS.projectsReadFile, { cwd, relativePath });
         assert.isTrue(yield* read("/host", "notes.md"));
@@ -1021,6 +1088,15 @@ database("CollaboratorSessionFork", (it) => {
         assert.isFalse(yield* httpRead("colleague:sam", other));
         assert.isTrue(yield* httpRead("owner", other));
       }),
+    ).pipe(
+      Effect.updateService(FileSystem.FileSystem, (fs) => ({
+        ...fs,
+        realPath: (path) =>
+          Effect.andThen(
+            Effect.sync(() => resolved.push(path)),
+            fs.realPath(path),
+          ),
+      })),
     ),
   );
 
