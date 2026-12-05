@@ -39,6 +39,7 @@ import {
   RpcScopeAuthorization,
   type ThreadId,
   WS_METHODS,
+  collaboratorAgentNameFork,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
@@ -333,7 +334,7 @@ const forcedReply = (command: { readonly context?: OrchestrationMessageContext |
 
 /** An agent's line names it as the collaborator's; claiming that only lowers the author. */
 const agentName = (name: string, agent: boolean | undefined) =>
-  agent === true ? `${name}'s agent` : name;
+  agent === true ? collaboratorAgentNameFork(name) : name;
 
 /** Names the collaborator in the text the agent reads; their own words ride the context. */
 const attributed = <Command extends Extract<OrchestrationV2Command, { readonly text: string }>>(

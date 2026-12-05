@@ -1,6 +1,10 @@
 // Fork-only (colleague-collab): one entry per colleague, their machines under them, joined from
 // every machine of mine that keeps colleagues.
-import type { ColleagueFork, EnvironmentId } from "@t3tools/contracts";
+import {
+  collaboratorAgentNameFork,
+  type ColleagueFork,
+  type EnvironmentId,
+} from "@t3tools/contracts";
 
 /** One machine of mine listing a colleague machine under a subject of its own. */
 export interface ColleagueListingFork {
@@ -131,6 +135,61 @@ export const githubLoginOfFork = (
   server === null || subject == null
     ? undefined
     : logins.get(colleagueLoginKeyFork(server, subject));
+
+/**
+ * Every saved colleague a machine shows, by `colleagueLoginKeyFork(machine, subject)`: each colleague
+ * under the subject my machines list them by, and me under the subject their machines hold me by.
+ */
+export const savedColleagueKeysFork = (people: ReadonlyArray<ColleaguePersonFork>) =>
+  new Set(
+    people.flatMap(({ machines }) =>
+      machines.flatMap((machine) =>
+        machine.listings.flatMap(({ server, subject, theirSubject }) => [
+          colleagueLoginKeyFork(server, subject),
+          ...(theirSubject === undefined
+            ? []
+            : [colleagueLoginKeyFork(machine.environmentId, theirSubject)]),
+        ]),
+      ),
+    ),
+  );
+
+/** A line's author as the thread shows it: no `subject` for a guest-link user or an unsigned line. */
+export interface ThreadLineAuthorFork {
+  readonly name: string;
+  readonly subject?: string | undefined;
+  readonly host?: boolean | undefined;
+}
+
+/**
+ * The names on a thread's lines that belong to a saved colleague, or their agent, among the people
+ * it is shared with. Exactly one may bear a name, and every line under it must be theirs; the host's
+ * own lines do not count.
+ */
+export const savedColleagueNamesFork = (
+  sharedWith: ReadonlyArray<{ readonly subject: string; readonly name: string }>,
+  saved: (subject: string) => boolean,
+  lines: Iterable<ThreadLineAuthorFork>,
+) => {
+  const authors = new Map<string, Set<string | undefined>>();
+  for (const { name, subject, host } of lines) {
+    if (host !== true) authors.set(name, (authors.get(name) ?? new Set()).add(subject));
+  }
+  // Each name and agent name to the one person bearing it; null where two do.
+  const owners = new Map<string, string | null>();
+  for (const { name, subject } of sharedWith) {
+    for (const alias of [name, collaboratorAgentNameFork(name)]) {
+      owners.set(alias, owners.has(alias) ? null : subject);
+    }
+  }
+  return [...owners].flatMap(([name, subject]) =>
+    subject !== null &&
+    saved(subject) &&
+    [...(authors.get(name) ?? [])].every((author) => author === subject)
+      ? [name]
+      : [],
+  );
+};
 
 /**
  * A colleague machine's label: their name, then the machine's own, so two machines of one person

@@ -28,6 +28,7 @@ import {
   colleagueMachineLabelFork,
   colleaguePeopleFork,
   keptColleagueListsFork,
+  savedColleagueKeysFork,
 } from "../components/collaborator/colleaguePeople.logic.fork";
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
@@ -255,6 +256,13 @@ export const personGitHubLoginsAtomFork = Atom.make((get): ReadonlyMap<string, s
   const previous = Option.getOrNull(get.self<ReadonlyMap<string, string>>());
   return previous !== null && sameMap(next, previous) ? previous : next;
 }).pipe(Atom.withLabel("person-github-logins"));
+
+/** `savedColleagueKeysFork` of every colleague, stable while it holds. */
+export const savedColleagueKeysAtomFork = Atom.make((get): ReadonlySet<string> => {
+  const next = savedColleagueKeysFork(get(colleaguePeopleAtomFork));
+  const previous = Option.getOrNull(get.self<ReadonlySet<string>>());
+  return previous !== null && sameSet(next, previous) ? previous : next;
+}).pipe(Atom.withLabel("saved-colleague-keys"));
 
 /** Each colleague machine's label (`colleagueMachineLabelFork`); their name until the catalog knows it. */
 export const colleagueMachineLabelsAtomFork = Atom.make(

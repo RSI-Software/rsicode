@@ -37,6 +37,9 @@ export const isCollaboratorSessionFork = (
 // A letter or digit keeps every name a distinct identity once punctuation folds away.
 export const CollaboratorNameFork = TrimmedNonEmptyString.check(Schema.isPattern(/[\p{L}\p{N}]/u));
 
+/** A collaborator's agent's lines carry this name, so readers tell it from the person. */
+export const collaboratorAgentNameFork = (name: string) => `${name}'s agent`;
+
 /** A GitHub login a person links for their picture; a label only, nothing keys on it. */
 export const GitHubLoginFork = Schema.String.check(
   Schema.isPattern(/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i),
