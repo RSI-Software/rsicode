@@ -2501,19 +2501,17 @@ it.effect("a removal cleared while the drop waits for the lock keeps the row", (
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam } = yield* acceptedInvite;
-      const laptop = yield* makeServer("laptop", 3803);
-      yield* joinThroughHost(host, laptop);
-      network.delete(laptop.origin);
+      network.delete(host.origin);
       yield* sam.colleagues.remove("colleague:jo");
-      network.set(laptop.origin, laptop);
-      // Sam's record of the laptop goes once its first probe has read it, as a newer save clears it.
+      network.set(host.origin, host);
+      // Sam's record of the host goes once its first probe has read it, as a newer save clears it.
       const { colleagues } = sam;
       sam.colleagues = {
         ...colleagues,
         removedHere: (environmentId) =>
           colleagues.removedHere(environmentId).pipe(
             Effect.tap(() =>
-              environmentId === laptop.environmentId
+              environmentId === host.environmentId
                 ? sam.sql`DELETE FROM fork_colleague_removed_machines
                     WHERE environment_id = ${environmentId}`.pipe(Effect.orDie)
                 : Effect.void,
@@ -2521,7 +2519,7 @@ it.effect("a removal cleared while the drop waits for the lock keeps the row", (
           ),
       };
       yield* TestClock.adjust("5 minutes");
-      assert.lengthOf(yield* laptop.colleagues.list, 1);
+      assert.lengthOf(yield* host.colleagues.list, 1);
     }),
   ),
 );

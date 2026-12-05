@@ -486,7 +486,7 @@ const make = Effect.gen(function* () {
   });
 
   /** When that machine was removed here; a save of it clears the record. */
-  const removedAt = Effect.fn("ColleaguesFork.removedAt")(function* (environmentId: string) {
+  const removedAt = Effect.fn("ColleaguesFork.removedMachine")(function* (environmentId: string) {
     const rows = yield* sql<{ readonly removed_at: string }>`
       SELECT removed_at FROM fork_colleague_removed_machines
       WHERE environment_id = ${environmentId}`.pipe(storage({ environmentId }));
@@ -1054,18 +1054,15 @@ const make = Effect.gen(function* () {
   );
 
   /**
-   * Only local facts drop a machine: the grant given to it is gone here. Callers hold `exclusive`.
+   * A grant gone here is the user's revoke: recorded, so that machine's probe hears it was removed
+   * and a sibling's vouch cannot bring it back until a newer save. Callers hold `exclusive`.
    */
-  const forgetLapsed = Effect.fn("ColleaguesFork.forgetLapsed")(function* () {
-    const rows = yield* readRows.pipe(storage({}));
-    // A reload or outbox drop that failed after its delete left them behind the table; the table wins.
-    if (!Equal.equals(rows, yield* SubscriptionRef.get(ref))) yield* publish(rows);
-    yield* outbox.drop();
+  const dropRevoked = Effect.fn("ColleaguesFork.dropRevoked")(function* (
+    rows: ReadonlyArray<ColleagueRow>,
+  ) {
     const sessions = yield* auth.listSessions().pipe(storage({}));
     const live = new Set<string>(sessions.map((session) => session.sessionId));
     const lapsedAt = DateTime.formatIso(yield* DateTime.now);
-    // A grant gone here is the user's revoke: recorded, so that machine's probe hears it was
-    // removed and a sibling's vouch cannot bring it back until a newer save.
     yield* Effect.forEach(
       rows.filter((row) => row.grant_session_id !== null && !live.has(row.grant_session_id)),
       (row) =>
@@ -1076,6 +1073,16 @@ const make = Effect.gen(function* () {
           Effect.andThen(dropMachine(row)),
         ),
     );
+  });
+  /**
+   * Only local facts drop a machine: the grant given to it is gone here. Callers hold `exclusive`.
+   */
+  const forgetLapsed = Effect.fn("ColleaguesFork.forgetLapsed")(function* () {
+    const rows = yield* readRows.pipe(storage({}));
+    // A reload or outbox drop that failed after its delete left them behind the table; the table wins.
+    if (!Equal.equals(rows, yield* SubscriptionRef.get(ref))) yield* publish(rows);
+    yield* outbox.drop();
+    yield* dropRevoked(rows);
     // A grant step 1 gave, once its accept is surely over, ends unless a row keeps it.
     const kept = new Set(rows.map((row) => row.grant_session_id));
     const cutoff = DateTime.subtractDuration(yield* DateTime.now, ACCEPT_WINDOW);
@@ -1588,8 +1595,14 @@ const make = Effect.gen(function* () {
     const { base } = yield* shares.publicBaseUrl(undefined);
     return yield* exclusive(
       Effect.gen(function* () {
-        // A revoke not yet swept is recorded first, so this vouch cannot replace the revoked grant.
-        yield* forgetLapsed();
+        // A revoke of the voucher or the target not yet swept is recorded first, so this vouch
+        // cannot replace the revoked grant; all other cleanup is the sweep's.
+        yield* dropRevoked(
+          (yield* SubscriptionRef.get(ref)).filter(
+            (row) =>
+              row.secret_name === voucher.secret_name || row.environment_id === grant.environmentId,
+          ),
+        );
         const rows = yield* SubscriptionRef.get(ref);
         // The voucher dropped since it was looked up no longer vouches.
         if (!rows.some((row) => row.secret_name === voucher.secret_name)) {
