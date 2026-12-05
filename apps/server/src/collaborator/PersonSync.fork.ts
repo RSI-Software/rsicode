@@ -15,10 +15,8 @@ import {
   type PersonVouchInputFork,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
-import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -60,8 +58,6 @@ export class PersonSyncFork extends Context.Service<
     ) => Effect.Effect<void, ColleagueStorageErrorFork>;
     /** The linked environments marked as mine here. */
     readonly myMachines: Effect.Effect<ReadonlyArray<EnvironmentId>, ColleagueStorageErrorFork>;
-    /** Asks for a sync with each of my proven machines and waits for the pass that runs it. */
-    readonly syncNow: Effect.Effect<void>;
     /** For one of my machines: this one's person and colleague machines. */
     readonly answer: (
       caller: EnvironmentAuth.McpClientSession,
@@ -199,10 +195,21 @@ const make = Effect.gen(function* () {
       ),
   );
 
+  // One worker runs every sync. What is asked while one runs merges into the next: one refresh
+  // flag, one set of machines asking for a pull back, one wake.
+  const idle = { refresh: false, pullBacks: new Set<EnvironmentId>() };
+  const wanted = yield* Ref.make(idle);
+  const wake = yield* Queue.dropping<void>(1);
+  const ask = (refresh: boolean, pullBack?: EnvironmentId) =>
+    Ref.update(wanted, (was) => ({
+      refresh: was.refresh || refresh,
+      pullBacks: pullBack === undefined ? was.pullBacks : new Set(was.pullBacks).add(pullBack),
+    })).pipe(Effect.andThen(Queue.offer(wake, undefined)));
   // A refresh pulls from every machine of mine and asks each to pull back; a pull back pulls only
   // from those that asked, and asks for none, so two machines never ping-pong.
-  const syncSome = Effect.fn("PersonSyncFork.syncNow")(
-    function* (refresh: boolean, pullBacks: ReadonlySet<EnvironmentId>) {
+  const sync = Effect.fn("PersonSyncFork.sync")(
+    function* () {
+      const { refresh, pullBacks } = yield* Ref.getAndSet(wanted, idle);
       if (!(yield* peerLinks.enabled)) return;
       const ids = refresh
         ? (yield* peerLinks.names).map(({ environmentId }) => environmentId)
@@ -215,47 +222,7 @@ const make = Effect.gen(function* () {
       ),
     ),
   );
-
-  // One worker runs every sync. What is asked while one runs merges into the next: one refresh
-  // flag, one set of machines asking for a pull back, its waiters, one wake.
-  const idle = {
-    refresh: false,
-    pullBacks: new Set<EnvironmentId>(),
-    waiters: [] as ReadonlyArray<Deferred.Deferred<void>>,
-  };
-  const wanted = yield* Ref.make(idle);
-  const wake = yield* Queue.dropping<void>(1);
-  const ask = (refresh: boolean, pullBack?: EnvironmentId, waiter?: Deferred.Deferred<void>) =>
-    Ref.update(wanted, (was) => ({
-      refresh: was.refresh || refresh,
-      pullBacks: pullBack === undefined ? was.pullBacks : new Set(was.pullBacks).add(pullBack),
-      waiters: waiter === undefined ? was.waiters : [...was.waiters, waiter],
-    })).pipe(Effect.andThen(Queue.offer(wake, undefined)));
-  // Waiters get the exit of the pass that took them, or of the worker if it stops first.
-  const settle = (waiters: ReadonlyArray<Deferred.Deferred<void>>, exit: Exit.Exit<void>) =>
-    Effect.forEach(waiters, (waiter) => Deferred.done(waiter, exit), { discard: true });
-  yield* Queue.take(wake).pipe(
-    Effect.andThen(
-      Effect.uninterruptibleMask((restore) =>
-        Ref.getAndSet(wanted, idle).pipe(
-          Effect.flatMap(({ refresh, pullBacks, waiters }) =>
-            restore(syncSome(refresh, pullBacks)).pipe(
-              Effect.onExit((exit) => settle(waiters, exit)),
-            ),
-          ),
-        ),
-      ),
-    ),
-    Effect.forever,
-    Effect.onExit((exit) =>
-      Ref.get(wanted).pipe(Effect.flatMap(({ waiters }) => settle(waiters, exit))),
-    ),
-    Effect.forkScoped,
-  );
-  const syncNow = Deferred.make<void>().pipe(
-    Effect.tap((waiter) => ask(true, undefined, waiter)),
-    Effect.flatMap(Deferred.await),
-  );
+  yield* Queue.take(wake).pipe(Effect.andThen(sync()), Effect.forever, Effect.forkScoped);
 
   const answer: PersonSyncFork["Service"]["answer"] = Effect.fn("PersonSyncFork.answer")(
     function* (caller, input) {
@@ -307,7 +274,7 @@ const make = Effect.gen(function* () {
     Effect.forkScoped({ startImmediately: true }),
   );
 
-  return PersonSyncFork.of({ markMine, myMachines, syncNow, answer, carry });
+  return PersonSyncFork.of({ markMine, myMachines, answer, carry });
 });
 
 export const layer = Layer.effect(PersonSyncFork, make);

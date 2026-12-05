@@ -55,6 +55,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
+import * as Tracer from "effect/Tracer";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
 import { createPendingAttachmentId, resolveAttachmentPath } from "../attachmentStore.ts";
@@ -157,6 +158,8 @@ interface Server {
   readonly heardNames: Queue.Queue<void>;
   /** Takes one per vouched machine this server has answered, kept or refused. */
   readonly vouchesAnswered: Queue.Queue<void>;
+  /** Person sync passes started here, and each one's number as it ends; one runs at a time. */
+  readonly syncPasses: { started: number; readonly ended: Queue.Queue<number> };
   /** Every person sync this server was asked for, in order. */
   readonly syncsAsked: SubscriptionRef.SubscriptionRef<
     ReadonlyArray<typeof PersonSyncInputFork.Type>
@@ -456,6 +459,20 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
   const peerLinks: Server["peerLinks"] = new Map();
   // The sync loop starts while the layer builds, before `server` below exists.
   let labs = false;
+  const syncPasses = { started: 0, ended: yield* Queue.unbounded<number>() };
+  const tracer = Tracer.make({
+    span: (options) => {
+      const span = new Tracer.NativeSpan(options);
+      if (options.name !== "PersonSyncFork.sync") return span;
+      const pass = ++syncPasses.started;
+      const end = span.end.bind(span);
+      span.end = (endTime, exit) => {
+        end(endTime, exit);
+        Queue.offerUnsafe(syncPasses.ended, pass);
+      };
+      return span;
+    },
+  });
   const personContext = yield* Layer.build(
     PersonSync.layer.pipe(
       Layer.provide(
@@ -464,6 +481,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
           Layer.succeedContext(database),
           environment,
           Layer.succeed(HttpClient.HttpClient, networkClient),
+          Layer.succeed(Tracer.Tracer, tracer),
           Layer.mock(PeerLinks.PeerLinks)({
             enabled: Effect.sync(() => labs),
             names: Effect.sync(() =>
@@ -511,6 +529,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     linkGitHub: (login) => Ref.set(githubLogin, login).pipe(Effect.andThen(publishSettings)),
     heardNames: yield* Queue.unbounded<void>(),
     vouchesAnswered: yield* Queue.unbounded<void>(),
+    syncPasses,
     syncsAsked: yield* SubscriptionRef.make<ReadonlyArray<typeof PersonSyncInputFork.Type>>([]),
     colleagues: Context.get(context, Colleagues.ColleaguesFork),
     personSync: Context.get(personContext, PersonSync.PersonSyncFork),
@@ -1978,6 +1997,18 @@ const peerLink = (from: Server, to: Server, access: AuthMcpClientAccess = "full-
 };
 const markMine = (on: Server, other: Server) =>
   on.personSync.markMine({ environmentId: other.environmentId, mine: true });
+/** `on` marks `other` as mine again, which asks for a sync, and waits for a pass started after. */
+const resync = (on: Server, other: Server) =>
+  markMine(on, other).pipe(
+    Effect.andThen(
+      Effect.suspend(() => {
+        const after = on.syncPasses.started;
+        return Queue.take(on.syncPasses.ended).pipe(
+          Effect.repeat({ until: (pass) => pass > after }),
+        );
+      }),
+    ),
+  );
 const environmentsOf = (server: Server) =>
   server.colleagues.list.pipe(
     Effect.map((list) => list.map((colleague) => [colleague.subject, colleague.environmentId])),
@@ -1990,9 +2021,9 @@ it.effect("only marked full-access links both ways, Labs on, join my machines as
       const laptop = yield* makeServer("laptop", 3803);
       const people = Effect.all([host.colleagues.person, laptop.colleagues.person]);
       const [hostPerson, laptopPerson] = yield* people;
-      const pull = Effect.andThen(laptop.personSync.syncNow, host.personSync.syncNow);
+      const pull = Effect.andThen(resync(laptop, host), resync(host, laptop));
       const joinsNothing = Effect.gen(function* () {
-        yield* pull;
+        yield* resync(laptop, host);
         assert.deepStrictEqual(yield* environmentsOf(laptop), []);
         assert.deepStrictEqual(yield* people, [hostPerson, laptopPerson]);
       });
@@ -2003,13 +2034,13 @@ it.effect("only marked full-access links both ways, Labs on, join my machines as
       yield* markMine(laptop, host);
       yield* joinsNothing; // One-way.
       peerLink(host, laptop, "approval-required");
-      yield* markMine(host, laptop);
+      yield* resync(host, laptop);
       yield* joinsNothing; // Not full access back.
       peerLink(host, laptop);
       yield* host.personSync.markMine({ environmentId: laptop.environmentId, mine: false });
       yield* joinsNothing; // Unmarked.
-      yield* markMine(host, laptop);
       host.labs = false;
+      yield* resync(host, laptop);
       yield* joinsNothing; // Labs off at one end.
 
       // Kim is saved on the laptop only. Named "sam…" so, as Sam, they gave git no name.
@@ -2087,8 +2118,7 @@ it.effect("marking a machine of mine syncs both sides at once, without the re-li
         peerLink(a, b);
       }
       // The laptop's first sync is refused: the host has not marked it yet.
-      yield* markMine(laptop, host);
-      yield* laptop.personSync.syncNow;
+      yield* resync(laptop, host);
       assert.deepStrictEqual(yield* environmentsOf(laptop), []);
 
       // Marking it on the host syncs both sides: the laptop's refused sync runs again.
@@ -2193,7 +2223,7 @@ it.effect("syncs asked during one run merge into one more; a pull back asks for 
       yield* pullBack;
       yield* reached(3);
       // A last sync waits for the worker to drain, so nothing in the log can still be coming.
-      yield* laptop.personSync.syncNow;
+      yield* resync(laptop, host);
       assert.deepStrictEqual(
         (yield* SubscriptionRef.get(host.syncsAsked)).map((input) => input.pullBack),
         [true, true, false, true],
@@ -2215,7 +2245,7 @@ it.effect("a colleague invited again on one machine of mine reaches the others a
         peerLink(a, b);
         yield* markMine(a, b);
       }
-      yield* laptop.personSync.syncNow;
+      yield* resync(laptop, host);
       assert.lengthOf(yield* laptop.colleagues.list, 1);
 
       yield* host.colleagues.remove("colleague:sam");
@@ -2230,7 +2260,7 @@ it.effect("a colleague invited again on one machine of mine reaches the others a
         sessionId: AuthSessionId.make("sam-again"),
         scopes: COLLABORATOR_SCOPES,
       });
-      yield* laptop.personSync.syncNow;
+      yield* resync(laptop, host);
       assert.deepStrictEqual(yield* environmentsOf(laptop), [[subject, sam.environmentId]]);
     }),
   ),
@@ -2249,7 +2279,7 @@ it.effect("a colleague who removed me while one machine was off reaches it again
         peerLink(a, b);
         yield* markMine(a, b);
       }
-      yield* laptop.personSync.syncNow;
+      yield* resync(laptop, host);
       assert.lengthOf(yield* sam.colleagues.list, 2);
 
       // Sam removes me while the laptop is off; the laptop keeps its grant there.
@@ -2278,7 +2308,7 @@ it.effect("a colleague who removed me while one machine was off reaches it again
         grantId: grant.grantId,
       });
 
-      yield* laptop.personSync.syncNow;
+      yield* resync(laptop, host);
       assert.sameDeepMembers(yield* environmentsOf(sam), [
         [subject, host.environmentId],
         [subject, laptop.environmentId],
@@ -2347,9 +2377,9 @@ it.effect("a colleague who saved two machines of mine apart ends with one me onc
       // once the laptop joined `me` at Sam.
       host.labs = true;
       laptop.labs = true;
-      yield* host.personSync.syncNow;
-      yield* laptop.personSync.syncNow;
-      yield* host.personSync.syncNow;
+      yield* resync(host, laptop);
+      yield* resync(laptop, host);
+      yield* resync(host, laptop);
 
       assert.sameDeepMembers(yield* environmentsOf(sam), [
         [me, host.environmentId],
