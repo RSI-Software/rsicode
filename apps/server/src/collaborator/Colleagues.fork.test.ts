@@ -1420,6 +1420,10 @@ it.effect("accepting again replaces each side's grant instead of adding one", ()
         name: "Jo",
       });
       const hostGrant = yield* host.colleagues.save(samApp, { grant: samGrant, invite });
+      // The host's save replaced the grant Sam calls with; until connect, step 1's grant holds the row.
+      const refused = yield* Effect.flip(sam.colleagues.pairClient({ subject: samGrant.subject }));
+      assert.strictEqual(refused._tag, "ColleagueRevokedErrorFork");
+      assert.lengthOf(yield* sam.colleagues.list, 1);
       // The last step needs step 1's live grant, under step 1's subject.
       const connect = (grantId?: string, grant = hostGrant) =>
         sam.colleagues.connect({

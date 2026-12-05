@@ -834,13 +834,17 @@ const make = Effect.gen(function* () {
         Effect.flatMap((response) => answered(row.name, response)),
       );
   });
-  /** `request`, and a refusal checks whether to drop the machine. Never call under `exclusive`. */
-  const callRemote = (row: ColleagueRow, route: string, body?: object) =>
-    request(row, route, body).pipe(
+  /**
+   * `request`, and a refusal checks whether to drop the machine. Never call under `exclusive`.
+   * Untraced: `request` already opens the `ColleaguesFork.callRemote` span.
+   */
+  const callRemote = Effect.fnUntraced(function* (row: ColleagueRow, route: string, body?: object) {
+    return yield* request(row, route, body).pipe(
       Effect.tapErrorTag("ColleagueRevokedErrorFork", () =>
         dropIfRefused(row).pipe(Effect.ignore({ log: true })),
       ),
     );
+  });
 
   const pairClient: ColleaguesFork["Service"]["pairClient"] = Effect.fn(
     "ColleaguesFork.pairClient",
