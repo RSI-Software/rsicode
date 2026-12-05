@@ -337,6 +337,8 @@ export class ColleaguesFork extends Context.Service<
     readonly probe: (
       caller: ColleagueCaller,
     ) => Effect.Effect<typeof ColleagueProbeAnswerFork.Type, ColleagueErrorFork>;
+    /** Whether this server's user removed that machine, by removal or revoke, since its last save. */
+    readonly removedHere: (environmentId: string) => Effect.Effect<boolean, ColleagueErrorFork>;
     /**
      * For a saved colleague machine vouching for another machine of its person: probes that
      * machine's grant at its address, then files it under the caller's subject, merging a
@@ -492,6 +494,14 @@ const make = Effect.gen(function* () {
       WHERE environment_id = ${environmentId} AND removed_at >= ${savedAt}`.pipe(
       storage({ environmentId }),
     );
+    return rows.length > 0;
+  });
+  // A save of that machine clears its record, so any record means removed since.
+  const removedHere: ColleaguesFork["Service"]["removedHere"] = Effect.fn(
+    "ColleaguesFork.removedHere",
+  )(function* (environmentId) {
+    const rows = yield* sql`SELECT 1 FROM fork_colleague_removed_machines
+      WHERE environment_id = ${environmentId}`.pipe(storage({ environmentId }));
     return rows.length > 0;
   });
 
@@ -919,31 +929,34 @@ const make = Effect.gen(function* () {
   });
 
   /**
-   * How that colleague's server answers this machine's probe there: `grant` when it refuses the
-   * grant itself, `bare` for an unmarked 401 or 403 (a proxy's, or an older server's), else none.
+   * How that colleague's server answers this machine's probe there: `removed` when its user removed
+   * this machine, `refused` for any other 401 or 403 (a stale grant, a proxy, an older server).
    */
-  const refusalThere = (row: ColleagueRow) =>
-    send(row, COLLEAGUE_PROBE_ROUTE_FORK, (response) =>
-      Effect.succeed(
-        response.status !== 401 && response.status !== 403
-          ? undefined
-          : response.status === 401 && response.headers[COLLEAGUE_REFUSED_HEADER_FORK] === "grant"
-            ? ("grant" as const)
-            : ("bare" as const),
-      ),
+  const refusalThere = Effect.fnUntraced(function* (row: ColleagueRow) {
+    const self = yield* selfId;
+    return yield* send(
+      row,
+      COLLEAGUE_PROBE_ROUTE_FORK,
+      (response) =>
+        Effect.succeed(
+          response.status !== 401 && response.status !== 403
+            ? undefined
+            : response.headers[COLLEAGUE_REFUSED_HEADER_FORK] === "removed"
+              ? ("removed" as const)
+              : ("refused" as const),
+        ),
+      { environmentId: self },
     ).pipe(Effect.orElseSucceed(() => undefined));
-
-  // The grant each running join minted, by session, for the machine it goes to.
-  const joining = new Map<string, EnvironmentId>();
+  });
 
   /**
-   * That colleague's machine, at its own address, refuses its grant here: it revoked this machine,
-   * or removed the person while this one was off. Only a probe refusal counts, as a fault there
-   * answers 500. The row goes, and stays gone until a save newer than it on another of my machines.
+   * That colleague's server, at that machine's own address, says its user removed this machine:
+   * a removal, or a revoke of its grant there. Only that record drops the row, so no race does; a
+   * stale grant's plain refusal waits for the next sync to replace it.
    */
   const dropIfRefused = Effect.fn("ColleaguesFork.dropIfRefused")(function* (row: ColleagueRow) {
     if (
-      (yield* refusalThere(row)) !== "grant" ||
+      (yield* refusalThere(row)) !== "removed" ||
       !(yield* answersAs(row.url, row.environment_id))
     ) {
       return;
@@ -954,35 +967,6 @@ const make = Effect.gen(function* () {
           (saved) => saved.secret_name === row.secret_name,
         );
         if (held === undefined) return;
-        const context = storage({ environmentId: held.environment_id });
-        const sessions = yield* auth.listSessions().pipe(context);
-        // An accept or join under way: their save already replaced the grant there, and connect
-        // or join keeps the new one here. A sibling's join holds the subject a last drop would end.
-        const subjectOf = new Map<string, string>(
-          sessions.map((session) => [session.sessionId, session.subject]),
-        );
-        if (
-          [...joining].some(
-            ([sessionId, id]) =>
-              id === held.environment_id || subjectOf.get(sessionId) === held.subject,
-          )
-        ) {
-          return;
-        }
-        const issued = yield* sql<{ readonly session_id: string }>`SELECT session_id
-          FROM fork_colleague_grants WHERE environment_id = ${held.environment_id}`.pipe(context);
-        if (
-          issued.some(
-            (grant) =>
-              grant.session_id !== held.grant_session_id && subjectOf.has(grant.session_id),
-          )
-        ) {
-          return;
-        }
-        yield* sql`INSERT INTO fork_colleague_removed_machines (environment_id, removed_at)
-          VALUES (${held.environment_id}, ${held.saved_at})
-          ON CONFLICT (environment_id) DO UPDATE
-            SET removed_at = MAX(removed_at, excluded.removed_at)`.pipe(context);
         yield* revoke(held.grant_session_id);
         yield* dropMachine(held);
       }),
@@ -1079,9 +1063,18 @@ const make = Effect.gen(function* () {
     yield* outbox.drop();
     const sessions = yield* auth.listSessions().pipe(storage({}));
     const live = new Set<string>(sessions.map((session) => session.sessionId));
+    const lapsedAt = DateTime.formatIso(yield* DateTime.now);
+    // A grant gone here is the user's revoke: recorded, so that machine's probe hears it was
+    // removed and a sibling's vouch cannot bring it back until a newer save.
     yield* Effect.forEach(
       rows.filter((row) => row.grant_session_id !== null && !live.has(row.grant_session_id)),
-      dropMachine,
+      (row) =>
+        sql`INSERT INTO fork_colleague_removed_machines (environment_id, removed_at)
+          VALUES (${row.environment_id}, ${lapsedAt})
+          ON CONFLICT (environment_id) DO UPDATE SET removed_at = excluded.removed_at`.pipe(
+          storage({ environmentId: row.environment_id }),
+          Effect.andThen(dropMachine(row)),
+        ),
     );
     // A grant step 1 gave, once its accept is surely over, ends unless a row keeps it.
     const kept = new Set(rows.map((row) => row.grant_session_id));
@@ -1592,16 +1585,20 @@ const make = Effect.gen(function* () {
     const url = savedUrl(yield* SubscriptionRef.get(ref)) ?? grant.url;
     const vouched = { ...grant, url };
     yield* probeGrant(vouched);
+    const { base } = yield* shares.publicBaseUrl(undefined);
     return yield* exclusive(
       Effect.gen(function* () {
         const rows = yield* SubscriptionRef.get(ref);
+        // The voucher dropped since it was looked up no longer vouches.
+        if (!rows.some((row) => row.secret_name === voucher.secret_name)) {
+          return yield* new ColleagueNotInvitedErrorFork();
+        }
         const held = rows.find((row) => row.environment_id === grant.environmentId);
         if ((savedUrl(rows) ?? grant.url) !== url) return yield* new ColleagueNotInvitedErrorFork();
         // A machine removed here comes back only through a machine invited again since.
         if (yield* removedMachine(grant.environmentId, voucher.saved_at)) {
           return yield* new ColleagueNotInvitedErrorFork();
         }
-        const { base } = yield* shares.publicBaseUrl(undefined);
         const issued = yield* issueGrant(voucher.subject, voucher.name, base, scopes);
         yield* store(voucher.subject, voucher.name, vouched, issued.sessionId, {
           join: { savedAt: held?.saved_at },
@@ -1632,6 +1629,9 @@ const make = Effect.gen(function* () {
       return { ...theirs, url: row.url };
     },
   );
+
+  // The grant each running join minted, by session, for the machine it goes to.
+  const joining = new Map<string, EnvironmentId>();
 
   /**
    * The subject a joined machine goes under here: my other machine's, while nothing here holds it
@@ -1701,9 +1701,8 @@ const make = Effect.gen(function* () {
     // A look before the lock, so finding the address (which may ask cloudflared) never holds it.
     if ((yield* pick) === undefined) return;
     const { base } = yield* shares.publicBaseUrl(linkBaseUrl);
-    // Picked again and listed in `joining` in one `exclusive`, until this scope closes: a drop
-    // before it ended the subject before this pick; one after it waits. The listing and its
-    // finalizer come together, so no interrupt leaves a drop waiting on a join that is gone.
+    // Picked again under the lock. `joining` lists the grant for their probe until this scope
+    // closes; the listing and its finalizer come together, so no interrupt leaves it listed.
     yield* Effect.scoped(
       Effect.gen(function* () {
         const picked = yield* exclusive(
@@ -1711,15 +1710,6 @@ const make = Effect.gen(function* () {
             const subject = yield* pick;
             if (subject === undefined) return undefined;
             const issued = yield* issueGrant(subject, seen.name, base);
-            // Recorded as an accept's grant is: a vouch whose answer is lost may have saved it
-            // there, so it stays live, and a drop for that machine waits, until a row keeps it or
-            // the sweep ends it after `ACCEPT_WINDOW`. A retry meanwhile settles it.
-            yield* sql`INSERT INTO fork_colleague_grants (session_id, environment_id, issued_at)
-              VALUES (${issued.sessionId}, ${seen.environmentId},
-                ${DateTime.formatIso(yield* DateTime.now)})`.pipe(
-              storage({ subject }),
-              Effect.onError(() => revoke(issued.sessionId)),
-            );
             yield* Effect.acquireRelease(
               Effect.sync(() => joining.set(issued.sessionId, seen.environmentId)),
               () => Effect.sync(() => joining.delete(issued.sessionId)),
@@ -1741,6 +1731,7 @@ const make = Effect.gen(function* () {
               }),
             ),
           ),
+          Effect.onError(() => revoke(issued.sessionId)),
         );
       }),
     );
@@ -1751,6 +1742,7 @@ const make = Effect.gen(function* () {
     adoptPerson,
     machines,
     probe,
+    removedHere,
     addMachine,
     vouch,
     join,
