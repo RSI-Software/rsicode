@@ -35,6 +35,7 @@ import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Statement from "effect/sql/Statement";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -79,12 +80,18 @@ const shareSam = (
   access?: "send" | "approve",
 ) => service.shareWith({ threadId, subject: "colleague:sam", name: "Sam", access });
 
+/** No saved colleagues, for share lists whose marks a test does not read. */
+const noneSaved = Stream.succeed<ReadonlySet<string>>(new Set());
+
 /** Who the thread is shared with now: the first answer of its live list. */
 const sharesNow = (
   service: CollaboratorShares.CollaboratorSharesFork["Service"],
   threadId: string,
   viewer = "owner",
-) => Stream.runHead(service.threadShares(threadId, viewer)).pipe(Effect.map(Option.getOrThrow));
+) =>
+  Stream.runHead(service.threadShares(threadId, viewer, noneSaved)).pipe(
+    Effect.map(Option.getOrThrow),
+  );
 
 const collaboratorPrompt = (name: string, text: string) =>
   collaboratorAttribution({ name, subject: "colleague:sam" }, text).text;
@@ -543,40 +550,6 @@ database("CollaboratorSessionFork", (it) => {
         ]);
       }),
     ),
-  );
-
-  it.effect("marks a saved colleague in the share list a collaborator sees, never a guest", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* withService(
-        Effect.gen(function* () {
-          const service = yield* CollaboratorShares.CollaboratorSharesFork;
-          yield* shareSam(service, shared);
-          yield* service.shareWith({ threadId: shared, subject: "colleague:kit", name: "Kit" });
-          // Kit's copy has no list of the host's colleagues, so it reads the host's mark.
-          const marks = sharesNow(service, shared, "colleague:kit").pipe(
-            Effect.map(({ sharedWith }) =>
-              sharedWith.map(({ name, colleague }) => [name, colleague]),
-            ),
-          );
-          yield* sql`
-            INSERT INTO fork_colleagues (subject, name, environment_id, url, secret_name, saved_at)
-            VALUES ('colleague:sam', 'Sam', 'env-sam', 'http://sam', 'secret', '')
-          `;
-          yield* service.colleaguesChanged;
-          assert.deepStrictEqual(yield* marks, [
-            ["Sam", true],
-            ["Kit", undefined],
-          ]);
-          yield* sql`DELETE FROM fork_colleagues WHERE subject = 'colleague:sam'`;
-          yield* service.colleaguesChanged;
-          assert.deepStrictEqual(yield* marks, [
-            ["Sam", undefined],
-            ["Kit", undefined],
-          ]);
-        }),
-      );
-    }),
   );
 
   it.effect("holds an approve collaborator's messages until the host sends them", () =>
@@ -1403,7 +1376,7 @@ database("CollaboratorSessionFork", (it) => {
             ["orchestration.dispatchCommand"](message(other), undefined as never)
             .pipe(Effect.map(sentText));
           const raeAccess = yield* Queue.unbounded<string | undefined>();
-          const panel = yield* service.threadShares(other, "owner").pipe(
+          const panel = yield* service.threadShares(other, "owner", noneSaved).pipe(
             Stream.map(({ sharedWith }) => sharedWith.find((s) => s.subject === "colleague:rae")),
             Stream.runForEach((rae) => Queue.offer(raeAccess, rae?.access)),
             Effect.forkChild,
@@ -1471,7 +1444,7 @@ database("CollaboratorSessionFork", (it) => {
 
           // Rae's own list ends at the first change after Rae stops reading the thread.
           const raeView = yield* Queue.unbounded<number>();
-          const raePanel = yield* service.threadShares(other, "colleague:rae").pipe(
+          const raePanel = yield* service.threadShares(other, "colleague:rae", noneSaved).pipe(
             Stream.runForEach(({ sharedWith }) => Queue.offer(raeView, sharedWith.length)),
             Effect.forkChild,
           );
@@ -1489,6 +1462,36 @@ database("CollaboratorSessionFork", (it) => {
             access: "approve",
           });
           yield* service.shareWith({ threadId: shared, subject: "colleague:kit", name: "Kit" });
+          // Kit's copy has no list of the host's colleagues, so it reads the host's live mark.
+          const saved = yield* SubscriptionRef.make<ReadonlySet<string>>(new Set());
+          const marks =
+            yield* Queue.unbounded<ReadonlyArray<readonly [string, true | undefined]>>();
+          const kitPanel = yield* service
+            .threadShares(shared, "colleague:kit", SubscriptionRef.changes(saved))
+            .pipe(
+              Stream.runForEach(({ sharedWith }) =>
+                Queue.offer(
+                  marks,
+                  sharedWith.flatMap(({ name, colleague }) =>
+                    name === "Rae" || name === "Kit" ? [[name, colleague] as const] : [],
+                  ),
+                ),
+              ),
+              Effect.forkChild,
+            );
+          const unmarked = [
+            ["Rae", undefined],
+            ["Kit", undefined],
+          ] as const;
+          assert.deepStrictEqual(yield* Queue.take(marks), unmarked);
+          yield* SubscriptionRef.set(saved, new Set(["colleague:rae"]));
+          assert.deepStrictEqual(yield* Queue.take(marks), [
+            ["Rae", true],
+            ["Kit", undefined],
+          ]);
+          yield* SubscriptionRef.set(saved, new Set());
+          assert.deepStrictEqual(yield* Queue.take(marks), unmarked);
+          yield* Fiber.interrupt(kitPanel);
           // Kit is a one-time guest, whom the host could never share with again.
           const kitLeave = service.messageHandlers("colleague:kit")["collaborator.setJoinedFork"]({
             threadId: shared,

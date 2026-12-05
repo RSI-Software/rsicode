@@ -1,5 +1,5 @@
 // Fork-only (colleague-collab): on a collaborator's copy of a shared thread, a screen reader names
-// another saved colleague without "(guest)", and still calls a one-time guest a guest.
+// another saved colleague and their agent without "(guest)", and still calls a one-time guest a guest.
 import { CommandId, MessageId, ThreadId } from "@t3tools/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
@@ -53,6 +53,7 @@ test(
                 token: string,
                 id: string,
                 text: string,
+                agent?: { readonly name: string },
               ) {
                 const as = yield* rpcClientAsFork(jordon.origin, token);
                 yield* as["orchestration.dispatchCommand"]({
@@ -65,15 +66,30 @@ test(
                   dispatchMode: { type: "queue_after_active" },
                   createdBy: "user",
                   creationSource: "web",
+                  // The collaborator's agent sends as theirs, as its MCP tool does.
+                  ...(agent && {
+                    context: {
+                      version: 1,
+                      records: [],
+                      collaboratorFork: { name: agent.name, text, agent: true },
+                    },
+                  }),
                 });
               }, Effect.scoped);
               yield* say(third.tokenAtSharer, "casey-line", "I can take the copy");
+              yield* say(third.tokenAtSharer, "casey-agent-line", "Drafted the copy", {
+                name: "Casey",
+              });
               yield* say(alex.token, "alex-line", "Happy to review it");
             }).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer)),
           );
           await t3.open();
           await screen.getByText(title, { exact: true }).click({ timeout: 20_000 });
           await expect(screen.getByText("Happy to review it")).toBeVisible({ timeout: 20_000 });
+          // The panel and the marks come from one share list: Sam, Casey and Alex each Can send.
+          await expect(screen.getByText("Can send", { exact: true })).toHaveCount(3, {
+            timeout: 20_000,
+          });
           // Boxes each line's screen-reader heading in red, for the capture only; no added text, which
           // would join the heading's name.
           await browser.evaluate(() => {
@@ -90,6 +106,9 @@ test(
             screen.getByRole("heading", { name: "Alex (guest)", exact: true }),
           ).toHaveCount(1);
           await expect(screen.getByRole("heading", { name: "Casey", exact: true })).toHaveCount(1);
+          await expect(
+            screen.getByRole("heading", { name: "Casey's agent", exact: true }),
+          ).toHaveCount(1);
         } finally {
           await third.remove();
         }

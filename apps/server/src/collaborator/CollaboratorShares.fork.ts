@@ -189,10 +189,14 @@ export class CollaboratorSharesFork extends Context.Service<
     readonly publicBaseUrl: (
       linkBaseUrl: string | undefined,
     ) => Effect.Effect<{ readonly base: string; readonly localOnly: boolean }>;
-    /** Who the thread is shared with, now and on every change; a collaborator sees no host list. */
+    /**
+     * Who the thread is shared with, now and on every change; a collaborator sees no host list.
+     * `saved` is the saved colleagues' subjects, marked so a share list tells them from guests.
+     */
     readonly threadShares: (
       threadId: string,
       viewer: string,
+      saved: Stream.Stream<ReadonlySet<string>>,
     ) => Stream.Stream<CollaboratorThreadSharesResultFork>;
     readonly unshare: (
       input: CollaboratorUnshareThreadInputFork,
@@ -311,12 +315,6 @@ const make = Effect.gen(function* () {
       return SubscriptionRef.set(ref, next);
     }),
   );
-
-  // Saved colleagues, so a share list tells them from one-time guests.
-  const readColleagues = sql<{ readonly subject: string }>`
-    SELECT DISTINCT subject FROM fork_colleagues
-  `.pipe(Effect.map((rows): ReadonlySet<string> => new Set(rows.map((row) => row.subject))));
-  const colleagues = yield* SubscriptionRef.make(yield* readColleagues.pipe(Effect.orDie));
 
   const isShared = (subject: string, threadId: string) =>
     current.get(subject)?.threadIds.has(threadId) === true;
@@ -573,7 +571,11 @@ const make = Effect.gen(function* () {
 
   // A collaborator sees who reads this thread, never the host's whole list of people, and the
   // list ends at the first change after they stop reading it.
-  const threadShares: CollaboratorSharesFork["Service"]["threadShares"] = (threadId, viewer) =>
+  const threadShares: CollaboratorSharesFork["Service"]["threadShares"] = (
+    threadId,
+    viewer,
+    saved,
+  ) =>
     Stream.zipLatestAll(
       SubscriptionRef.changes(ref),
       // The host renaming in Settings changes the panel with no share changing.
@@ -581,14 +583,14 @@ const make = Effect.gen(function* () {
         Stream.fromEffect(session.handlers.hostName),
         Stream.unwrap(session.handlers.hostNameChanges),
       ),
-      SubscriptionRef.changes(colleagues),
+      saved,
     ).pipe(
       Stream.takeWhileEffect(() =>
         isCollaboratorSubject(viewer)
           ? session.handlers.canRead(viewer, threadId)
           : Effect.succeed(true),
       ),
-      Stream.map(([shares, host, saved]) => {
+      Stream.map(([shares, host, colleagues]) => {
         const collaborators = [...shares].map(([subject, { name }]) => ({ subject, name }));
         return {
           sharedWith: collaborators.flatMap((collaborator) => {
@@ -598,7 +600,7 @@ const make = Effect.gen(function* () {
               {
                 ...collaborator,
                 access,
-                ...(saved.has(collaborator.subject) && { colleague: true as const }),
+                ...(colleagues.has(collaborator.subject) && { colleague: true as const }),
               },
             ];
           }),
@@ -740,13 +742,6 @@ const make = Effect.gen(function* () {
       yield* reload.pipe(Effect.mapError(fail("read-shares")));
     }),
     ...session.handlers,
-    colleaguesChanged: Effect.andThen(
-      session.handlers.colleaguesChanged,
-      readColleagues.pipe(
-        Effect.flatMap((next) => SubscriptionRef.set(colleagues, next)),
-        Effect.ignore,
-      ),
-    ),
   });
 });
 
