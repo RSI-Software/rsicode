@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import {
   COLLEAGUE_FORGET_ROUTE_FORK,
+  COLLEAGUE_REFUSED_HEADER_FORK,
   COLLEAGUE_THREADS_ROUTE_FORK,
   PERSON_SYNC_ROUTE_FORK,
 } from "@t3tools/contracts";
@@ -44,24 +45,30 @@ const statusWhenAuth = (
         (path) =>
           Effect.promise(() =>
             web.handler(new Request(`http://host${path}`, { method: "POST", body: "{}" })),
-          ).pipe(Effect.map((response) => response.status)),
+          ).pipe(
+            Effect.map(
+              (response) =>
+                `${response.status} ${response.headers.get(COLLEAGUE_REFUSED_HEADER_FORK)}`,
+            ),
+          ),
       ),
     ),
   );
 
-// A 401 tells the calling server its grant is refused here; a fault here must not say so.
+// A 401 with the header tells the calling server its grant is refused here, not by a proxy; a fault
+// here must not say so.
 it.effect("a colleague or person route answers 401 only for a refused credential", () =>
   Effect.scoped(
     Effect.gen(function* () {
       assert.deepStrictEqual(
         yield* statusWhenAuth(new EnvironmentAuth.ServerAuthInvalidCredentialError({})),
-        [401, 401, 401],
+        ["401 grant", "401 grant", "401 grant"],
       );
       assert.deepStrictEqual(
         yield* statusWhenAuth(
           new EnvironmentAuth.ServerAuthSessionCredentialValidationError({ cause: "db busy" }),
         ),
-        [500, 500, 500],
+        ["500 null", "500 null", "500 null"],
       );
     }),
   ),

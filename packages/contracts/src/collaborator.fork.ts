@@ -895,6 +895,8 @@ export const COLLEAGUE_NAME_ROUTE_FORK = "/api/fork/colleague/name";
 export const COLLEAGUE_ADD_MACHINE_ROUTE_FORK = "/api/fork/colleague/add-machine";
 /** Answers who a grant's token is on this server, so a vouched grant can be checked. */
 export const COLLEAGUE_PROBE_ROUTE_FORK = "/api/fork/colleague/probe";
+/** Set on a colleague route's 401 when this server itself refuses the grant, not a proxy before it. */
+export const COLLEAGUE_REFUSED_HEADER_FORK = "t3-colleague-refused";
 
 export const ColleagueAddMachineInputFork = Schema.Struct({ grant: ColleagueGrantFork });
 export type ColleagueAddMachineInputFork = typeof ColleagueAddMachineInputFork.Type;

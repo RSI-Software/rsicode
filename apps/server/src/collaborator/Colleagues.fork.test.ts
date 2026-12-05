@@ -15,6 +15,7 @@ import {
   COLLEAGUE_NAME_ROUTE_FORK,
   COLLEAGUE_PAIR_CLIENT_ROUTE_FORK,
   COLLEAGUE_PROBE_ROUTE_FORK,
+  COLLEAGUE_REFUSED_HEADER_FORK,
   COLLEAGUE_THREAD_ROUTE_FORK,
   ColleagueAddMachineInputFork,
   type AuthMcpClientAccess,
@@ -201,6 +202,8 @@ const calls: Array<string> = [];
 /** Origins whose thread-read route answers no reason: an empty 404, or a body cut off. */
 const threadReadsMissing = new Map<string, () => Response>();
 const routeMissing = () => new Response(null, { status: 404 });
+/** Origins behind a proxy that denies every colleague call, probe too, with this bare status. */
+const proxyRefuses = new Map<string, number>();
 const bodyCutOff = () =>
   new Response(new ReadableStream({ start: (stream) => stream.error(new Error("reset")) }), {
     status: 404,
@@ -226,6 +229,8 @@ const networkClient = HttpClient.make((request) => {
   if (url.pathname === "/.well-known/t3/environment") {
     return json(request, Response.json({ environmentId: server.environmentId }));
   }
+  const denied = proxyRefuses.get(url.origin);
+  if (denied !== undefined) return json(request, new Response(null, { status: denied }));
   const token = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
   const link = server.linkSessions.get(token);
   if (url.pathname === PERSON_SYNC_ROUTE_FORK || url.pathname === PERSON_VOUCH_ROUTE_FORK) {
@@ -257,7 +262,10 @@ const networkClient = HttpClient.make((request) => {
     );
   }
   const session = server.sessions.get(token);
-  if (session === undefined) return json(request, new Response(null, { status: 401 }));
+  if (session === undefined) {
+    const refused = { [COLLEAGUE_REFUSED_HEADER_FORK]: "grant" };
+    return json(request, new Response(null, { status: 401, headers: refused }));
+  }
   // Their read route refuses with a reason; this harness shares no thread to read.
   if (url.pathname === COLLEAGUE_THREAD_ROUTE_FORK) {
     const answer = threadReadsMissing.get(url.origin);
@@ -1019,6 +1027,14 @@ it.effect("an agent reads a colleague it names, refused plainly where their serv
       threadReadsMissing.delete(host.origin);
       assert.strictEqual(refusedCall._tag, "ColleagueRevokedErrorFork");
       assert.lengthOf(yield* sam.colleagues.list, 1);
+      // Nor does a proxy before their server that denies the probe too: only their server refuses.
+      for (const status of [401, 403]) {
+        proxyRefuses.set(host.origin, status);
+        const proxied = yield* Effect.flip(sam.colleagues.threadOf({ colleague: "jo", threadId }));
+        proxyRefuses.delete(host.origin);
+        assert.strictEqual(proxied._tag, "ColleagueRevokedErrorFork");
+        assert.lengthOf(yield* sam.colleagues.list, 1);
+      }
       // Where the user may not read, their agent may not send: nothing waits to go.
       yield* Effect.flip(
         sam.colleagues.queueFromAgent({ colleague: "jo", threadId, text: "hello" }),

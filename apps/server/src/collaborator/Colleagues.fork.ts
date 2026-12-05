@@ -9,6 +9,7 @@ import {
   COLLEAGUE_NAME_ROUTE_FORK,
   COLLEAGUE_PAIR_CLIENT_ROUTE_FORK,
   COLLEAGUE_PROBE_ROUTE_FORK,
+  COLLEAGUE_REFUSED_HEADER_FORK,
   COLLEAGUE_THREAD_ROUTE_FORK,
   COLLEAGUE_THREADS_ROUTE_FORK,
   type ColleagueThreadOfInputFork,
@@ -815,8 +816,8 @@ const make = Effect.gen(function* () {
         ),
       );
 
-  /** Posts to the colleague's server with its grant; their refusal and silence fail apart. */
-  const request = Effect.fn("ColleaguesFork.callRemote")(function* (
+  /** Posts to the colleague's server with its grant; only silence fails. Untraced: callers own it. */
+  const send = Effect.fnUntraced(function* (
     row: ColleagueRow,
     route: string,
     body?: object,
@@ -831,8 +832,17 @@ const make = Effect.gen(function* () {
       .pipe(
         Effect.timeout(REMOTE_TIMEOUT),
         Effect.mapError((cause) => new ColleagueSilentErrorFork({ colleague: row.name, cause })),
-        Effect.flatMap((response) => answered(row.name, response)),
       );
+  });
+
+  /** `send`; their refusal and silence fail apart. */
+  const request = Effect.fn("ColleaguesFork.callRemote")(function* (
+    row: ColleagueRow,
+    route: string,
+    body?: object,
+    readToken?: string,
+  ) {
+    return yield* answered(row.name, yield* send(row, route, body, readToken));
   });
   /**
    * `request`, and a refusal checks whether to drop the machine. Never call under `exclusive`.
@@ -907,11 +917,16 @@ const make = Effect.gen(function* () {
     yield* outbox.drop();
   });
 
-  /** Whether that colleague refuses this machine's grant there; any other failure says no. */
+  /**
+   * Whether that colleague's server itself refuses this machine's grant there; a proxy's 401 or
+   * 403, or any other failure, says no.
+   */
   const refusedThere = (row: ColleagueRow) =>
-    request(row, COLLEAGUE_PROBE_ROUTE_FORK).pipe(
-      Effect.as(false),
-      Effect.catchTags({ ColleagueRevokedErrorFork: () => Effect.succeed(true) }),
+    send(row, COLLEAGUE_PROBE_ROUTE_FORK).pipe(
+      Effect.map(
+        (response) =>
+          response.status === 401 && response.headers[COLLEAGUE_REFUSED_HEADER_FORK] === "grant",
+      ),
       Effect.orElseSucceed(() => false),
     );
 
@@ -1646,7 +1661,7 @@ const make = Effect.gen(function* () {
     ask: (grant: ColleagueGrantFork) => Effect.Effect<ColleagueGrantFork, E>,
     linkBaseUrl: string | undefined,
   ) {
-    const subject = yield* exclusive(subjectFor(seen, peers));
+    const looked = yield* exclusive(subjectFor(seen, peers));
     const here = (yield* SubscriptionRef.get(ref)).find(
       (row) => row.environment_id === seen.environmentId,
     );
@@ -1659,27 +1674,22 @@ const make = Effect.gen(function* () {
     // A vouch moves this machine there to mine's subject, so a relabel here never takes the larger
     // one: it waits until my other machine joins the smaller subject there.
     const largerThere = known && other > there;
-    if ((here?.subject === subject && !apartThere) || largerThere) {
+    if ((here?.subject === looked && !apartThere) || largerThere) {
       // Unless that colleague ended the subject this machine's grant names, as a removal while it
       // was offline does: a fresh invite on my other machine then carries it back.
       const ended = known && other !== there && here !== undefined && (yield* refusedThere(here));
       if (!ended) return;
     }
-    // Listed in `joining` until the store: their save already revoked the old grant there. Listed
-    // under `exclusive`, so a drop under way never ends the subject this grant names. A drop since
-    // `subjectFor` refuses it, as `subjectFor` would now: the store would clear that drop's record.
-    const issued = yield* exclusive(
+    // Picked again and listed in `joining` in one `exclusive`, kept until the store: their save
+    // already revoked the old grant there. A drop since the look ended the subject before this pick
+    // or refuses it; one after it sees this join and waits.
+    const { subject, issued } = yield* exclusive(
       Effect.gen(function* () {
-        const held = (yield* SubscriptionRef.get(ref)).some(
-          (row) => row.environment_id === seen.environmentId,
-        );
-        if (!held && (yield* removedMachine(seen.environmentId, seen.savedAt))) {
-          return yield* new ColleagueNotInvitedErrorFork();
-        }
-        return yield* issueGrant(subject, seen.name, linkBaseUrl);
-      }).pipe(
-        Effect.tap((grant) => Effect.sync(() => joining.set(grant.sessionId, seen.environmentId))),
-      ),
+        const subject = yield* subjectFor(seen, peers);
+        const issued = yield* issueGrant(subject, seen.name, linkBaseUrl);
+        joining.set(issued.sessionId, seen.environmentId);
+        return { subject, issued };
+      }),
     );
     yield* ask(issued.grant).pipe(
       Effect.filterOrFail(

@@ -8,6 +8,7 @@ import {
   COLLEAGUE_NAME_ROUTE_FORK,
   COLLEAGUE_PAIR_CLIENT_ROUTE_FORK,
   COLLEAGUE_PROBE_ROUTE_FORK,
+  COLLEAGUE_REFUSED_HEADER_FORK,
   COLLEAGUE_THREAD_ROUTE_FORK,
   ColleagueAddMachineInputFork,
   ColleagueGrantFork,
@@ -37,8 +38,11 @@ import * as PersonSync from "./PersonSync.fork.ts";
 const encodeGrant = Schema.encodeSync(ColleagueGrantFork);
 const encodeAnswer = Schema.encodeSync(PersonSyncAnswerFork);
 
-const json = (body: unknown, status = 200) =>
-  HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  HttpServerResponse.jsonUnsafe(body, {
+    status,
+    headers: { "cache-control": "no-store", ...headers },
+  });
 
 /**
  * The calling colleague machine's session. Only a refused credential answers 401; a fault here
@@ -46,7 +50,7 @@ const json = (body: unknown, status = 200) =>
  */
 const authFailure = (refused: string) => (error: unknown) =>
   EnvironmentAuth.isServerAuthCredentialError(error)
-    ? json({ error: refused }, 401)
+    ? json({ error: refused }, 401, { [COLLEAGUE_REFUSED_HEADER_FORK]: "grant" })
     : json({ error: "Authentication failed." }, 500);
 const authenticate = Effect.fnUntraced(function* (request: HttpServerRequest.HttpServerRequest) {
   const auth = yield* EnvironmentAuth.EnvironmentAuth;
