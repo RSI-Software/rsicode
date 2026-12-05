@@ -948,8 +948,8 @@ const make = Effect.gen(function* () {
 
   /**
    * That colleague's server, at that machine's own address, says its user removed this machine:
-   * a removal, or a revoke of its grant there. Only that record drops the row, so no race does; a
-   * stale grant's plain refusal waits for the next sync to replace it.
+   * a removal, or a revoke of its grant there. Only a reply marked `removed` drops the row; a stale
+   * grant's plain refusal waits for the next sync to replace it.
    */
   const dropIfRefused = Effect.fn("ColleaguesFork.dropIfRefused")(function* (row: ColleagueRow) {
     if (
@@ -1595,8 +1595,9 @@ const make = Effect.gen(function* () {
     const { base } = yield* shares.publicBaseUrl(undefined);
     return yield* exclusive(
       Effect.gen(function* () {
-        // A revoke of the voucher or the target not yet swept is recorded first, so this vouch
-        // cannot replace the revoked grant; all other cleanup is the sweep's.
+        // A revoke of the voucher or the target visible here now is recorded first, so this vouch
+        // cannot replace it; one landing after this check is not caught. Other cleanup is the
+        // sweep's.
         yield* dropRevoked(
           (yield* SubscriptionRef.get(ref)).filter(
             (row) =>

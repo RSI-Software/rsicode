@@ -2497,7 +2497,7 @@ const removedWhileOff = (older: boolean) =>
     }),
   );
 
-it.effect("a removal cleared while the drop waits for the lock keeps the row", () =>
+it.effect("a removal cleared between the drop's two probes keeps the row", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam } = yield* acceptedInvite;
