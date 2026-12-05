@@ -5,7 +5,7 @@ name: hyprws CI
 # (docs/fork/operations/fork-sync.md). Jobs run on GitHub-hosted runners, which are
 # free for a public repository. The pin names the upstream ci.yml commit these steps
 # last matched; fork:scan flags a sync past it (docs/fork/operations/fork-sync.md).
-# fork-mirror: .github/workflows/ci.yml@4d01919e679c3e0b8bb2be4f819b1a057d393286
+# fork-mirror: .github/workflows/ci.yml@dd0bf5244c96b626db95a212415952d7e4a458c2
 
 on:
   # Drafts and lower native-stack layers start no runner: every job skips
@@ -83,6 +83,7 @@ jobs:
             /.github/actions/ci-changes/
             /*/package.json
             /*/*/package.json
+            /apps/mobile-nitro/Modules/*/package.json
             !/.repos/
           sparse-checkout-cone-mode: false
 
