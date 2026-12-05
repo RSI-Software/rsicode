@@ -60,7 +60,7 @@ One direction can work **while the other fails**, for example when your network 
 **Remove** ends their access to **the machine you picked**, on both sides; if their machine is unreachable, it **drops you once it is back**.
 Your **other machines** that saved them **keep sharing** until you remove them there too.
 A machine going **offline never drops** a colleague; their **Remove** does, as does their **Revoke** of that machine's **Colleague … server** client.
-Both drops need **both machines updated**: while either runs an **older T3 Code**, the colleague **stays listed** there.
+A drop after their **Revoke**, or after a **Remove while you were offline**, needs **both machines updated**: while either runs an **older T3 Code**, the colleague **stays listed** there.
 
 **GitHub account**, in the same section, is optional: **Use this account** links the GitHub account your machine is signed in to, and colleagues see **its picture** beside your name.
 **Unlink** removes it for them too.

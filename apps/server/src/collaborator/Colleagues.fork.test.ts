@@ -2071,32 +2071,6 @@ it.effect(
     ),
 );
 
-it.effect("a vouch whose voucher goes while its machine is probed saves nothing", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const { host, sam } = yield* acceptedInvite;
-      const laptop = yield* makeServer("laptop", 3803);
-      const [reached, release] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
-      const { colleagues } = laptop;
-      laptop.colleagues = {
-        ...colleagues,
-        probe: (caller) =>
-          Deferred.succeed(reached, undefined).pipe(
-            Effect.andThen(Deferred.await(release)),
-            Effect.andThen(colleagues.probe(caller)),
-          ),
-      };
-      const joining = yield* Effect.forkChild(joinThroughHost(host, laptop));
-      yield* Deferred.await(reached);
-      yield* sam.revoke(yield* grantIdOf(sam, host.environmentId));
-      yield* listsMachines(sam, 0);
-      yield* Deferred.succeed(release, undefined);
-      yield* Effect.flip(Fiber.join(joining));
-      assert.deepStrictEqual(yield* sam.colleagues.list, []);
-    }),
-  ),
-);
-
 /** `from` links to `to` at `access`, as Settings → Linked environments does on `from`. */
 const peerLink = (from: Server, to: Server, access: AuthMcpClientAccess = "full-access") => {
   const token = `link-${from.environmentId}-${to.environmentId}`;
@@ -2385,6 +2359,41 @@ it.effect("a colleague invited again on one machine of mine reaches the others a
   ),
 );
 
+/**
+ * The laptop joins through the host, and `during` runs while Sam probes the laptop's grant, between
+ * the vouch's checks and its commit. Returns the join's failure.
+ */
+const vouchWhile = <E>(host: Server, laptop: Server, during: Effect.Effect<void, E>) =>
+  Effect.gen(function* () {
+    const [reached, release] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+    const { colleagues } = laptop;
+    laptop.colleagues = {
+      ...colleagues,
+      probe: (caller) =>
+        Deferred.succeed(reached, undefined).pipe(
+          Effect.andThen(Deferred.await(release)),
+          Effect.andThen(colleagues.probe(caller)),
+        ),
+    };
+    const joining = yield* Effect.forkChild(joinThroughHost(host, laptop));
+    yield* Deferred.await(reached);
+    yield* during;
+    yield* Deferred.succeed(release, undefined);
+    return yield* Effect.flip(Fiber.join(joining));
+  });
+
+it.effect("a vouch whose voucher goes while its machine is probed saves nothing", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const laptop = yield* makeServer("laptop", 3803);
+      const voucher = yield* grantIdOf(sam, host.environmentId);
+      yield* vouchWhile(host, laptop, Effect.andThen(sam.revoke(voucher), listsMachines(sam, 0)));
+      assert.deepStrictEqual(yield* sam.colleagues.list, []);
+    }),
+  ),
+);
+
 it.effect("a vouch commit reads a revoke its sweep has not yet, and refuses the machine", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -2395,25 +2404,17 @@ it.effect("a vouch commit reads a revoke its sweep has not yet, and refuses the 
       const { subject } = laptop.links.at(-1)!;
       laptop.sessions.set("sam-app", { sessionId: "sam-app", subject });
       yield* accept(laptop, sam, inviteOf(pairingUrl), { ...samApp, subject });
-      const [reached, release] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
-      const { colleagues } = laptop;
-      laptop.colleagues = {
-        ...colleagues,
-        probe: (caller) =>
-          Deferred.succeed(reached, undefined).pipe(
-            Effect.andThen(Deferred.await(release)),
-            Effect.andThen(colleagues.probe(caller)),
-          ),
-      };
-      const joining = yield* Effect.forkChild(joinThroughHost(host, laptop));
-      yield* Deferred.await(reached);
       // Sam revokes the laptop while the host's vouch for it is probed, before any sweep reads it.
-      const revoked = yield* grantIdOf(sam, laptop.environmentId);
-      for (const [token, session] of sam.sessions) {
-        if (session.sessionId === revoked) sam.sessions.delete(token);
-      }
-      yield* Deferred.succeed(release, undefined);
-      yield* Effect.flip(Fiber.join(joining));
+      const target = yield* grantIdOf(sam, laptop.environmentId);
+      yield* vouchWhile(
+        host,
+        laptop,
+        Effect.sync(() => {
+          for (const [token, session] of sam.sessions) {
+            if (session.sessionId === target) sam.sessions.delete(token);
+          }
+        }),
+      );
       assert.deepStrictEqual(yield* environmentsOf(sam), [["colleague:jo", host.environmentId]]);
       assert.isTrue(yield* sam.colleagues.removedHere(laptop.environmentId));
     }),
@@ -2495,6 +2496,35 @@ const removedWhileOff = (older: boolean) =>
       assert.strictEqual(pairing.environmentId, sam.environmentId);
     }),
   );
+
+it.effect("a removal cleared while the drop waits for the lock keeps the row", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const laptop = yield* makeServer("laptop", 3803);
+      yield* joinThroughHost(host, laptop);
+      network.delete(laptop.origin);
+      yield* sam.colleagues.remove("colleague:jo");
+      network.set(laptop.origin, laptop);
+      // Sam's record of the laptop goes once its first probe has read it, as a newer save clears it.
+      const { colleagues } = sam;
+      sam.colleagues = {
+        ...colleagues,
+        removedHere: (environmentId) =>
+          colleagues.removedHere(environmentId).pipe(
+            Effect.tap(() =>
+              environmentId === laptop.environmentId
+                ? sam.sql`DELETE FROM fork_colleague_removed_machines
+                    WHERE environment_id = ${environmentId}`.pipe(Effect.orDie)
+                : Effect.void,
+            ),
+          ),
+      };
+      yield* TestClock.adjust("5 minutes");
+      assert.lengthOf(yield* laptop.colleagues.list, 1);
+    }),
+  ),
+);
 
 it.effect("a colleague who removed me while one machine was off reaches it again by invite", () =>
   removedWhileOff(false),

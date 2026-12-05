@@ -485,25 +485,18 @@ const make = Effect.gen(function* () {
     return rows.length > 0;
   });
 
-  /** Removed here after `savedAt`: a save on another of my machines since then invites them back. */
-  const removedMachine = Effect.fn("ColleaguesFork.removedMachine")(function* (
-    environmentId: string,
-    savedAt: string,
-  ) {
-    const rows = yield* sql`SELECT 1 FROM fork_colleague_removed_machines
-      WHERE environment_id = ${environmentId} AND removed_at >= ${savedAt}`.pipe(
-      storage({ environmentId }),
-    );
-    return rows.length > 0;
-  });
-  // A save of that machine clears its record, so any record means removed since.
-  const removedHere: ColleaguesFork["Service"]["removedHere"] = Effect.fn(
-    "ColleaguesFork.removedHere",
-  )(function* (environmentId) {
-    const rows = yield* sql`SELECT 1 FROM fork_colleague_removed_machines
+  /** When that machine was removed here; a save of it clears the record. */
+  const removedAt = Effect.fn("ColleaguesFork.removedAt")(function* (environmentId: string) {
+    const rows = yield* sql<{ readonly removed_at: string }>`
+      SELECT removed_at FROM fork_colleague_removed_machines
       WHERE environment_id = ${environmentId}`.pipe(storage({ environmentId }));
-    return rows.length > 0;
+    return rows[0]?.removed_at;
   });
+  /** Removed here after `savedAt`: a save on another of my machines since then invites them back. */
+  const removedMachine = (environmentId: string, savedAt: string) =>
+    removedAt(environmentId).pipe(Effect.map((at) => at !== undefined && at >= savedAt));
+  const removedHere: ColleaguesFork["Service"]["removedHere"] = (environmentId) =>
+    removedAt(environmentId).pipe(Effect.map((at) => at !== undefined));
 
   // Saves, removals and the lapse sweep take turns, so a sweep never judges a half-saved row.
   const exclusive = (yield* Semaphore.make(1)).withPermits(1);
@@ -1731,23 +1724,24 @@ const make = Effect.gen(function* () {
         );
         if (picked === undefined) return;
         const { subject, issued } = picked;
-        // Only the ask can be cut: a cut after the save would revoke a saved row's grant, which
-        // the sweep then records as a revoke.
-        yield* Effect.uninterruptibleMask((restore) =>
-          restore(ask(issued.grant)).pipe(
-            Effect.filterOrFail(
-              (grant) => grant.environmentId === seen.environmentId,
-              () => new ColleagueOwnGrantErrorFork(),
-            ),
-            Effect.flatMap((theirs) =>
-              exclusive(
+        // The ask and the wait for the lock can be cut; the save cannot, and a saved row keeps its
+        // grant, or the sweep would read it as a revoke.
+        let saved = false;
+        yield* ask(issued.grant).pipe(
+          Effect.filterOrFail(
+            (grant) => grant.environmentId === seen.environmentId,
+            () => new ColleagueOwnGrantErrorFork(),
+          ),
+          Effect.flatMap((theirs) =>
+            exclusive(
+              Effect.uninterruptible(
                 store(subject, seen.name, theirs, issued.sessionId, {
                   join: { savedAt: seen.savedAt },
-                }),
+                }).pipe(Effect.andThen(Effect.sync(() => (saved = true)))),
               ),
             ),
-            Effect.onError(() => revoke(issued.sessionId)),
           ),
+          Effect.onError(() => (saved ? Effect.void : revoke(issued.sessionId))),
         );
       }),
     );
