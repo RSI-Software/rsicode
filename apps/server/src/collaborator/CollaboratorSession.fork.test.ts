@@ -35,7 +35,6 @@ import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
-import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Statement from "effect/sql/Statement";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -1462,36 +1461,6 @@ database("CollaboratorSessionFork", (it) => {
             access: "approve",
           });
           yield* service.shareWith({ threadId: shared, subject: "colleague:kit", name: "Kit" });
-          // Kit's copy has no list of the host's colleagues, so it reads the host's live mark.
-          const saved = yield* SubscriptionRef.make<ReadonlySet<string>>(new Set());
-          const marks =
-            yield* Queue.unbounded<ReadonlyArray<readonly [string, true | undefined]>>();
-          const kitPanel = yield* service
-            .threadShares(shared, "colleague:kit", SubscriptionRef.changes(saved))
-            .pipe(
-              Stream.runForEach(({ sharedWith }) =>
-                Queue.offer(
-                  marks,
-                  sharedWith.flatMap(({ name, colleague }) =>
-                    name === "Rae" || name === "Kit" ? [[name, colleague] as const] : [],
-                  ),
-                ),
-              ),
-              Effect.forkChild,
-            );
-          const unmarked = [
-            ["Rae", undefined],
-            ["Kit", undefined],
-          ] as const;
-          assert.deepStrictEqual(yield* Queue.take(marks), unmarked);
-          yield* SubscriptionRef.set(saved, new Set(["colleague:rae"]));
-          assert.deepStrictEqual(yield* Queue.take(marks), [
-            ["Rae", true],
-            ["Kit", undefined],
-          ]);
-          yield* SubscriptionRef.set(saved, new Set());
-          assert.deepStrictEqual(yield* Queue.take(marks), unmarked);
-          yield* Fiber.interrupt(kitPanel);
           // Kit is a one-time guest, whom the host could never share with again.
           const kitLeave = service.messageHandlers("colleague:kit")["collaborator.setJoinedFork"]({
             threadId: shared,

@@ -511,26 +511,22 @@ const make = Effect.gen(function* () {
     Stream.map(([rows, threadIds]) => rows.map((row) => toColleague(row, threadIds))),
   );
   const list = Stream.runHead(changes).pipe(Effect.map(Option.getOrElse(() => [])));
+  // Who is saved, re-emitted only when that changes, never on a name or address edit.
+  const savedSubjects = SubscriptionRef.changes(ref).pipe(
+    Stream.map((rows): ReadonlySet<string> => new Set(rows.map((row) => row.subject))),
+    Stream.changesWith((a, b) => a.size === b.size && [...a].every((subject) => b.has(subject))),
+  );
   const threadShares: ColleaguesFork["Service"]["threadShares"] = (threadId, viewer) =>
-    shares.threadShares(
-      threadId,
-      viewer,
-      SubscriptionRef.changes(ref).pipe(
-        Stream.map((rows): ReadonlySet<string> => new Set(rows.map((row) => row.subject))),
-      ),
-    );
-  const guestShares = Stream.zipLatest(SubscriptionRef.changes(ref), shares.liveThreadIds).pipe(
-    Stream.map(([rows, live]) => {
-      const saved = new Set(rows.map((row) => row.subject));
-      return {
-        guests: [...live].flatMap(([subject, threadIds]) => {
-          const name = shares.nameOf(subject);
-          return saved.has(subject) || threadIds.length === 0 || name === undefined
-            ? []
-            : [{ subject, name, threadIds }];
-        }),
-      };
-    }),
+    shares.threadShares(threadId, viewer, savedSubjects);
+  const guestShares = Stream.zipLatest(savedSubjects, shares.liveThreadIds).pipe(
+    Stream.map(([saved, live]) => ({
+      guests: [...live].flatMap(([subject, threadIds]) => {
+        const name = shares.nameOf(subject);
+        return saved.has(subject) || threadIds.length === 0 || name === undefined
+          ? []
+          : [{ subject, name, threadIds }];
+      }),
+    })),
     Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),
     Stream.withSpan("ColleaguesFork.guestShares"),
   );

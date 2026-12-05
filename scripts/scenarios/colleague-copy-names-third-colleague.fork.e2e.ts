@@ -53,7 +53,7 @@ test(
                 token: string,
                 id: string,
                 text: string,
-                agent?: { readonly name: string },
+                agent = false,
               ) {
                 const as = yield* rpcClientAsFork(jordon.origin, token);
                 yield* as["orchestration.dispatchCommand"]({
@@ -66,20 +66,18 @@ test(
                   dispatchMode: { type: "queue_after_active" },
                   createdBy: "user",
                   creationSource: "web",
-                  // The collaborator's agent sends as theirs, as its MCP tool does.
+                  // The collaborator's agent sends as the outbox does; the host fills in who sent it.
                   ...(agent && {
                     context: {
                       version: 1,
                       records: [],
-                      collaboratorFork: { name: agent.name, text, agent: true },
+                      collaboratorFork: { name: "", text: "", agent: true },
                     },
                   }),
                 });
               }, Effect.scoped);
               yield* say(third.tokenAtSharer, "casey-line", "I can take the copy");
-              yield* say(third.tokenAtSharer, "casey-agent-line", "Drafted the copy", {
-                name: "Casey",
-              });
+              yield* say(third.tokenAtSharer, "casey-agent-line", "Drafted the copy", true);
               yield* say(alex.token, "alex-line", "Happy to review it");
             }).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer)),
           );
