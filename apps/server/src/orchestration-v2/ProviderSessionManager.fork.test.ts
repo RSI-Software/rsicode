@@ -286,6 +286,7 @@ const layerTest = (input: {
           layerTestMcpRegistry,
           layerConfiguredStores,
           ProviderInstallationGate.layer,
+          ThreadCommandExecutor.layer,
           ServerSettings.layerTest(),
         ),
       ),
