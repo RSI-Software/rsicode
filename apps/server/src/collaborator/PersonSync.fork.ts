@@ -1,7 +1,7 @@
 // Fork-only (colleague-collab): my machines share one person id, and each colleague of one reaches
 // all. Two machines join only over full-access peer links both ways, Labs on at both ends, each
-// marked "this is my machine" on the other. Each side pulls from the other; a sync only adds. A
-// sync after a change here asks the other side to pull back once, so it arrives within seconds.
+// marked "this is my machine" on the other. Each pulls from the other, only adding, and asks it to
+// pull back once unless this is a pull back, so a change arrives within seconds.
 import {
   type ColleagueErrorFork,
   ColleagueGrantFork,
@@ -18,6 +18,7 @@ import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -230,14 +231,25 @@ const make = Effect.gen(function* () {
       pullBacks: pullBack === undefined ? was.pullBacks : new Set(was.pullBacks).add(pullBack),
       waiters: waiter === undefined ? was.waiters : [...was.waiters, waiter],
     })).pipe(Effect.andThen(Queue.offer(wake, undefined)));
+  // Waiters get the exit of the pass that took them, or of the worker if it stops first.
+  const settle = (waiters: ReadonlyArray<Deferred.Deferred<void>>, exit: Exit.Exit<void>) =>
+    Effect.forEach(waiters, (waiter) => Deferred.done(waiter, exit), { discard: true });
   yield* Queue.take(wake).pipe(
-    Effect.andThen(Ref.getAndSet(wanted, idle)),
-    Effect.flatMap(({ refresh, pullBacks, waiters }) =>
-      syncSome(refresh, pullBacks).pipe(
-        Effect.andThen(Effect.forEach(waiters, (waiter) => Deferred.succeed(waiter, undefined))),
+    Effect.andThen(
+      Effect.uninterruptibleMask((restore) =>
+        Ref.getAndSet(wanted, idle).pipe(
+          Effect.flatMap(({ refresh, pullBacks, waiters }) =>
+            restore(syncSome(refresh, pullBacks)).pipe(
+              Effect.onExit((exit) => settle(waiters, exit)),
+            ),
+          ),
+        ),
       ),
     ),
     Effect.forever,
+    Effect.onExit((exit) =>
+      Ref.get(wanted).pipe(Effect.flatMap(({ waiters }) => settle(waiters, exit))),
+    ),
     Effect.forkScoped,
   );
   const syncNow = Deferred.make<void>().pipe(

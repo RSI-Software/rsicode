@@ -2149,7 +2149,7 @@ it.effect("a colleague added on one of my machines shows on the others at once, 
 );
 
 // The clock never moves here, so only marks and pull backs sync.
-it.effect("syncs asked during one run merge into one more; only a change asks a pull back", () =>
+it.effect("syncs asked during one run merge into one more; a pull back asks for none", () =>
   Effect.scoped(
     Effect.gen(function* () {
       network.clear();
