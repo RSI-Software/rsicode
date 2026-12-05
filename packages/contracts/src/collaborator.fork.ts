@@ -895,6 +895,14 @@ export const COLLEAGUE_NAME_ROUTE_FORK = "/api/fork/colleague/name";
 export const COLLEAGUE_ADD_MACHINE_ROUTE_FORK = "/api/fork/colleague/add-machine";
 /** Answers who a grant's token is on this server, so a vouched grant can be checked. */
 export const COLLEAGUE_PROBE_ROUTE_FORK = "/api/fork/colleague/probe";
+/**
+ * Set to `removed` on the probe's 401 when this server's user removed the calling machine: its own
+ * record, which no proxy or race can send.
+ */
+export const COLLEAGUE_REFUSED_HEADER_FORK = "t3-colleague-refused";
+
+/** The probing machine names itself, so a refusal can say whether this server removed it. */
+export const ColleagueProbeInputFork = Schema.Struct({ environmentId: EnvironmentId });
 
 export const ColleagueAddMachineInputFork = Schema.Struct({ grant: ColleagueGrantFork });
 export type ColleagueAddMachineInputFork = typeof ColleagueAddMachineInputFork.Type;
