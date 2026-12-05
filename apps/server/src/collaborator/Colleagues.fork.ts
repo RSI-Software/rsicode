@@ -118,7 +118,7 @@ const SWEEP_INTERVAL = Duration.minutes(5);
 const isServerGrant = ({ client }: AuthClientSession) =>
   client.deviceType === "bot" && /^Colleague .*'s server$/su.test(client.label ?? "");
 
-// Untraced: only `callRemote` calls it, and its span covers the body read.
+// Untraced: only `request` calls it, on the response its `callRemote` span sent for.
 const answered = Effect.fnUntraced(function* (
   colleague: string,
   response: HttpClientResponse.HttpClientResponse,
@@ -816,8 +816,8 @@ const make = Effect.gen(function* () {
         ),
       );
 
-  /** Posts to the colleague's server with its grant; only silence fails. Untraced: callers own it. */
-  const send = Effect.fnUntraced(function* (
+  /** Posts to the colleague's server with its grant; only silence fails. Requests and probes share it. */
+  const send = Effect.fn("ColleaguesFork.callRemote")(function* (
     row: ColleagueRow,
     route: string,
     body?: object,
@@ -835,8 +835,8 @@ const make = Effect.gen(function* () {
       );
   });
 
-  /** `send`; their refusal and silence fail apart. */
-  const request = Effect.fn("ColleaguesFork.callRemote")(function* (
+  /** `send`; their refusal and silence fail apart. Untraced: `send` opens the span. */
+  const request = Effect.fnUntraced(function* (
     row: ColleagueRow,
     route: string,
     body?: object,
@@ -846,7 +846,7 @@ const make = Effect.gen(function* () {
   });
   /**
    * `request`, and a refusal checks whether to drop the machine. Never call under `exclusive`.
-   * Untraced: `request` already opens the `ColleaguesFork.callRemote` span.
+   * Untraced: `send` already opens the `ColleaguesFork.callRemote` span.
    */
   const callRemote = Effect.fnUntraced(function* (row: ColleagueRow, route: string, body?: object) {
     return yield* request(row, route, body).pipe(
@@ -918,16 +918,19 @@ const make = Effect.gen(function* () {
   });
 
   /**
-   * Whether that colleague's server itself refuses this machine's grant there; a proxy's 401 or
-   * 403, or any other failure, says no.
+   * How that colleague's server answers this machine's probe there: `grant` when it refuses the
+   * grant itself, `bare` for an unmarked 401 or 403 (a proxy's, or an older server's), else none.
    */
-  const refusedThere = (row: ColleagueRow) =>
+  const refusalThere = (row: ColleagueRow) =>
     send(row, COLLEAGUE_PROBE_ROUTE_FORK).pipe(
-      Effect.map(
-        (response) =>
-          response.status === 401 && response.headers[COLLEAGUE_REFUSED_HEADER_FORK] === "grant",
+      Effect.map((response) =>
+        response.status !== 401 && response.status !== 403
+          ? undefined
+          : response.status === 401 && response.headers[COLLEAGUE_REFUSED_HEADER_FORK] === "grant"
+            ? ("grant" as const)
+            : ("bare" as const),
       ),
-      Effect.orElseSucceed(() => false),
+      Effect.orElseSucceed(() => undefined),
     );
 
   // The grant each running join minted, by session, for the machine it goes to.
@@ -939,7 +942,12 @@ const make = Effect.gen(function* () {
    * answers 500. The row goes, and stays gone until a save newer than it on another of my machines.
    */
   const dropIfRefused = Effect.fn("ColleaguesFork.dropIfRefused")(function* (row: ColleagueRow) {
-    if (!(yield* refusedThere(row)) || !(yield* answersAs(row.url, row.environment_id))) return;
+    if (
+      (yield* refusalThere(row)) !== "grant" ||
+      !(yield* answersAs(row.url, row.environment_id))
+    ) {
+      return;
+    }
     yield* exclusive(
       Effect.gen(function* () {
         const held = (yield* SubscriptionRef.get(ref)).find(
@@ -1661,36 +1669,41 @@ const make = Effect.gen(function* () {
     ask: (grant: ColleagueGrantFork) => Effect.Effect<ColleagueGrantFork, E>,
     linkBaseUrl: string | undefined,
   ) {
-    const looked = yield* exclusive(subjectFor(seen, peers));
-    const here = (yield* SubscriptionRef.get(ref)).find(
-      (row) => row.environment_id === seen.environmentId,
-    );
     // The subjects that colleague holds this machine and my other one under.
-    const there = here?.their_subject ?? null;
     const other = seen.theirSubject ?? null;
-    const known = there !== null && other !== null;
-    // That colleague saved this machine and mine apart: the larger subject there joins the smaller.
-    const apartThere = known && other < there;
-    // A vouch moves this machine there to mine's subject, so a relabel here never takes the larger
-    // one: it waits until my other machine joins the smaller subject there.
-    const largerThere = known && other > there;
-    if ((here?.subject === looked && !apartThere) || largerThere) {
-      // Unless that colleague ended the subject this machine's grant names, as a removal while it
-      // was offline does: a fresh invite on my other machine then carries it back.
-      const ended = known && other !== there && here !== undefined && (yield* refusedThere(here));
-      if (!ended) return;
-    }
-    // Picked again and listed in `joining` in one `exclusive`, kept until the store: their save
-    // already revoked the old grant there. A drop since the look ended the subject before this pick
-    // or refuses it; one after it sees this join and waits.
-    const { subject, issued } = yield* exclusive(
+    const placed = (rows: ReadonlyArray<ColleagueRow>) => {
+      const here = rows.find((row) => row.environment_id === seen.environmentId);
+      const there = here?.their_subject ?? null;
+      const known = there !== null && other !== null;
+      // That colleague saved this machine and mine apart: the larger subject there joins the
+      // smaller. A vouch moves this machine there to mine's subject, so a relabel here never takes
+      // the larger one: it waits until my other machine joins the smaller subject there.
+      return { here, apartThere: known && other < there, largerThere: known && other > there };
+    };
+    // Unless that colleague ended the subject this machine's grant names, as a removal while it was
+    // offline does: a fresh invite on my other machine then carries it back. Any refusal counts, as
+    // this only rejoins; probed before the lock, which no call holds.
+    const before = placed(yield* SubscriptionRef.get(ref));
+    const ended =
+      before.largerThere &&
+      before.here !== undefined &&
+      (yield* refusalThere(before.here)) !== undefined;
+    // Picked and listed in `joining` in one `exclusive`, kept until the store: their save already
+    // revoked the old grant there. A drop before it ended the subject before this pick; one after
+    // it sees this join and waits.
+    const picked = yield* exclusive(
       Effect.gen(function* () {
         const subject = yield* subjectFor(seen, peers);
+        const { here, apartThere, largerThere } = placed(yield* SubscriptionRef.get(ref));
+        const same = (here?.subject === subject && !apartThere) || largerThere;
+        if (same && !(ended && here?.secret_name === before.here?.secret_name)) return undefined;
         const issued = yield* issueGrant(subject, seen.name, linkBaseUrl);
         joining.set(issued.sessionId, seen.environmentId);
         return { subject, issued };
       }),
     );
+    if (picked === undefined) return;
+    const { subject, issued } = picked;
     yield* ask(issued.grant).pipe(
       Effect.filterOrFail(
         (grant) => grant.environmentId === seen.environmentId,

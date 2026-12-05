@@ -204,6 +204,8 @@ const threadReadsMissing = new Map<string, () => Response>();
 const routeMissing = () => new Response(null, { status: 404 });
 /** Origins behind a proxy that denies every colleague call, probe too, with this bare status. */
 const proxyRefuses = new Map<string, number>();
+/** Origins on a server from before the refusal marker: its 401 carries none. */
+const olderServers = new Set<string>();
 const bodyCutOff = () =>
   new Response(new ReadableStream({ start: (stream) => stream.error(new Error("reset")) }), {
     status: 404,
@@ -263,7 +265,9 @@ const networkClient = HttpClient.make((request) => {
   }
   const session = server.sessions.get(token);
   if (session === undefined) {
-    const refused = { [COLLEAGUE_REFUSED_HEADER_FORK]: "grant" };
+    const refused = olderServers.has(url.origin)
+      ? {}
+      : { [COLLEAGUE_REFUSED_HEADER_FORK]: "grant" };
     return json(request, new Response(null, { status: 401, headers: refused }));
   }
   // Their read route refuses with a reason; this harness shares no thread to read.
@@ -604,6 +608,7 @@ const accept = Effect.fn("accept")(function* (
 
 const servers = Effect.gen(function* () {
   network.clear();
+  olderServers.clear();
   calls.length = 0;
   unanswered = yield* Queue.unbounded<string>();
   const host = yield* makeServer("host", 3801);
@@ -2365,7 +2370,7 @@ it.effect("a machine a colleague revoked drops them for good; my other machine k
   ),
 );
 
-it.effect("a colleague who removed me while one machine was off reaches it again by invite", () =>
+const removedWhileOff = (older: boolean) =>
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam } = yield* acceptedInvite;
@@ -2381,12 +2386,14 @@ it.effect("a colleague who removed me while one machine was off reaches it again
       yield* holds(sam, host, laptop);
 
       // Sam removes me while the laptop is off; the laptop keeps its grant there.
+      if (older) olderServers.add(sam.origin);
       network.delete(laptop.origin);
       yield* sam.colleagues.remove("colleague:jo");
-      // Back on, the laptop's next probe there is refused, so it drops Sam too.
+      // Back on, the laptop's next probe there is refused, so it drops Sam too; an older server's
+      // unmarked refusal leaves the row, which the re-invite below still replaces.
       network.set(laptop.origin, laptop);
       yield* TestClock.adjust("5 minutes");
-      assert.deepStrictEqual(yield* laptop.colleagues.list, []);
+      assert.lengthOf(yield* laptop.colleagues.list, older ? 1 : 0);
 
       // Sam invites the host again, under a fresh label there.
       yield* TestClock.adjust("1 minute");
@@ -2418,7 +2425,13 @@ it.effect("a colleague who removed me while one machine was off reaches it again
       const pairing = yield* laptop.colleagues.pairClient({ subject: atSam!.subject });
       assert.strictEqual(pairing.environmentId, sam.environmentId);
     }),
-  ),
+  );
+
+it.effect("a colleague who removed me while one machine was off reaches it again by invite", () =>
+  removedWhileOff(false),
+);
+it.effect("the same holds for a colleague whose older server marks no refusal", () =>
+  removedWhileOff(true),
 );
 
 it.effect("a colleague who saved two machines of mine apart ends with one me once they vouch", () =>

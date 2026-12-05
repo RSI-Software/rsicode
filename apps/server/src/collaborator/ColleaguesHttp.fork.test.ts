@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import {
-  COLLEAGUE_FORGET_ROUTE_FORK,
+  COLLEAGUE_PROBE_ROUTE_FORK,
   COLLEAGUE_REFUSED_HEADER_FORK,
   COLLEAGUE_THREADS_ROUTE_FORK,
   PERSON_SYNC_ROUTE_FORK,
@@ -41,34 +41,36 @@ const statusWhenAuth = (
   ).pipe(
     Effect.flatMap((web) =>
       Effect.forEach(
-        [COLLEAGUE_FORGET_ROUTE_FORK, COLLEAGUE_THREADS_ROUTE_FORK, PERSON_SYNC_ROUTE_FORK],
+        [COLLEAGUE_PROBE_ROUTE_FORK, COLLEAGUE_THREADS_ROUTE_FORK, PERSON_SYNC_ROUTE_FORK],
         (path) =>
           Effect.promise(() =>
             web.handler(new Request(`http://host${path}`, { method: "POST", body: "{}" })),
           ).pipe(
-            Effect.map(
-              (response) =>
-                `${response.status} ${response.headers.get(COLLEAGUE_REFUSED_HEADER_FORK)}`,
+            // Only a probe's refusal is read for its marker.
+            Effect.map((response) =>
+              path === COLLEAGUE_PROBE_ROUTE_FORK
+                ? `${response.status} ${response.headers.get(COLLEAGUE_REFUSED_HEADER_FORK)}`
+                : `${response.status}`,
             ),
           ),
       ),
     ),
   );
 
-// A 401 with the header tells the calling server its grant is refused here, not by a proxy; a fault
-// here must not say so.
+// A 401 tells the calling server its grant is refused here, and the probe's marker says not by a
+// proxy; a fault here must not say so.
 it.effect("a colleague or person route answers 401 only for a refused credential", () =>
   Effect.scoped(
     Effect.gen(function* () {
       assert.deepStrictEqual(
         yield* statusWhenAuth(new EnvironmentAuth.ServerAuthInvalidCredentialError({})),
-        ["401 grant", "401 grant", "401 grant"],
+        ["401 grant", "401", "401"],
       );
       assert.deepStrictEqual(
         yield* statusWhenAuth(
           new EnvironmentAuth.ServerAuthSessionCredentialValidationError({ cause: "db busy" }),
         ),
-        ["500 null", "500 null", "500 null"],
+        ["500 null", "500", "500"],
       );
     }),
   ),
