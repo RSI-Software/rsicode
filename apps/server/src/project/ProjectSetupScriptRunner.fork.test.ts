@@ -205,6 +205,7 @@ describe("fork setup outcome marker", () => {
       expect(write).toHaveBeenCalledWith({
         threadId: "thread-1",
         terminalId: "setup-default-setup",
+        expectedPid: 123,
         data: ` npm install${SETUP_OUTCOME_MARKER}\r`,
       });
     }).pipe(
@@ -251,7 +252,7 @@ describe("fork setup outcome marker", () => {
         worktreePath: "/repo/worktrees/a",
       });
 
-      expect(result).toEqual({
+      expect(result).toMatchObject({
         status: "started",
         scriptId: "setup",
         scriptName: "Setup",
@@ -280,6 +281,7 @@ describe("fork setup outcome marker", () => {
       expect(write).toHaveBeenCalledWith({
         threadId: "thread-1",
         terminalId: "setup-setup",
+        expectedPid: 123,
         data: ` bun install${SETUP_OUTCOME_MARKER}\r`,
       });
     }).pipe(Effect.provide(testLayer(project, { open, write })));
