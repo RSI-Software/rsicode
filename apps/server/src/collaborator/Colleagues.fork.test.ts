@@ -206,8 +206,6 @@ const routeMissing = () => new Response(null, { status: 404 });
 const proxyRefuses = new Map<string, number>();
 /** Origins on a server from before the refusal marker: its 401 carries none. */
 const olderServers = new Set<string>();
-/** Origins whose vouch route carries the vouch, but whose answer never arrives. */
-const vouchAnswersLost = new Set<string>();
 const bodyCutOff = () =>
   new Response(new ReadableStream({ start: (stream) => stream.error(new Error("reset")) }), {
     status: 404,
@@ -259,9 +257,8 @@ const networkClient = HttpClient.make((request) => {
         : server.personSync
             .carry(link, decodeVouchInput(bodyOf(request)))
             .pipe(Effect.map(encodeGrant));
-    const lost = url.pathname === PERSON_VOUCH_ROUTE_FORK && vouchAnswersLost.has(url.origin);
     return person.pipe(
-      Effect.map((body) => (lost ? new Response(null, { status: 502 }) : Response.json(body))),
+      Effect.map((body) => Response.json(body)),
       Effect.orElseSucceed(() => new Response(null, { status: 403 })),
       Effect.flatMap((response) => json(request, response)),
     );
@@ -612,7 +609,6 @@ const accept = Effect.fn("accept")(function* (
 const servers = Effect.gen(function* () {
   network.clear();
   olderServers.clear();
-  vouchAnswersLost.clear();
   calls.length = 0;
   unanswered = yield* Queue.unbounded<string>();
   const host = yield* makeServer("host", 3801);
@@ -2005,6 +2001,38 @@ it.effect("a machine removed at a colleague never comes back through my other ma
   ),
 );
 
+it.effect(
+  "a join whose vouch saved but whose answer was lost keeps the colleague and retries",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { host, sam } = yield* acceptedInvite;
+        const laptop = yield* makeServer("laptop", 3803);
+        const peers = yield* host.colleagues.machines;
+        const lost = yield* Effect.flip(
+          laptop.colleagues.join(
+            peers[0]!,
+            peers,
+            (grant) =>
+              host.colleagues
+                .vouch(peers[0]!.environmentId, grant)
+                .pipe(Effect.andThen(Effect.fail("answer lost" as const))),
+            undefined,
+          ),
+        );
+        assert.strictEqual(lost, "answer lost");
+        // Sam saved the laptop; the laptop never heard, so its grant stays live there.
+        assert.deepStrictEqual(yield* laptop.colleagues.list, []);
+        yield* TestClock.adjust("5 minutes");
+        assert.lengthOf(yield* sam.colleagues.list, 2);
+
+        yield* joinThroughHost(host, laptop);
+        assert.lengthOf(yield* laptop.colleagues.list, 1);
+        assert.lengthOf(yield* sam.colleagues.list, 2);
+      }),
+    ),
+);
+
 it.effect("a join under way keeps the colleague it joins", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -2088,37 +2116,6 @@ const environmentsOf = (server: Server) =>
   server.colleagues.list.pipe(
     Effect.map((list) => list.map((colleague) => [colleague.subject, colleague.environmentId])),
   );
-
-it.effect(
-  "a join whose vouch saved but whose answer was lost keeps the colleague and retries",
-  () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const { host, sam } = yield* acceptedInvite;
-        const laptop = yield* makeServer("laptop", 3803);
-        vouchAnswersLost.add(host.origin);
-        for (const [a, b] of [
-          [host, laptop],
-          [laptop, host],
-        ] as const) {
-          a.labs = true;
-          peerLink(a, b);
-          yield* markMine(a, b);
-        }
-        yield* laptop.personSync.syncNow.pipe(Effect.ignore);
-        // Sam saved the laptop; the laptop never heard, so its grant stays live there.
-        assert.deepStrictEqual(yield* laptop.colleagues.list, []);
-        assert.lengthOf(yield* sam.colleagues.list, 2);
-        yield* TestClock.adjust("5 minutes");
-        assert.lengthOf(yield* sam.colleagues.list, 2);
-
-        vouchAnswersLost.delete(host.origin);
-        yield* laptop.personSync.syncNow;
-        assert.lengthOf(yield* laptop.colleagues.list, 1);
-        assert.lengthOf(yield* sam.colleagues.list, 2);
-      }),
-    ),
-);
 
 it.effect("only marked full-access links both ways, Labs on, join my machines as one person", () =>
   Effect.scoped(

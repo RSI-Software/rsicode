@@ -118,7 +118,7 @@ const SWEEP_INTERVAL = Duration.minutes(5);
 const isServerGrant = ({ client }: AuthClientSession) =>
   client.deviceType === "bot" && /^Colleague .*'s server$/su.test(client.label ?? "");
 
-// Untraced: only `request` calls it, on the response its `callRemote` span sent for.
+// Untraced: `request` runs it inside the `callRemote` span, which then covers the body read.
 const answered = Effect.fnUntraced(function* (
   colleague: string,
   response: HttpClientResponse.HttpClientResponse,
@@ -818,10 +818,14 @@ const make = Effect.gen(function* () {
         ),
       );
 
-  /** Posts to the colleague's server with its grant; only silence fails. Requests and probes share it. */
-  const send = Effect.fn("ColleaguesFork.callRemote")(function* (
+  /**
+   * Posts to the colleague's server with its grant, and `read` takes the answer in the same span;
+   * only silence fails here. Requests and probes share it.
+   */
+  const send = Effect.fn("ColleaguesFork.callRemote")(function* <A, E>(
     row: ColleagueRow,
     route: string,
+    read: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<A, E>,
     body?: object,
     readToken?: string,
   ) {
@@ -829,23 +833,18 @@ const make = Effect.gen(function* () {
     const request = HttpClientRequest.post(`${row.url}${route}`).pipe(
       HttpClientRequest.bearerToken(token),
     );
-    return yield* httpClient
+    const response = yield* httpClient
       .execute(body === undefined ? request : HttpClientRequest.bodyJsonUnsafe(request, body))
       .pipe(
         Effect.timeout(REMOTE_TIMEOUT),
         Effect.mapError((cause) => new ColleagueSilentErrorFork({ colleague: row.name, cause })),
       );
+    return yield* read(response);
   });
 
-  /** `send`; their refusal and silence fail apart. Untraced: `send` opens the span. */
-  const request = Effect.fnUntraced(function* (
-    row: ColleagueRow,
-    route: string,
-    body?: object,
-    readToken?: string,
-  ) {
-    return yield* answered(row.name, yield* send(row, route, body, readToken));
-  });
+  /** `send`; their refusal and silence fail apart. */
+  const request = (row: ColleagueRow, route: string, body?: object, readToken?: string) =>
+    send(row, route, (response) => answered(row.name, response), body, readToken);
   /**
    * `request`, and a refusal checks whether to drop the machine. Never call under `exclusive`.
    * Untraced: `send` already opens the `ColleaguesFork.callRemote` span.
@@ -924,16 +923,15 @@ const make = Effect.gen(function* () {
    * grant itself, `bare` for an unmarked 401 or 403 (a proxy's, or an older server's), else none.
    */
   const refusalThere = (row: ColleagueRow) =>
-    send(row, COLLEAGUE_PROBE_ROUTE_FORK).pipe(
-      Effect.map((response) =>
+    send(row, COLLEAGUE_PROBE_ROUTE_FORK, (response) =>
+      Effect.succeed(
         response.status !== 401 && response.status !== 403
           ? undefined
           : response.status === 401 && response.headers[COLLEAGUE_REFUSED_HEADER_FORK] === "grant"
             ? ("grant" as const)
             : ("bare" as const),
       ),
-      Effect.orElseSucceed(() => undefined),
-    );
+    ).pipe(Effect.orElseSucceed(() => undefined));
 
   // The grant each running join minted, by session, for the machine it goes to.
   const joining = new Map<string, EnvironmentId>();
@@ -1703,40 +1701,48 @@ const make = Effect.gen(function* () {
     // A look before the lock, so finding the address (which may ask cloudflared) never holds it.
     if ((yield* pick) === undefined) return;
     const { base } = yield* shares.publicBaseUrl(linkBaseUrl);
-    // Picked again and listed in `joining` in one `exclusive`, kept until the store: their save
-    // already revoked the old grant there. A drop before it ended the subject before this pick; one
-    // after it sees this join and waits.
-    const picked = yield* exclusive(
+    // Picked again and listed in `joining` in one `exclusive`, until this scope closes: a drop
+    // before it ended the subject before this pick; one after it waits. The listing and its
+    // finalizer come together, so no interrupt leaves a drop waiting on a join that is gone.
+    yield* Effect.scoped(
       Effect.gen(function* () {
-        const subject = yield* pick;
-        if (subject === undefined) return undefined;
-        const issued = yield* issueGrant(subject, seen.name, base);
-        // Recorded as an accept's grant is: a vouch whose answer is lost may have saved it there,
-        // so it stays live, and a drop for that machine waits, until a row keeps it or the sweep
-        // ends it after `ACCEPT_WINDOW`. A retry meanwhile settles it.
-        yield* sql`INSERT INTO fork_colleague_grants (session_id, environment_id, issued_at)
-          VALUES (${issued.sessionId}, ${seen.environmentId},
-            ${DateTime.formatIso(yield* DateTime.now)})`.pipe(
-          storage({ subject }),
-          Effect.onError(() => revoke(issued.sessionId)),
+        const picked = yield* exclusive(
+          Effect.gen(function* () {
+            const subject = yield* pick;
+            if (subject === undefined) return undefined;
+            const issued = yield* issueGrant(subject, seen.name, base);
+            // Recorded as an accept's grant is: a vouch whose answer is lost may have saved it
+            // there, so it stays live, and a drop for that machine waits, until a row keeps it or
+            // the sweep ends it after `ACCEPT_WINDOW`. A retry meanwhile settles it.
+            yield* sql`INSERT INTO fork_colleague_grants (session_id, environment_id, issued_at)
+              VALUES (${issued.sessionId}, ${seen.environmentId},
+                ${DateTime.formatIso(yield* DateTime.now)})`.pipe(
+              storage({ subject }),
+              Effect.onError(() => revoke(issued.sessionId)),
+            );
+            yield* Effect.acquireRelease(
+              Effect.sync(() => joining.set(issued.sessionId, seen.environmentId)),
+              () => Effect.sync(() => joining.delete(issued.sessionId)),
+            );
+            return { subject, issued };
+          }),
         );
-        joining.set(issued.sessionId, seen.environmentId);
-        return { subject, issued };
+        if (picked === undefined) return;
+        const { subject, issued } = picked;
+        yield* ask(issued.grant).pipe(
+          Effect.filterOrFail(
+            (grant) => grant.environmentId === seen.environmentId,
+            () => new ColleagueOwnGrantErrorFork(),
+          ),
+          Effect.flatMap((theirs) =>
+            exclusive(
+              store(subject, seen.name, theirs, issued.sessionId, {
+                join: { savedAt: seen.savedAt },
+              }),
+            ),
+          ),
+        );
       }),
-    );
-    if (picked === undefined) return;
-    const { subject, issued } = picked;
-    yield* ask(issued.grant).pipe(
-      Effect.filterOrFail(
-        (grant) => grant.environmentId === seen.environmentId,
-        () => new ColleagueOwnGrantErrorFork(),
-      ),
-      Effect.flatMap((theirs) =>
-        exclusive(
-          store(subject, seen.name, theirs, issued.sessionId, { join: { savedAt: seen.savedAt } }),
-        ),
-      ),
-      Effect.ensuring(Effect.sync(() => joining.delete(issued.sessionId))),
     );
   });
 
