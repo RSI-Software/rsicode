@@ -52,6 +52,7 @@ import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import { HttpClient, HttpClientResponse } from "effect/http";
@@ -156,8 +157,10 @@ interface Server {
   readonly heardNames: Queue.Queue<void>;
   /** Takes one per vouched machine this server has answered, kept or refused. */
   readonly vouchesAnswered: Queue.Queue<void>;
-  /** Takes one per person sync this server was asked for. */
-  readonly syncsAsked: Queue.Queue<typeof PersonSyncInputFork.Type>;
+  /** Every person sync this server was asked for, in order. */
+  readonly syncsAsked: SubscriptionRef.SubscriptionRef<
+    ReadonlyArray<typeof PersonSyncInputFork.Type>
+  >;
   /** The service answering this server's routes; a test swaps in a restarted one. */
   colleagues: Colleagues.ColleaguesFork["Service"];
   readonly shares: CollaboratorShares.CollaboratorSharesFork["Service"];
@@ -233,7 +236,9 @@ const networkClient = HttpClient.make((request) => {
       url.pathname === PERSON_SYNC_ROUTE_FORK
         ? Effect.suspend(() => server.syncGate).pipe(
             Effect.as(decodeSyncInput(bodyOf(request))),
-            Effect.tap((input) => Queue.offer(server.syncsAsked, input)),
+            Effect.tap((input) =>
+              SubscriptionRef.update(server.syncsAsked, (log) => [...log, input]),
+            ),
             Effect.flatMap((input) => server.personSync.answer(link, input)),
           )
         : server.personSync
@@ -506,7 +511,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     linkGitHub: (login) => Ref.set(githubLogin, login).pipe(Effect.andThen(publishSettings)),
     heardNames: yield* Queue.unbounded<void>(),
     vouchesAnswered: yield* Queue.unbounded<void>(),
-    syncsAsked: yield* Queue.unbounded<typeof PersonSyncInputFork.Type>(),
+    syncsAsked: yield* SubscriptionRef.make<ReadonlyArray<typeof PersonSyncInputFork.Type>>([]),
     colleagues: Context.get(context, Colleagues.ColleaguesFork),
     personSync: Context.get(personContext, PersonSync.PersonSyncFork),
     get labs() {
@@ -2144,7 +2149,7 @@ it.effect("a colleague added on one of my machines shows on the others at once, 
 );
 
 // The clock never moves here, so only marks and pull backs sync.
-it.effect("syncs asked during one run as one more, and a pull back asks for none", () =>
+it.effect("syncs asked during one run merge into one more; only a change asks a pull back", () =>
   Effect.scoped(
     Effect.gen(function* () {
       network.clear();
@@ -2165,31 +2170,33 @@ it.effect("syncs asked during one run as one more, and a pull back asks for none
       yield* markMine(laptop, host);
       yield* Deferred.await(entered);
       host.labs = true;
+      host.syncGate = Effect.void;
 
       const fromHost = laptop.linkSessions.get(
         `link-${host.environmentId}-${laptop.environmentId}`,
       )!;
+      const pullBack = laptop.personSync.answer(fromHost, {
+        environmentId: host.environmentId,
+        pullBack: true,
+      });
       for (let i = 0; i < 3; i++) yield* markMine(laptop, host);
-      for (let i = 0; i < 3; i++)
-        yield* laptop.personSync.answer(fromHost, {
-          environmentId: host.environmentId,
-          pullBack: true,
-        });
+      for (let i = 0; i < 3; i++) yield* pullBack;
       yield* Deferred.succeed(release, undefined);
 
-      // They run as one sync, which asks for no pull back, and nothing waits behind it.
-      const asked = yield* Stream.fromQueue(host.syncsAsked).pipe(
-        Stream.takeUntil((input) => !input.pullBack),
-        Stream.runCollect,
+      // Once the merged sync reaches the host, a pull back alone runs after it and asks for none.
+      yield* SubscriptionRef.changes(host.syncsAsked).pipe(
+        Stream.filter((log) => log.length >= 2),
+        Stream.runHead,
+      );
+      yield* pullBack;
+      const asked = yield* SubscriptionRef.changes(host.syncsAsked).pipe(
+        Stream.filter((log) => log.some((input) => !input.pullBack)),
+        Stream.runHead,
+        Effect.map(Option.getOrThrow),
       );
       assert.deepStrictEqual(
         asked.map((input) => input.pullBack),
-        [true, false],
-      );
-      yield* laptop.personSync.syncNow;
-      assert.deepStrictEqual(
-        (yield* Queue.takeAll(host.syncsAsked)).map((input) => input.pullBack),
-        [true],
+        [true, true, false],
       );
     }),
   ),

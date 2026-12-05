@@ -1,7 +1,7 @@
 // Fork-only (colleague-collab): my machines share one person id, and each colleague of one reaches
 // all. Two machines join only over full-access peer links both ways, Labs on at both ends, each
 // marked "this is my machine" on the other. Each side pulls from the other; a sync only adds. A
-// sync asks the answering side to pull back once, so a change here reaches it within seconds.
+// sync after a change here asks the other side to pull back once, so it arrives within seconds.
 import {
   type ColleagueErrorFork,
   ColleagueGrantFork,
@@ -20,6 +20,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -197,38 +198,38 @@ const make = Effect.gen(function* () {
       ),
   );
 
-  const one = (yield* Semaphore.make(1)).withPermits(1);
-  // Every machine of mine, or only those that asked for a pull back. A pull back asks for none,
-  // so two machines never ping-pong.
-  const syncSome = (pullBacks: ReadonlyArray<EnvironmentId>, all: boolean) =>
-    one(
-      Effect.gen(function* () {
-        if (!(yield* peerLinks.enabled)) return;
-        const names = all
-          ? (yield* peerLinks.names).map(({ environmentId }) => environmentId)
-          : new Set(pullBacks);
-        yield* Effect.forEach(names, (id) => syncWith(id, !pullBacks.includes(id)), {
-          discard: true,
-        });
-      }).pipe(
-        Effect.catch((error) =>
-          Effect.logWarning("Could not list machines to sync").pipe(
-            Effect.annotateLogs({ error: error._tag }),
-          ),
-        ),
-      ),
-    );
-  const syncNow = syncSome([], true).pipe(Effect.withSpan("PersonSyncFork.syncNow"));
-
-  // Every sync waits here, null for all my machines; what arrives during one runs as one more.
-  const wanted = yield* Queue.unbounded<EnvironmentId | null>();
-  yield* Queue.takeAll(wanted).pipe(
-    Effect.flatMap((batch) =>
-      syncSome(
-        batch.filter((id) => id !== null),
-        batch.includes(null),
+  // A refresh pulls from every machine of mine and asks each to pull back; a pull back pulls only
+  // from those that asked, and asks for none, so two machines never ping-pong.
+  const syncSome = Effect.fn("PersonSyncFork.syncSome")(
+    function* (refresh: boolean, pullBacks: ReadonlySet<EnvironmentId>) {
+      if (!(yield* peerLinks.enabled)) return;
+      const ids = refresh
+        ? (yield* peerLinks.names).map(({ environmentId }) => environmentId)
+        : pullBacks;
+      yield* Effect.forEach(ids, (id) => syncWith(id, refresh), { discard: true });
+    },
+    Effect.catch((error) =>
+      Effect.logWarning("Could not list machines to sync").pipe(
+        Effect.annotateLogs({ error: error._tag }),
       ),
     ),
+    (yield* Semaphore.make(1)).withPermits(1),
+  );
+  const syncNow = syncSome(true, new Set());
+
+  // What is asked while a sync runs merges into the next: one refresh flag, one set of machines
+  // asking for a pull back, one wake.
+  const idle = { refresh: false, pullBacks: new Set<EnvironmentId>() };
+  const wanted = yield* Ref.make(idle);
+  const wake = yield* Queue.dropping<void>(1);
+  const ask = (refresh: boolean, pullBack?: EnvironmentId) =>
+    Ref.update(wanted, (was) => ({
+      refresh: was.refresh || refresh,
+      pullBacks: pullBack === undefined ? was.pullBacks : new Set(was.pullBacks).add(pullBack),
+    })).pipe(Effect.andThen(Queue.offer(wake, undefined)));
+  yield* Queue.take(wake).pipe(
+    Effect.andThen(Ref.getAndSet(wanted, idle)),
+    Effect.flatMap(({ refresh, pullBacks }) => syncSome(refresh, pullBacks)),
     Effect.forever,
     Effect.forkScoped,
   );
@@ -241,7 +242,7 @@ const make = Effect.gen(function* () {
         Effect.map((resolved) => resolved.url),
         Effect.orElseSucceed(() => link.urls[0] ?? null),
       );
-      if (input.pullBack) yield* Queue.offer(wanted, input.environmentId);
+      if (input.pullBack) yield* ask(false, input.environmentId);
       return {
         environmentId: yield* selfId,
         person: yield* colleagues.person,
@@ -258,7 +259,7 @@ const make = Effect.gen(function* () {
           ? sql`INSERT OR IGNORE INTO fork_my_machines (environment_id) VALUES (${environmentId})`
           : sql`DELETE FROM fork_my_machines WHERE environment_id = ${environmentId}`
       ).pipe(Effect.mapError((cause) => new ColleagueStorageErrorFork({ environmentId, cause })));
-      if (mine) yield* Queue.offer(wanted, null);
+      if (mine) yield* ask(true);
     },
   );
 
@@ -279,7 +280,7 @@ const make = Effect.gen(function* () {
       Stream.changes,
     ),
   ).pipe(
-    Stream.runForEach(() => Queue.offer(wanted, null)),
+    Stream.runForEach(() => ask(true)),
     Effect.forkScoped({ startImmediately: true }),
   );
 
