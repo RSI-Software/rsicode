@@ -61,7 +61,7 @@ export const colleagueShareThreadCommand = createEnvironmentRpcCommand(connectio
   tag: WS_METHODS.colleagueShareThreadFork,
 });
 
-export const unshareThreadCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
+const unshareThreadCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "stop sharing thread with collaborator",
   tag: WS_METHODS.collaboratorUnshareThreadFork,
 });
@@ -269,7 +269,7 @@ export async function shareMentionedColleaguesFork(
 }
 
 /** Shares with an unshared colleague, or stops sharing with a shared one, and says which. */
-async function toggleColleagueShareFork(
+export async function toggleColleagueShareFork(
   threadRef: ScopedThreadRef,
   target: ColleagueShareTargetFork,
 ): Promise<boolean> {
@@ -293,7 +293,7 @@ async function toggleColleagueShareFork(
               ? m(msg`Stopped sharing with ${{ name }}`)
               : m(msg`Shared with ${{ name }}`),
             description: target.shared
-              ? m(msg("Their copy freezes, marked Disconnected from host."))
+              ? m(msg("The direct share ended."))
               : m(msg("It shows in their sidebar now. No link needed.")),
           }
         : {

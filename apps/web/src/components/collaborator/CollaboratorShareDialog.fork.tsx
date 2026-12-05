@@ -10,16 +10,16 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
-  type CollaboratorAccessFork,
   CollaboratorNameFork,
+  type CollaboratorShareFork,
   type CollaboratorShareThreadResultFork,
   type ScopedThreadRef,
   WS_METHODS,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { msg, useGT, useMessages } from "gt-react";
-import { CheckIcon, CopyIcon, PlusIcon, XIcon } from "lucide-react";
+import { msg, useGT } from "gt-react";
+import { CheckIcon, CopyIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { connectionAtomRuntime } from "~/connection/runtime";
@@ -42,13 +42,12 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Input } from "../ui/input";
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { ACCESS, setAccessCommand, threadSharesSubscription } from "./collaboratorAccess.fork";
+import { threadSharesSubscription } from "./collaboratorAccess.fork";
+import { CollaboratorAccessControlsFork } from "./CollaboratorAccessControls.fork";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
 import { collaboratorShareDialogThreadAtom } from "./collaboratorShareDialogState.fork";
 import { ColleagueForkDialogHostFork } from "./ColleagueFork.fork";
-import { colleagueShareThreadCommand, unshareThreadCommand } from "./colleagueShare.fork";
+import { colleagueShareThreadCommand } from "./colleagueShare.fork";
 import { shareSuggestions } from "./colleagueShare.logic.fork";
 import { PersonAvatarFork, usePersonGitHubLoginFork } from "./PersonAvatar.fork";
 import { colleaguesAtom, colleaguesServedFork } from "~/state/colleagues.fork";
@@ -59,47 +58,6 @@ const shareThreadWithCollaboratorCommand = createEnvironmentRpcCommand(connectio
   label: "share thread with collaborator",
   tag: WS_METHODS.collaboratorShareThreadFork,
 });
-
-function AccessSelect({
-  value,
-  label,
-  disabled,
-  onChange,
-}: {
-  readonly value: CollaboratorAccessFork;
-  readonly label: string;
-  readonly disabled: boolean;
-  readonly onChange: (access: CollaboratorAccessFork) => void;
-}) {
-  const messages = useMessages();
-  return (
-    <Select
-      value={value}
-      disabled={disabled}
-      onValueChange={(next) => {
-        if (next === "send" || next === "approve") onChange(next);
-      }}
-    >
-      <SelectTrigger size="sm" aria-label={label} className="w-auto shrink-0">
-        <SelectValue>
-          {(selected: CollaboratorAccessFork) => messages(ACCESS[selected].label)}
-        </SelectValue>
-      </SelectTrigger>
-      <SelectPopup align="end" alignItemWithTrigger={false} matchTriggerWidth={false}>
-        {(["approve", "send"] as const).map((access) => (
-          <SelectItem key={access} value={access}>
-            <span className="flex flex-col py-0.5">
-              <span>{messages(ACCESS[access].label)}</span>
-              <span className="text-muted-foreground text-xs">
-                {messages(ACCESS[access].detail)}
-              </span>
-            </span>
-          </SelectItem>
-        ))}
-      </SelectPopup>
-    </Select>
-  );
-}
 
 // The server prefers its tunnel's public hostname, then a public origin the host reached it on.
 const linkBase = (threadRef: ScopedThreadRef) => {
@@ -126,12 +84,18 @@ export function CollaboratorShareDialogHostFork() {
 type ShareState =
   | { readonly status: "idle" }
   | { readonly status: "creating" }
-  | { readonly status: "shared"; readonly name: string }
+  | { readonly status: "shared"; readonly subject: string; readonly name: string }
   | ({
       readonly status: "created";
       readonly colleague: boolean;
     } & CollaboratorShareThreadResultFork)
   | { readonly status: "failed"; readonly message: string };
+
+// A guest-link result carries no subject, so it matches by the name the share went to.
+function showsResultFor(state: ShareState, collaborator: CollaboratorShareFork): boolean {
+  if (state.status === "shared") return state.subject === collaborator.subject;
+  return state.status === "created" && state.collaboratorName === collaborator.name;
+}
 
 function CollaboratorShareDialog({
   threadRef,
@@ -153,8 +117,6 @@ function CollaboratorShareDialog({
         : null,
     ).data ?? [];
   const loginOf = usePersonGitHubLoginFork(threadRef.environmentId);
-  const unshare = useAtomCommand(unshareThreadCommand);
-  const setAccess = useAtomCommand(setAccessCommand);
   const sharesAtom = threadSharesSubscription({
     environmentId: threadRef.environmentId,
     input: { threadId: threadRef.threadId },
@@ -189,7 +151,7 @@ function CollaboratorShareDialog({
     });
     if (result._tag === "Success") {
       setName("");
-      setState({ status: "shared", name: colleague.name });
+      setState({ status: "shared", subject: colleague.subject, name: colleague.name });
       return;
     }
     if (isAtomCommandInterrupted(result)) return setState({ status: "idle" });
@@ -222,21 +184,6 @@ function CollaboratorShareDialog({
       return;
     }
     fail(gt`Could not create a collaborator link.`, squashAtomCommandFailure(result));
-  };
-
-  const stopSharing = async (subject: string) => {
-    await unshare({
-      environmentId: threadRef.environmentId,
-      input: { threadId: threadRef.threadId, subject },
-    });
-    setState({ status: "idle" });
-  };
-
-  const changeAccess = async (subject: string, next: CollaboratorAccessFork) => {
-    await setAccess({
-      environmentId: threadRef.environmentId,
-      input: { threadId: threadRef.threadId, subject, access: next },
-    });
   };
 
   const busy = state.status === "creating";
@@ -383,28 +330,18 @@ function CollaboratorShareDialog({
                         githubLogin={loginOf(collaborator.subject)}
                       />
                       <span className="min-w-0 flex-1 truncate text-sm">{collaborator.name}</span>
-                      <AccessSelect
-                        value={collaborator.access}
-                        label={gt`${{ name: collaborator.name }}'s access`}
+                      <CollaboratorAccessControlsFork
+                        threadRef={threadRef}
+                        collaborator={collaborator}
                         disabled={!canShare}
-                        onChange={(next) => void changeAccess(collaborator.subject, next)}
+                        onStopped={() =>
+                          setState((now) =>
+                            now === state && showsResultFor(now, collaborator)
+                              ? { status: "idle" }
+                              : now,
+                          )
+                        }
                       />
-                      <Tooltip>
-                        <TooltipTrigger
-                          render={
-                            <Button
-                              size="icon-xs"
-                              variant="ghost-muted"
-                              disabled={!canShare}
-                              aria-label={gt`Stop sharing with ${{ name: collaborator.name }}`}
-                              onClick={() => void stopSharing(collaborator.subject)}
-                            />
-                          }
-                        >
-                          <XIcon />
-                        </TooltipTrigger>
-                        <TooltipPopup>{gt`Stop sharing`}</TooltipPopup>
-                      </Tooltip>
                     </li>
                   ))}
                 </ul>
