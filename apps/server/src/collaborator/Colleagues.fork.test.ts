@@ -65,6 +65,7 @@ import { ServerSettingsService } from "../serverSettings.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
@@ -416,6 +417,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
           environment,
           config,
           threads,
+          Layer.mock(ProjectStore.ProjectStoreV2)({ getShell: () => Effect.succeedNone }),
           Layer.mock(ThreadSearch.ThreadSearch)({}),
           Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({}),
           DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer)),
