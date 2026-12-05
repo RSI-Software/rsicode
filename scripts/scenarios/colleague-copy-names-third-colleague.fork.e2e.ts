@@ -83,6 +83,8 @@ test(
               yield* say(alex.token, "alex-line", "Happy to review it");
             }).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer)),
           );
+          // Tall enough that Casey, Casey's agent and Alex share one capture.
+          await browser.setViewport({ width: 1280, height: 1200 });
           await t3.open();
           await screen.getByText(title, { exact: true }).click({ timeout: 20_000 });
           await expect(screen.getByText("Happy to review it")).toBeVisible({ timeout: 20_000 });
@@ -99,14 +101,6 @@ test(
               overflow: visible !important; outline: 2px solid #dc2626; padding: 0 4px;
               font: 600 12px monospace; color: #dc2626; }`;
             document.head.append(style);
-            // Casey's line at the top, so Casey, Casey's agent and Alex share one capture.
-            const casey = document.evaluate(
-              "//*[text()='I can take the copy']",
-              document,
-              null,
-              XPathResult.FIRST_ORDERED_NODE_TYPE,
-            ).singleNodeValue;
-            if (casey instanceof Element) casey.scrollIntoView({ block: "start" });
             return null;
           });
           await app.screenshot("collaborator-copy-names");
