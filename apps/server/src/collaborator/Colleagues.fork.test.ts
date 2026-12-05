@@ -133,6 +133,8 @@ interface Server {
   readonly secrets: Map<string, Uint8Array>;
   /** Runs before each pairing code is recorded; a test holds it to interleave another call. */
   pairingGate: Effect.Effect<void>;
+  /** Runs before each person sync this server answers. */
+  syncGate: Effect.Effect<void>;
   /**
    * Runs before each secret write or removal; a test holds it to stop a save just before it
    * commits, or breaks a drop between its delete and its reload.
@@ -229,7 +231,8 @@ const networkClient = HttpClient.make((request) => {
       PersonSync.PersonSyncRefusedErrorFork | ColleagueErrorFork
     > =
       url.pathname === PERSON_SYNC_ROUTE_FORK
-        ? Effect.succeed(decodeSyncInput(bodyOf(request))).pipe(
+        ? Effect.suspend(() => server.syncGate).pipe(
+            Effect.as(decodeSyncInput(bodyOf(request))),
             Effect.tap((input) => Queue.offer(server.syncsAsked, input)),
             Effect.flatMap((input) => server.personSync.answer(link, input)),
           )
@@ -489,6 +492,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     links,
     secrets,
     pairingGate: Effect.void,
+    syncGate: Effect.void,
     secretGate: Effect.void,
     revokeGate: Effect.void,
     listGate,
@@ -2088,11 +2092,6 @@ it.effect("marking a machine of mine syncs both sides at once, without the re-li
         Stream.filter((list) => list.some((c) => c.environmentId === sam.environmentId)),
         Stream.runHead,
       );
-      // The laptop's pull back asks for none back, so the two never ping-pong.
-      yield* Stream.fromQueue(host.syncsAsked).pipe(
-        Stream.filter((input) => input.environmentId === laptop.environmentId && !input.pullBack),
-        Stream.runHead,
-      );
     }),
   ),
 );
@@ -2100,7 +2099,9 @@ it.effect("marking a machine of mine syncs both sides at once, without the re-li
 it.effect("a colleague added on one of my machines shows on the others at once, no re-list", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const { host } = yield* acceptedInvite;
+      network.clear();
+      unanswered = yield* Queue.unbounded<string>();
+      const host = yield* makeServer("host", 3801);
       const laptop = yield* makeServer("laptop", 3803);
       for (const [a, b] of [
         [host, laptop],
@@ -2137,6 +2138,58 @@ it.effect("a colleague added on one of my machines shows on the others at once, 
       yield* host.colleagues.changes.pipe(
         Stream.filter((list) => list.some((c) => c.environmentId === kim.environmentId)),
         Stream.runHead,
+      );
+    }),
+  ),
+);
+
+// The clock never moves here, so only marks and pull backs sync.
+it.effect("syncs asked during one run as one more, and a pull back asks for none", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      network.clear();
+      unanswered = yield* Queue.unbounded<string>();
+      const host = yield* makeServer("host", 3801);
+      const laptop = yield* makeServer("laptop", 3803);
+      peerLink(host, laptop);
+      peerLink(laptop, host);
+      yield* markMine(host, laptop);
+      yield* markMine(laptop, host);
+      // The host's Labs stay off until the laptop's sync waits there, so only the laptop syncs it.
+      const entered = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      host.syncGate = Deferred.succeed(entered, undefined).pipe(
+        Effect.andThen(Deferred.await(release)),
+      );
+      laptop.labs = true;
+      yield* markMine(laptop, host);
+      yield* Deferred.await(entered);
+      host.labs = true;
+
+      const fromHost = laptop.linkSessions.get(
+        `link-${host.environmentId}-${laptop.environmentId}`,
+      )!;
+      for (let i = 0; i < 3; i++) yield* markMine(laptop, host);
+      for (let i = 0; i < 3; i++)
+        yield* laptop.personSync.answer(fromHost, {
+          environmentId: host.environmentId,
+          pullBack: true,
+        });
+      yield* Deferred.succeed(release, undefined);
+
+      // They run as one sync, which asks for no pull back, and nothing waits behind it.
+      const asked = yield* Stream.fromQueue(host.syncsAsked).pipe(
+        Stream.takeUntil((input) => !input.pullBack),
+        Stream.runCollect,
+      );
+      assert.deepStrictEqual(
+        asked.map((input) => input.pullBack),
+        [true, false],
+      );
+      yield* laptop.personSync.syncNow;
+      assert.deepStrictEqual(
+        (yield* Queue.takeAll(host.syncsAsked)).map((input) => input.pullBack),
+        [true],
       );
     }),
   ),

@@ -1178,7 +1178,7 @@ const make = Effect.gen(function* () {
     );
     yield* reload({ operation: "link-colleague-github", subject });
   });
-  /** `isAnswering` picks the machine that answered among the subject's rows. */
+  /** `isAnswering` picks the machine that answered among the subject's rows; it returns that row. */
   const applyAnswer = Effect.fn("ColleaguesFork.applyAnswer")(function* (
     subject: string,
     answer: ColleagueNameFork,
@@ -1189,6 +1189,7 @@ const make = Effect.gen(function* () {
     yield* applyName(subject, answer, answering, told);
     const machine = (yield* rowsOf(subject)).find(isAnswering);
     if (machine !== undefined) yield* applyLogin(machine, answer.githubLogin);
+    return machine;
   }, exclusive);
 
   const ownName = Effect.all([shares.hostName, ownLogin.current]).pipe(
@@ -1206,9 +1207,8 @@ const make = Effect.gen(function* () {
   const exchangeName: ColleaguesFork["Service"]["exchangeName"] = Effect.fn(
     "ColleaguesFork.exchangeName",
   )(function* ({ subject, sessionId }, input) {
-    const isCaller = (row: ColleagueRow) => row.grant_session_id === sessionId;
-    yield* applyAnswer(subject, input, isCaller);
-    if ((yield* SubscriptionRef.get(ref)).some(isCaller)) yield* PubSub.publish(heard, undefined);
+    const caller = yield* applyAnswer(subject, input, (row) => row.grant_session_id === sessionId);
+    if (caller !== undefined) yield* PubSub.publish(heard, undefined);
     return { ...(yield* ownName), subject };
   });
 
