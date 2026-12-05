@@ -39,11 +39,8 @@ import * as PersonSync from "./PersonSync.fork.ts";
 const encodeGrant = Schema.encodeSync(ColleagueGrantFork);
 const encodeAnswer = Schema.encodeSync(PersonSyncAnswerFork);
 
-const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
-  HttpServerResponse.jsonUnsafe(body, {
-    status,
-    headers: { "cache-control": "no-store", ...headers },
-  });
+const json = (body: unknown, status = 200) =>
+  HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
 
 /**
  * The calling colleague machine's session. Only a refused credential answers 401; a fault here

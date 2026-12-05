@@ -762,8 +762,11 @@ const make = Effect.gen(function* () {
     const { base } = yield* shares.publicBaseUrl(input.linkBaseUrl);
     const { grant, sessionId } = yield* issueGrant(subject, name, base, scopes);
     const bind = shares.bindColleagueInvite(input.invite, environmentId);
-    const saved = yield* store(subject, name, input.grant, sessionId, { alongside: bind }).pipe(
-      Effect.onError(() => revoke(sessionId)),
+    // Whole, as in `join`: no cut revokes the grant of a row already saved.
+    const saved = yield* Effect.uninterruptible(
+      store(subject, name, input.grant, sessionId, { alongside: bind }).pipe(
+        Effect.onError(() => revoke(sessionId)),
+      ),
     );
     return { grant, saved };
   }, exclusive);
@@ -931,6 +934,7 @@ const make = Effect.gen(function* () {
   /**
    * How that colleague's server answers this machine's probe there: `removed` when its user removed
    * this machine, `refused` for any other 401 or 403 (a stale grant, a proxy, an older server).
+   * Its I/O and reading run inside `send`'s one `ColleaguesFork.callRemote` span.
    */
   const refusalThere = Effect.fnUntraced(function* (row: ColleagueRow) {
     const self = yield* selfId;
@@ -966,9 +970,12 @@ const make = Effect.gen(function* () {
         const held = (yield* SubscriptionRef.get(ref)).find(
           (saved) => saved.secret_name === row.secret_name,
         );
-        if (held === undefined) return;
-        yield* revoke(held.grant_session_id);
-        yield* dropMachine(held);
+        // Asked again under the lock: a rejoin their record no longer refuses keeps the row.
+        if (held === undefined || (yield* refusalThere(held)) !== "removed") return;
+        // Whole, so no interrupt leaves a row whose grant is gone for the sweep to read as a revoke.
+        yield* Effect.uninterruptible(
+          revoke(held.grant_session_id).pipe(Effect.andThen(dropMachine(held))),
+        );
       }),
     );
   });
@@ -1588,6 +1595,8 @@ const make = Effect.gen(function* () {
     const { base } = yield* shares.publicBaseUrl(undefined);
     return yield* exclusive(
       Effect.gen(function* () {
+        // A revoke not yet swept is recorded first, so this vouch cannot replace the revoked grant.
+        yield* forgetLapsed();
         const rows = yield* SubscriptionRef.get(ref);
         // The voucher dropped since it was looked up no longer vouches.
         if (!rows.some((row) => row.secret_name === voucher.secret_name)) {
@@ -1600,9 +1609,12 @@ const make = Effect.gen(function* () {
           return yield* new ColleagueNotInvitedErrorFork();
         }
         const issued = yield* issueGrant(voucher.subject, voucher.name, base, scopes);
-        yield* store(voucher.subject, voucher.name, vouched, issued.sessionId, {
-          join: { savedAt: held?.saved_at },
-        }).pipe(Effect.onError(() => revoke(issued.sessionId)));
+        // Whole, as in `join`: no cut revokes the grant of a row already saved.
+        yield* Effect.uninterruptible(
+          store(voucher.subject, voucher.name, vouched, issued.sessionId, {
+            join: { savedAt: held?.saved_at },
+          }).pipe(Effect.onError(() => revoke(issued.sessionId))),
+        );
         return issued.grant;
       }),
     );
@@ -1719,19 +1731,23 @@ const make = Effect.gen(function* () {
         );
         if (picked === undefined) return;
         const { subject, issued } = picked;
-        yield* ask(issued.grant).pipe(
-          Effect.filterOrFail(
-            (grant) => grant.environmentId === seen.environmentId,
-            () => new ColleagueOwnGrantErrorFork(),
-          ),
-          Effect.flatMap((theirs) =>
-            exclusive(
-              store(subject, seen.name, theirs, issued.sessionId, {
-                join: { savedAt: seen.savedAt },
-              }),
+        // Only the ask can be cut: a cut after the save would revoke a saved row's grant, which
+        // the sweep then records as a revoke.
+        yield* Effect.uninterruptibleMask((restore) =>
+          restore(ask(issued.grant)).pipe(
+            Effect.filterOrFail(
+              (grant) => grant.environmentId === seen.environmentId,
+              () => new ColleagueOwnGrantErrorFork(),
             ),
+            Effect.flatMap((theirs) =>
+              exclusive(
+                store(subject, seen.name, theirs, issued.sessionId, {
+                  join: { savedAt: seen.savedAt },
+                }),
+              ),
+            ),
+            Effect.onError(() => revoke(issued.sessionId)),
           ),
-          Effect.onError(() => revoke(issued.sessionId)),
         );
       }),
     );

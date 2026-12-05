@@ -2017,75 +2017,58 @@ it.effect("a machine removed at a colleague never comes back through my other ma
 );
 
 it.effect(
-  "a join whose vouch saved but whose answer was lost keeps the colleague and retries",
+  "a join under way, or one whose answer was lost, keeps the colleague; a retry joins",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
         const { host, sam } = yield* acceptedInvite;
         const laptop = yield* makeServer("laptop", 3803);
+        // The laptop saved Sam on its own, as a second "Jo" there, under a label the join replaces.
+        laptop.sessions.set("guest-sam", { sessionId: "guest-sam", subject: samApp.subject });
+        const { pairingUrl } = yield* laptop.shares.inviteColleague({ name: "Sam" });
+        const { subject } = laptop.links.at(-1)!;
+        assert.notStrictEqual(subject, samApp.subject);
+        laptop.sessions.set("sam-app", { sessionId: "sam-app", subject });
+        yield* accept(laptop, sam, inviteOf(pairingUrl), { ...samApp, subject });
+        yield* laptop.revoke("guest-sam");
+
+        // Sam saved the host's vouch, revoking the laptop's old grant there; the laptop has yet to store.
+        const [saved, release] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
         const peers = yield* host.colleagues.machines;
-        const lost = yield* Effect.flip(
+        const joining = yield* Effect.forkChild(
           laptop.colleagues.join(
             peers[0]!,
             peers,
             (grant) =>
-              host.colleagues
-                .vouch(peers[0]!.environmentId, grant)
-                .pipe(Effect.andThen(Effect.fail("answer lost" as const))),
+              host.colleagues.vouch(sam.environmentId, grant).pipe(
+                Effect.tap(() => Deferred.succeed(saved, undefined)),
+                Effect.tap(() => Deferred.await(release)),
+                Effect.andThen(Effect.fail("answer lost" as const)),
+              ),
             undefined,
           ),
         );
-        assert.strictEqual(lost, "answer lost");
-        // Sam saved the laptop; the laptop never heard, so its grant stays live there.
-        assert.deepStrictEqual(yield* laptop.colleagues.list, []);
+        yield* Deferred.await(saved);
         yield* TestClock.adjust("5 minutes");
-        assert.lengthOf(yield* sam.colleagues.list, 2);
+        assert.lengthOf(yield* laptop.colleagues.list, 1);
+        // Its answer is lost: the laptop revokes the grant it sent, and Sam's probe there, refused
+        // plainly, keeps the row it saved.
+        yield* Deferred.succeed(release, undefined);
+        assert.strictEqual(yield* Effect.flip(Fiber.join(joining)), "answer lost");
+        yield* TestClock.adjust("5 minutes");
+        assert.sameDeepMembers(
+          (yield* environmentsOf(sam)).map(([, environmentId]) => environmentId),
+          [host.environmentId, laptop.environmentId],
+        );
+        assert.lengthOf(yield* laptop.colleagues.list, 1);
 
         yield* joinThroughHost(host, laptop);
-        assert.lengthOf(yield* laptop.colleagues.list, 1);
-        assert.lengthOf(yield* sam.colleagues.list, 2);
+        assert.deepStrictEqual(yield* environmentsOf(laptop), [
+          [samApp.subject, sam.environmentId],
+        ]);
+        yield* laptop.colleagues.pairClient({ subject: samApp.subject });
       }),
     ),
-);
-
-it.effect("a join under way keeps the colleague it joins", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const { host, sam } = yield* acceptedInvite;
-      const laptop = yield* makeServer("laptop", 3803);
-      // The laptop saved Sam on its own, as a second "Jo" there, under a label the join replaces.
-      laptop.sessions.set("guest-sam", { sessionId: "guest-sam", subject: samApp.subject });
-      const { pairingUrl } = yield* laptop.shares.inviteColleague({ name: "Sam" });
-      const { subject } = laptop.links.at(-1)!;
-      assert.notStrictEqual(subject, samApp.subject);
-      laptop.sessions.set("sam-app", { sessionId: "sam-app", subject });
-      yield* accept(laptop, sam, inviteOf(pairingUrl), { ...samApp, subject });
-      yield* laptop.revoke("guest-sam");
-
-      // Sam saved the host's vouch, revoking the laptop's old grant there; the laptop has yet to store.
-      const [saved, release] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
-      const peers = yield* host.colleagues.machines;
-      const joining = yield* Effect.forkChild(
-        laptop.colleagues.join(
-          peers[0]!,
-          peers,
-          (grant) =>
-            host.colleagues.vouch(sam.environmentId, grant).pipe(
-              Effect.tap(() => Deferred.succeed(saved, undefined)),
-              Effect.tap(() => Deferred.await(release)),
-            ),
-          undefined,
-        ),
-      );
-      yield* Deferred.await(saved);
-      yield* TestClock.adjust("5 minutes");
-      assert.lengthOf(yield* laptop.colleagues.list, 1);
-      yield* Deferred.succeed(release, undefined);
-      yield* Fiber.join(joining);
-      assert.deepStrictEqual(yield* environmentsOf(laptop), [[samApp.subject, sam.environmentId]]);
-      yield* laptop.colleagues.pairClient({ subject: samApp.subject });
-    }),
-  ),
 );
 
 it.effect("a vouch whose voucher goes while its machine is probed saves nothing", () =>
@@ -2402,17 +2385,57 @@ it.effect("a colleague invited again on one machine of mine reaches the others a
   ),
 );
 
-it.effect("a machine a colleague revoked drops them for good; my other machine keeps them", () =>
+it.effect("a vouch commit reads a revoke its sweep has not yet, and refuses the machine", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam } = yield* acceptedInvite;
       const laptop = yield* makeServer("laptop", 3803);
+      // The laptop saved Sam on its own, under a label the join through the host replaces.
+      const { pairingUrl } = yield* laptop.shares.inviteColleague({ name: "Sam" });
+      const { subject } = laptop.links.at(-1)!;
+      laptop.sessions.set("sam-app", { sessionId: "sam-app", subject });
+      yield* accept(laptop, sam, inviteOf(pairingUrl), { ...samApp, subject });
+      const [reached, release] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+      const { colleagues } = laptop;
+      laptop.colleagues = {
+        ...colleagues,
+        probe: (caller) =>
+          Deferred.succeed(reached, undefined).pipe(
+            Effect.andThen(Deferred.await(release)),
+            Effect.andThen(colleagues.probe(caller)),
+          ),
+      };
+      const joining = yield* Effect.forkChild(joinThroughHost(host, laptop));
+      yield* Deferred.await(reached);
+      // Sam revokes the laptop while the host's vouch for it is probed, before any sweep reads it.
+      const revoked = yield* grantIdOf(sam, laptop.environmentId);
+      for (const [token, session] of sam.sessions) {
+        if (session.sessionId === revoked) sam.sessions.delete(token);
+      }
+      yield* Deferred.succeed(release, undefined);
+      yield* Effect.flip(Fiber.join(joining));
+      assert.deepStrictEqual(yield* environmentsOf(sam), [["colleague:jo", host.environmentId]]);
+      assert.isTrue(yield* sam.colleagues.removedHere(laptop.environmentId));
+    }),
+  ),
+);
+
+it.effect("a machine a colleague revoked drops them for good; my other machine keeps them", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam, invite } = yield* acceptedInvite;
+      const laptop = yield* makeServer("laptop", 3803);
       yield* joinThroughHost(host, laptop);
+      // The host saves again at Sam, after the laptop and before the revoke.
+      yield* TestClock.adjust("1 minute");
+      yield* accept(host, sam, invite);
+      yield* TestClock.adjust("1 minute");
+
       yield* sam.revoke(yield* grantIdOf(sam, laptop.environmentId));
       yield* listsMachines(sam, 1);
 
-      // Its next call there is refused as removed, so it drops Sam; Sam's record refuses the
-      // host's older vouch, so the next sync never carries the laptop back.
+      // Its next call there is refused as removed, so it drops Sam; the host's vouch, from a save
+      // newer than the laptop's but older than the revoke, never carries it back.
       const refused = yield* Effect.flip(laptop.colleagues.pairClient({ subject: samApp.subject }));
       assert.strictEqual(refused._tag, "ColleagueRevokedErrorFork");
       assert.deepStrictEqual(yield* laptop.colleagues.list, []);
