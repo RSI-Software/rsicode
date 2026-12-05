@@ -539,13 +539,13 @@ const make = Effect.gen(function* () {
     if (sessionId) yield* auth.revokeSession(AuthSessionId.make(sessionId)).pipe(Effect.ignore);
   });
 
+  /** A grant for `subject`, reaching this server at `base` from `shares.publicBaseUrl`. */
   const issueGrant = Effect.fn("ColleaguesFork.issueGrant")(function* (
     subject: string,
     name: string,
-    linkBaseUrl: string | undefined,
+    base: string,
     scopes: ReadonlyArray<AuthEnvironmentScope> = COLLABORATOR_SCOPES,
   ) {
-    const { base } = yield* shares.publicBaseUrl(linkBaseUrl);
     const issued = yield* auth
       .issueSession({
         subject,
@@ -671,7 +671,8 @@ const make = Effect.gen(function* () {
     const subject = saved?.subject ?? (yield* freshSubject(input.name, input.environmentId));
     // The accepting client hands the grant id back to `connect`. A grant it abandons binds to no
     // row, so it pairs and forgets nothing; the sweep ends it from this record, not its label.
-    const { grant, sessionId } = yield* issueGrant(subject, input.name, input.linkBaseUrl);
+    const { base } = yield* shares.publicBaseUrl(input.linkBaseUrl);
+    const { grant, sessionId } = yield* issueGrant(subject, input.name, base);
     yield* sql`INSERT INTO fork_colleague_grants (session_id, environment_id, issued_at)
       VALUES (${sessionId}, ${input.environmentId}, ${DateTime.formatIso(yield* DateTime.now)})`.pipe(
       storage({ subject }),
@@ -748,7 +749,8 @@ const make = Effect.gen(function* () {
     if (name === undefined) return yield* new ColleagueNotInvitedErrorFork();
     const scopes = COLLABORATOR_SCOPES.filter((scope) => held.includes(scope));
     if (scopes.length === 0) return yield* new ColleagueNoScopeErrorFork();
-    const { grant, sessionId } = yield* issueGrant(subject, name, input.linkBaseUrl, scopes);
+    const { base } = yield* shares.publicBaseUrl(input.linkBaseUrl);
+    const { grant, sessionId } = yield* issueGrant(subject, name, base, scopes);
     const bind = shares.bindColleagueInvite(input.invite, environmentId);
     const saved = yield* store(subject, name, input.grant, sessionId, { alongside: bind }).pipe(
       Effect.onError(() => revoke(sessionId)),
@@ -1601,7 +1603,8 @@ const make = Effect.gen(function* () {
         if (yield* removedMachine(grant.environmentId, voucher.saved_at)) {
           return yield* new ColleagueNotInvitedErrorFork();
         }
-        const issued = yield* issueGrant(voucher.subject, voucher.name, undefined, scopes);
+        const { base } = yield* shares.publicBaseUrl(undefined);
+        const issued = yield* issueGrant(voucher.subject, voucher.name, base, scopes);
         yield* store(voucher.subject, voucher.name, vouched, issued.sessionId, {
           join: { savedAt: held?.saved_at },
         }).pipe(Effect.onError(() => revoke(issued.sessionId)));
@@ -1688,16 +1691,35 @@ const make = Effect.gen(function* () {
       before.largerThere &&
       before.here !== undefined &&
       (yield* refusalThere(before.here)) !== undefined;
-    // Picked and listed in `joining` in one `exclusive`, kept until the store: their save already
-    // revoked the old grant there. A drop before it ended the subject before this pick; one after
-    // it sees this join and waits.
+    // The subject to join under, or none when this machine already stands as it should.
+    const pick = Effect.gen(function* () {
+      const subject = yield* subjectFor(seen, peers);
+      const { here, apartThere, largerThere } = placed(yield* SubscriptionRef.get(ref));
+      const same = (here?.subject === subject && !apartThere) || largerThere;
+      return same && !(ended && here?.secret_name === before.here?.secret_name)
+        ? undefined
+        : subject;
+    });
+    // A look before the lock, so finding the address (which may ask cloudflared) never holds it.
+    if ((yield* pick) === undefined) return;
+    const { base } = yield* shares.publicBaseUrl(linkBaseUrl);
+    // Picked again and listed in `joining` in one `exclusive`, kept until the store: their save
+    // already revoked the old grant there. A drop before it ended the subject before this pick; one
+    // after it sees this join and waits.
     const picked = yield* exclusive(
       Effect.gen(function* () {
-        const subject = yield* subjectFor(seen, peers);
-        const { here, apartThere, largerThere } = placed(yield* SubscriptionRef.get(ref));
-        const same = (here?.subject === subject && !apartThere) || largerThere;
-        if (same && !(ended && here?.secret_name === before.here?.secret_name)) return undefined;
-        const issued = yield* issueGrant(subject, seen.name, linkBaseUrl);
+        const subject = yield* pick;
+        if (subject === undefined) return undefined;
+        const issued = yield* issueGrant(subject, seen.name, base);
+        // Recorded as an accept's grant is: a vouch whose answer is lost may have saved it there,
+        // so it stays live, and a drop for that machine waits, until a row keeps it or the sweep
+        // ends it after `ACCEPT_WINDOW`. A retry meanwhile settles it.
+        yield* sql`INSERT INTO fork_colleague_grants (session_id, environment_id, issued_at)
+          VALUES (${issued.sessionId}, ${seen.environmentId},
+            ${DateTime.formatIso(yield* DateTime.now)})`.pipe(
+          storage({ subject }),
+          Effect.onError(() => revoke(issued.sessionId)),
+        );
         joining.set(issued.sessionId, seen.environmentId);
         return { subject, issued };
       }),
@@ -1714,7 +1736,6 @@ const make = Effect.gen(function* () {
           store(subject, seen.name, theirs, issued.sessionId, { join: { savedAt: seen.savedAt } }),
         ),
       ),
-      Effect.onError(() => revoke(issued.sessionId)),
       Effect.ensuring(Effect.sync(() => joining.delete(issued.sessionId))),
     );
   });
