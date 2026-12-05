@@ -1,6 +1,7 @@
 import type {
   OrchestrationV2ThreadProjection,
   OrchestrationV2DomainEvent,
+  OrchestrationV2RuntimeRequest,
   RunId,
   ThreadId,
   ProviderSessionId,
@@ -8,6 +9,8 @@ import type {
 import type { ProviderAdapterV2Event } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+
+import type { ProjectionStoreV2 } from "./ProjectionStore.ts";
 
 /** A deliberate teardown ends owned turns without reporting a provider failure. */
 export const detachedTurnEventsFork = (
@@ -43,44 +46,57 @@ export const detachedTurnEventsFork = (
     ];
   });
 
-/** Runs that already ended own the stranded requests a Stop or interrupt retires. */
-export const finishedRunIdsFork = (
-  runs: ReadonlyArray<Pick<OrchestrationV2ThreadProjection["runs"][number], "id" | "status">>,
-): ReadonlySet<RunId> =>
-  new Set(
-    runs
-      .filter(
-        (run) => !["queued", "preparing", "starting", "running", "waiting"].includes(run.status),
-      )
-      .map((run) => run.id),
-  );
-
-/** Stop also retires questions stranded by a previously failed run. */
+/** Read only pending requests and their owners; Stop need not pull in old turn history. */
 export const cancelStoppedRuntimeRequestsFork = Effect.fn(
   "providerSessionDetach.cancelStoppedRuntimeRequestsFork",
 )(function* <E>(input: {
   threadId: ThreadId;
-  runIds: ReadonlySet<RunId>;
+  runIds?: ReadonlySet<RunId>;
   includeRunless?: boolean;
-  projection: Pick<
-    OrchestrationV2ThreadProjection,
-    "thread" | "runtimeRequests" | "nodes" | "turnItems"
-  >;
+  projectionStore: Pick<ProjectionStoreV2["Service"], "getThreadRecords">;
+  pendingRequests?: ReadonlyArray<OrchestrationV2RuntimeRequest>;
   now: DateTime.Utc;
   emit: <Event extends OrchestrationV2DomainEvent>(
     event: Omit<Event, "id">,
   ) => Effect.Effect<unknown, E>;
 }) {
-  for (const request of input.projection.runtimeRequests) {
-    const node = input.projection.nodes.find((candidate) => candidate.id === request.nodeId);
+  const { projectionStore, threadId } = input;
+  const requests =
+    input.pendingRequests ??
+    (yield* projectionStore.getThreadRecords(threadId, ["runtimeRequests"], {
+      runtimeRequestStatuses: ["pending"],
+    })).runtimeRequests;
+  if (requests.length === 0) return;
+  const { thread, nodes, turnItems } = yield* projectionStore.getThreadRecords(
+    threadId,
+    ["nodes", "turnItems"],
+    {
+      nodeIds: requests.map((request) => request.nodeId),
+      turnItemRequestIds: requests.map((request) => request.id),
+      turnItemTypes: ["user_input_request", "approval_request"],
+      turnItemStatuses: ["pending", "running", "waiting"],
+    },
+  );
+  const ownerIds = nodes.flatMap((node) => (node.runId === null ? [] : [node.runId]));
+  const runIds =
+    input.runIds ??
+    new Set(
+      (yield* projectionStore.getThreadRecords(threadId, ["runs"], { runIds: ownerIds })).runs
+        .filter(
+          (run) => !["queued", "preparing", "starting", "running", "waiting"].includes(run.status),
+        )
+        .map((run) => run.id),
+    );
+  for (const request of requests) {
+    const node = nodes.find((candidate) => candidate.id === request.nodeId);
     if (
       request.status !== "pending" ||
       // Delegated completion dismisses only questions owned by the task's run chain.
-      (input.projection.thread.lineage.relationshipToParent === "subagent" &&
-        input.projection.thread.forkedFrom?.type === "node" &&
+      (thread.lineage.relationshipToParent === "subagent" &&
+        thread.forkedFrom?.type === "node" &&
         request.kind === "user_input" &&
         request.responseCapability.type === "message") ||
-      (node?.runId == null ? !input.includeRunless : !input.runIds.has(node.runId))
+      (node?.runId == null ? !input.includeRunless : !runIds.has(node.runId))
     )
       continue;
     const base = { threadId: input.threadId, nodeId: request.nodeId, occurredAt: input.now };
@@ -101,7 +117,7 @@ export const cancelStoppedRuntimeRequestsFork = Effect.fn(
         payload: { ...node, status: "cancelled", completedAt: input.now },
       });
     }
-    for (const item of input.projection.turnItems) {
+    for (const item of turnItems) {
       if (
         (item.type !== "user_input_request" && item.type !== "approval_request") ||
         item.requestId !== request.id
