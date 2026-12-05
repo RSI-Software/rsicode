@@ -312,6 +312,12 @@ const make = Effect.gen(function* () {
     }),
   );
 
+  // Saved colleagues, so a share list tells them from one-time guests.
+  const readColleagues = sql<{ readonly subject: string }>`
+    SELECT DISTINCT subject FROM fork_colleagues
+  `.pipe(Effect.map((rows): ReadonlySet<string> => new Set(rows.map((row) => row.subject))));
+  const colleagues = yield* SubscriptionRef.make(yield* readColleagues.pipe(Effect.orDie));
+
   const isShared = (subject: string, threadId: string) =>
     current.get(subject)?.threadIds.has(threadId) === true;
 
@@ -568,25 +574,33 @@ const make = Effect.gen(function* () {
   // A collaborator sees who reads this thread, never the host's whole list of people, and the
   // list ends at the first change after they stop reading it.
   const threadShares: CollaboratorSharesFork["Service"]["threadShares"] = (threadId, viewer) =>
-    Stream.zipLatest(
+    Stream.zipLatestAll(
       SubscriptionRef.changes(ref),
       // The host renaming in Settings changes the panel with no share changing.
       Stream.concat(
         Stream.fromEffect(session.handlers.hostName),
         Stream.unwrap(session.handlers.hostNameChanges),
       ),
+      SubscriptionRef.changes(colleagues),
     ).pipe(
       Stream.takeWhileEffect(() =>
         isCollaboratorSubject(viewer)
           ? session.handlers.canRead(viewer, threadId)
           : Effect.succeed(true),
       ),
-      Stream.map(([shares, host]) => {
+      Stream.map(([shares, host, saved]) => {
         const collaborators = [...shares].map(([subject, { name }]) => ({ subject, name }));
         return {
           sharedWith: collaborators.flatMap((collaborator) => {
             const access = shares.get(collaborator.subject)?.threadIds.get(threadId);
-            return access === undefined ? [] : [{ ...collaborator, access }];
+            if (access === undefined) return [];
+            return [
+              {
+                ...collaborator,
+                access,
+                ...(saved.has(collaborator.subject) && { colleague: true as const }),
+              },
+            ];
           }),
           collaborators: isCollaboratorSubject(viewer) ? [] : collaborators,
           ...(host === undefined ? {} : { host }),
@@ -726,6 +740,13 @@ const make = Effect.gen(function* () {
       yield* reload.pipe(Effect.mapError(fail("read-shares")));
     }),
     ...session.handlers,
+    colleaguesChanged: Effect.andThen(
+      session.handlers.colleaguesChanged,
+      readColleagues.pipe(
+        Effect.flatMap((next) => SubscriptionRef.set(colleagues, next)),
+        Effect.ignore,
+      ),
+    ),
   });
 });
 

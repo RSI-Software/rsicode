@@ -81,6 +81,8 @@ export type CollaboratorFork = typeof CollaboratorFork.Type;
 export const CollaboratorShareFork = Schema.Struct({
   ...CollaboratorFork.fields,
   access: CollaboratorAccessFork,
+  /** A saved colleague on the host, not a one-time guest; absent from an older host. */
+  colleague: Schema.optional(Schema.Literal(true)),
 });
 export type CollaboratorShareFork = typeof CollaboratorShareFork.Type;
 

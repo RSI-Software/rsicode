@@ -545,6 +545,40 @@ database("CollaboratorSessionFork", (it) => {
     ),
   );
 
+  it.effect("marks a saved colleague in the share list a collaborator sees, never a guest", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* withService(
+        Effect.gen(function* () {
+          const service = yield* CollaboratorShares.CollaboratorSharesFork;
+          yield* shareSam(service, shared);
+          yield* service.shareWith({ threadId: shared, subject: "colleague:kit", name: "Kit" });
+          // Kit's copy has no list of the host's colleagues, so it reads the host's mark.
+          const marks = sharesNow(service, shared, "colleague:kit").pipe(
+            Effect.map(({ sharedWith }) =>
+              sharedWith.map(({ name, colleague }) => [name, colleague]),
+            ),
+          );
+          yield* sql`
+            INSERT INTO fork_colleagues (subject, name, environment_id, url, secret_name, saved_at)
+            VALUES ('colleague:sam', 'Sam', 'env-sam', 'http://sam', 'secret', '')
+          `;
+          yield* service.colleaguesChanged;
+          assert.deepStrictEqual(yield* marks, [
+            ["Sam", true],
+            ["Kit", undefined],
+          ]);
+          yield* sql`DELETE FROM fork_colleagues WHERE subject = 'colleague:sam'`;
+          yield* service.colleaguesChanged;
+          assert.deepStrictEqual(yield* marks, [
+            ["Sam", undefined],
+            ["Kit", undefined],
+          ]);
+        }),
+      );
+    }),
+  );
+
   it.effect("holds an approve collaborator's messages until the host sends them", () =>
     withService(
       Effect.gen(function* () {

@@ -149,11 +149,29 @@ export async function startServersFork(devUrl: string, names: ReadonlyArray<stri
   }
 }
 
+/** As the app does, pairs with the server a share link names: its origin and the session's bearer. */
+export const pairWithLinkFork = Effect.fn("scenario.pairWithLinkFork")(function* (
+  pairingUrl: string,
+) {
+  const { credential, httpBaseUrl } = resolveRemotePairingTarget({ pairingUrl });
+  const target = new URL(httpBaseUrl).origin;
+  const auth = yield* HttpApiClient.make(EnvironmentHttpApi, { baseUrl: target });
+  const session = yield* auth.auth.token({
+    headers: {},
+    payload: {
+      grant_type: AuthTokenExchangeGrantType,
+      subject_token: credential,
+      subject_token_type: AuthEnvironmentBootstrapTokenType,
+      requested_token_type: AuthAccessTokenType,
+    },
+  });
+  return { target, token: session.access_token };
+});
+
 /**
- * `accepter` accepts `sharer`'s colleague invite link: the accepter's app pairs with the server the
- * link names, as the invited collaborator, then runs invite, save, and connect. Each side's subject
- * for the other is what `colleague.shareThreadFork` there takes. `remove` drops both sides again
- * and gives each server back its display name.
+ * `accepter` accepts `sharer`'s colleague invite link, as the app does: invite, save, and connect.
+ * Each side's subject for the other is what `colleague.shareThreadFork` there takes;
+ * `tokenAtSharer` signs in at the sharer as the accepter. `remove` undoes both sides and names.
  */
 export async function makeColleaguesFork(
   sharer: ColleagueServerFork,
@@ -215,20 +233,8 @@ export async function makeColleaguesFork(
       });
       const invite = new URL(pairingUrl).searchParams.get(COLLEAGUE_INVITE_LINK_PARAM);
       if (!invite) return yield* new ScenarioError({ message: `No invite in ${pairingUrl}` });
-      // As the app does, pair with the server the link names, not the one that made it.
-      const { credential, httpBaseUrl } = resolveRemotePairingTarget({ pairingUrl });
-      const target = new URL(httpBaseUrl).origin;
-      const auth = yield* HttpApiClient.make(EnvironmentHttpApi, { baseUrl: target });
-      const session = yield* auth.auth.token({
-        headers: {},
-        payload: {
-          grant_type: AuthTokenExchangeGrantType,
-          subject_token: credential,
-          subject_token_type: AuthEnvironmentBootstrapTokenType,
-          requested_token_type: AuthAccessTokenType,
-        },
-      });
-      const asInvited = yield* rpcClientAsFork(target, session.access_token);
+      const { target, token } = yield* pairWithLinkFork(pairingUrl);
+      const asInvited = yield* rpcClientAsFork(target, token);
       // Step 1's grant id stays with this side's server, as the app keeps it.
       const { grantId, ...grant } = yield* own["colleague.inviteFork"]({
         environmentId: EnvironmentId.make(yield* environmentId(target)),
@@ -251,7 +257,7 @@ export async function makeColleaguesFork(
         grant: saved,
         ...(grantId === undefined ? {} : { grantId }),
       });
-      return { atSharer: saved.subject, atAccepter: grant.subject };
+      return { atSharer: saved.subject, atAccepter: grant.subject, tokenAtSharer: token };
     }).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer)),
   ).catch(restoreAfter);
   return {
