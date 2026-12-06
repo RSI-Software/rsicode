@@ -14,6 +14,8 @@ import {
   resolveProjectFileQueryData,
 } from "~/components/files/projectFilesQueryState";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { withProjectFileTimeoutFork } from "./t3ProjectFileDefaults.fork"; // fork-hook: upstream-fixes/project-file-timeout-import
+const executeAtomQueryWithTimeout = withProjectFileTimeoutFork(executeAtomQuery); // fork-hook: upstream-fixes/project-file-timeout-query
 
 function toT3ProjectFile(
   environmentId: EnvironmentId,
@@ -38,6 +40,7 @@ export async function readT3ProjectFile(
   workspaceRoot: string,
   signal?: AbortSignal,
 ): Promise<T3ProjectFile | null> {
+  const executeAtomQuery = executeAtomQueryWithTimeout; // fork-hook: upstream-fixes/project-file-timeout
   const query = getProjectFileQueryAtom(environmentId, workspaceRoot, T3_PROJECT_FILE_NAME);
   // A refresh that fails, or stalls on a reconnecting host, keeps the last file read.
   const lastRead = Option.getOrNull(AsyncResult.value(appAtomRegistry.get(query)));
