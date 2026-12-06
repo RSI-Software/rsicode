@@ -60,6 +60,7 @@ import * as TaskFolderStore from "../src/workspace/TaskFolderStore.ts";
 import * as WorkspacePaths from "../src/workspace/WorkspacePaths.ts";
 import * as ProviderReplayHarness from "./ProviderReplayHarness.ts";
 import { makeThread } from "./PersistenceFixtures.ts";
+import { makeWorktrunkHookRunnerLayer } from "./WorktrunkHookRunner.fork.ts"; // fork-hook: worktrunk-hooks/scheduled-task-test-import
 
 const defaultCodexAdapter: ProviderAdapter.ProviderAdapter["Service"] = {
   instanceId: ProviderInstanceId.make("codex"),
@@ -115,6 +116,7 @@ function makeScheduledTaskDepsLayer(options: ScheduledTaskDepsOptions = {}) {
     Layer.provide(layerNode),
   );
   const layerGitWorkflow = GitWorkflow.layerGitOnly.pipe(
+    Layer.provide(makeWorktrunkHookRunnerLayer()), // fork-hook: worktrunk-hooks/scheduled-task-test-layer
     Layer.provide(layerGit),
     Layer.provide(layerVcsDriverRegistry),
     Layer.provide(layerNode),

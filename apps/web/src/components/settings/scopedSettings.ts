@@ -25,6 +25,7 @@ import {
   resolveProjectSettings,
   type ProjectSettingSource,
 } from "@t3tools/shared/projectSettings";
+import { allowPairedThreadEnvModeFork } from "@t3tools/shared/threadEnvMode.fork"; // fork-hook: worktrunk-hooks/env-mode-patch-replace-import
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import * as Equal from "effect/Equal";
 import * as Cause from "effect/Cause";
@@ -318,6 +319,7 @@ export function planScopedSettingsPatch(
         ...serverKeys.filter((key) => !isProjectScopedSettingKey(key)),
       ]
     : [];
+  allowPairedThreadEnvModeFork(unscopableKeys, serverPatch); // fork-hook: worktrunk-hooks/env-mode-scopable-pair
   const clientPatch = Object.fromEntries(
     refusesClientKeys ? [] : Object.entries(patch).filter(([key]) => clientKeys.includes(key)),
   ) as ClientSettingsPatch;
