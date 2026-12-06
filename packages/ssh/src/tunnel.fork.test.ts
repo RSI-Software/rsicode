@@ -6,7 +6,6 @@ import * as NodePath from "node:path";
 
 import { assert, describe, it } from "@effect/vitest";
 
-import { forkSupersedes } from "../../../scripts/lib/fork-supersedes.ts";
 import { buildRemoteLaunchScript, buildRemoteT3RunnerScript } from "./tunnel.ts";
 
 const ARCHIVE = { archiveVersion: "1.2.3-preview.20260911.4" } as const;
@@ -15,13 +14,6 @@ const NODE_SCRIPT = {
 } as const;
 
 describe("ssh tunnel scripts (fork)", () => {
-  forkSupersedes({
-    upstream:
-      "packages/ssh/src/tunnel.test.ts > only downloads a release archive the host can run: $host",
-    reason:
-      "SSH installs fork release archives, so download failures must name the fork repository",
-    commit: "5ca20b4128053f848a44a41935e87c8a2fbb925d",
-  });
   it.each([
     { host: "Darwin x86_64", system: "Darwin", machine: "x86_64", downloads: false },
     { host: "Darwin arm64", system: "Darwin", machine: "arm64", downloads: true },
