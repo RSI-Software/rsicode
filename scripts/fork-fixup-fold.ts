@@ -10,12 +10,11 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import { FIXUP_PREFIX } from "./fork-delta.ts";
-import { resolveFixups, type SubjectCommit } from "./fork-sync.ts";
+import { FIXUP_PREFIX, resolveFixups, type SubjectCommit } from "./fork-delta.ts";
 import { parseArgs, isUsageError } from "./lib/fork-cli.ts";
 import { runCommand } from "./lib/fork-command.ts";
 import { SystemGit } from "./lib/fork-git-reader.ts";
-import { FIXUP_OWNERS_ENV, sequenceEditor } from "./lib/fork-sync-todo.ts";
+import { driveRebase, rebaseConfig } from "./lib/fork-sync-todo.ts";
 
 const HELP = `Usage: vp run fork:fixup-fold [--base <ref>] [--head <ref>]
 
@@ -28,20 +27,6 @@ fixup placement and
 requires no stops and a tree equal to the unfolded tip. A stack without
 fixups skips the replay.
 `;
-
-/** The sync rebase's config, minus rerere: the proof must see the raw fold, never a recorded resolution. */
-const REPLAY_CONFIG = [
-  "-c",
-  "core.commentChar=;",
-  "-c",
-  "diff.algorithm=histogram",
-  "-c",
-  "rerere.enabled=false",
-  "-c",
-  "maintenance.auto=false",
-  "-c",
-  "commit.gpgsign=false",
-];
 
 const shortSha = (sha: string): string => sha.slice(0, 7);
 
@@ -190,19 +175,22 @@ export const fixupFoldFailures = (
     replay.run(["checkout", "--quiet", "--detach", resolve(head)]);
     // The merge base, not `base` itself: upstream may have moved past the commit the stack sits on.
     const onto = git.run(["merge-base", resolve(base), resolve(head)]).trim();
-    const result = runCommand("git", [...REPLAY_CONFIG, "rebase", "-i", "--autosquash", onto], {
-      cwd: repo,
+    const outcome = driveRebase({
+      git: (args, env) =>
+        runCommand("git", args, { cwd: repo, ...(env === undefined ? {} : { env }) }),
+      // Rerere off: the proof must see the raw fold, never a recorded resolution.
+      config: [...rebaseConfig(false), "-c", "commit.gpgsign=false"],
+      start: ["-i", "--autosquash", onto],
+      todo: { owners: fixups.owners },
+      // Only the discarded replay commits need an identity; preserve the original authors.
       env: {
-        ...process.env,
-        // Only the discarded replay commits need an identity; preserve the original authors.
         GIT_COMMITTER_NAME: "Fork Fixup Fold",
         GIT_COMMITTER_EMAIL: "fork-fixup-fold@example.invalid",
-        GIT_EDITOR: "true",
-        GIT_SEQUENCE_EDITOR: sequenceEditor(),
-        [FIXUP_OWNERS_ENV]: JSON.stringify(fixups.owners),
       },
+      onStop: () => "stop",
     });
-    if (result.status !== 0) {
+    if (outcome.status !== "applied") {
+      const { result } = outcome;
       const stopped = replay.runResult(["rev-parse", "--verify", "REBASE_HEAD"]);
       const stoppedSha = stopped.status === 0 ? stopped.stdout.trim() : "";
       const pair = fixups.owners.find(([fixup]) => stoppedSha.startsWith(fixup));
