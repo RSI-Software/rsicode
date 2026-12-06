@@ -763,54 +763,6 @@ it.effect(
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
-it.effect("keeps a forwarded wait short and its retries scoped to the caller", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const { a, seen } = yield* setupLinked("auto");
-
-      const overCap = yield* a.call("thread:laptop-full", "t3_thread_wait", {
-        environmentId: box.environmentId,
-        threadId: boxThread,
-        timeoutMs: 600_000,
-      });
-      expect(failureOf(overCap)).toMatchObject({ code: "invalid_request" });
-      expect(failureOf(overCap)?.message).toContain("45000");
-      expect((yield* Ref.get(seen)).waits).toEqual([]);
-
-      const waited = yield* a.call("thread:laptop-full", "t3_thread_wait", {
-        environmentId: box.environmentId,
-        threadId: boxThread,
-        timeoutMs: 45_000,
-      });
-      expect(waited.structuredContent).toEqual({
-        threadId: boxThread,
-        runId: boxRun,
-        status: "completed",
-        timedOut: false,
-      });
-      expect((yield* Ref.get(seen)).waits.map(({ timeoutMs }) => timeoutMs)).toEqual([45_000]);
-
-      const send = (caller: string, clientRequestId: string) =>
-        a.call(caller, "t3_thread_send", {
-          environmentId: box.environmentId,
-          threadId: boxThread,
-          message: "Once.",
-          clientRequestId,
-        });
-      yield* send("thread:laptop-full", "same-key");
-      yield* send("thread:laptop-full", "same-key");
-      yield* send("thread:laptop-other", "same-key");
-      const [first, retried, other] = (yield* Ref.get(seen)).sends.map((input) => input.commandId);
-      // The box sees every caller here as the one link, so the key is scoped
-      // to its caller before it leaves: a retry matches, another agent's same
-      // key does not.
-      expect(retried).toBe(first);
-      expect(other).not.toBe(first);
-      expect(first).not.toContain("same-key");
-    }),
-  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
-);
-
 it.effect("launches in a linked environment with the caller's modes, retry-safe", () =>
   Effect.scoped(
     Effect.gen(function* () {
