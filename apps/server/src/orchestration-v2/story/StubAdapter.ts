@@ -18,6 +18,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import { CodexProviderCapabilitiesV2 } from "../Adapters/CodexAdapterV2.ts";
+import { noticeFreeTurnTextFork } from "../conversationFork.fork.ts"; // fork-hook: upstream-fixes/conversation-fork-story-notice-import
 import type { Calls } from "./Calls.ts";
 
 export interface StoryProviderConfig {
@@ -208,6 +209,7 @@ export const make = (input: {
             runId: turn.runId,
             messageId: turn.message.messageId,
             text: turn.message.text,
+            ...noticeFreeTurnTextFork(turn.message.text), // fork-hook: upstream-fixes/conversation-fork-story-notice
             model: turn.modelSelection.model,
             cwd: turn.runtimePolicy.cwd,
             providerThreadId: turn.providerThread.id,
