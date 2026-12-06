@@ -266,6 +266,7 @@ export const layer = HttpApiBuilder.group(
         Effect.fn("environment.orchestration.threadSnapshot")(function* (args) {
           yield* annotateEnvironmentRequest(args.endpoint.identifier);
           yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          yield* requireCollaboratorHttpThreadFork(args.params.threadId); // fork-hook: colleague-collab/http-thread-guard
           const body = yield* sharedThreadSnapshotBody(args.params.threadId).pipe(
             traceLocalHandlerWork,
           );
@@ -277,6 +278,7 @@ export const layer = HttpApiBuilder.group(
         Effect.fn("environment.orchestration.threadTranscript")(function* (args) {
           yield* annotateEnvironmentRequest(args.endpoint.identifier);
           yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          yield* requireCollaboratorHttpThreadFork(args.params.threadId); // fork-hook: colleague-collab/http-thread-guard
           return yield* threadManagement.getThreadTranscript(args.params.threadId).pipe(
             Effect.provideService(ServerEnvironment.ServerEnvironmentIdentity, environment),
             traceLocalHandlerWork,
@@ -302,6 +304,7 @@ export const layer = HttpApiBuilder.group(
         Effect.fn("environment.orchestration.threadBoundedSnapshot")(function* (args) {
           yield* annotateEnvironmentRequest(args.endpoint.identifier);
           yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          yield* requireCollaboratorHttpThreadFork(args.params.threadId); // fork-hook: colleague-collab/http-thread-guard
           const deferWork = args.query.deferWork === "1";
           const compactTurnItems = args.query.compactTurnItems === "1";
           const dedupeBodies = args.query.dedupeBodies === "1";
@@ -365,6 +368,7 @@ export const layer = HttpApiBuilder.group(
         Effect.fn("environment.orchestration.threadHistoryPage")(function* (args) {
           yield* annotateEnvironmentRequest(args.endpoint.identifier);
           yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          yield* requireCollaboratorHttpThreadFork(args.params.threadId); // fork-hook: colleague-collab/http-thread-guard
           const decoded = Result.try(() => decodeThreadHistoryCursor(args.query.cursor));
           if (Result.isFailure(decoded)) {
             const cause = decoded.failure;

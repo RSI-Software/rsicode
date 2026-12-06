@@ -67,6 +67,7 @@ vi.mock("./vcs", () => ({
     listRefs: (target: unknown) => state.listRefs(target),
   },
 }));
+vi.mock("./artifactRead.fork", () => ({ useArtifactReadSessionFork: () => ({}) })); // fork-hook: colleague-collab/artifact-read-session-test
 vi.mock("./query", () => ({
   useEnvironmentQuery: (atom: unknown) => ({
     data:

@@ -51,6 +51,7 @@ import {
   scopeProjectSettingsGroup,
 } from "./ProjectSettingsPanel.logic";
 import { useSettingsProjectGroups } from "./useSettingsProjectGroups";
+import { TeamProjectSettingsRowFork } from "../collaborator/TeamProject.fork"; // fork-hook: colleague-collab/team-project-row-import
 import { textDirection } from "../../textDirection";
 import { settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -609,6 +610,13 @@ function ProjectDetail({
                   />
                 }
               />
+              {/* fork-hook: colleague-collab/team-project-row */}
+              <TeamProjectSettingsRowFork
+                members={allMembers}
+                disabled={isOrganizing}
+                organize={organize}
+              />
+              {/* fork-hook-end */}
               <SettingsRow
                 title={gt({ context: "verb, archives a project" })`Archive`}
                 description={

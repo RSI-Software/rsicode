@@ -91,6 +91,7 @@ import {
 } from "../ServerUpdateAction";
 import { CloudEnvironmentConnectRows } from "../cloud/CloudEnvironmentConnectList";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
+import { renameLabelFork } from "~/state/colleagues.fork"; // fork-hook: colleague-collab/environment-names-import
 
 type SavedBackendListRowProps = {
   environment: EnvironmentPresentation;
@@ -290,6 +291,7 @@ export function SavedBackendListRow({
       kind={machineKind}
       label={environment.label}
       dimmed={!enabled}
+      environmentIdFork={environmentId} // fork-hook: colleague-collab/person-pictures-list-row
       subtitle={
         <span className="flex min-w-0 items-center gap-1">
           <Tooltip>
@@ -577,7 +579,12 @@ export function EnvironmentActionsMenu({
       <RenameEnvironmentDialog
         open={renameOpen}
         onOpenChange={setRenameOpen}
-        target={{ environmentId, label: environment.label, serverConfig }}
+        target={{
+          environmentId,
+          label: environment.label,
+          ...renameLabelFork(environment), // fork-hook: colleague-collab/environment-names
+          serverConfig: isConnected ? environment.serverConfig : null,
+        }}
       />
     </>
   );
