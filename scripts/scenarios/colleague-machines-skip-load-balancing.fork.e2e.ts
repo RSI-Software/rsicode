@@ -1,0 +1,68 @@
+// Fork-only (colleague-collab): a colleague's server refuses my thread starts and PR requests, so
+// Load balancing and Pull request sharing list only my own machines.
+import { expect } from "e2e";
+
+import { T3_HOME } from "../e2e.config.ts";
+import { makeColleaguesFork, startServersFork } from "./colleagues.fork.ts";
+import { startSecondServer } from "./second-server.ts";
+import { test, WEB } from "./t3.ts";
+
+test(
+  "Load balancing and Pull request sharing list only my own machines",
+  WEB,
+  async ({ t3, app, browser, screen }) => {
+    await t3.project("mine");
+    const origin = app.baseUrl ?? "";
+    const second = startSecondServer(origin);
+    try {
+      const { servers, stop } = await startServersFork(origin, ["Alice"]);
+      try {
+        const [alice] = servers;
+        if (alice === undefined) throw new Error("Alice's server did not start.");
+        const colleagues = await makeColleaguesFork(alice, { home: T3_HOME, origin, name: "Bob" });
+        try {
+          const { host, token } = await second.ready;
+          await browser.setViewport({ width: 1280, height: 1700 });
+          await t3.open();
+          await app.open("/settings/connections");
+          const add = screen.getByRole("button", "Add environment");
+          await add.waitFor({ timeout: 60_000 });
+          await add.tap();
+          const dialog = screen.getByRole("dialog");
+          await dialog.getByPlaceholder("backend.example.com").fill(host);
+          await dialog.getByPlaceholder("PAIRCODE").fill(token);
+          await dialog.getByRole("button", "Add environment").tap();
+          // Alice's machine is saved here once it shows under Environments.
+          await screen.getByText("Alice · Scenario").first().waitFor({ timeout: 60_000 });
+          await screen.getByRole("button", "List", { exact: true }).tap();
+
+          await screen.getByRole("button", /^Load balancing/).tap();
+          await screen.getByRole("button", /^Pull request sharing/).tap();
+          const own = (suffix: string) =>
+            screen.getByRole("combobox", `Scenario ${suffix}`, { exact: true });
+          await expect(own("load preference")).toHaveCount(2, { timeout: 20_000 });
+          await expect(own("pull request routing")).toHaveCount(2);
+          // Both sections animate open; the capture waits until they finish.
+          await browser.evaluate(async () => {
+            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+            await Promise.allSettled(
+              document.getAnimations().map((animation) => animation.finished),
+            );
+            return null;
+          });
+          await app.screenshot("own-machines-only");
+          await expect(screen.getByRole("combobox", /^Alice .*load preference$/)).toHaveCount(0);
+          await expect(screen.getByRole("combobox", /^Alice .*pull request routing$/)).toHaveCount(
+            0,
+          );
+        } finally {
+          await colleagues.remove();
+        }
+      } finally {
+        await stop();
+      }
+    } finally {
+      await second.stop();
+    }
+  },
+);
