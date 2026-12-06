@@ -2320,6 +2320,7 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       attachments: Schema.optional(Schema.Array(ChatAttachment)),
       mediaSizes: OrchestrationV2ConversationMessage.fields.mediaSizes,
       streaming: Schema.Boolean,
+      quietFork: Schema.optional(Schema.Literal(true)), // fork-hook: colleague-collab/quiet-turn
     }),
     Schema.Struct({
       ...base,
@@ -2437,6 +2438,7 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       message: Schema.String,
       level: Schema.optional(OrchestrationV2SystemNoticeLevel),
       mcpSignIn: Schema.optional(OrchestrationV2McpSignIn),
+      colleagueOriginFork: Schema.optional(ColleagueThreadOriginFork), // fork-hook: colleague-collab/notice-origin
     }),
     Schema.Struct({
       ...base,
@@ -2835,6 +2837,9 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   interactionMode: ProviderInteractionMode,
   branch: Schema.NullOr(GitRefName),
   worktreePath: Schema.NullOr(NonBlankString),
+  collaboratorFork: Schema.optional(Schema.Literals(["send", "approve", "frozen", "read"])), // fork-hook: colleague-collab/thread-shell-access
+  collaboratorSubjectFork: Schema.optional(Schema.String), // fork-hook: colleague-collab/thread-shell-subject
+  collaboratorViaTeamFork: Schema.optional(Schema.Boolean), // fork-hook: colleague-collab/thread-shell-via-team
   linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
   pullRequests: Schema.optional(Schema.Array(ThreadPullRequestLink)),
   artifacts: ThreadArtifactsFork.ThreadArtifactLinksFieldFork, // fork-hook: thread-artifacts/thread-shell-artifacts

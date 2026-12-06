@@ -1,6 +1,7 @@
 import "../../composer-markdown-math";
 import { isProviderSkillUserInvocable } from "@t3tools/client-runtime/providerSkills";
 import type { ServerProviderSkill } from "@t3tools/contracts/server";
+import type { EnvironmentId } from "@t3tools/contracts"; // fork-hook: colleague-collab/person-pictures-import
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
@@ -14,6 +15,7 @@ import {
   MonitorIcon,
   MousePointerClickIcon,
   QuoteIcon,
+  UserRoundIcon, // fork-hook: colleague-collab/person-mentions
   TerminalIcon,
 } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
@@ -29,6 +31,7 @@ import { ContextChipShell } from "../contextChipParts";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { SavedSecretChip } from "./SavedSecretChip";
 import { SkillChipIcon } from "./SkillInlineText";
+import { MachineMentionChipFork, PersonMentionChipFork } from "../collaborator/personMentions.fork"; // fork-hook: colleague-collab/person-pictures-import
 
 type Theme = "light" | "dark";
 
@@ -44,6 +47,7 @@ const CONTEXT_REFERENCE_ICONS: Record<
   "review-comment": () => <MessageCircleIcon />,
   thread: () => <MessagesSquareIcon />,
   environment: () => <MonitorIcon />,
+  "person-fork": () => <UserRoundIcon />, // fork-hook: colleague-collab/person-mentions
 };
 
 // Mirrors the editor's chip: only a draft record of the same kind resolves a reference.
@@ -67,6 +71,7 @@ export function CollapsedComposerPromptPreview(props: {
   skills: ReadonlyArray<ServerProviderSkill>;
   contextRecords: ComposerDraftContextRecords;
   theme: Theme;
+  environmentIdFork?: EnvironmentId | null; // fork-hook: colleague-collab/person-pictures
 }) {
   return renderSegments(props, useMessages());
 }
@@ -107,6 +112,24 @@ function renderSegments(
         );
       case "context-reference": {
         const entry = resolvedContextRecord(props.contextRecords, segment.kind, segment.contextId);
+        if (entry?.kind === "person-fork")
+          return (
+            <PersonMentionChipFork
+              key={key}
+              label={segment.label}
+              environmentId={props.environmentIdFork ?? null}
+              record={entry.record}
+            />
+          ); // fork-hook: colleague-collab/person-mentions
+        if (entry?.kind === "environment")
+          return (
+            <MachineMentionChipFork
+              key={key}
+              label={segment.label}
+              environmentId={entry.record.environmentId}
+              icon={CONTEXT_REFERENCE_ICONS.environment(segment.label, props.theme)}
+            />
+          ); // fork-hook: colleague-collab/person-pictures
         return entry ? (
           <ContextChipShell
             key={key}

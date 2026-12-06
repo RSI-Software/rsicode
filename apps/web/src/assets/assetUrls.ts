@@ -19,6 +19,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { useState } from "react";
 
+import { useCollaboratorMediaFork } from "~/state/artifactRead.fork"; // fork-hook: colleague-collab/chat-media-read-import
 import { assetEnvironment } from "~/state/assets";
 import { useFilesystemReadAccess } from "~/state/filesystem";
 import { environmentPresentations } from "~/state/presentation";
@@ -43,6 +44,7 @@ export function useAssetUrlState(
   const blocked = blockedAssetUrlState(
     resource,
     useFilesystemReadAccess(environmentId, useMessages()),
+    useCollaboratorMediaFork(environmentId, resource), // fork-hook: colleague-collab/chat-media-read
   );
   const preparedConnection = usePreparedConnection(environmentId);
   const result = useAtomValue(

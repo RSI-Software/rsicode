@@ -74,6 +74,7 @@ import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { FetchedToolOutput, TurnItemDetailStatus, V2ItemInspector } from "./V2ItemInspector";
 import { ThreadNameLink } from "./ThreadNameLink";
 import { SubagentNotificationLink } from "./V2LifecycleRow";
+import { ColleagueOriginLinkFork } from "../collaborator/ColleagueFork.fork"; // fork-hook: colleague-collab/origin-link-import
 import {
   TimelineRowCtx,
   TimelineRowActivityCtx,
@@ -833,6 +834,9 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
               </span>
             ) : null}
             {mcpSignIn}
+            {/* fork-hook: colleague-collab/origin-link */}
+            <ColleagueOriginLinkFork payload={payload} />
+            {/* fork-hook-end */}
           </p>
         </div>
       }

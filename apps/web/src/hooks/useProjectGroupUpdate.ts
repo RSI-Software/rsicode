@@ -18,6 +18,11 @@ import { readEnvironment } from "../state/environments";
 import { projectEnvironment } from "../state/projects";
 import { readEnvironmentScope, useEnvironmentsWithScope } from "../state/session";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
+import {
+  organizedMembersFork,
+  ownProjectPinFork,
+  restoreProjectGroupFork,
+} from "../projectOwnCheckouts.fork"; // fork-hook: colleague-collab/own-checkouts
 
 export type ProjectGroupUpdate = Partial<{
   title: string;
@@ -25,6 +30,7 @@ export type ProjectGroupUpdate = Partial<{
   projectIcon: ProjectIconOverride | null;
   pinned: boolean;
   archived: boolean;
+  teamFork: boolean; // fork-hook: colleague-collab/team-project-group-update
 }>;
 
 type ProjectGroupMember = Pick<
@@ -48,6 +54,7 @@ export function useProjectGroupUpdate() {
     input: ProjectGroupUpdate | ((member: TMember) => ProjectGroupUpdate),
     failureTitle: string,
   ): Promise<AtomCommandResult<void, unknown>> => {
+    members = organizedMembersFork(members, input); // fork-hook: colleague-collab/own-checkouts
     const denied = checkProjectAccess(members, failureTitle, m);
     if (denied) return denied;
     const unavailable = checkProjectConnection(members, failureTitle, m);
@@ -67,6 +74,11 @@ export function useProjectGroupUpdate() {
         () => undefined,
       );
       if (result._tag === "Failure") {
+        await restoreProjectGroupFork(
+          members.slice(0, members.indexOf(member)),
+          input,
+          updateProject,
+        ); // fork-hook: colleague-collab/own-checkouts
         reportProjectFailure(
           members.length > 1
             ? member.environmentLabel == null
@@ -118,6 +130,7 @@ export function useProjectPin() {
     canPinProjectGroup,
     setProjectGroupPinned,
     toggleProjectGroupPin: (group: PinnableGroup) => setProjectGroupPinned(group, !group.pinned),
+    ...ownProjectPinFork(canPinProjectGroup), // fork-hook: colleague-collab/own-checkouts
   };
 }
 

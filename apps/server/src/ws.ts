@@ -352,6 +352,10 @@ import { listLinkedPullRequestThreads } from "./pullRequest/linkedThreads.ts";
 import { pullRequestSyncKey } from "./pullRequest/pullRequestSyncKey.ts";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as PullRequestSyncReactor from "./orchestration-v2/PullRequestSyncReactor.ts";
+import { guardWsRpcHandlersFork } from "./wsRpcHandlers.fork.ts"; // fork-hook: colleague-collab/ws-rpc-guard
+import { makeWsRpcHandlersFork } from "./wsRpcHandlers.fork.ts"; // fork-hook: upstream-fixes/ws-rpc-handlers-import
+import { CollaboratorSharesFork } from "./collaborator/CollaboratorShares.fork.ts"; // fork-hook: colleague-collab/ws-handlers-import
+import { displayNameDefaultConfigFork } from "./collaborator/CollaboratorShares.fork.ts"; // fork-hook: colleague-collab/display-name-default-import
 import * as SourceControlDiscovery from "./sourceControl/SourceControlDiscovery.ts";
 import * as OtlpEndpointCheck from "./observability/OtlpEndpointCheck.ts";
 import * as TextGenerators from "./textGeneration/TextGenerators.ts";
@@ -2440,6 +2444,7 @@ export const layerServerConfigWsRpc = (options: {
           auth,
           cwd: config.cwd,
           hostname: yield* HostProcess.Hostname,
+          ...(yield* displayNameDefaultConfigFork), // fork-hook: colleague-collab/display-name-default
           homeDirectory: yield* HostProcess.HomeDirectory,
           keybindingsConfigPath: config.keybindingsConfigPath,
           keybindings: keybindingsConfig.keybindings,
@@ -3734,6 +3739,7 @@ const layerWsRpc = (
           return yield* mutateProjectWithClone(projectService, projectCloneTracker, mutation);
         });
 
+        const handlersFork = yield* makeWsRpcHandlersFork(currentSession); // fork-hook: upstream-fixes/ws-rpc-handlers-make
         const handlers = RemainingWsRpcGroup.of({
           [WS_METHODS.issuesList]: (input) => issues.list(input),
           [WS_METHODS.issuesSummaries]: (input) => issues.summaries(input),
@@ -3750,6 +3756,7 @@ const layerWsRpc = (
           [WS_METHODS.issueTrackersList]: () => issueTrackers.list,
           [WS_METHODS.issueTrackersConnect]: (input) => issueTrackers.connect(input),
           [WS_METHODS.issueTrackersBindProject]: (input) => issueTrackers.bindProject(input),
+          ...handlersFork, // fork-hook: upstream-fixes/ws-rpc-handlers
           [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: (input) =>
             threadManagement.stopWorkflow(input),
           [ORCHESTRATION_V2_WS_METHODS.forceStopThread]: (input) =>
@@ -5322,6 +5329,7 @@ export const layer = Layer.unwrap(
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
     const sql = yield* SqlClient.SqlClient;
+    const collaboratorsFork = yield* CollaboratorSharesFork; // fork-hook: colleague-collab/ws-rpc-guard-service
     return makeWsRoute((connection) =>
       RpcServer.make(ServerWsRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(
         Effect.provide(
@@ -5341,6 +5349,7 @@ export const layer = Layer.unwrap(
             ).pipe(
               // Handler-context reporters see only request defects, not server-wide defects.
               Layer.provide(DefectReporter.layer),
+              guardWsRpcHandlersFork(collaboratorsFork, connection), // fork-hook: colleague-collab/ws-handlers
               Layer.provide(AcpRegistrySessions.layer),
               Layer.provide(Layer.succeed(SqlClient.SqlClient, sql)),
               // Installs outlive the connection that started them and lock across clients.
