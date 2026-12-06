@@ -35,6 +35,7 @@ const RIGHT_PANEL_KINDS = [
   "thread",
   "linked-thread",
   "workflow-run",
+  "thread-artifacts", // fork-hook: thread-artifacts/right-panel-kind
 ] as const;
 export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
 
@@ -68,6 +69,7 @@ export type RightPanelSurface =
       /** Set when breadcrumbs moved a folder browser up to the workspace root. */
       folderTrail?: string;
     }
+  | { id: "thread-artifacts"; kind: "thread-artifacts" } // fork-hook: thread-artifacts/right-panel-surface
   | {
       id: `file:${string}` | `attachment:${string}`;
       kind: "file";
@@ -197,6 +199,7 @@ interface RightPanelStoreState {
     ref: ScopedThreadRef,
     request:
       | Extract<RightPanelSurface, { kind: "pull-request" | "pull-requests" }>
+      | Extract<RightPanelSurface, { kind: "thread-artifacts" }> // fork-hook: thread-artifacts/right-panel-proactive-links
       | { kind: "diff"; turnId: RunId },
     expectedUserActionRevision: number,
     activateExisting?: boolean,
@@ -351,6 +354,8 @@ const singletonSurface = (
       return { id: "files", kind };
     case "pull-requests":
       return { id: "pull-requests", kind };
+    case "thread-artifacts": // fork-hook: thread-artifacts/right-panel-singleton
+      return { id: kind, kind }; // fork-hook: thread-artifacts/right-panel-singleton
     case "device":
       return { id: "device", kind };
   }
@@ -987,6 +992,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
                 expectedUserActionRevision &&
               activePanel !== "diff" &&
               !pullRequestActive;
+            if (activePanel === "thread-artifacts") opened = false; // fork-hook: thread-artifacts/right-panel-proactive-links
             // Record the offer even when refused, so a revisit does not retry this turn.
             return automaticUpdate(state, threadKey, (thread) => ({
               ...(opened ? upsertSurface(thread, singletonSurface("diff")) : thread),
