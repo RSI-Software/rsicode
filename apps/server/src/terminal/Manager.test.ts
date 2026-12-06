@@ -58,6 +58,7 @@ import * as GitManager from "../git/GitManager.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
+import * as WorktrunkHookRunner from "../worktrunk/WorktrunkHookRunner.ts"; // fork-hook: worktrunk-hooks/terminal-test-import
 import {
   layerThreadWorktreeRestore,
   makePrepareTerminalLaunch,
@@ -658,6 +659,7 @@ it.layer(
                 } as VcsDriverRegistry.VcsDriverHandle),
             }),
             Layer.mock(GitVcsDriver.GitVcsDriver)({}),
+            Layer.mock(WorktrunkHookRunner.WorktrunkHookRunner)({}), // fork-hook: worktrunk-hooks/terminal-test-layer
             // Stands in for commit message generation and `git push`.
             Layer.mock(GitManager.GitManager)({
               runStackedAction: () =>

@@ -436,6 +436,7 @@ export function useComposerSend(input: ComposerSendInput) {
     worktreeRepositories,
     resetLocalDispatch,
     setThreadError,
+    sendEnvMode, // fork-hook: worktrunk-hooks/multi-send-env-mode
   });
   const { sendInFlight: sendInFlightRef } = draftSendState(routeThreadKey);
   const composerSendGenerationRef = useRef(0);
@@ -1446,6 +1447,10 @@ export function useComposerSend(input: ComposerSendInput) {
       beginLocalDispatch({
         providerInstanceId: ctxSelectedModelSelection.instanceId,
         preparingWorktree: multipleModelSelections !== null || Boolean(baseBranchForWorktree),
+        ...worktrunkDispatchFork(
+          sendEnvMode,
+          multipleModelSelections !== null || Boolean(baseBranchForWorktree),
+        ), // fork-hook: worktrunk-hooks/local-dispatch-preparing-worktrunk-begin
         submissionIntent:
           submissionIntent === "background" && !isLocalDraftThread
             ? "foreground"
@@ -1636,6 +1641,7 @@ export function useComposerSend(input: ComposerSendInput) {
                       projectCwd: activeProject.workspaceRoot,
                       baseBranch: baseBranchForWorktree,
                       ...(startFromOrigin ? { startFromOrigin: true } : {}),
+                      ...worktrunkBootstrapFork(sendEnvMode), // fork-hook: worktrunk-hooks/bootstrap-worktrunk-send
                       ...(worktreeRepositories ? { repositories: worktreeRepositories } : {}),
                     },
                     runSetupScript: true,
