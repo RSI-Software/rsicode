@@ -32,6 +32,7 @@ import { environmentServerConfigsAtom, serverEnvironment } from "../state/server
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { reviewEnvironment } from "../state/review";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
+import { linkPreferenceFork } from "./openPullRequestLink.fork"; // fork-hook: github-issues/open-pull-request-link-fork-import
 
 export function usePullRequestPreviewTarget(environmentId: EnvironmentId | null, url: string) {
   const projects = useProjects();
@@ -114,6 +115,7 @@ export function useOpenChangeRequestLink(
             : undefined) ?? commitThread?.projectId,
         primaryEnvironmentId,
         lendHostProject: resolvedPanelRef !== undefined,
+        ...linkPreferenceFork(resolvedThreadRef), // fork-hook: github-issues/change-request-preferred-project
       });
       if (target === null) return false;
       const { project, repository, number, host } = target;
