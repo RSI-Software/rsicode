@@ -34,10 +34,10 @@ export function isForkServiceVersion(version: string): boolean {
  * the release index and archive downloads here instead of upstream's
  * repository. `T3CODE_RELEASE_BASE_URL` still overrides the download origin.
  */
-export const FORK_RELEASE_REPOSITORY = "RSI-Software/t3code-hyprws";
+export const FORK_RELEASE_REPOSITORY = "RSI-Software/t3code-rsi";
 
 /** The `curl | sh` installer for fork releases; `t3.codes/install.sh` installs only upstream ones. */
-export const FORK_INSTALL_SCRIPT_URL = `https://raw.githubusercontent.com/${FORK_RELEASE_REPOSITORY}/hyprws/scripts/install.sh`;
+export const FORK_INSTALL_SCRIPT_URL = `https://raw.githubusercontent.com/${FORK_RELEASE_REPOSITORY}/rsi/scripts/install.sh`;
 
 const FORK_NIGHTLY_VERSION = new RegExp(`^[^-+]+-${LABEL}-nightly\\.\\d{8}\\.\\d+$`);
 

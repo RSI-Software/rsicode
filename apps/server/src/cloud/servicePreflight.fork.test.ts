@@ -85,7 +85,7 @@ it("points a fork version's launcher recovery at the fork installer", () => {
   });
   const reason = result.status === "blocked" ? result.reason : "";
   expect(reason).toContain(
-    `curl -fsSL https://raw.githubusercontent.com/RSI-Software/t3code-hyprws/hyprws/scripts/install.sh | T3CODE_VERSION=${version} sh`,
+    `curl -fsSL https://raw.githubusercontent.com/RSI-Software/t3code-rsi/rsi/scripts/install.sh | T3CODE_VERSION=${version} sh`,
   );
   expect(reason).not.toContain("t3.codes");
 });
