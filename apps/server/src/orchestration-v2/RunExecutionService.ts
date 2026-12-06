@@ -955,6 +955,7 @@ export const layer: Layer.Layer<
           // Stored usage is never older than this run's snapshot, and a report that arrived
           // after the turn settled may only be in the store.
           keepStoredContextUsage: true,
+          guardSubagentOwnership: { threadId: input.run.threadId, runId: input.run.id },
           effects: [
             {
               id: `effect:checkpoint.capture:${input.run.id}`,
@@ -1134,6 +1135,7 @@ export const layer: Layer.Layer<
                   },
                 }
               : {}),
+            guardSubagentOwnership: finalization.guardSubagentOwnership,
             events: finalization.events,
             effects: finalization.effects,
             // A failed attempt can leave a steer waiting forever ahead of its checkpoint.
