@@ -161,14 +161,14 @@ it("accepts a file a scan pattern covers", () => {
 it("fails a domain that has commits but no rebase scan, and skips untagged commits", () => {
   const result = buildScanResult(
     scanInput({
-      commits: [commit("aaaaaaa", "zmux-estate"), commit("bbbbbbb", undefined)],
+      commits: [commit("aaaaaaa", "voice-input"), commit("bbbbbbb", undefined)],
       filesBySha: new Map([["aaaaaaa".padEnd(40, "0"), ["apps/server/src/terminal/Manager.ts"]]]),
       forkChanged: new Set(["apps/server/src/terminal/Manager.ts"]),
       upstreamChanged: new Set(["apps/server/src/terminal/Manager.ts"]),
     }),
   );
   assert.deepStrictEqual(scanFailures(result), [
-    "zmux-estate: no domain section with a rebase scan in docs/fork/internals/fork-delta.md",
+    "voice-input: no domain section with a rebase scan in docs/fork/internals/fork-delta.md",
   ]);
   assert.deepStrictEqual(result.untaggedCommits, ["bbbbbbb"]);
 });
