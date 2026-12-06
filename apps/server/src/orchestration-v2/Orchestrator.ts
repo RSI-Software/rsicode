@@ -15065,6 +15065,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             "subagent",
             "assistant_message",
             "reasoning",
+            "user_input_request", // fork-hook: upstream-fixes/interrupt-input-items
+            "approval_request", // fork-hook: upstream-fixes/interrupt-approval-items
           ],
           turnItemStatuses: ["pending", "running", "waiting"],
         },
@@ -15428,6 +15430,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
 
     const emitEvent = emit(events, command);
+    // The client's Stop rides run.interrupt (holdQueue), so ended-run and
+    // runless request retirement cannot live only on thread.stop. Runs the
+    // target's own paths still handle stay live here and are untouched.
+    yield* cancelStoppedRuntimeRequestsFork({
+      threadId: command.threadId,
+      includeRunless: true,
+      projectionStore,
+      pendingRequests: projection.runtimeRequests,
+      now,
+      emit: emitEvent,
+    }).pipe(mapDispatchError(command)); // fork-hook: upstream-fixes/interrupt-request-cleanup
     const interruptRequestItem: OrchestrationV2TurnItem = {
       id: idAllocator.derive.runSignalTurnItem({
         runId: run.id,
@@ -15705,6 +15718,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ),
           );
     if (Option.isNone(sessionOption)) {
+      yield* cancelStoppedRuntimeRequestsFork({
+        threadId: command.threadId,
+        runIds: new Set([run.id]),
+        projectionStore,
+        pendingRequests: projection.runtimeRequests,
+        now,
+        emit: emitEvent,
+      }).pipe(mapDispatchError(command)); // fork-hook: upstream-fixes/dead-run-request-cleanup
       yield* emitEvent({
         type: "turn-item.updated",
         threadId: command.threadId,
@@ -16029,6 +16050,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       )
         ? Effect.void
         : Ref.update(effects, (existing) => [...existing, delegatedTasksStopEffect(command)]);
+    yield* cancelStoppedRuntimeRequestsFork({
+      threadId: command.threadId,
+      includeRunless: true,
+      projectionStore,
+      now: yield* DateTime.now,
+      emit: emit(events, command),
+    }).pipe(mapDispatchError(command)); // fork-hook: upstream-fixes/stopped-thread-request-cleanup
     const latestRun = projection.runs.findLast((run) => run.status !== "queued");
     const target =
       projection.runs.findLast(
