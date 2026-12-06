@@ -624,6 +624,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.responseStreamingMode !== DEFAULT_UNIFIED_SETTINGS.responseStreamingMode
       ? [gt`Response streaming`]
       : []),
+    ...(settings.showIgnoredFiles !== DEFAULT_UNIFIED_SETTINGS.showIgnoredFiles
+      ? ["Show ignored files"]
+      : []),
     ...(settings.enableProviderUpdateChecks !== DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks
       ? [gt`Provider update checks`]
       : []),
@@ -1241,6 +1244,10 @@ export function GeneralSettingsPanel() {
             </Select>
           }
         />
+
+        {/* fork-hook: workspace-files/show-ignored-files-row */}
+        <ShowIgnoredFilesSettingsRowFork />
+        {/* fork-hook-end */}
       </SettingsSection>
     </SettingsPageContainer>
   );
