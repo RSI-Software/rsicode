@@ -9742,6 +9742,18 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             subagent.childThread = childThread;
           }
 
+          // Commit the ownership claim before any node that its persistence
+          // fence protects, including the subagent node on the parent thread.
+          yield* emitProviderEvent({
+            type: "subagent.updated",
+            driver: CLAUDE_PROVIDER,
+            subagent: task,
+            ...(input.reopen === true &&
+            input.status === "running" &&
+            existingSubagent !== undefined
+              ? { parentProviderThreadId: input.context.input.providerThread.id }
+              : {}),
+          });
           if (lifecycleChanged) {
             yield* emitProviderEvent({
               type: "node.updated",
@@ -9769,12 +9781,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               },
             });
           }
-          // Emit before child records so the resumed run can adopt the child thread.
-          yield* emitProviderEvent({
-            type: "subagent.updated",
-            driver: CLAUDE_PROVIDER,
-            subagent: task,
-          });
           if (lifecycleChanged) {
             yield* emitProviderEvent({
               type: "node.updated",
