@@ -693,6 +693,8 @@ describe("orchestrator MCP toolkit", () => {
           runId: queuedFollowup.runId,
           status: "completed",
           timedOut: false,
+          pendingRequestCount: 0, // fork-hook: upstream-fixes/thread-wait-request-count-test
+          work: expect.objectContaining({ state: "idle" }), // fork-hook: upstream-fixes/mcp-thread-work-test
         };
         expect(wait.structuredContent).toEqual(expectedWait);
         expect(messageReads).toEqual([]);
