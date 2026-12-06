@@ -175,6 +175,9 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
   return {
     /** Holds the file's session open until the returned release runs. */
     acquire,
+    flushFork(target: FileSaveTarget): void {
+      sessions.get(fileSaveKey(target))?.coordinator.flush();
+    }, // fork-hook: markdown-editing/file-save-contract
     /** Edits for a file nobody holds open are dropped, so retired editors stay inert. */
     change(target: FileSaveTarget, contents: string): void {
       const session = sessions.get(fileSaveKey(target));
@@ -345,3 +348,7 @@ if (typeof window !== "undefined") {
     if (hasUnsavedProjectFile() || fileSaveSessions.isWritingOlderDraft()) event.preventDefault();
   });
 }
+
+export function flushFileSaveSessionFork(target: FileSaveTarget): void {
+  fileSaveSessions.flushFork(target);
+} // fork-hook: markdown-editing/file-save-action
