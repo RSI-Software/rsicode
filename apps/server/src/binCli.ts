@@ -45,6 +45,7 @@ import type { workflowCommand } from "./cli/workflow.ts";
 import { isServerRunning } from "./cli/serverStop.ts";
 import { hasCloudPublicConfig } from "./cloud/hasCloudPublicConfig.ts";
 import { extendConnectionAttemptTimeout, keepOutboundFetchOnHttp1 } from "./outboundHttp.ts";
+import { pullRequestWatchStepCommand } from "./cli/prWatch.fork.ts"; // fork-hook: pr-watch-step/command-import
 
 const layerCliRuntime = Layer.mergeAll(
   NodeServices.layer,
