@@ -20,6 +20,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import { CodexProviderCapabilities } from "../../src/orchestration-v2/Adapters/CodexAdapterSupport.ts";
+import { noticeFreeTurnTextFork } from "../../src/orchestration-v2/conversationFork.fork.ts"; // fork-hook: upstream-fixes/conversation-fork-story-notice-import
 import type { Calls } from "./Calls.ts";
 import { makeProviderSession, makeProviderThread } from "../PersistenceFixtures.ts";
 
@@ -261,6 +262,7 @@ export const make = (input: {
             name !== undefined && input.config.commands?.includes(name)
               ? turn.bareCommand
               : undefined;
+          const noticeFreeFork = noticeFreeTurnTextFork(turn.message.text); // fork-hook: upstream-fixes/conversation-fork-story-notice-text
           yield* calls.suspend("startTurn", {
             ...base,
             threadId: turn.threadId,
@@ -271,6 +273,7 @@ export const make = (input: {
               command === undefined
                 ? turn.message.attachments.map((attachment) => attachment.name)
                 : [],
+            ...noticeFreeFork, // fork-hook: upstream-fixes/conversation-fork-story-notice
             model: turn.modelSelection.model,
             cwd: turn.runtimePolicy.cwd,
             providerThreadId: turn.providerThread.id,
