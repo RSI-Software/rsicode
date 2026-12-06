@@ -95,7 +95,7 @@ export const hookGuardWarnings = (input: HookGuardInput): ReadonlyArray<string> 
     // under-refusing ships the unmarked edit this gate exists to catch.
 
     const unmarked: Array<{ readonly line: string; readonly index: number }> = [];
-    // The mirror of the upstream-test filter (RSI-Software/t3code-hyprws#1207):
+    // The mirror of the upstream-test filter (RSI-Software/t3code-rsi#1207):
     // that rule drops lines the fork authored, this one drops added lines
     // the upstream target already has.
     const upstream = input.upstreamLines?.get(path);

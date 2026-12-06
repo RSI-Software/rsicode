@@ -157,7 +157,7 @@ it("a Closes reference paragraph and co-author below the block do not hide it (4
   const body = [
     trailerBlock,
     "",
-    "Closes RSI-Software/t3code-hyprws#920",
+    "Closes RSI-Software/t3code-rsi#920",
     "",
     "Co-authored-by: donjor <38745786+donjor@users.noreply.github.com>",
   ].join("\n");
@@ -168,7 +168,7 @@ it("a trailing comment paragraph and co-author line do not hide the real block (
   const body = [
     trailerBlock,
     "",
-    '<!-- gh-bot:stack {"v":1,"parent":610,"root":"hyprws"} -->',
+    '<!-- gh-bot:stack {"v":1,"parent":610,"root":"rsi"} -->',
     "",
     "Co-authored-by: donjor <38745786+donjor@users.noreply.github.com>",
     "",

@@ -1,6 +1,6 @@
 # Fork development
 
-> Fork-wide development discipline for `RSI-Software/t3code-hyprws`.
+> Fork-wide development discipline for `RSI-Software/t3code-rsi`.
 
 [Fork delta](./fork-delta.md) owns each domain's **need, shape, and retirement**.
 `AGENTS.md` owns the **no-post rule, trailers, and rebase-only topology**.
@@ -46,15 +46,15 @@ Nothing opens a browser; agents **place windows through `rsi hypr`**.
 
 ## Repository model
 
-| Remote     | Repository                   | Purpose                       |
-| ---------- | ---------------------------- | ----------------------------- |
-| `upstream` | `pingdotgg/t3code`           | Canonical history, fetch only |
-| `origin`   | `RSI-Software/t3code-hyprws` | Fork branches, published      |
+| Remote     | Repository                | Purpose                       |
+| ---------- | ------------------------- | ----------------------------- |
+| `upstream` | `pingdotgg/t3code`        | Canonical history, fetch only |
+| `origin`   | `RSI-Software/t3code-rsi` | Fork branches, published      |
 
 Local `main` **mirrors `upstream/main`**, pushed fast-forward only.
 With `upstream` present, `gh` refuses or targets `pingdotgg/t3code`; install **pins its default to the fork** (`scripts/fork-gh-default.ts`).
-T3 Code's pull requests follow that default; if install skipped it, run **`gh repo set-default RSI-Software/t3code-hyprws` once per checkout**.
-`hyprws` is the **single trunk**: every domain in one rebased stack.
+T3 Code's pull requests follow that default; if install skipped it, run **`gh repo set-default RSI-Software/t3code-rsi` once per checkout**.
+`rsi` is the **single trunk**: every domain in one rebased stack.
 **Domains are not branches**: a commit declares one with `Fork-Domain`.
 
 ### Extracting a domain
@@ -88,25 +88,25 @@ A refold **keeps every link** an earlier fold gathered, bare `(#N)` markers incl
 ### Branch bases
 
 ```bash
-git fetch origin hyprws
-wt switch --create <branch> --base origin/hyprws   # fork-specific work
+git fetch origin rsi
+wt switch --create <branch> --base origin/rsi   # fork-specific work
 wt switch --create <branch> --base upstream/main   # no fork dependencies
 ```
 
 An `upstream/main` base keeps a commit **removable**, never a route upstream.
-**Base on the fetched ref**, never local `hyprws`: a sync rewrites `origin/hyprws`, and worktree setup refuses a HEAD no remote-tracking ref contains.
+**Base on the fetched ref**, never local `rsi`: a sync rewrites `origin/rsi`, and worktree setup refuses a HEAD no remote-tracking ref contains.
 
 ### Landing
 
-Land onto `hyprws` **by squash**; a merge commit breaks the stack and voids a sync run's lease.
+Land onto `rsi` **by squash**; a merge commit breaks the stack and voids a sync run's lease.
 
 - A **pull request** when one is open or due
-- **`wt merge hyprws`** for an explicit local landing
-- **Direct to `hyprws`** for `fork-meta` chores
+- **`wt merge rsi`** for an explicit local landing
+- **Direct to `rsi`** for `fork-meta` chores
 - **Never** raw `git merge`
 
 `gh pr merge --squash` defaults to the commit messages; pass `--body` with the PR body, so **end the body with trailers**.
-`hyprws-ci.yml` is the **required check**; `hyprws-body.yml` checks the body's trailers and citations, **advisory only**.
+`rsi-ci.yml` is the **required check**; `rsi-body.yml` checks the body's trailers and citations, **advisory only**.
 
 ## Upstream citations
 
@@ -114,7 +114,7 @@ A **live cross-repo reference posts** on somebody else's issue.
 
 - Inline upstream item: a **code span**
 - Pasted upstream survey: **one fenced block**
-- Fork item: **full** `RSI-Software/t3code-hyprws#108`
+- Fork item: **full** `RSI-Software/t3code-rsi#108`
 - Bare `#108`: a **finding**; it resolves upstream
 
 Run **`vp run fork:upstream-refs <file>` before publishing**, or `vp run fork:ci --body <file>`, which runs it; [Scripts](./scripts.md#upstream-reference-guard) owns its coverage.

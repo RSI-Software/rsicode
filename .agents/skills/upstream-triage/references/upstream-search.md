@@ -227,17 +227,17 @@ Anchoring on that shape drops three wrong answers in one pass:
 
 - **Non-version tags** that `v:refname` sorts first
 - **Prereleases**, every `-alpha.` and `-nightly.`
-- **Fork tags** (`-hyprws.`): not upstream releases
+- **Fork tags** (`-rsi.`, `-hyprws.`): not upstream releases
 
 Excluding prereleases is not tidiness.
 GitHub marks them `isPrerelease: true`, so a prerelease is never the first stable tag, and a recipe that answers one reports a release carrying the fix when none does yet.
-`--list 'v*'` with a `grep -v -e nightly -e hyprws` **admits alphas**, naming a prerelease where a later stable tag is the answer.
+`--list 'v*'` with a `grep -v -e nightly -e rsi -e hyprws` **admits alphas**, naming a prerelease where a later stable tag is the answer.
 
 That first stable tag is the release to cite.
 The sync also rebases onto upstream nightlies, so the first nightly containing the fix is the one that brings it into the fork:
 
 ```bash
-git tag --contains <merge-commit-sha> --sort=v:refname | grep -- '-nightly\.' | grep -v hyprws | head -1
+git tag --contains <merge-commit-sha> --sort=v:refname | grep -- '-nightly\.' | grep -v -e rsi -e hyprws | head -1
 ```
 
 When neither line answers, the fix merged after every existing tag.
@@ -251,7 +251,7 @@ git merge-base --is-ancestor <merge-commit-sha> HEAD && echo "already in this fo
 ## Trial a pending pull request
 
 Use a worktree of its own.
-`gh pr checkout` rewrites whatever worktree it runs in, so the "never on `hyprws`" rule has to be an assertion rather than an assumption about the previous line having worked.
+`gh pr checkout` rewrites whatever worktree it runs in, so the "never on `rsi`" rule has to be an assertion rather than an assumption about the previous line having worked.
 
 Worktrunk creates through `wt switch --create`; there is no `wt new`.
 Directory switching needs the shell integration, which an agent shell does not have, so create with `--no-cd` and resolve the path yourself.
@@ -260,8 +260,8 @@ Directory switching needs the shell integration, which an agent shell does not h
 PR=<pr-number>
 TRIAL_BRANCH="upstream-trial-$PR"
 
-git fetch origin hyprws
-wt switch --create "$TRIAL_BRANCH" --base origin/hyprws --no-cd
+git fetch origin rsi
+wt switch --create "$TRIAL_BRANCH" --base origin/rsi --no-cd
 
 TRIAL_PATH=$(wt list --format=json |
   jq -r --arg b "$TRIAL_BRANCH" '.items[] | select(.branch == $b) | .worktree.path')
@@ -272,7 +272,7 @@ cd "$TRIAL_PATH"
   { echo "not on the trial branch; refusing to check out a pull request"; exit 1; }
 
 gh pr checkout "$PR" --repo pingdotgg/t3code --branch "$TRIAL_BRANCH" --force
-git rebase origin/hyprws
+git rebase origin/rsi
 ```
 
 `--force` is what lets the checkout reset the branch Worktrunk just created; without it `gh` refuses an existing branch.
