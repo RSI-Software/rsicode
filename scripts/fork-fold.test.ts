@@ -94,7 +94,7 @@ it("refuses a mixed-domain plan line unless a Fork-Domain field names its owner"
   const domainOf = (plan: string) =>
     parseForkTrailers(foldMessage(resolvePlan(parsePlan(plan), stack)[0]!)).domain;
   assert.strictEqual(domainOf("aaaa\tbbbb\tFork-Domain: fork-meta\n"), "fork-meta");
-  assert.strictEqual(domainOf("aaaa\tFork-Domain: zmux-estate\nbbbb\n"), "zmux-estate");
+  assert.strictEqual(domainOf("aaaa\tFork-Domain: voice-input\nbbbb\n"), "voice-input");
 });
 
 it("folds a sync's trailerless fixup into its owner's domain and trailers", () => {
@@ -514,7 +514,7 @@ const commitAll = (root: string, subject: string, trailers: string): string => {
   return git(root, ["rev-parse", "HEAD"]);
 };
 
-/** upstream: one seed commit; stack: meta one, zmux, meta two, zmux edit of the same line. */
+/** upstream: one seed commit; stack: meta one, voice, meta two, voice edit of the same line. */
 const createStack = () => {
   const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "fork-fold-"));
   git(root, ["init", "-q", "-b", "fixture"]);
@@ -527,13 +527,13 @@ const createStack = () => {
   const base = git(root, ["rev-parse", "HEAD"]);
   write(root, "meta.txt", "meta one\n");
   const metaOne = commitAll(root, "feat: meta one", "Fork-Domain: fork-meta\nFork-Tier: qol");
-  write(root, "shared.txt", "zmux line\n");
-  const zmux = commitAll(root, "feat: zmux", "Fork-Domain: zmux-estate\nFork-Tier: core");
+  write(root, "shared.txt", "voice line\n");
+  const voice = commitAll(root, "feat: voice", "Fork-Domain: voice-input\nFork-Tier: core");
   write(root, "meta2.txt", "meta two\n");
   const metaTwo = commitAll(root, "fix: meta two", "Fork-Domain: fork-meta\nFork-Tier: core");
-  write(root, "shared.txt", "zmux line, edited\n");
-  const zmuxEdit = commitAll(root, "fix: zmux edit", "Fork-Domain: zmux-estate\nFork-Tier: qol");
-  return { root, base, metaOne, zmux, metaTwo, zmuxEdit, head: zmuxEdit };
+  write(root, "shared.txt", "voice line, edited\n");
+  const voiceEdit = commitAll(root, "fix: voice edit", "Fork-Domain: voice-input\nFork-Tier: qol");
+  return { root, base, metaOne, voice, metaTwo, voiceEdit, head: voiceEdit };
 };
 
 /**
@@ -737,21 +737,21 @@ it("lists the ahead commits with their files in stack order", () =>
       stack.commits.map((entry) => [entry.subject, entry.domain, entry.files]),
       [
         ["feat: meta one", "fork-meta", ["meta.txt"]],
-        ["feat: zmux", "zmux-estate", ["shared.txt"]],
+        ["feat: voice", "voice-input", ["shared.txt"]],
         ["fix: meta two", "fork-meta", ["meta2.txt"]],
-        ["fix: zmux edit", "zmux-estate", ["shared.txt"]],
+        ["fix: voice edit", "voice-input", ["shared.txt"]],
       ],
     );
     const table = cli(root, ["list", "--base", base]);
     assert.include(table.stdout, "4 commits in");
-    assert.include(table.stdout, "## zmux-estate");
+    assert.include(table.stdout, "## voice-input");
   }));
 
 it("replays an identity plan to a tree-equal tip without moving a ref", () =>
-  withStack(({ root, base, metaOne, zmux, metaTwo, zmuxEdit, head }) => {
+  withStack(({ root, base, metaOne, voice, metaTwo, voiceEdit, head }) => {
     NodeFS.writeFileSync(
       NodePath.join(root, "plan.tsv"),
-      [metaOne, zmux, metaTwo, zmuxEdit].join("\n"),
+      [metaOne, voice, metaTwo, voiceEdit].join("\n"),
     );
     const applied = cli(root, ["apply", "plan.tsv", "--base", base]);
     assert.strictEqual(applied.status, 0, applied.stderr);
@@ -767,10 +767,10 @@ it("replays an identity plan to a tree-equal tip without moving a ref", () =>
   }));
 
 it("folds same-domain commits across a disjoint neighbor and refuses a conflicting order", () =>
-  withStack(({ root, base, metaOne, zmux, metaTwo, zmuxEdit, head }) => {
+  withStack(({ root, base, metaOne, voice, metaTwo, voiceEdit, head }) => {
     NodeFS.writeFileSync(
       NodePath.join(root, "fold.tsv"),
-      `${metaOne}\t${metaTwo}\n${zmux}\t${zmuxEdit}\tfeat: zmux, one intent\n`,
+      `${metaOne}\t${metaTwo}\n${voice}\t${voiceEdit}\tfeat: voice, one intent\n`,
     );
     const applied = cli(root, ["apply", "fold.tsv", "--base", base]);
     assert.strictEqual(applied.status, 0, applied.stderr);
@@ -781,7 +781,7 @@ it("folds same-domain commits across a disjoint neighbor and refuses a conflicti
     );
     assert.deepStrictEqual(
       git(root, ["log", "--reverse", "--format=%s", `${base}..${tip}`]).split("\n"),
-      ["feat: meta one", "feat: zmux, one intent"],
+      ["feat: meta one", "feat: voice, one intent"],
     );
     const meta = git(root, ["log", "-1", "--format=%B", `${tip}^`]);
     assert.include(meta, `- ${metaTwo.slice(0, 7)}`);
@@ -789,13 +789,13 @@ it("folds same-domain commits across a disjoint neighbor and refuses a conflicti
 
     NodeFS.writeFileSync(
       NodePath.join(root, "conflict.tsv"),
-      `${metaOne}\n${zmuxEdit}\n${metaTwo}\n${zmux}\n`,
+      `${metaOne}\n${voiceEdit}\n${metaTwo}\n${voice}\n`,
     );
     const stopped = cli(root, ["apply", "conflict.tsv", "--base", base]);
     assert.strictEqual(stopped.status, 1);
     assert.include(stopped.stderr, "merge-tree refused");
     assert.include(stopped.stderr, "stopped: ");
-    assert.include(stopped.stderr, "fix: zmux edit");
+    assert.include(stopped.stderr, "fix: voice edit");
     assert.include(stopped.stderr, worktreeDir(root));
     assert.strictEqual(NodeFS.existsSync(worktreeDir(root)), true);
   }));
