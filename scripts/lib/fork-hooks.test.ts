@@ -145,7 +145,7 @@ it("rejects malformed keys", () => {
     assert.isFalse(isWellFormedForkHookKey(key), `${key} must be rejected`);
 });
 
-it("accepts the multi-window and workspaces domains for markers (RSI-Software/t3code-hyprws#1339)", () => {
+it("accepts the multi-window and workspaces domains for markers (RSI-Software/t3code-rsi#1339)", () => {
   for (const key of ["multi-window/window-id", "workspaces/filter"])
     assert.isTrue(isWellFormedForkHookKey(key), `${key} must be accepted`);
   for (const key of ["multi-window/window-id", "workspaces/filter"]) {

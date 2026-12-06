@@ -1,6 +1,6 @@
 ---
 name: upstream-triage
-description: Read upstream pingdotgg/t3code from the t3code-hyprws fork without posting to it, in two modes. Triage one symptom felt in the fork build into one upstream citation, one classification of merged, merged but untagged, pending pull request, draft, issue only, or unknown, and one fork action, handing every upstream-facing sentence to the human as a saved suggestion. Or survey one fork domain into a dated report that sorts every upstream item into one state and one kind and maps it to one fork follow-up, writing nothing to GitHub. Use when a fork build misbehaves, before filing a fork bug issue, when choosing between a fork fix and a rebase, when re-checking an upstream-watch issue, when asking what upstream is doing in a fork domain, or when an agent is about to write anything aimed at upstream.
+description: Read upstream pingdotgg/t3code from the t3code-rsi fork without posting to it, in two modes. Triage one symptom felt in the fork build into one upstream citation, one classification of merged, merged but untagged, pending pull request, draft, issue only, or unknown, and one fork action, handing every upstream-facing sentence to the human as a saved suggestion. Or survey one fork domain into a dated report that sorts every upstream item into one state and one kind and maps it to one fork follow-up, writing nothing to GitHub. Use when a fork build misbehaves, before filing a fork bug issue, when choosing between a fork fix and a rebase, when re-checking an upstream-watch issue, when asking what upstream is doing in a fork domain, or when an agent is about to write anything aimed at upstream.
 ---
 
 # Upstream triage
@@ -68,7 +68,7 @@ Already in the base means **the symptom is something else**.
 
 ### Merged
 
-The [sync](../../../docs/fork/operations/fork-sync.md) rebases `hyprws` onto **the newest upstream release tag, nightly included**, so a merged fix **arrives with the first tag** containing it.
+The [sync](../../../docs/fork/operations/fork-sync.md) rebases `rsi` onto **the newest upstream release tag, nightly included**, so a merged fix **arrives with the first tag** containing it.
 **Never carry a fork patch** for a fix one rebase away.
 
 - Carried: **`git merge-base --is-ancestor`**
@@ -91,7 +91,7 @@ No upstream tag carries it; **never name a tag that does not exist**.
 - Trial: the symptom **blocks work**
 
 A watch is an `upstream-watch` fork issue with the citation, its state and dates, and what the fork does meanwhile.
-A trial **rebases the PR head onto `hyprws`** in its own worktree, per [the reference](references/upstream-search.md#trial-a-pending-pull-request), and records **adopt, adapt, or reject** on the fork issue.
+A trial **rebases the PR head onto `rsi`** in its own worktree, per [the reference](references/upstream-search.md#trial-a-pending-pull-request), and records **adopt, adapt, or reject** on the fork issue.
 **Never push** a trial branch near upstream or comment on the PR; findings become a suggestion.
 
 ### Draft
@@ -141,7 +141,7 @@ File through the **`linear` skill**, as the user, in team `RSI`:
 2. Match: **update its body**; never file a replacement
 3. No match: **`save_issue`**, state **Triage**
 
-Labels per the `linear` skill: Type **`Bug`**, repo **`RSI-Software/t3code-hyprws`**.
+Labels per the `linear` skill: Type **`Bug`**, repo **`RSI-Software/t3code-rsi`**.
 Priority **High only when it blocks work**.
 
 An `upstream-watch` issue is one whose body says **`Fork action: watch`**; Linear has no such label.
@@ -380,4 +380,4 @@ At each upstream rebase, **rerun its hunt and class**, update the citation, and 
 | Off-domain discussions      | Drop misses by title                 |
 | Several PRs claim one issue | Cite all; trial the newest           |
 
-A bad first stable tag is a **non-version tag** (`desktop-preview`), a **prerelease** (`-alpha.`, `-nightly.`), or a **fork tag** (`-hyprws.`); the prerelease is dangerous, as it looks like an answer.
+A bad first stable tag is a **non-version tag** (`desktop-preview`), a **prerelease** (`-alpha.`, `-nightly.`), or a **fork tag** (`-rsi.`, `-hyprws.`); the prerelease is dangerous, as it looks like an answer.
