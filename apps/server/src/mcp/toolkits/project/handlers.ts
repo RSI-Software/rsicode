@@ -62,6 +62,9 @@ import {
 } from "../../threadAccess.ts";
 import { ThreadToolkit } from "../thread/tools.ts";
 import { ProjectToolkit } from "./tools.ts";
+import { withWorktrunkLaunchFork } from "./worktrunkLaunch.fork.ts"; // fork-hook: worktrunk-hooks/wt-toml-launch-import
+import { requireTeamMarkRightsFork } from "./teamMark.fork.ts"; // fork-hook: colleague-collab/team-project-mcp-rights-import
+import { placeLaunchedThreadsFork, prepareLaunchGroupFork } from "../threadGroups/handlers.fork.ts"; // fork-hook: thread-ordering/mcp-launch-group-import
 
 const isAboveCeilingError = Schema.is(OrchestratorRuntimeModeAboveCeilingError);
 
@@ -417,7 +420,7 @@ const launchesThread = McpToolAccess.startsThreads(
             );
       // An outside caller that names no workspace follows the new-threads-in-a-worktree
       // default, as the composer does.
-      const requestedStrategy =
+      const upstreamRequestedStrategyFork = // fork-hook: worktrunk-hooks/wt-toml-launch
         workspaceStrategy === undefined &&
         caller === undefined &&
         project !== undefined &&
@@ -426,6 +429,15 @@ const launchesThread = McpToolAccess.startsThreads(
           (yield* projectFileThreadEnvMode(project.workspaceRoot))) === "worktree"
           ? yield* defaultWorktreeStrategy(project.workspaceRoot)
           : workspaceStrategy;
+      const requestedStrategy = // fork-hook: worktrunk-hooks/wt-toml-launch
+        caller === undefined && project !== undefined && projectSettings !== undefined // fork-hook: worktrunk-hooks/wt-toml-launch
+          ? yield* withWorktrunkLaunchFork(
+              workspaceStrategy, // fork-hook: worktrunk-hooks/wt-toml-launch
+              upstreamRequestedStrategyFork,
+              project,
+              defaultWorktreeStrategy(project.workspaceRoot),
+            ) // fork-hook: worktrunk-hooks/wt-toml-launch
+          : upstreamRequestedStrategyFork; // fork-hook: worktrunk-hooks/wt-toml-launch
       // An omitted startFromOrigin follows the new-worktree setting, as the composer and
       // t3_worktree_handoff do. Otherwise a stale local branch silently becomes the base.
       const strategy =
