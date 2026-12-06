@@ -1,0 +1,7 @@
+# Worktrunk project config. T3 Code runs these hooks for "New worktrunk" threads,
+# and `wt switch --create` runs them for people.
+
+# Links the main checkout's `.env` files, installs deps, and leaves the
+# `.t3/setup-*` markers agents wait on.
+[post-start]
+setup = "node scripts/setup-worktree.ts"

@@ -45,6 +45,7 @@ import {
   layerTaskFoldersWithGit,
   type TaskFoldersTestState,
 } from "../workspace/TaskFolders.testkit.ts";
+import * as WorktrunkHookRunner from "../worktrunk/WorktrunkHookRunner.ts"; // fork-hook: worktrunk-hooks/launch-test-runner-import
 import { CodexProviderCapabilities } from "./Adapters/CodexAdapter.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
@@ -110,6 +111,7 @@ const makeLaunchFixture = (options: LaunchFixtureOptions) => {
     Layer.provide(layerNode),
   );
   const layerGitWorkflow = GitWorkflow.layerGitOnly.pipe(
+    Layer.provide(WorktrunkHookRunner.layer.pipe(Layer.provide(ProcessRunner.layer))), // fork-hook: worktrunk-hooks/launch-test-runner
     Layer.provide(layerGit),
     Layer.provide(layerVcsDriverRegistry),
     Layer.provide(layerNode),
