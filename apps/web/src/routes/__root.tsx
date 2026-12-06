@@ -212,6 +212,12 @@ function RootRouteBranch() {
       <GuestShareDialogHost />
       <ThreadHandoffDialogHost />
       <ThreadWorkspaceDialogHost />
+      {/* fork-hook: colleague-collab/share-dialog */}
+      <CollaboratorShareDialogHostFork />
+      {/* fork-hook-end */}
+      {/* fork-hook: colleague-collab/message-toasts */}
+      <CollaboratorMessageToastsFork />
+      {/* fork-hook-end */}
       <ProjectCloneToastCoordinator />
       <ConnectDeviceApprovalCoordinator />
       <AddProjectToMachineDialogHost />
