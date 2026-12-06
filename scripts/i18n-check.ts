@@ -4,6 +4,7 @@
 // different en.json, or a locale catalog's keys differ from en.json. Needs no GT credentials or network.
 import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
+import { checkForkWebCatalogs } from "./fork-i18n.ts"; // fork-hook: fork-meta/i18n-catalogs-import
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -11,6 +12,7 @@ import * as FileSystem from "effect/FileSystem";
 const APPS = ["apps/web", "apps/mobile", "apps/desktop"];
 const root = NodePath.resolve(import.meta.dirname, "..");
 let failed = false;
+checkForkWebCatalogs(root); // fork-hook: fork-meta/i18n-catalogs-check
 let drifted = false;
 
 const gtCliExists = (cwd: string) =>
@@ -21,6 +23,7 @@ const gtCliExists = (cwd: string) =>
   );
 
 for (const app of APPS) {
+  if (app === "apps/web") continue; // fork-hook: fork-meta/i18n-catalogs
   const cwd = NodePath.join(root, app);
   if (!(await gtCliExists(cwd))) {
     failed = true;
