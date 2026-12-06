@@ -20,7 +20,7 @@ export const fetchEnvironmentThreadHistoryPage = Effect.fn(
   readonly threadId: ThreadId;
   readonly cursor: string;
   readonly throughEntryId?: string | undefined;
-  readonly view?: "work" | undefined;
+  readonly view?: "work" | "conversation" | undefined; // fork-hook: colleague-collab/thread-history-conversation-view
   readonly detach?: boolean | undefined;
   readonly deferTurns?: boolean | undefined;
   readonly signer: Option.Option<ManagedRelay.ManagedRelayDpopSigner["Service"]>;

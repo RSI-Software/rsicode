@@ -50,6 +50,7 @@ vi.mock("../rpc/atomRegistry", () => ({ appAtomRegistry: {} }));
 vi.mock("./orchestration", () => ({ orchestrationEnvironment: {} }));
 vi.mock("./threads", () => ({ useEnvironmentThread: vi.fn() }));
 vi.mock("./vcs", () => ({ vcsEnvironment: {} }));
+vi.mock("./artifactRead.fork", () => ({ useArtifactReadSessionFork: () => ({}) })); // fork-hook: colleague-collab/artifact-read-session-test
 vi.mock("./query", () => ({
   useEnvironmentQuery: (atom: unknown) => ({
     data:
