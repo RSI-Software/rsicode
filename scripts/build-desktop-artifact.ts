@@ -61,6 +61,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { forkDesktopEntryName, forkLinuxTargets } from "./build-desktop-artifact.fork.ts"; // fork-hook: distribution/desktop-entry-name-import
 
 const LINUX_ICON_SIZES = [16, 22, 24, 32, 48, 64, 128, 256, 512] as const;
 const DESKTOP_APP_ID = "com.t3tools.t3code";
@@ -2755,7 +2756,11 @@ export const resolveGitHubPublishConfig = Effect.fn("resolveGitHubPublishConfig"
     owner,
     repo,
     releaseType: updateChannel === "nightly" ? "prerelease" : "release",
-    ...(updateChannel === "nightly" ? { channel: "nightly" as const } : {}),
+    // electron-updater derives the update-file name from the release tag's
+    // first semver prerelease identifier, so the nightly channel file must be
+    // named after the fork tag identifier `hyprws-nightly`. Keep in sync with
+    // apps/desktop/src/updates/updateChannels.fork.ts (RSI-Software/t3code-hyprws#762).
+    ...(updateChannel === "nightly" ? { channel: "hyprws-nightly" as const } : {}),
   };
 });
 
@@ -2988,6 +2993,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         entry: {
           // Match Electron's WM_CLASS from setDesktopName so docks use this launcher.
           StartupWMClass: "com.t3tools.T3Code",
+          Name: forkDesktopEntryName(resolveDesktopUpdateChannel(version)), // fork-hook: distribution/desktop-entry-name
         },
       },
     };
@@ -2998,6 +3004,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
           updateChannel === "nightly" ? "T3-Code-Nightly-${arch}.${ext}" : "T3-Code-${arch}.${ext}",
       };
     }
+    (buildConfig.linux as { target: string[] }).target = forkLinuxTargets(target, version); // fork-hook: distribution/linux-targets
     buildConfig.deb = {
       // FPM runs outside the staged app directory, so source paths must be absolute.
       fpm: [
