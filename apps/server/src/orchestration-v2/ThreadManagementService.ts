@@ -603,6 +603,12 @@ function latestRun(
   return projection.runs.toSorted((left, right) => right.ordinal - left.ordinal)[0];
 }
 
+export function pendingRequestCount(
+  projection: Pick<OrchestrationV2ThreadProjection, "runtimeRequests">,
+): number {
+  return projection.runtimeRequests.filter((request) => request.status === "pending").length;
+} // fork-hook: upstream-fixes/thread-wait-request-count
+
 export function latestActiveRun(
   projection: Pick<OrchestrationV2ThreadProjection, "runs">,
 ): OrchestrationV2Run | undefined {
@@ -1259,7 +1265,11 @@ const make = Effect.gen(function* () {
   )(function* (input) {
     const requestedAt = yield* DateTime.now;
     const requestedSequence = yield* orchestrator.getThreadEventSequence(input.threadId);
-    const { run } = yield* waitForThread({ ...input, timeoutMs: SETTLE_AFTER_RUN_WAIT_MS });
+    const { run } = yield* waitForThread({
+      ...input,
+      timeoutMs: SETTLE_AFTER_RUN_WAIT_MS,
+      terminalOnly: true,
+    }); // fork-hook: upstream-fixes/thread-wait-settlement
     if (run?.status !== "completed") return;
     // A message steered into this run and read after the request supersedes it.
     const { turnItems } = yield* getProjectThreadRecords(input, ["turnItems"], {
