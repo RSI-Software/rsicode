@@ -6,6 +6,10 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { OlderSettledScope } from "@t3tools/client-runtime/state/threads";
 import {
+  groupProjectIdsByEnvironment,
+  type ThreadSearchScope,
+} from "@t3tools/client-runtime/state/thread-search";
+import {
   type AuthEnvironmentScope,
   AuthOrchestrationOperateScope,
   type EnvironmentId,
@@ -111,22 +115,22 @@ export const inboxListsThreadFork = <T extends InboxThreadFork>(
  * All's search scope: Team projects and those of the threads All lists, so the server's capped
  * older-title batch is never filled by private titles All would hide. A chosen scope stands.
  */
-export const inboxSearchScopeFork = <S extends { readonly projectIds?: readonly ProjectId[] }>(
-  scope: S,
+export const inboxSearchScopeFork = (
+  scope: ThreadSearchScope,
   view: InboxViewFork,
   projects: readonly InboxProjectFork[],
-  listed: readonly { readonly projectId: ProjectId }[],
-): S =>
-  view !== "all" || scope.projectIds !== undefined
+  listed: readonly Pick<InboxThreadFork, "environmentId" | "projectId">[],
+): ThreadSearchScope =>
+  view !== "all" || scope.projectIdsByEnvironment !== undefined
     ? scope
     : {
         ...scope,
-        projectIds: [
-          ...new Set([
-            ...projects.flatMap((p) => (p.teamFork === true ? [p.id] : [])),
-            ...listed.map((thread) => thread.projectId),
-          ]),
-        ],
+        projectIdsByEnvironment: groupProjectIdsByEnvironment([
+          ...projects.flatMap(({ teamFork, environmentId, id }) =>
+            teamFork === true ? [{ environmentId, projectId: id }] : [],
+          ),
+          ...listed,
+        ]),
       };
 
 /** All's older settled pages: Team projects only; shared threads load by id, as in Shared. */
