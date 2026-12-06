@@ -446,6 +446,7 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   itemCount: NonNegativeInt,
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
+  work: Schema.optional(McpThreadWorkFork), // fork-hook: upstream-fixes/mcp-thread-work
 });
 export type OrchestratorMcpThreadListItem = typeof OrchestratorMcpThreadListItem.Type;
 
@@ -521,6 +522,7 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
   pendingBackgroundTasks: Schema.optional(Schema.Array(OrchestratorMcpThreadBackgroundTask)),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
+  work: Schema.optional(McpThreadWorkFork), // fork-hook: upstream-fixes/mcp-thread-work
 });
 export type OrchestratorMcpThreadDetail = typeof OrchestratorMcpThreadDetail.Type;
 
@@ -607,6 +609,7 @@ export const OrchestratorMcpThreadWaitInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,
   threadId: ThreadId,
   runId: Schema.optional(RunId),
+  until: Schema.optional(McpThreadWaitUntilFork), // fork-hook: upstream-fixes/mcp-thread-work
   timeoutMs: Schema.optional(Schema.Finite).annotate({
     description: "Default 30000, max 45000.",
   }),
@@ -635,6 +638,8 @@ export const OrchestratorMcpThreadWaitResult = Schema.Struct({
   resultRun: Schema.optional(Schema.Struct({ runId: RunId, status: OrchestrationV2RunStatus })),
   /** What the run returned against the `outputSchema` it was sent with. Absent until submitted. */
   output: Schema.optional(Schema.Json),
+  pendingRequestCount: Schema.optional(NonNegativeInt), // fork-hook: upstream-fixes/thread-wait-pending-request-count
+  work: Schema.optional(McpThreadWorkFork), // fork-hook: upstream-fixes/mcp-thread-work
 });
 export type OrchestratorMcpThreadWaitResult = typeof OrchestratorMcpThreadWaitResult.Type;
 
