@@ -24,6 +24,7 @@ type DomainEventUnion = Codec & {
 /** The contract exports these cases read, typed loosely so neither tree joins this program. */
 interface Contracts {
   readonly OrchestrationV2ShellStreamItem: Codec;
+  readonly OrchestrationV2ShellStreamItemBase: Codec;
   readonly OrchestrationV2ArchivedShellSnapshot: Codec;
   readonly OrchestrationV2ThreadStreamItem: Codec;
   readonly OrchestrationV2ShellSnapshot: Codec;
@@ -48,7 +49,8 @@ interface Contracts {
 const wireSchemas = [
   "ServerConfig",
   "ServerConfigStreamEvent",
-  "OrchestrationV2ShellStreamItem",
+  // The compact shell codec wraps this union in an opaque JSON transform.
+  "OrchestrationV2ShellStreamItemBase",
   "OrchestrationV2ArchivedShellSnapshot",
   "OrchestrationV2ThreadStreamItem",
   "OrchestrationV2ShellSnapshot",
@@ -352,6 +354,37 @@ describe("an upstream client reading a fork server", () => {
       );
       expect(decoded).toMatchObject({ kind: item.kind });
     }
+    const patch = {
+      title: "Updated thread",
+      collaboratorFork: "approve",
+      collaboratorSubjectFork: "colleague-1",
+      collaboratorViaTeamFork: true,
+      artifacts: [
+        {
+          path: "/repo/plan.md",
+          title: "Plan",
+          source: "agent",
+          linkedAt: now,
+          updatedAt: now,
+          missing: false,
+        },
+      ],
+    };
+    const patchItem = {
+      kind: "thread.patched",
+      sequence: 6,
+      location: "active",
+      threadId: appThread.id,
+      patch,
+    };
+    const forkShell = fork.OrchestrationV2ShellStreamItem;
+    expect(acrossTheWire(forkShell, forkShell, patchItem)).toMatchObject({ patch });
+    expect(
+      acrossTheWire(forkShell, upstream.OrchestrationV2ShellStreamItem, patchItem),
+    ).toMatchObject({
+      kind: "thread.patched",
+      patch: { title: patch.title },
+    });
     expect(
       acrossTheWire(
         fork.OrchestrationV2ArchivedShellSnapshot,
@@ -544,21 +577,24 @@ describe("an upstream client reading a fork server", () => {
       expect(forkOnlyMembers(fork[name], upstream[name]), name).toEqual([]);
     }
     // The guard flags a fork member of a closed union and passes one of an open union.
-    const issueMember = (tagField: "kind" | "type") =>
-      Schema.Struct({ [tagField]: Schema.Literal("thread.issue-linked"), threadId: Schema.String });
+    const probeMember = (tagField: "kind" | "type") =>
+      Schema.Struct({
+        [tagField]: Schema.Literal("thread.fork-only-probe"),
+        threadId: Schema.String,
+      });
     const widenedShell = Schema.Union([
-      upstream.OrchestrationV2ShellStreamItem,
-      issueMember("kind"),
+      upstream.OrchestrationV2ShellStreamItemBase,
+      probeMember("kind"),
     ]) as unknown as Codec;
-    expect(forkOnlyMembers(widenedShell, upstream.OrchestrationV2ShellStreamItem)).toEqual([
-      '$.kind: "thread.issue-linked"',
+    expect(forkOnlyMembers(widenedShell, upstream.OrchestrationV2ShellStreamItemBase)).toEqual([
+      '$.kind: "thread.fork-only-probe"',
     ]);
     const widenedThread = Schema.Union([
       upstream.OrchestrationV2ThreadStreamItem,
       Schema.Struct({
         kind: Schema.Literal("event"),
         sequence: Schema.Number,
-        event: issueMember("type"),
+        event: probeMember("type"),
       }),
     ]) as unknown as Codec;
     expect(forkOnlyMembers(widenedThread, upstream.OrchestrationV2ThreadStreamItem)).toEqual([]);
