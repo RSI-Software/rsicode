@@ -544,7 +544,16 @@ export const layer: Layer.Layer<
               },
               occurredAt: now,
             });
-            return yield* eventSink.write({ events: [event] }).pipe(retryLockTimeout);
+            return yield* eventSink
+              .write({
+                events: [event],
+                ...(input.runId === undefined
+                  ? {}
+                  : {
+                      guardSubagentOwnership: { threadId: input.threadId, runId: input.runId },
+                    }),
+              })
+              .pipe(retryLockTimeout);
           }),
         );
       },
@@ -1050,6 +1059,28 @@ export const layer: Layer.Layer<
               input.event.type === "provider_turn.updated" ||
               (input.event.type === "runtime_request.updated" &&
                 input.event.runtimeRequest.kind === "user_input");
+            const ownershipGuard =
+              input.runId === undefined
+                ? {}
+                : {
+                    guardSubagentOwnership: {
+                      threadId: input.threadId,
+                      runId: input.runId,
+                      ...(input.event.type === "subagent.updated" &&
+                      input.event.subagent.runId === input.runId &&
+                      input.event.subagent.threadId === input.threadId &&
+                      input.event.subagent.childThreadId !== null &&
+                      input.event.parentProviderThreadId !== undefined &&
+                      isOrchestrationV2WorkActive(input.event.subagent.status)
+                        ? {
+                            transfer: {
+                              subagentId: input.event.subagent.id,
+                              parentProviderThreadId: input.event.parentProviderThreadId,
+                            },
+                          }
+                        : {}),
+                    },
+                  };
             const mapWriteError = (cause: unknown) =>
               new ProviderEventPublishError({
                 providerSessionId: input.providerSessionId,
@@ -1079,6 +1110,7 @@ export const layer: Layer.Layer<
                     ),
                   }),
                   ...(events.every((event) => decodedEvents.has(event)) && { decoded: true }),
+                  ...ownershipGuard,
                   guardPendingRequestCancellations,
                   ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
                   ...(input.event.type === "steer.updated" &&
@@ -1094,6 +1126,7 @@ export const layer: Layer.Layer<
             }
             const result = yield* eventSink
               .writeIfRunCurrent({
+                ...ownershipGuard,
                 guardPendingRequestCancellations,
                 ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
                 threadId: input.threadId,
