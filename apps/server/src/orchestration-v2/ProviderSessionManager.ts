@@ -95,6 +95,11 @@ import {
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
+import { detachedTurnEventsFork } from "./providerSessionDetach.fork.ts"; // fork-hook: upstream-fixes/session-detach-import
+import {
+  attachThreadProjects,
+  providerSessionProjectId,
+} from "@t3tools/provider-core/server/providerSessionEnvironment.fork"; // fork-hook: upstream-fixes/open-session-project-id-import
 import * as ThreadViewers from "./ThreadViewers.ts";
 
 const DEFAULT_IDLE_TIMEOUT_MS = 2 * 60 * 1000;
@@ -3633,6 +3638,10 @@ export const layerWithOptions = (
                   dropMcpCredentialReservation(input.threadId, mcpCredentialId);
                 }
               });
+              const forkSessionProject = yield* providerSessionProjectId(
+                projectionStore,
+                input.threadId,
+              ); // fork-hook: upstream-fixes/open-session-project-id-lookup
               const sessionScope = yield* Scope.fork(sessionScopes);
               // Keep port discovery scanning while any provider session is open, including ACP/Muse.
               if (Option.isSome(portDiscovery)) {
@@ -3666,6 +3675,7 @@ export const layerWithOptions = (
                           initialProviderItemIdentityVersion:
                             input.initialProviderItemIdentityVersion,
                         }),
+                    ...forkSessionProject, // fork-hook: upstream-fixes/open-session-project-id-spread
                   }),
                 )
                 .pipe(
@@ -3703,6 +3713,7 @@ export const layerWithOptions = (
                 new Map(),
               );
               const exposedRuntime = decorateRuntime(runtime, eventSubscribers);
+              attachThreadProjects(projectionStore, exposedRuntime); // fork-hook: upstream-fixes/thread-project-runtime
               const shared =
                 runtime.providerSession.capabilities.sessions
                   .supportsMultipleProviderThreadsPerSession;
