@@ -33,6 +33,7 @@ import {
   type ThreadActionMenuId,
   type ThreadActionMenuState,
 } from "../components/threadActionMenu.logic";
+import { reportResetOrderThreadAction } from "./useThreadActionMenu.fork"; // fork-hook: thread-ordering/reset-order-dispatch-import
 import { titleRegenerationToast } from "../components/threadTitleRegenerationToast";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { copyThreadReference } from "../lib/copyThreadReference";
@@ -104,6 +105,7 @@ export function useThreadActionMenu(input: {
     pinThread,
     confirmAndUnpinThread,
     setThreadAutoSettle,
+    reorderActiveThreadOrClear, // fork-hook: thread-ordering/reset-order-action
     archiveThread,
     deleteThread,
     markThreadUnread,

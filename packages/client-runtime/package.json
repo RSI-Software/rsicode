@@ -400,6 +400,10 @@
       "types": "./src/state/pullRequests.ts",
       "default": "./src/state/pullRequests.ts"
     },
+    "./state/thread-groups-fork": {
+      "types": "./src/state/threadGroups.fork.ts",
+      "default": "./src/state/threadGroups.fork.ts"
+    },
     "./state/project-grouping": {
       "types": "./src/state/projectGrouping.ts",
       "default": "./src/state/projectGrouping.ts"
