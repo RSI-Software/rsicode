@@ -24,6 +24,10 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
+import { useQueuedMentionRevealFork } from "../collaborator/mentionNavigation.fork"; // fork-hook: colleague-collab/queued-mention-target
+import { CollaboratorSentByHostFork } from "../collaborator/CollaboratorMessageOutcome.fork"; // fork-hook: colleague-collab/queued-sent-by-host-import
+import { useCollaboratorQueueFork } from "../collaborator/CollaboratorQueuedRuns.fork"; // fork-hook: colleague-collab/queued-read-only-import
+import { queuedLineLockedFork } from "../collaborator/collaboratorQueue.logic.fork"; // fork-hook: colleague-collab/queued-not-editable-import
 import { Link } from "@tanstack/react-router";
 import {
   ArrowUpIcon,
@@ -124,6 +128,7 @@ export function QueuedRunsControl({
   const resume = useAtomCommand(threadEnvironment.resumeThreadQueue);
   const cancel = useAtomCommand(threadEnvironment.cancelQueuedRun);
   const [showAll, setShowAll] = useState(false);
+  const revealMentionFork = useQueuedMentionRevealFork(props.environmentId, props.threadId); // fork-hook: colleague-collab/queued-mention-target
   const queueListId = useId();
   const [busyRunId, setBusyRunId] = useState<RunId | null>(null);
   const steerInFlightRef = useRef(false);
@@ -135,6 +140,7 @@ export function QueuedRunsControl({
     queuedImageAttachmentResources,
   );
   const workflow = projection ? deriveThreadQueueWorkflowState(projection, messages) : null;
+  const collaboratorQueueFork = useCollaboratorQueueFork(props.environmentId, props.threadId); // fork-hook: colleague-collab/queued-read-only
   const queued = workflow?.queuedRuns ?? [];
   const activeRun = workflow?.activeRun ?? null;
   const canSendRun = (startsOwnTurn: boolean, stopBlocksPromotion = false) =>
@@ -164,6 +170,7 @@ export function QueuedRunsControl({
       text,
       // A guest's message keeps the guest's words; the owner can cancel it, not rewrite it.
       editable: context?.guest === undefined,
+      ...(queuedLineLockedFork(context) && { editable: false }), // fork-hook: colleague-collab/queued-not-editable
       attachments,
       thumbnails: attachments.filter(isImageAttachment).map<ChatImageAttachment>((attachment) => {
         const previewUrl = queuedImageUrlById.get(attachment.id);
@@ -226,6 +233,7 @@ export function QueuedRunsControl({
 
   useImperativeHandle(ref, () => ({
     steerNext(repeat) {
+      if (collaboratorQueueFork) return false; // fork-hook: colleague-collab/queued-read-only-steer
       const next = queued[0];
       if (!next) return optimisticQueued.length > 0;
       // Keep the chord whenever a queued head exists, even if blocked or being edited,
@@ -241,7 +249,9 @@ export function QueuedRunsControl({
     },
     // Leave the key to caret navigation while editing.
     editLatest(repeat) {
+      if (collaboratorQueueFork) return false; // fork-hook: colleague-collab/queued-read-only-edit
       const latest = queued.at(-1);
+      if (queuedLineLockedFork(latest?.context)) return false; // fork-hook: colleague-collab/queued-not-editable-latest
       if (
         !latest ||
         latest.context?.guest !== undefined ||
@@ -265,6 +275,7 @@ export function QueuedRunsControl({
   }));
 
   if (items.length === 0) return null;
+  if (collaboratorQueueFork) return collaboratorQueueFork(items, QueuedMessage, props); // fork-hook: colleague-collab/queued-read-only-list
 
   const remove = async (runId: RunId) => {
     setBusyRunId(runId);
@@ -276,6 +287,7 @@ export function QueuedRunsControl({
   };
 
   const collapsible = items.length > QUEUE_VISIBLE_ROWS;
+  revealMentionFork(items, () => setShowAll(true)); // fork-hook: colleague-collab/queued-mention-target
   const visibleItems = collapsible && !showAll ? items.slice(0, QUEUE_VISIBLE_ROWS - 1) : items;
 
   return (
@@ -316,6 +328,9 @@ export function QueuedRunsControl({
           return (
             <li
               key={item.key}
+              data-message-id={
+                item.messageId ?? undefined
+              } /* fork-hook: colleague-collab/queued-mention-target */
               aria-label={gt`Queued message ${{ position: position + 1 }} of ${{ total: items.length }}, not sent`}
               aria-posinset={position + 1}
               aria-setsize={items.length}
@@ -679,6 +694,12 @@ function QueuedMessage(props: {
             />
           </span>
         ) : null}
+        {/* fork-hook: colleague-collab/queued-sent-by-host */}
+        <CollaboratorSentByHostFork
+          context={props.message?.context}
+          environmentId={props.environmentId}
+        />
+        {/* fork-hook-end */}
         {props.children}
       </div>
     </>
