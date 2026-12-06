@@ -50,6 +50,7 @@ import { AgentScope } from "@t3tools/shared/AgentScope";
 import { stripAppImageRuntimeEnv } from "@t3tools/shared/appImageRuntimeEnv";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { SpawnExecutableResolution, mergePathEntries } from "@t3tools/shared/shell";
+import { isInheritedTmuxEnvKey } from "@t3tools/shared/env"; // fork-hook: upstream-fixes/terminal-tmux-env-import
 
 import { acpRegistryManagedBinaryDirectories } from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
@@ -80,9 +81,7 @@ import * as SynchronizedRef from "effect/SynchronizedRef";
 import packageJson from "../../package.json" with { type: "json" };
 import * as ServerConfig from "../config.ts";
 import { writeTerminalBrowserCommand } from "./browserCommand.ts";
-import {
-  withVendorCliInstallPath,
-} from "@t3tools/provider-core/server/instanceEnvironment";
+import { withVendorCliInstallPath } from "@t3tools/provider-core/server/instanceEnvironment"; // fork-hook: upstream-fixes/provider-vendor-path-import
 import { mergeForkProviderInstanceEnvironment as mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment.fork"; // fork-hook: upstream-fixes/provider-instance-env-import
 import {
   resolveCodexHomeLayout,
@@ -2154,17 +2153,25 @@ export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
     return yield* new TerminalProviderInstanceNotFoundError({ providerInstanceId });
   }
 
-  let resolved = yield* mergeProviderInstanceEnvironment(instance.environment, input.env ?? {});
+  let resolved = yield* mergeProviderInstanceEnvironment(
+    instance.environment,
+    instance.driver,
+    input.env ?? {},
+  ); // fork-hook: upstream-fixes/provider-instance-environment
   let vendorCli = instance.driver === "antigravity";
   if (instance.driver === "codex") {
     const config = decodeCodexSettings(instance.config ?? {});
     if (Option.isSome(config)) {
       vendorCli = config.value.setupMode !== "managed";
       // The terminal overlays `resolved` on the host env; decide as the driver does, on both.
-      const effective = yield* mergeProviderInstanceEnvironment(instance.environment, {
-        ...(yield* HostProcess.Environment),
-        ...input.env,
-      });
+      const effective = yield* mergeProviderInstanceEnvironment(
+        instance.environment,
+        instance.driver,
+        {
+          ...(yield* HostProcess.Environment),
+          ...input.env,
+        },
+      ); // fork-hook: upstream-fixes/provider-instance-environment
       const environmentHome = effective.CODEX_HOME?.trim();
       const layout = yield* resolveCodexHomeLayout(
         // Only a shadow needs the shared home; a direct terminal keeps an inherited CODEX_HOME as is.
@@ -2200,8 +2207,12 @@ export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
     // Install folders follow the env Set up installed with (host plus instance), not the request's.
     resolved = yield* withVendorCliInstallPath(
       hasPath ? resolved : { ...Object.fromEntries(hostPath), ...resolved },
-      yield* mergeProviderInstanceEnvironment(instance.environment, hostEnvironment),
-    );
+      yield* mergeProviderInstanceEnvironment(
+        instance.environment,
+        instance.driver,
+        hostEnvironment,
+      ),
+    ); // fork-hook: upstream-fixes/provider-instance-environment
   }
 
   return {
