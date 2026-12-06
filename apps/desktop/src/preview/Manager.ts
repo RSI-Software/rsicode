@@ -77,6 +77,7 @@ import * as DesktopBrowserHost from "./DesktopBrowserHost.ts";
 import { flattenBitmapOntoWhite } from "./flattenOntoWhite.ts";
 import * as PreviewPasskeys from "./Passkeys.ts";
 import * as BrowserSession from "./BrowserSession.ts";
+import { makeWheelZoomFork } from "./WheelZoom.fork.ts"; // fork-hook: upstream-fixes/preview-wheel-import
 import {
   ANNOTATION_CAPTURED_CHANNEL,
   ANNOTATION_SEND_ENABLED_CHANNEL,
@@ -1918,6 +1919,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
 
   const closeTabUnlocked = Effect.fn("PreviewManager.closeTabUnlocked")(function* (tabId: string) {
     if (!(yield* SynchronizedRef.get(tabsRef)).has(tabId)) return;
+    yield* wheelZoomFork.remove(tabId); // fork-hook: upstream-fixes/preview-wheel-close
     clearPendingRecording(tabId);
     annotationSendEnabled.delete(tabId);
     yield* Effect.all(
@@ -2118,6 +2120,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       return yield* new PreviewTabNotFoundError({ tabId });
     }
     const { state: registered, pendingUrl } = registration.value;
+    yield* wheelZoomFork.install(tabId, wc); // fork-hook: upstream-fixes/preview-wheel-register
     // Concurrent actions targeted the previous guest; reconcile this one with committed zoom and mute.
     yield* assertTabZoom(tabId);
     yield* assertTabAudioMuted(tabId).pipe(Effect.ignore);
@@ -2662,6 +2665,10 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     }
     yield* update(tabId, { zoomFactor: next });
   });
+
+  const wheelZoomFork = yield* makeWheelZoomFork((tabId, direction) =>
+    applyZoom(tabId, (current) => nextZoomLevel(current, direction)),
+  ); // fork-hook: upstream-fixes/preview-wheel-state
 
   // Media emulation belongs to the debugger session and must be restored after every reattach.
   const applyColorScheme = Effect.fn("PreviewManager.applyColorScheme")(function* (
