@@ -34,6 +34,9 @@ import * as GitManager from "./GitManager.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import { withGitActionLease, withGitCheckoutLease } from "../workspace/workspaceLease.ts";
+import * as WorktrunkHookRunner from "../worktrunk/WorktrunkHookRunner.ts";
+import { makeWorktrunkRemovalFork } from "../worktrunk/worktreeRemoval.fork.ts"; // fork-hook: worktrunk-hooks/remove-import
+import { makeWorktrunkStatusFork } from "../worktrunk/worktreeStatus.fork.ts"; // fork-hook: worktrunk-hooks/status-flag-import
 
 export interface GitWorkflowCheckoutOptions {
   /** Runs inside the checkout lease before changing HEAD. */
@@ -242,6 +245,9 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
     fileSystem.realPath(rootPath).pipe(Effect.orElseSucceed(() => rootPath));
   const withCheckoutLease = <A, E, R>(rootPath: string, effect: Effect.Effect<A, E, R>) =>
     checkoutRoot(rootPath).pipe(Effect.flatMap((cwd) => withGitCheckoutLease(cwd, effect)));
+  const worktrunkHookRunner = yield* WorktrunkHookRunner.WorktrunkHookRunner;
+  const removeWorktreeFork = yield* makeWorktrunkRemovalFork(git, worktrunkHookRunner); // fork-hook: worktrunk-hooks/remove-service
+  const withWorktrunkFlag = makeWorktrunkStatusFork(worktrunkHookRunner.isWorktrunkWorktree); // fork-hook: worktrunk-hooks/status-flag
 
   const ensureGit = Effect.fn("GitWorkflowService.ensureGit")(function* (
     operation: string,
@@ -391,7 +397,9 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
     status: Effect.fn("GitWorkflowService.status")(function (input) {
       return detectGitRepositoryForStatus("GitWorkflowService.status", input.cwd).pipe(
         Effect.flatMap((isGitRepository) =>
-          isGitRepository ? gitManager.status(input) : Effect.succeed(nonRepositoryStatus()),
+          isGitRepository
+            ? gitManager.status(input).pipe(withWorktrunkFlag(input.cwd))
+            : Effect.succeed(nonRepositoryStatus()),
         ),
       );
     }),
@@ -399,7 +407,7 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
       return detectGitRepositoryForStatus("GitWorkflowService.localStatus", input.cwd).pipe(
         Effect.flatMap((isGitRepository) =>
           isGitRepository
-            ? gitManager.localStatus(input, options)
+            ? gitManager.localStatus(input, options).pipe(withWorktrunkFlag(input.cwd)) // fork-hook: worktrunk-hooks/local-status-flag
             : Effect.succeed(nonRepositoryLocalStatus()),
         ),
       );
@@ -614,7 +622,7 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
       },
     ),
     // A bare project has no work tree to resolve; the driver checks the worktree belongs to `cwd`.
-    removeWorktree: git.removeWorktree,
+    removeWorktree: removeWorktreeFork, // fork-hook: worktrunk-hooks/remove
     pruneWorktrees: Effect.fn("GitWorkflowService.pruneWorktrees")(function (input) {
       return ensureGitCommand("GitWorkflowService.pruneWorktrees", input.cwd).pipe(
         Effect.andThen(git.pruneWorktrees(input)),

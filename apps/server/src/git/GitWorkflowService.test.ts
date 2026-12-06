@@ -18,6 +18,7 @@ import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as GitWorkflowService from "./GitWorkflowService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
+import { makeWorktrunkHookRunnerLayer } from "../../testkit/WorktrunkHookRunner.fork.ts"; // fork-hook: worktrunk-hooks/ref-named-test-import
 
 const layerGitWorkflow = (platformLayer: Layer.Layer<never> = Layer.empty) =>
   GitWorkflowService.layerGitOnly.pipe(
@@ -29,6 +30,7 @@ const layerGitWorkflow = (platformLayer: Layer.Layer<never> = Layer.empty) =>
         Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
       ),
     ),
+    Layer.provide(makeWorktrunkHookRunnerLayer()), // fork-hook: worktrunk-hooks/ref-named-test-layer
     Layer.provideMerge(platformLayer),
     Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );

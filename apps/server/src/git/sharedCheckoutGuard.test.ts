@@ -32,6 +32,7 @@ import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
+import { makeWorktrunkHookRunnerLayer } from "../../testkit/WorktrunkHookRunner.fork.ts"; // fork-hook: worktrunk-hooks/checkout-guard-test-import
 import { repositoryIdentityResolverTestLayer } from "../../testkit/PullRequestFixtures.ts";
 import * as GitWorkflowService from "./GitWorkflowService.ts";
 import { assertCheckoutIdle, busyThreadsInCheckout } from "./sharedCheckoutGuard.ts";
@@ -173,6 +174,7 @@ describe("assertCheckoutIdle", () => {
       }),
     ).pipe(Layer.provide(layerVcsDriver));
     const layerGitWorkflow = GitWorkflowService.layerGitOnly.pipe(
+      Layer.provide(makeWorktrunkHookRunnerLayer()), // fork-hook: worktrunk-hooks/checkout-guard-test-layer
       Layer.provide(layerVcsRegistry),
       Layer.provideMerge(layerVcsDriver),
     );
