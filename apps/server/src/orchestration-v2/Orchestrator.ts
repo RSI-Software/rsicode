@@ -243,6 +243,10 @@ import {
 } from "./ThreadForkService.ts";
 import { newGroupFor } from "./threadGroups.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
+import { pullRequestWatchWakePrefix } from "./pullRequestWatch.ts";
+import { threadArtifactsDispatchFork } from "./ThreadArtifacts.fork.ts"; // fork-hook: thread-artifacts/orchestrator-artifacts-import
+import { threadArtifactNoOpAcceptedFork } from "./ThreadArtifacts.fork.ts"; // fork-hook: thread-artifacts/orchestrator-empty-plan-import
+import { cancelStoppedRuntimeRequestsFork } from "./providerSessionDetach.fork.ts"; // fork-hook: upstream-fixes/stopped-request-import
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
 import {
@@ -759,6 +763,9 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.pull-request-watch.sync":
     case "thread.pull-request-watch.checks-reopen":
     case "thread.pull-request.sync":
+    case "thread.artifact.link": // fork-hook: thread-artifacts/orchestrator-thread-id-link
+    case "thread.artifact.unlink": // fork-hook: thread-artifacts/orchestrator-thread-id-unlink
+    case "thread.artifact.observe": // fork-hook: thread-artifacts/orchestrator-thread-id-observe
     case "thread.title.regeneration.complete":
     case "thread.workspace.move":
     case "thread.project.adopt-folder":
@@ -1994,6 +2001,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* Ref.update(events, (existing) => [...existing, withId]);
         return withId;
       });
+  const artifactsFork = threadArtifactsDispatchFork(projectionStore, emit, mapDispatchError); // fork-hook: thread-artifacts/orchestrator-dispatcher
 
   // Detaching kills background work running inside the provider process.
   // Probe even with an empty roster: Claude's native subagents never reach
@@ -17899,6 +17907,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.guest-message.dismiss":
         yield* dispatchGuestShare(command, events, effects);
         break;
+      case "thread.artifact.link": // fork-hook: thread-artifacts/orchestrator-dispatch-link
+      case "thread.artifact.unlink": // fork-hook: thread-artifacts/orchestrator-dispatch-unlink
+      case "thread.artifact.observe": // fork-hook: thread-artifacts/orchestrator-dispatch-observe
+        yield* artifactsFork(command, events); // fork-hook: thread-artifacts/orchestrator-dispatch-call
+        break; // fork-hook: thread-artifacts/orchestrator-dispatch-break
       case "provider-session.detach":
         yield* dispatchProviderSessionDetach(command, events, effects);
         break;
@@ -18349,6 +18362,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           command.type === "thread.stop" ||
           (command.type === "run.interrupt" && command.allowAlreadySettled === true) ||
           command.type === "subagent.stop" ||
+          threadArtifactNoOpAcceptedFork(command) || // fork-hook: thread-artifacts/orchestrator-empty-plan
           // Closing a share again, or after it ended, is not an error.
           command.type === "thread.guest-share.close" ||
           // A group the thread already has changes nothing; a launch claims its command id this way.
