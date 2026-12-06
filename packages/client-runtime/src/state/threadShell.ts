@@ -617,7 +617,7 @@ export function createEnvironmentThreadShellAtoms(input: {
   const quietShells = new Map<string, EnvironmentThreadShell>();
   const quietShell = (key: string, next: EnvironmentThreadShell) => {
     const previous = quietShells.get(key);
-    if (previous !== undefined && sameApartFromStreaming(previous, next)) return previous;
+    if (previous !== undefined && sameQuietThreadShell(previous, next)) return previous; // fork-hook: upstream-fixes/shared-quiet-shell-comparison
     quietShells.set(key, next);
     return next;
   };
