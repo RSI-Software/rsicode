@@ -20,6 +20,7 @@ import { GitForkIcon, LayoutGridIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
+import { isQuietTurnFork, QuietTurnRowFork } from "../collaborator/QuietTurnRow.fork"; // fork-hook: colleague-collab/quiet-turn-row-import
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
 import { McpAppFrame } from "./McpAppFrame";
@@ -47,6 +48,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
   const readAloudId = `${ctx.routeThreadKey}:${row.message.id}`;
   const emptyResponse = !row.message.streaming && text.trim().length === 0;
   const messageText = emptyResponse && !row.suppressEmptyResponse ? gt`(empty response)` : text;
+  if (isQuietTurnFork(row)) return <QuietTurnRowFork row={row} />; // fork-hook: colleague-collab/quiet-turn-row
 
   return (
     <>

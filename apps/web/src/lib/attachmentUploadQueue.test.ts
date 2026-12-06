@@ -83,6 +83,9 @@ vi.mock("../state/session", () => ({
   readEnvironmentScope: mocks.readEnvironmentScope,
   readPreparedConnection: mocks.readPreparedConnection,
 }));
+vi.mock("../components/collaborator/collaboratorAccess.fork", () => ({
+  permitSharedUploadFork: () => {},
+})); // fork-hook: colleague-collab/inbox-upload-test
 
 vi.mock("./voiceRecordingStore", () => ({
   forgetVoiceRecording: vi.fn(),

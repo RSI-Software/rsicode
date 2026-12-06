@@ -41,6 +41,7 @@ import { useThreadSelectionStore } from "../threadSelectionStore";
 import { resolveThreadRouteTarget } from "../threadRoutes";
 import { useUiStateStore } from "../uiStateStore";
 import { type CommandHandler, registerCommands } from "./dispatcher";
+import { colleagueEnvironmentIdsAtomFork } from "../state/colleagues.fork"; // fork-hook: colleague-collab/own-checkouts
 
 const CHAT_ROUTE_ID = "/_chat";
 
@@ -114,6 +115,7 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
         settings: selectProjectGroupingSettings(getClientSettings()),
         primaryEnvironmentId: appAtomRegistry.get(primaryEnvironmentIdAtom),
         resolveEnvironmentLabel: () => null,
+        colleagueEnvironmentIdsFork: appAtomRegistry.get(colleagueEnvironmentIdsAtomFork), // fork-hook: colleague-collab/own-checkouts
       },
       m,
     );
