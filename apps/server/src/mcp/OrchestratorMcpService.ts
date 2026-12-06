@@ -4059,6 +4059,7 @@ const make = Effect.gen(function* () {
         runId: result.run?.id ?? null,
         status,
         timedOut: result.timedOut,
+        pendingRequestCount: result.pendingRequestCount ?? 0, // fork-hook: upstream-fixes/thread-wait-request-count
         ...(wakesCaller ? { next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT } : {}),
         ...(result.resultRun === undefined
           ? {}
@@ -4194,3 +4195,11 @@ export const layer: Layer.Layer<
   | ServerSettings.ServerSettingsService
   | RemoteDelegation.RemoteDelegation
 > = Layer.effect(OrchestratorMcpService, make);
+
+export {
+  listItemFromShell as listItemFromShellFork,
+  timelineItem as timelineItemFork,
+  threadManagementFailure as threadManagementFailureFork,
+  DEFAULT_WAIT_TIMEOUT_MS as defaultWaitTimeoutMsFork,
+  MAX_WAIT_TIMEOUT_MS as maxWaitTimeoutMsFork,
+}; // fork-hook: upstream-fixes/mcp-service-helpers
