@@ -1,4 +1,4 @@
-name: hyprws Agent Context Budget
+name: rsi Agent Context Budget
 
 # Fork copy of upstream's agent-context-budget.yml, which compares against `main`,
 # the fork's upstream mirror. This one compares against the PR's base branch, so
@@ -17,7 +17,7 @@ on:
     paths:
       - apps/server/src/provider/agentContextBudget.json
       - scripts/fork-context-budget.sh
-      - .github/workflows/hyprws-agent-context-budget.yml
+      - .github/workflows/rsi-agent-context-budget.yml
 
 permissions:
   contents: read

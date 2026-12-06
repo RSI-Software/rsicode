@@ -1,4 +1,4 @@
-// Fork-owned delegated rounds guidance (RSI-Software/t3code-hyprws#1652),
+// Fork-owned delegated rounds guidance (RSI-Software/t3code-rsi#1652),
 // interpolated before the upstream review-round bullet. A fresh task stays the
 // default; continuing is for rounds that need the child's own context.
 export const DELEGATED_ROUNDS_INSTRUCTION_FORK =

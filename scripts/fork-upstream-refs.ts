@@ -26,7 +26,7 @@ export interface UpstreamReference {
 
 // The one regex: every form GitHub turns into an event on an upstream item,
 // case-insensitive because repository identity is. The lookbehinds keep a full
-// fork citation (`RSI-Software/t3code-hyprws#108`) out of the bare-number arm.
+// fork citation (`RSI-Software/t3code-rsi#108`) out of the bare-number arm.
 const UPSTREAM_REFERENCE = new RegExp(
   [
     "(?<![\\w.\\-/])pingdotgg/t3code#\\d+",
