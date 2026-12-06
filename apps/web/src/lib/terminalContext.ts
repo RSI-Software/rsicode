@@ -21,6 +21,7 @@ export interface TerminalContextDraft extends TerminalContextSelection {
 }
 
 const INLINE_TERMINAL_CONTEXT_PLACEHOLDER = "\uFFFC";
+export { INLINE_TERMINAL_CONTEXT_PLACEHOLDER }; // fork-hook: colleague-collab/terminal-context-placeholder
 
 export interface TerminalContextReferenceSource {
   id: string;

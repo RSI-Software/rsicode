@@ -316,6 +316,7 @@ import {
   resolveProvidersForCwd,
 } from "@t3tools/client-runtime/providerSkills";
 import { chatGitStatusAtom, NO_CHAT_GIT_STATUS_ATOM, vcsEnvironment } from "../state/vcs";
+import { useWorktrunkStatusFork } from "../state/vcs.fork"; // fork-hook: worktrunk-hooks/chat-status-import
 import {
   type EnvironmentPresentation,
   useEnvironment,
@@ -1717,6 +1718,7 @@ export default function ChatView(props: ChatViewProps) {
     resetLocalDispatch,
     localDispatchStartedAt,
     isPreparingWorktree: isLocallyPreparingWorktree,
+    isPreparingWorktrunk, // fork-hook: worktrunk-hooks/local-dispatch-preparing-worktrunk-destructure
     isSendBusy,
     localDispatchProviderInstanceId,
     backgroundSubmissionPending,
@@ -1971,6 +1973,7 @@ export default function ChatView(props: ChatViewProps) {
           environmentId,
           input: { cwd: gitStatusCwd },
         });
+  const activeWorktrunkFork = useWorktrunkStatusFork(gitStatusAtom); // fork-hook: worktrunk-hooks/chat-status
   const workspaceRevision = useWorkspaceRevision({
     threadKey: activeThreadKey,
     // A running thread can change the workspace after this visit's reads began.
@@ -2614,6 +2617,7 @@ export default function ChatView(props: ChatViewProps) {
     hasServerThread: isServerThread,
     draftThreadEnvMode: isLocalDraftThread ? draftThread?.envMode : undefined,
     preparingWorktree: isPreparingWorktree,
+    preparingWorktrunk: isPreparingWorktrunk, // fork-hook: worktrunk-hooks/effective-env-mode-preparing-worktrunk
   });
   const canOverrideServerThreadEnvMode = Boolean(
     isServerThread &&
@@ -4484,6 +4488,7 @@ export default function ChatView(props: ChatViewProps) {
                                       }
                                     : {})}
                                   envLocked={envLocked}
+                                  activeWorktrunk={activeWorktrunkFork} // fork-hook: worktrunk-hooks/active-worktrunk
                                   onComposerFocusRequest={scheduleComposerFocusStable}
                                   {...(canCheckoutPullRequestIntoThread
                                     ? { onCheckoutPullRequestRequest: openPullRequestDialogStable }

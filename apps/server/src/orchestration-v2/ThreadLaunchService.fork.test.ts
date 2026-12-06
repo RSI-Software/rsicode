@@ -52,6 +52,7 @@ const integrationLayers = (options: {
 const integrate = (
   strategy: { readonly type: string; readonly worktrunk?: boolean },
   projectCommands: TaskFolders.ProjectCommands = "permitted",
+  checkoutWarning?: string,
 ) =>
   Effect.gen(function* () {
     const tracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
@@ -62,7 +63,12 @@ const integrate = (
       stages: ["fetch", "checkout", "setup-script", "agent"],
       fiber: null,
     });
-    yield* tracker.stageStatus(threadId, "checkout", "done");
+    yield* tracker.stageStatus(
+      threadId,
+      "checkout",
+      checkoutWarning ? "warning" : "done",
+      checkoutWarning,
+    );
     const run = yield* makeThreadWorktreeIntegrationsFork;
     yield* run({ threadId, projectCwd, worktreePath, strategy, projectCommands });
     const snapshot = yield* tracker.get(threadId);
@@ -87,12 +93,13 @@ describe("thread launch worktree integrations (fork)", () => {
     );
   });
 
-  it.effect("records a hook failure as a checkout warning", () => {
+  it.effect("adds a hook failure without hiding a skipped repository warning", () => {
     const calls: Calls = { createHooks: [] };
-    return integrate({ type: "worktree", worktrunk: true }).pipe(
+    const warning = "Could not check out tools. Continued without it.";
+    return integrate({ type: "worktree", worktrunk: true }, "permitted", warning).pipe(
       Effect.map((checkout) => {
         assert.strictEqual(checkout?.status, "warning");
-        assert.strictEqual(checkout?.detail, "Worktrunk pre-start hook failed: exit 1");
+        assert.strictEqual(checkout?.detail, `${warning} Worktrunk pre-start hook failed: exit 1`);
       }),
       Effect.provide(
         integrationLayers({
