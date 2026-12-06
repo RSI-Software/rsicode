@@ -12,6 +12,7 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import { AssetResource, EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 
+import { useCollaboratorMediaFork } from "~/state/artifactRead.fork"; // fork-hook: colleague-collab/chat-media-read-import
 import { assetEnvironment } from "~/state/assets";
 import { useFilesystemReadAccess } from "~/state/filesystem";
 import { usePreparedConnection } from "~/state/session";
@@ -35,6 +36,7 @@ export function useAssetUrlState(
   const blocked = blockedAssetUrlState(
     resource,
     useFilesystemReadAccess(environmentId, useMessages()),
+    useCollaboratorMediaFork(environmentId, resource), // fork-hook: colleague-collab/chat-media-read
   );
   const preparedConnection = usePreparedConnection(environmentId);
   const result = useAtomValue(
