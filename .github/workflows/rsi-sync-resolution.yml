@@ -1,16 +1,16 @@
-name: hyprws sync resolution
+name: rsi sync resolution
 
 # A marker pushed to sync/resolution reruns the upstream sync from the trunk's
 # own definition (docs/fork/operations/fork-sync.md#the-land-run). A push runs
 # the workflow files of the pushed commit; a marker's tree is its lease's, a
 # trunk tree, so this file is always one the trunk carried. The job holds no
-# secret and only dispatches on hyprws, the one ref the hyprws-sync
+# secret and only dispatches on rsi, the one ref the hyprws-sync
 # environment deploys to; the dispatched run queues behind any sync in flight.
 #
 # A job that ends without a push (failed, blocked, unchanged) leaves only its
 # sticky comment, so a settled rsi-agent sticky also reruns the sync; a
 # pushed sticky is skipped because its push already did. An
-# issue_comment runs the default branch's file, which is hyprws. The dispatch
+# issue_comment runs the default branch's file, which is rsi. The dispatch
 # sets rerun: a settled sticky changes no sync input, yet earns the relabel.
 
 # The comment author is matched by the rsi-agent bot's user id: the id
@@ -43,4 +43,4 @@ jobs:
       - name: Dispatch the trunk's sync
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run hyprws-upstream-sync.yml --ref hyprws --repo "$GITHUB_REPOSITORY" -f rerun=true
+        run: gh workflow run rsi-upstream-sync.yml --ref rsi --repo "$GITHUB_REPOSITORY" -f rerun=true
