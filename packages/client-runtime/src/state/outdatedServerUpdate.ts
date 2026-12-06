@@ -56,6 +56,9 @@ export function createOutdatedServerUpdateCommand<E>(
       target: OutdatedServerUpdateTarget,
       atomRegistry,
     ) {
+      return trackOutdatedServerUpdate(atomRegistry, target, (onStage) =>
+        updateOutdatedHost(target.environmentId, target.input, onStage),
+      ); // fork-hook: upstream-fixes/server-update-completed-state
       const stateAtom = serverUpdateStateAtom(target.environmentId);
       const targetVersion = target.input.targetVersion;
       const fromVersion = target.fromVersion ?? targetVersion;
