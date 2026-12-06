@@ -13,6 +13,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { FileTreeBrowser } from "./FileTreeBrowser";
+import { mobilePreferencesAtom } from "../../state/preferences"; // fork-hook: workspace-files/mobile-inspector-ignored-preference
 import { useFileTreeEntries } from "./useFileTreeEntries";
 import { preloadWorkspaceFileContents } from "./preload-workspace-file";
 
@@ -30,6 +31,9 @@ export function ThreadFileNavigatorPane(props: {
   const searchQuery = search.workspaceKey === workspaceKey ? search.query : "";
   const setSearchQuery = (query: string) => setSearch({ workspaceKey, query });
   const { themeAppearance: highlightTheme } = useAppearancePreferences();
+  const preferences = useAtomValue(mobilePreferencesAtom); // fork-hook: workspace-files/mobile-inspector-ignored-preference
+  const showIgnoredFiles =
+    AsyncResult.isSuccess(preferences) && preferences.value.showIgnoredFiles === true; // fork-hook: workspace-files/mobile-inspector-ignored-preference
   const messages = useMessages();
   const fileAccessSession = useEnvironmentQuery(
     environmentSession.sessionStateAtom(props.environmentId),
@@ -49,6 +53,7 @@ export function ThreadFileNavigatorPane(props: {
     environmentId: props.environmentId,
     cwd: canReadFiles ? props.cwd : null,
     searchQuery,
+    includeIgnored: showIgnoredFiles, // fork-hook: workspace-files/mobile-inspector-ignored-listing
   });
   const handlePreviewFile = (relativePath: string) => {
     preloadWorkspaceFileContents({
