@@ -216,6 +216,7 @@ import * as WorkspaceFileSystem from "../src/workspace/WorkspaceFileSystem.ts";
 import * as WorkspaceFolders from "../src/workspace/WorkspaceFolders.ts";
 import * as WorkspacePaths from "../src/workspace/WorkspacePaths.ts";
 import * as Ws from "../src/ws.ts";
+import { layerUnusedWsRpcServicesFork } from "../src/wsRpcHandlers.fork-test-harness.ts"; // fork-hook: colleague-collab/wire-benchmark-services-import
 import {
   diffWebSocketTransferTotals,
   measureHttpGet,
@@ -1428,6 +1429,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
       );
 
       const layerAllServices = Layer.mergeAll(
+        layerUnusedWsRpcServicesFork, // fork-hook: colleague-collab/wire-benchmark-services
         layerUnusedServices,
         layerThreadManagement,
         layerGitWorkflow,

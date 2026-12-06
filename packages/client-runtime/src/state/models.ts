@@ -244,6 +244,9 @@ export interface EnvironmentThreadShell {
   readonly artifacts?: OrchestrationV2ThreadShell["artifacts"]; // fork-hook: thread-artifacts/client-shell-artifacts-field
   /** Absent from rows built before issue linking; the server sends an empty list. */
   readonly issues?: ReadonlyArray<import("@t3tools/contracts").ThreadIssueLink>;
+  readonly collaboratorFork?: "send" | "approve" | "frozen" | "read"; // fork-hook: colleague-collab/client-shell-access-field
+  readonly collaboratorSubjectFork?: string; // fork-hook: colleague-collab/client-shell-subject-field
+  readonly collaboratorViaTeamFork?: boolean; // fork-hook: colleague-collab/client-shell-via-team-field
   /**
    * Server-tracked visited watermark. `undefined` means the environment's
    * server predates visited tracking and clients should fall back to any
@@ -365,6 +368,11 @@ export function presentThreadShell(
         : null,
     ...(thread.artifacts === undefined ? {} : { artifacts: thread.artifacts }), // fork-hook: thread-artifacts/client-shell-artifacts
     issues: thread.issues ?? [],
+    ...(thread.collaboratorFork ? { collaboratorFork: thread.collaboratorFork } : {}), // fork-hook: colleague-collab/client-shell-access
+    ...(thread.collaboratorSubjectFork
+      ? { collaboratorSubjectFork: thread.collaboratorSubjectFork }
+      : {}), // fork-hook: colleague-collab/client-shell-subject
+    ...(thread.collaboratorViaTeamFork && { collaboratorViaTeamFork: true }), // fork-hook: colleague-collab/client-shell-via-team
     lineage: thread.lineage,
     forkedFrom: thread.forkedFrom,
     linkOrigin: thread.linkOrigin ?? null,
