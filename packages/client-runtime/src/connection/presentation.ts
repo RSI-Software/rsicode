@@ -1,5 +1,6 @@
 import type { ServerConfig } from "@t3tools/contracts/server";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
+import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -204,6 +205,11 @@ function mcpUrlFromBase(httpBaseUrl: string): string | null {
   return url.toString();
 }
 
+function sshDisplayAuthority(target: DesktopSshEnvironmentTarget): string {
+  const authority = target.username ? `${target.username}@${target.hostname}` : target.hostname;
+  return target.port ? `${authority}:${target.port}` : authority;
+}
+
 export function connectionCatalogDisplayUrl(entry: ConnectionCatalogEntry): string | null {
   switch (entry.target._tag) {
     case "PrimaryConnectionTarget":
@@ -216,7 +222,7 @@ export function connectionCatalogDisplayUrl(entry: ConnectionCatalogEntry): stri
         : null;
     case "SshConnectionTarget":
       return Option.isSome(entry.profile) && entry.profile.value._tag === "SshConnectionProfile"
-        ? `${entry.profile.value.target.username}@${entry.profile.value.target.hostname}`
+        ? sshDisplayAuthority(entry.profile.value.target)
         : null;
   }
 }
