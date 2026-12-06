@@ -245,7 +245,6 @@ import {
   useSnoozeWakeClock,
   threadShortcutContext,
   useThreadJumpHintsVisible,
-  type SidebarListItem,
   type SidebarSection,
 } from "./Sidebar.logic";
 import {
@@ -1334,7 +1333,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
-  const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
+  const scopedProjectKeys = useInboxProjectKeysFork(
+    colleagueInboxFork,
+    revealWidensScope ? null : chosenScopeProjectKeys,
+  ); // fork-hook: colleague-collab/inbox-project-keys
   const searchEnvironmentLabels =
     environmentLabelById.size > 1
       ? Object.fromEntries(
