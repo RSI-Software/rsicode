@@ -138,6 +138,10 @@
     "./testing/longTempDir": "./src/testing/longTempDir.ts",
     "./testing/symlinks": "./src/testing/symlinks.ts",
     "./databaseMigrationLog": "./src/databaseMigrationLog.ts",
+    "./env": {
+      "types": "./src/env.ts",
+      "import": "./src/env.ts"
+    },
     "./httpReadiness": "./src/httpReadiness.ts",
     "./devHome": "./src/devHome.ts",
     "./devProxy": "./src/devProxy.ts",

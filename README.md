@@ -1,3 +1,56 @@
+# T3 Code, RSI fork
+
+I hate reading agent yap in a terminal.
+T3 Code fixes that.
+Love it.
+
+Then I wanted my team in the same thread.
+Now a colleague joins from their own app, and their messages run on my agents with their name on them.
+We see each other type, and the agent knows who said what.
+No T3 Connect, just a link.
+
+## What the fork adds
+
+| Adds                                      | Why I wanted it                          |
+| ----------------------------------------- | ---------------------------------------- |
+| [Colleague sharing][collaborator-sharing] | My team in one thread                    |
+| [Cited passages][citation-annotations]    | See who quoted what                      |
+| [Thread groups][thread-ordering]          | Related work stays together              |
+| [Fork a thread][thread-fork]              | Try another path with its context        |
+| [Delegated rounds][delegated-rounds]      | One child keeps its context              |
+| [Custom agents][custom-agents]            | My own agent runs the thread             |
+| [Thread artifacts][thread-artifacts]      | Plans and trackers beside the thread     |
+| [Issue chips][github-issues]              | Issue links read as titles               |
+| [Rich Markdown][markdown-editing]         | Edit docs as docs                        |
+| [Workspace files][workspace-files]        | See agent files Git ignores              |
+| [Browser bookmarks][browser]              | My pages, one tab away                   |
+| [Worktrunk worktrees][worktrunk-hooks]    | My `wt` hooks run, like the CLI          |
+| [Remote voice][voice-input]               | Dictate with any OpenAI-compatible model |
+| [PR watch step][pr-watch-step]            | `rsi pr watch` wakes like T3             |
+| [Linux builds][install-and-update]        | Nightly AppImage of all this             |
+| [Upstream fixes][upstream-fixes]          | Bugs I couldn't wait on                  |
+
+[collaborator-sharing]: docs/fork/user/collaborator-sharing.md
+[citation-annotations]: docs/fork/internals/fork-delta.md#citation-annotations
+[thread-ordering]: docs/fork/internals/fork-delta.md#thread-ordering
+[thread-fork]: docs/fork/internals/fork-delta.md#thread-fork
+[delegated-rounds]: docs/fork/internals/fork-delta.md#delegated-rounds
+[custom-agents]: docs/fork/internals/fork-delta.md#custom-agents
+[thread-artifacts]: docs/fork/user/thread-artifacts.md
+[github-issues]: docs/fork/internals/fork-delta.md#github-issues
+[markdown-editing]: docs/fork/user/markdown-editing.md
+[workspace-files]: docs/fork/user/workspace-files.md
+[browser]: docs/fork/user/browser.md
+[worktrunk-hooks]: docs/fork/internals/fork-delta.md#worktrunk-hooks
+[voice-input]: docs/fork/internals/fork-delta.md#voice-input
+[pr-watch-step]: docs/fork/internals/fork-delta.md#pr-watch-step
+[install-and-update]: docs/fork/user/install-and-update.md
+[upstream-fixes]: docs/fork/internals/fork-delta.md#upstream-fixes
+
+**Change the fork** with [Fork development](docs/fork/internals/fork-development.md); **sync it** with [Fork sync](docs/fork/operations/fork-sync.md).
+
+Upstream's README follows, unchanged.
+
 <p align="center">
   <a href="https://t3.codes">
     <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
