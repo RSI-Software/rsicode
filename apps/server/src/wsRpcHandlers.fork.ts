@@ -47,7 +47,7 @@ export const makeWsRpcHandlersFork = Effect.fn("makeWsRpcHandlersFork")(function
     "threadGroups.mutateFork": (mutation) => threadGroups.mutate(mutation),
     "collaborator.shareThreadFork": (input) => collaborators.share(input),
     "collaborator.subscribeThreadSharesFork": (input) =>
-      collaborators.threadShares(input.threadId, session.subject),
+      colleagues.threadShares(input.threadId, session.subject),
     "collaborator.subscribeSharesFork": () => colleagues.guestShares,
     "collaborator.unshareThreadFork": (input) => collaborators.unshare(input),
     "collaborator.setAccessFork": (input) => collaborators.setAccess(input),

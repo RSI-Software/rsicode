@@ -3,10 +3,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   colleagueMachineLabelFork,
-  colleagueLoginKeyFork,
   colleaguePeopleFork,
   keptColleagueListsFork,
-  savedColleagueKeysFork,
   savedColleagueNamesFork,
 } from "./colleaguePeople.logic.fork";
 
@@ -57,13 +55,6 @@ describe("colleaguePeopleFork", () => {
       { server: mine.a, subject: "logan" },
       { server: mine.c, subject: "logan-2nd", theirSubject: "me-c" },
     ]);
-    const saved = savedColleagueKeysFork(people);
-    expect(saved.has(colleagueLoginKeyFork(mine.a, "logan"))).toBe(true);
-    expect(saved.has(colleagueLoginKeyFork(EnvironmentId.make("logan-1"), "me-c"))).toBe(true);
-    // A one-time guest has a subject on my machine too, but no saved row.
-    expect(saved.has(colleagueLoginKeyFork(mine.a, "guest-logan"))).toBe(false);
-    // A subject means one person only on the machine that issued it.
-    expect(saved.has(colleagueLoginKeyFork(mine.c, "logan"))).toBe(false);
   });
 
   it("keeps a person whole while one of my machines does not answer", () => {
@@ -98,30 +89,28 @@ describe("colleaguePeopleFork", () => {
 });
 
 describe("savedColleagueNamesFork", () => {
-  const saved = (subject: string) => subject === "sam";
-  const sam = { subject: "sam", name: "Sam" };
+  const sam = { subject: "sam", name: "Sam", colleague: true as const };
 
-  it("names a saved colleague and their agent, but not a guest", () => {
+  it("names a colleague the host marks, and their agent, but not a guest", () => {
     const shares = [sam, { subject: "guest-1", name: "Alex" }];
     // The host's own lines carry the host's name, which may be the colleague's.
     const lines = [
       { name: "Sam", subject: "sam" },
       { name: "Sam", host: true },
+      { name: "Alex", subject: "guest-1" },
     ];
-    expect(savedColleagueNamesFork(shares, saved, lines)).toEqual(["Sam", "Sam's agent"]);
+    expect(savedColleagueNamesFork(shares, lines)).toEqual(["Sam", "Sam's agent"]);
   });
 
   it("keeps anyone else under a colleague's name a guest, and the colleague too", () => {
-    expect(savedColleagueNamesFork([sam, { subject: "guest-1", name: "Sam" }], saved, [])).toEqual(
-      [],
-    );
+    expect(savedColleagueNamesFork([sam, { subject: "guest-1", name: "Sam" }], [])).toEqual([]);
     // An upstream guest-link user, and a fork guest no longer shared with.
     for (const other of [undefined, "guest-1"]) {
       const lines = [
         { name: "Sam", subject: other },
         { name: "Sam", subject: "sam" },
       ];
-      expect(savedColleagueNamesFork([sam], saved, lines)).toEqual(["Sam's agent"]);
+      expect(savedColleagueNamesFork([sam], lines)).toEqual(["Sam's agent"]);
     }
   });
 });

@@ -14,18 +14,13 @@ import { useGT } from "gt-react";
 import { use } from "react";
 
 import { useThreadRouteRef } from "~/hooks/useThreadRouteTarget";
-import { savedColleagueKeysAtomFork } from "~/state/colleagues.fork";
 import { environmentPresentations } from "~/state/presentation";
 import { environmentThreadDetails } from "~/state/threads";
 import { MessageAuthorHeading } from "../chat/TimelineRowParts";
 import { TimelineRowCtx, type TimelineRowSharedState } from "../chat/timelineRowContext";
 import type { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 import { threadSharesSubscription, useCollaboratorSessionFork } from "./collaboratorAccess.fork";
-import {
-  colleagueLoginKeyFork,
-  savedColleagueNamesFork,
-  type ThreadLineAuthorFork,
-} from "./colleaguePeople.logic.fork";
+import { savedColleagueNamesFork, type ThreadLineAuthorFork } from "./colleaguePeople.logic.fork";
 import { collaboratorsServedFork } from "./collaboratorShareDialogState.fork";
 import { PersonAvatarFork, usePersonGitHubLoginFork } from "./PersonAvatar.fork";
 import { useSharerNamesFork } from "./SharedThreadCard.fork";
@@ -150,12 +145,7 @@ const colleagueNamesAtomFork = Atom.family((key: string) => {
     }
     const linkGuest = projection?.thread.guestShare?.guestName;
     if (linkGuest) lines.push({ name: linkGuest });
-    const saved = get(savedColleagueKeysAtomFork);
-    const next = savedColleagueNamesFork(
-      sharedWith,
-      (subject) => saved.has(colleagueLoginKeyFork(environmentId, subject)),
-      lines,
-    );
+    const next = savedColleagueNamesFork(sharedWith, lines);
     const previous = Option.getOrNull(get.self<ReadonlyArray<string>>());
     return previous !== null && arrayElementsEqual(previous, next) ? previous : next;
   });

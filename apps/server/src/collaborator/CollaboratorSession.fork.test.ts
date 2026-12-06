@@ -79,12 +79,18 @@ const shareSam = (
   access?: "send" | "approve",
 ) => service.shareWith({ threadId, subject: "colleague:sam", name: "Sam", access });
 
+/** No saved colleagues, for share lists whose marks a test does not read. */
+const noneSaved = Stream.succeed<ReadonlySet<string>>(new Set());
+
 /** Who the thread is shared with now: the first answer of its live list. */
 const sharesNow = (
   service: CollaboratorShares.CollaboratorSharesFork["Service"],
   threadId: string,
   viewer = "owner",
-) => Stream.runHead(service.threadShares(threadId, viewer)).pipe(Effect.map(Option.getOrThrow));
+) =>
+  Stream.runHead(service.threadShares(threadId, viewer, noneSaved)).pipe(
+    Effect.map(Option.getOrThrow),
+  );
 
 const collaboratorPrompt = (name: string, text: string) =>
   collaboratorAttribution({ name, subject: "colleague:sam" }, text).text;
@@ -1369,7 +1375,7 @@ database("CollaboratorSessionFork", (it) => {
             ["orchestration.dispatchCommand"](message(other), undefined as never)
             .pipe(Effect.map(sentText));
           const raeAccess = yield* Queue.unbounded<string | undefined>();
-          const panel = yield* service.threadShares(other, "owner").pipe(
+          const panel = yield* service.threadShares(other, "owner", noneSaved).pipe(
             Stream.map(({ sharedWith }) => sharedWith.find((s) => s.subject === "colleague:rae")),
             Stream.runForEach((rae) => Queue.offer(raeAccess, rae?.access)),
             Effect.forkChild,
@@ -1437,7 +1443,7 @@ database("CollaboratorSessionFork", (it) => {
 
           // Rae's own list ends at the first change after Rae stops reading the thread.
           const raeView = yield* Queue.unbounded<number>();
-          const raePanel = yield* service.threadShares(other, "colleague:rae").pipe(
+          const raePanel = yield* service.threadShares(other, "colleague:rae", noneSaved).pipe(
             Stream.runForEach(({ sharedWith }) => Queue.offer(raeView, sharedWith.length)),
             Effect.forkChild,
           );

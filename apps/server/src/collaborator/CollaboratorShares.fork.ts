@@ -189,10 +189,14 @@ export class CollaboratorSharesFork extends Context.Service<
     readonly publicBaseUrl: (
       linkBaseUrl: string | undefined,
     ) => Effect.Effect<{ readonly base: string; readonly localOnly: boolean }>;
-    /** Who the thread is shared with, now and on every change; a collaborator sees no host list. */
+    /**
+     * Who the thread is shared with, now and on every change; a collaborator sees no host list.
+     * `saved` is the saved colleagues' subjects, marked so a share list tells them from guests.
+     */
     readonly threadShares: (
       threadId: string,
       viewer: string,
+      saved: Stream.Stream<ReadonlySet<string>>,
     ) => Stream.Stream<CollaboratorThreadSharesResultFork>;
     readonly unshare: (
       input: CollaboratorUnshareThreadInputFork,
@@ -567,26 +571,38 @@ const make = Effect.gen(function* () {
 
   // A collaborator sees who reads this thread, never the host's whole list of people, and the
   // list ends at the first change after they stop reading it.
-  const threadShares: CollaboratorSharesFork["Service"]["threadShares"] = (threadId, viewer) =>
-    Stream.zipLatest(
+  const threadShares: CollaboratorSharesFork["Service"]["threadShares"] = (
+    threadId,
+    viewer,
+    saved,
+  ) =>
+    Stream.zipLatestAll(
       SubscriptionRef.changes(ref),
       // The host renaming in Settings changes the panel with no share changing.
       Stream.concat(
         Stream.fromEffect(session.handlers.hostName),
         Stream.unwrap(session.handlers.hostNameChanges),
       ),
+      saved,
     ).pipe(
       Stream.takeWhileEffect(() =>
         isCollaboratorSubject(viewer)
           ? session.handlers.canRead(viewer, threadId)
           : Effect.succeed(true),
       ),
-      Stream.map(([shares, host]) => {
+      Stream.map(([shares, host, colleagues]) => {
         const collaborators = [...shares].map(([subject, { name }]) => ({ subject, name }));
         return {
           sharedWith: collaborators.flatMap((collaborator) => {
             const access = shares.get(collaborator.subject)?.threadIds.get(threadId);
-            return access === undefined ? [] : [{ ...collaborator, access }];
+            if (access === undefined) return [];
+            return [
+              {
+                ...collaborator,
+                access,
+                ...(colleagues.has(collaborator.subject) && { colleague: true as const }),
+              },
+            ];
           }),
           collaborators: isCollaboratorSubject(viewer) ? [] : collaborators,
           ...(host === undefined ? {} : { host }),

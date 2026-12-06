@@ -659,7 +659,18 @@ const shellThreads = (item: OrchestrationV2ShellStreamItem) =>
 it.effect("an accepted invite saves each side as the other's colleague, fenced per thread", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const { host, sam } = yield* acceptedInvite;
+      const { host, sam, invite } = yield* servers;
+      // The thread's share list, open across the save, marks Sam a colleague once saved.
+      const samMarks = yield* Queue.unbounded<true | undefined>();
+      yield* host.colleagues.threadShares("host-thread", "owner").pipe(
+        Stream.map(({ sharedWith }) => sharedWith.find(({ name }) => name === "Sam")?.colleague),
+        Stream.changes,
+        Stream.runForEach((mark) => Queue.offer(samMarks, mark)),
+        Effect.forkScoped,
+      );
+      assert.isUndefined(yield* Queue.take(samMarks));
+      yield* accept(host, sam, invite);
+      assert.isTrue(yield* Queue.take(samMarks));
 
       const [samOnHost] = yield* host.colleagues.list;
       assert.deepInclude(samOnHost, {
