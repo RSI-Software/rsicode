@@ -16,6 +16,8 @@ import { lazy, Suspense, useState } from "react";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
 import { ThreadSubagentsPanel } from "./ThreadSubagentsPanel";
+import { ThreadArtifactsPanelFork } from "../threadArtifacts/ThreadArtifactsPanel.fork"; // fork-hook: thread-artifacts/right-panel-content-import
+import { useThreadArtifactFileRevisionFork } from "../threadArtifacts/threadArtifacts.fork"; // fork-hook: thread-artifacts/file-revision-import
 import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
 import type { ShortcutMatchContext } from "../../keybindings";
 import { trackRequiredChunkLoad } from "../../lib/chunkReloadGuard";
@@ -213,6 +215,7 @@ function FilePanel(
   },
 ) {
   const { surface, files, threadRef, shown } = props;
+  const artifactRevisionFork = useThreadArtifactFileRevisionFork(props); // fork-hook: thread-artifacts/file-revision
   const attachment = surface.kind === "file" ? surface.attachment : undefined;
   // A panel nobody sees does not refetch on every workspace change; it catches up when shown.
   const [workspaceMutationId, setWorkspaceMutationId] = useState(props.workspaceMutationId);
@@ -246,6 +249,7 @@ function FilePanel(
       onPendingChange={files.onPendingChange}
       selectedFilePending={surface.kind === "file" && files.pendingSurfaceIds.has(surface.id)}
       workspaceMutationId={shown ? props.workspaceMutationId : workspaceMutationId}
+      {...artifactRevisionFork} // fork-hook: thread-artifacts/file-revision
     />
   );
 }
@@ -456,6 +460,8 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
           />
         </Suspense>
       );
+    case "thread-artifacts": // fork-hook: thread-artifacts/right-panel-content
+      return <ThreadArtifactsPanelFork threadRef={threadRef} />; // fork-hook: thread-artifacts/right-panel-content
     case "files":
     case "file":
       return null;
