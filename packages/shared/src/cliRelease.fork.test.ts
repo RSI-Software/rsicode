@@ -10,7 +10,7 @@ import {
 describe("cliRelease (fork)", () => {
   it("resolves download URLs under the fork's tagged release, honoring a mirror", () => {
     expect(cliReleaseDownloadBaseUrl("0.0.43-hyprws.3")).toBe(
-      "https://github.com/RSI-Software/t3code-hyprws/releases/download/v0.0.43-hyprws.3",
+      "https://github.com/RSI-Software/t3code-rsi/releases/download/v0.0.43-hyprws.3",
     );
     expect(cliReleaseDownloadBaseUrl("1.2.3", "https://mirror.example/t3/")).toBe(
       "https://mirror.example/t3/v1.2.3",
@@ -19,7 +19,7 @@ describe("cliRelease (fork)", () => {
 
   it("pages through the fork's release index at the largest page GitHub allows", () => {
     expect(cliReleaseIndexPageUrl(1)).toBe(
-      "https://api.github.com/repos/RSI-Software/t3code-hyprws/releases?per_page=100&page=1",
+      "https://api.github.com/repos/RSI-Software/t3code-rsi/releases?per_page=100&page=1",
     );
     expect(cliReleaseIndexPageUrl(3)).toContain("page=3");
   });
