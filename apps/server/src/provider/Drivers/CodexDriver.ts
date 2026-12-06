@@ -39,7 +39,8 @@ import {
   probeCodexUsageLimits,
   withCodexAppServerClient,
 } from "../CodexProvider.ts";
-import { makeCodexAgentOptionsDecorator } from "../CodexAgentOptions.fork.ts"; // fork-hook: custom-agents/codex-agent-options-import
+import { withCodexAgentOptions } from "../CodexAgentOptions.fork.ts"; // fork-hook: custom-agents/codex-agent-options-import
+import { discoverCodexAgents } from "./CodexAgents.ts"; // fork-hook: custom-agents/codex-agent-discovery-import
 import { resolveCodexLaunchArgs } from "../codexLaunchArgs.ts";
 import {
   watchDirectoryEntry,
@@ -296,6 +297,11 @@ export const CodexDriver: ProviderDriver<
       ),
     );
 
+    const codexAgents = discoverCodexAgents({
+      homePath: effectiveConfig.homePath,
+      environment: processEnv,
+    }); // fork-hook: custom-agents/codex-agent-options-decorator
+
     // Kick the TTL-gated manifest refresh in the background and classify with the in-memory
     // manifest, so a slow or hung fetch never delays the provider check.
     const checkProvider = modelCatalog.refreshInBackground.pipe(
@@ -303,6 +309,7 @@ export const CodexDriver: ProviderDriver<
         Effect.zipWith(
           checkCodexProviderStatus(effectiveConfig, undefined, processEnv).pipe(
             Effect.provideService(Scope.Scope, providerScope),
+            Effect.zipWith(codexAgents, withCodexAgentOptions, { concurrent: true }), // fork-hook: custom-agents/codex-agent-selection
           ),
           currentCatalog,
           (draft, catalog) => stampIdentity(applyCodexModelCatalog(draft, catalog)),
