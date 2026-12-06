@@ -303,6 +303,10 @@ import {
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
 import { FileLinkOpenerContext } from "../files/fileLinkOpener";
 import { openFileLinkFromChat } from "../files/FilePreviewDialog";
+import { ComposerSendMenuFork, type SendMenuFork } from "../collaborator/sendMenu.fork"; // fork-hook: colleague-collab/send-menu-import
+import { readSendPermittedFork } from "../collaborator/collaboratorAccess.fork"; // fork-hook: colleague-collab/composer-request-import
+import type { PersonMentionRecordFork } from "@t3tools/shared/personMentions.fork"; // fork-hook: colleague-collab/person-mentions
+import { selectPersonMentionFork } from "../collaborator/personMentions.fork"; // fork-hook: colleague-collab/person-mentions
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
 import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
@@ -513,6 +517,7 @@ export interface ChatComposerHandle {
     reviewComments: ReviewCommentContext[];
     threadContexts: ThreadContextRecord[];
     environmentContexts: EnvironmentContextRecord[];
+    personMentionsFork?: PersonMentionRecordFork[]; // fork-hook: colleague-collab/person-mentions
     selectedPromptEffort: string | null;
     selectedModelSelection: ModelSelection;
     multipleModelSelections: ReadonlyArray<ModelSelection> | null;
@@ -566,6 +571,8 @@ export interface ChatComposerProps {
   bannerItems: readonly ComposerBannerStackItem[];
   /** The Scroll to end button is showing just above the composer, where the level pill floats. */
   scrollToEndShown?: boolean;
+  sendMenuFork?: SendMenuFork | undefined; // fork-hook: colleague-collab/send-menu-prop
+  queueSendFork?: ((event?: { preventDefault: () => void }) => boolean) | undefined; // fork-hook: colleague-collab/queue-send-prop
   resumeCompactionTokens: number | null;
   keepFullHistory: boolean;
   onToggleKeepFullHistory: () => void;
@@ -1116,6 +1123,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     previewAnnotations: composerPreviewAnnotations,
     threadContexts: composerThreadContexts,
     environmentContexts: composerEnvironmentContexts,
+    personMentionsFork: composerDraft.personMentionsFork ?? [], // fork-hook: colleague-collab/person-mentions
     images: composerImages,
     files: composerFiles,
     existingAttachments: activeEditingQueuedAttachments ?? undefined,
@@ -1802,6 +1810,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         .map(terminalContextRecord),
       ...composerThreadContexts.filter((record) => wanted.has(record.contextId)),
       ...composerEnvironmentContexts.filter((record) => wanted.has(record.contextId)),
+      ...(composerDraft.personMentionsFork ?? []).filter((record) => wanted.has(record.contextId)), // fork-hook: colleague-collab/person-mentions
       ...composerReviewComments
         .filter((c) => wanted.has(reviewCommentContextId(c.id)))
         .map(reviewCommentContextRecord),
@@ -2935,6 +2944,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       }
       return;
     }
+    const personMentionFork = selectPersonMentionFork({
+      item,
+      trigger,
+      text: snapshot.value,
+      target: composerDraftTarget,
+      apply: applyPromptReplacement,
+      onApplied: () => setComposerHighlightedItemId(null),
+    }); // fork-hook: colleague-collab/person-mentions
+    if (personMentionFork) return; // fork-hook: colleague-collab/person-mentions
     if (item.type === "model") {
       if (trigger.kind !== "path") return;
       const replacement = `${formatComposerModelMention(item.instanceId, item.model)} `;
@@ -3130,6 +3148,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       reviewComments: latestDraft.reviewComments,
                       threadContexts: latestDraft.threadContexts,
                       environmentContexts: latestDraft.environmentContexts,
+                      personMentionsFork: latestDraft.personMentionsFork ?? [], // fork-hook: colleague-collab/person-mentions
                     }
                   : {}),
                 prompt: transcribedText,
@@ -3141,10 +3160,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       });
       return false;
     }
+    if (props.queueSendFork) return props.queueSendFork(event); // fork-hook: colleague-collab/queue-send
     if (
       (activePendingProgress?.isLastQuestion && otherQuestionVoiceActive) ||
       submissionBlocked ||
-      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
+      !readSendPermittedFork(environmentId, activeThread) // fork-hook: colleague-collab/composer-request
     ) {
       event?.preventDefault();
       return false;
@@ -4959,6 +4979,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         reviewComments: composerReviewComments,
         threadContexts: composerThreadContexts,
         environmentContexts: composerEnvironmentContexts,
+        personMentionsFork: composerDraft.personMentionsFork ?? [], // fork-hook: colleague-collab/person-mentions
         selectedPromptEffort,
         selectedModelSelection,
         multipleModelSelections:
@@ -5297,6 +5318,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       skills={selectedProviderSkills}
                       contextRecords={composerContextRecords}
                       theme={resolvedTheme}
+                      environmentIdFork={environmentId} // fork-hook: colleague-collab/person-pictures
                     />
                   ) : showProviderUnavailable ? (
                     gt`Enable a provider in Settings`
@@ -5688,6 +5710,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       onCancelDownload={cancelSpeechModelDownload}
                       onStartRecording={startSetupRecording}
                     />
+                    {/* fork-hook: colleague-collab/send-menu */}
+                    <ComposerSendMenuFork
+                      menu={props.sendMenuFork}
+                      hidden={!canOperateThread || isEditingQueuedMessage || !!pendingPrimaryAction}
+                      disabled={
+                        !hasMessageToSend ||
+                        isSendBusy ||
+                        composerSendHeld ||
+                        voiceInputActive ||
+                        primaryActionSendDisabledReason !== null ||
+                        primaryActionEnvironmentUnavailable
+                      }
+                      targetKey={composerDraftTargetKey}
+                      submit={() => submitComposer()}
+                    />
+                    {/* fork-hook-end */}
                   </ComposerFooterPrimaryActions>
                 </div>
               </div>
