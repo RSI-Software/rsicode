@@ -137,7 +137,7 @@ export const resolveForkNightlyReleaseMetadata = (
   return {
     version,
     tag: `v${version}`,
-    name: `T3 Code hyprws Nightly ${version} (${shortSha})`,
+    name: `T3 Code rsi Nightly ${version} (${shortSha})`,
     shortSha,
     isPrerelease: true,
     makeLatest: false,
