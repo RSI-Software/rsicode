@@ -11,6 +11,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 import { commandText, type CommandResult } from "./fork-command.ts";
+import { driveRebase, rebaseConfig, rebaseInProgress, shellQuote } from "./fork-sync-todo.ts";
 import type { ForkDomain, ParsedForkCommit } from "./fork-trailers.ts";
 
 /**
@@ -109,23 +110,6 @@ export const resolveForkOwnedTree = (
   }
 };
 
-/**
- * Flags mirror the sync rebase's configuration (scripts/fork-sync.ts
- * rebaseConfig), which explains each, except rerere: a fold moves commits to
- * new positions, where a recorded postimage is stale, so rerere stays off even
- * when the checkout enables it.
- */
-const REBASE_FLAGS = [
-  "-c",
-  "core.commentChar=;",
-  "-c",
-  "diff.algorithm=histogram",
-  "-c",
-  "rerere.enabled=false",
-  "-c",
-  "maintenance.auto=false",
-];
-
 export interface FoldRebaseRequest {
   readonly base: string;
   readonly head: string;
@@ -165,8 +149,6 @@ interface KeptState {
 const planDigest = (text: string): string =>
   NodeCrypto.createHash("sha256").update(text).digest("hex").slice(0, 16);
 
-const shellQuote = (path: string): string => `'${path.replaceAll("'", `'\\''`)}'`;
-
 export const rebaseRemaining = (git: FoldGit, request: FoldRebaseRequest): FoldRebaseOutcome => {
   const stateDir = NodePath.join(
     git.text(["rev-parse", "--path-format=absolute", "--git-common-dir"]),
@@ -188,13 +170,6 @@ export const rebaseRemaining = (git: FoldGit, request: FoldRebaseRequest): FoldR
     }
     return result.stdout.trim();
   };
-  // The rebase-merge directory existing under the worktree's git dir is the
-  // in-progress probe, the same one the sync driver uses.
-  const rebaseMergePath = (): string =>
-    NodePath.join(
-      must(["rev-parse", "--path-format=absolute", "--git-path", "rebase-merge"], worktree),
-    );
-  const rebaseInProgress = (): boolean => NodeFS.existsSync(rebaseMergePath());
 
   let fresh = false;
   if (NodeFS.existsSync(worktree)) {
@@ -212,7 +187,7 @@ export const rebaseRemaining = (git: FoldGit, request: FoldRebaseRequest): FoldR
       throw new FoldRebaseError({
         message: `the kept worktree at ${worktree} was built for base ${kept.base}, head ${kept.head}, plan ${kept.plan}; rerun that exact apply command, or remove ${stateDir} to abandon it`,
       });
-    if (!rebaseInProgress())
+    if (!rebaseInProgress((args) => git.run(args, { cwd: worktree })))
       throw new FoldRebaseError({
         message: `the kept worktree at ${worktree} holds no rebase stop to resume; remove ${stateDir} to abandon it`,
       });
@@ -242,67 +217,50 @@ export const rebaseRemaining = (git: FoldGit, request: FoldRebaseRequest): FoldR
     throw new FoldRebaseError({ message: "a remaining fold member is not on the stack" });
   const upstream = must(["rev-parse", `${earliestCommit.sha}^`]);
 
-  const resume = () =>
-    git.run([...REBASE_FLAGS, "rebase", "--continue"], {
-      cwd: worktree,
-      env: { GIT_EDITOR: "true" },
-    });
-  // A commit a resolution leaves empty stays: the member guard owns every old commit.
-  let status = fresh
-    ? git.run(
-        [
-          ...REBASE_FLAGS,
-          "rebase",
-          "-i",
-          "--autosquash",
-          "--empty=keep",
-          "--onto",
-          request.onto,
-          upstream,
-        ],
-        {
-          cwd: worktree,
-          env: {
-            GIT_EDITOR: "true",
-            GIT_SEQUENCE_EDITOR: `cp ${shellQuote(NodePath.join(stateDir, "todo"))}`,
-          },
-        },
-      )
-    : resume();
   // Fork-owned conflicts resolve to the old head; only upstream-owned ones stop.
   // Pinned from the invoking checkout: inside the worktree `HEAD` is the rebase.
   const oldHead = must(["rev-parse", "--verify", `${request.head}^{commit}`]);
   const stagedMatches = (rev: string): boolean =>
     git.run(["diff", "--cached", "--quiet", rev, "--"], { cwd: worktree }).status === 0;
-  while (status.status !== 0 && rebaseInProgress()) {
-    const unmerged = must(["diff", "--name-only", "--diff-filter=U"], worktree)
-      .split("\n")
-      .filter((path) => path.length > 0);
-    // A fixup that undoes its fold's earlier members stops: `--empty=keep`
-    // covers picks, not an amend that empties the commit. The cancelled fold
-    // stays as one empty commit.
-    if (unmerged.length === 0 && !stagedMatches("HEAD") && stagedMatches("HEAD^")) {
-      must(
-        [...REBASE_FLAGS, "commit", "--amend", "--allow-empty", "--no-edit", "--no-verify"],
-        worktree,
-      );
-      status = resume();
-      continue;
-    }
-    const { forkOwned, upstream: owned } = partitionConflicts(git, request.stackBase, unmerged);
-    for (const path of forkOwned) {
-      must(
-        headEntry(git, oldHead, path) === undefined
-          ? ["rm", "-q", "--force", "--", path]
-          : ["checkout", oldHead, "--", path],
-        worktree,
-      );
-    }
-    if (forkOwned.length === 0 || owned.length > 0) break;
-    status = resume();
-  }
-  if (status.status !== 0) {
-    if (!rebaseInProgress())
+  const config = rebaseConfig(false);
+  const todo = NodePath.join(stateDir, "todo");
+  const outcome = driveRebase({
+    git: (args, env) => git.run(args, { cwd: worktree, ...(env === undefined ? {} : { env }) }),
+    config,
+    // A commit a resolution leaves empty stays: the member guard owns every old commit.
+    start: fresh
+      ? ["-i", "--autosquash", "--empty=keep", "--onto", request.onto, upstream]
+      : ["--continue"],
+    todo: { file: todo },
+    onStop: () => {
+      const unmerged = must(["diff", "--name-only", "--diff-filter=U"], worktree)
+        .split("\n")
+        .filter((path) => path.length > 0);
+      // A fixup that undoes its fold's earlier members stops: `--empty=keep`
+      // covers picks, not an amend that empties the commit. The cancelled fold
+      // stays as one empty commit.
+      if (unmerged.length === 0 && !stagedMatches("HEAD") && stagedMatches("HEAD^")) {
+        must(
+          [...config, "commit", "--amend", "--allow-empty", "--no-edit", "--no-verify"],
+          worktree,
+        );
+        return "continue";
+      }
+      const { forkOwned, upstream: owned } = partitionConflicts(git, request.stackBase, unmerged);
+      for (const path of forkOwned) {
+        must(
+          headEntry(git, oldHead, path) === undefined
+            ? ["rm", "-q", "--force", "--", path]
+            : ["checkout", oldHead, "--", path],
+          worktree,
+        );
+      }
+      return forkOwned.length === 0 || owned.length > 0 ? "stop" : "continue";
+    },
+  });
+  if (outcome.status !== "applied") {
+    const status = outcome.result;
+    if (outcome.status === "failed")
       throw new FoldRebaseError({
         message: `git rebase failed without a stop: ${status.stderr.trim() || status.stdout.trim() || "no output"}\nremove ${stateDir} to abandon the kept worktree`,
       });
