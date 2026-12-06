@@ -4,6 +4,9 @@ import * as NodeURL from "node:url";
 import { remoteCacheUrl } from "./infra/task-cache/src/remoteCache.ts";
 import { cachedTestInclude, cachedTestTasks } from "./scripts/lib/cached-tests.ts";
 import { cliTestFiles } from "./scripts/lib/cli-test-files.ts";
+import { FORK_LINT_OVERRIDES } from "./scripts/lib/lint-overrides.fork.ts"; // fork-hook: fork-meta/untranslated-copy-import
+import { forkStackLint } from "./scripts/lib/stack-lint.fork.ts"; // fork-hook: fork-meta/stack-lint-import
+import { FORK_TEST_EXCLUDE } from "./scripts/lib/test-exclude.fork.ts"; // fork-hook: distribution/test-exclude-import
 import legacyMockSoupAllowlist from "./oxlint-plugin-t3code/legacy-mock-soup-allowlist.json" with { type: "json" };
 
 const TEST_EXCLUDE = [
@@ -106,6 +109,14 @@ const RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS = {
   message:
     "Pick a glyph by meaning from PullRequestGlyph in apps/web/src/components/pullRequest/pullRequestIcons.tsx so every surface draws the same pull request the same way.",
 };
+const FORK_STACK_LINT = forkStackLint({
+  root: { paths: [...RESTRICTED_IMPORT_PATHS, RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS] },
+  web: {
+    paths: [...RESTRICTED_IMPORT_PATHS, RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS],
+    patterns: RESTRICTED_UI_VARIANT_PATTERNS,
+  },
+  pullRequestIcons: { paths: RESTRICTED_IMPORT_PATHS },
+}); // fork-hook: fork-meta/stack-lint-rules
 
 // Vite+ supports remote configuration before its published types include it.
 const cacheUrl = remoteCacheUrl(import.meta.dirname);
@@ -496,7 +507,9 @@ export default defineConfig({
       "eslint/no-restricted-imports": [
         "error",
         { paths: [...RESTRICTED_IMPORT_PATHS, RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS] },
+        FORK_STACK_LINT.options, // fork-hook: fork-meta/stack-lint-root
       ],
+      ...FORK_STACK_LINT.rules, // fork-hook: fork-meta/stack-lint-rules-spread
       ...EFFECT_RULES,
       "t3code/no-global-process-runtime": "error",
       "t3code/no-inline-schema-compile": "error",
@@ -667,6 +680,7 @@ export default defineConfig({
               paths: [...RESTRICTED_IMPORT_PATHS, RESTRICTED_PULL_REQUEST_GLYPH_IMPORTS],
               patterns: RESTRICTED_UI_VARIANT_PATTERNS,
             },
+            FORK_STACK_LINT.options, // fork-hook: fork-meta/stack-lint-web
           ],
         },
       },
@@ -708,6 +722,7 @@ export default defineConfig({
                 },
               ],
             },
+            FORK_STACK_LINT.forgeSharedOptions, // fork-hook: fork-meta/stack-lint-forge-shared
           ],
         },
       },
@@ -731,6 +746,7 @@ export default defineConfig({
                 },
               ],
             },
+            FORK_STACK_LINT.options, // fork-hook: fork-meta/stack-lint-forge-server
           ],
         },
       },
@@ -858,6 +874,8 @@ export default defineConfig({
         ],
         rules: { "t3code/no-untranslated-copy": "error" },
       },
+      ...FORK_LINT_OVERRIDES, // fork-hook: fork-meta/untranslated-copy-warn
+      ...FORK_STACK_LINT.overrides, // fork-hook: fork-meta/stack-lint-overrides
       {
         // React Compiler owns memoization; upstream rules do not ban redundant useMemo/useCallback.
         files: ["apps/web/src/**/*.{ts,tsx}"],
