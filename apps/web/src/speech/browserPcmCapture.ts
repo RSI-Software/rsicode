@@ -9,6 +9,7 @@ import {
 import * as Schema from "effect/Schema";
 import { requestMicrophone } from "./requestMicrophone";
 import workletUrl from "./pcmWorklet.ts?worker&url";
+import { VoiceRecorderDuckingFork } from "./ducking.fork"; // fork-hook: voice-input/ducking-import
 import { msg } from "gt-react";
 import {
   messageFromError,
@@ -53,6 +54,7 @@ export function createBrowserPcmCapture(
   let stopped:
     | { readonly resolve: () => void; readonly reject: (error: Error) => void }
     | undefined;
+  const duckingFork = new VoiceRecorderDuckingFork(); // fork-hook: voice-input/ducking-session
 
   const saveRecording = (recorded: Float32Array<ArrayBuffer>[]) => {
     if (!recorded.length) return;
@@ -60,6 +62,7 @@ export function createBrowserPcmCapture(
   };
 
   const cleanupCapture = () => {
+    void duckingFork.stop(); // fork-hook: voice-input/ducking-stop
     clearTimeout(muteTimeout);
     muteTimeout = undefined;
     checkingMute = false;
@@ -209,6 +212,7 @@ export function createBrowserPcmCapture(
     record: () => {
       // oxlint-disable-next-line unicorn/require-post-message-target-origin -- AudioWorklet MessagePorts do not accept a target origin
       worklet?.port.postMessage("start");
+      duckingFork.start(); // fork-hook: voice-input/ducking-start
       onRecord?.();
       recordingStarted?.();
       recordingStarted = undefined;
