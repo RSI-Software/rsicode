@@ -155,6 +155,7 @@ import {
   type SidebarRowLine,
   type SidebarRowToken,
 } from "./sidebarRowLayout";
+import { COMPACT_GROUP_ROW_LAYOUT_FORK, groupRowLayoutFork } from "./SidebarThreadRow.fork"; // fork-hook: thread-ordering/group-compact-layout-import
 import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
@@ -607,7 +608,15 @@ export function SortableThreadRow(
         ? asLaunchingThread(liveThread)
         : liveThread;
   // Keyed by variant so a card/slim switch remounts the row.
-  return <SidebarThreadRow key={rowProps.variant} {...rowProps} thread={thread} sortable={bag} />;
+  return (
+    <SidebarThreadRow
+      key={rowProps.variant}
+      {...rowProps}
+      layout={groupRowLayoutFork(rowProps, cardFork)} // fork-hook: thread-ordering/group-compact-layout
+      thread={cardFork}
+      sortable={bag}
+    />
+  ); // fork-hook: colleague-collab/sidebar-row-requests
 }
 export type SidebarSweepAction = "settle" | "unsettle" | "unsnooze";
 const dropVerbBadge: Record<SidebarDropVerb, ReactNode> = {
@@ -661,6 +670,11 @@ function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; className: 
 }
 
 type SidebarThreadRowProps = {
+  grouped?: boolean | undefined; // fork-hook: thread-ordering/group-member-prop
+  groupParent?: boolean | undefined; // fork-hook: thread-ordering/group-parent-prop
+  groupCompact?: boolean | undefined; // fork-hook: thread-ordering/group-compact-prop
+  sharedByFork?: SharedCardFork | undefined; // fork-hook: colleague-collab/shared-card-prop
+  sharingFork?: SharedCardFork | undefined; // fork-hook: colleague-collab/shared-card-prop
   thread: SidebarThreadSummary;
   // "folder" is a one-line row inside a boring sidebar project folder;
   // "folder-multiline" adds the card's top and bottom line items under it.
@@ -895,6 +909,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   const isUnread = hasUnseenCompletion({ ...thread, lastVisitedAt });
   const status = resolveThreadListRowStatus({ ...thread, lastVisitedAt });
+  const groupCompactFork = props.layout === COMPACT_GROUP_ROW_LAYOUT_FORK; // fork-hook: thread-ordering/group-compact-layout
   const lastVisitedDate = lastVisitedAt === undefined ? null : parseTimestampDate(lastVisitedAt);
   const wokeAtDate = props.wokeAt === null ? null : parseTimestampDate(props.wokeAt);
   const isWoke =
@@ -1991,6 +2006,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       // that have not rendered yet, so a hint off by a pixel lands it a pixel short per row above.
       className={cn(
         "list-none py-0.5 [content-visibility:auto]",
+        props.grouped && "ml-2 border-l border-sidebar-border/70 pl-1.5", // fork-hook: thread-ordering/group-member-rail
+        props.groupParent && "-mt-px rounded-lg rounded-tl-none bg-sidebar-row-hover/60", // fork-hook: thread-ordering/group-parent-surface
         sortable?.isDragging && "relative z-20",
       )}
       style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }}
