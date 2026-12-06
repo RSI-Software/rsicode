@@ -193,6 +193,37 @@ const RPC_AGGREGATES = {
   [WS_METHODS.issueTrackersList]: "issues",
   [WS_METHODS.issueTrackersConnect]: "issues",
   [WS_METHODS.issueTrackersBindProject]: "issues",
+  [WS_METHODS.threadGroupsSubscribeFork]: "orchestration", // fork-hook: thread-ordering/thread-groups-rpc-aggregate
+  [WS_METHODS.threadGroupsMutateFork]: "orchestration", // fork-hook: thread-ordering/thread-groups-rpc-aggregate
+  [WS_METHODS.collaboratorShareThreadFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.collaboratorThreadSharesFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.collaboratorSubscribeSharesFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.collaboratorUnshareThreadFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.collaboratorSetAccessFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.collaboratorSubscribeMentionsFork]: "orchestration", // fork-hook: colleague-collab/mentions-rpc-domain
+  [WS_METHODS.collaboratorReadMentionFork]: "orchestration", // fork-hook: colleague-collab/mentions-rpc-domain
+  [WS_METHODS.collaboratorSubscribeMessagesFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.collaboratorSubmitMessageFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.collaboratorResolveMessageFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.collaboratorSetJoinedFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.collaboratorSetTypingFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.collaboratorSubscribeTypingFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.collaboratorSubscribePresenceFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.colleagueInviteFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.colleagueInviteLinkFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.colleagueSaveFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.colleagueConnectFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.colleagueSubscribeFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.colleagueRemoveFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.colleagueMarkMineFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.colleagueMyMachinesFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.colleaguePairClientFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.colleagueShareThreadFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.colleagueSubscribeOutboxFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.colleagueQueueMessageFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.colleagueUnqueueMessageFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.colleagueClaimMessageFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.colleagueForkThreadFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate
   [WS_METHODS.sourceControlLookupRepository]: "source-control",
   [WS_METHODS.sourceControlCloneRepository]: "source-control",
   [WS_METHODS.sourceControlPublishRepository]: "source-control",

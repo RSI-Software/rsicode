@@ -105,6 +105,29 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
+import { openCollaboratorShareDialog } from "./collaborator/collaboratorShareDialogState.fork"; // fork-hook: colleague-collab/sidebar-dispatch-import
+import {
+  dispatchColleagueShareFork,
+  collaboratorShareOfferedFork,
+  loadColleagueShareTargetsFork,
+} from "./collaborator/colleagueShare.fork"; // fork-hook: colleague-collab/sidebar-colleague-menu-import
+import {
+  canForkColleagueThreadFork,
+  openColleagueForkDialogFork,
+} from "./collaborator/colleagueForkDialogState.fork"; // fork-hook: colleague-collab/sidebar-fork-menu-import
+import { canLeaveThreadFork } from "./collaborator/leaveThread.fork"; // fork-hook: colleague-collab/sidebar-leave-menu-import
+import { collaboratorRowControlsFork } from "./collaborator/collaboratorAccess.fork"; // fork-hook: colleague-collab/sidebar-row-controls-import
+import { useSharedCardPropsFork } from "./collaborator/SharedThreadCard.fork"; // fork-hook: colleague-collab/shared-card-import
+import { useMentionRouteFork } from "./collaborator/MentionAttention.fork"; // fork-hook: colleague-collab/mention-open-import
+import {
+  ColleagueInboxSwitchFork,
+  useColleagueInboxFork,
+  useInboxProjectKeysFork,
+  useInboxSearchScopeFork,
+  useInboxSidebarThreadsFork,
+} from "./collaborator/ColleagueInbox.fork"; // fork-hook: colleague-collab/inbox-import
+import { inboxEmptyFoldersFork } from "./collaborator/colleagueInboxState.fork"; // fork-hook: colleague-collab/inbox-empty-folders-import
+import { useInboxSettledShelfFork } from "./collaborator/ColleagueInbox.fork"; // fork-hook: colleague-collab/inbox-settled-import
 import { isElectron } from "../env";
 import {
   resolveShortcutCommand,
@@ -283,6 +306,7 @@ import {
   type SnoozePreset,
 } from "./Sidebar.snooze";
 import { ProjectFavicon } from "./ProjectFavicon";
+import { TeamProjectMarkFork } from "./collaborator/TeamProject.fork"; // fork-hook: colleague-collab/team-project-mark-import
 import { deriveProviderEntriesByEnvironment } from "../providerInstances";
 import { useStableCallback } from "../hooks/useStableCallback";
 import {
@@ -569,6 +593,10 @@ function useSidebarThreads(input: {
     }),
     expanded: settledShelfExpanded,
     visibleCount: settledVisibleCount,
+    ...useInboxSettledShelfFork({
+      environmentIds: [...serverConfigs.keys()],
+      scopedProjectKeys,
+    }), // fork-hook: colleague-collab/inbox-settled
   });
   const shelves = deriveThreadListShelves({
     workingThreads,
@@ -1007,6 +1035,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectIconFallbacksByKey,
     projectScopeItems: lookupProjectScopeItems,
   } = useSidebarLookups();
+  const sharedCardPropsFork = useSharedCardPropsFork(); // fork-hook: colleague-collab/shared-card
   const delegatedUnderParent = useDelegatedUnderParent();
   const threadGroups = threadGroupsFork.useThreadGroupStoreFork((store) => store.threadGroups); // fork-hook: thread-ordering/group-state
   const {
@@ -1124,6 +1153,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     reduceSidebarProjectScopeMenuState,
     { open: false, query: "" },
   );
+  const colleagueInboxFork = useColleagueInboxFork(); // fork-hook: colleague-collab/inbox
   const projectScopeFilter = useComboboxFilter();
   const allProjectSnapshotsReady = useAllEnvironmentProjectSnapshotsReady();
   const allProjectConfigsReady = useAtomValue(environmentProjects.projectConfigsReadyAtom);
@@ -1332,14 +1362,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           }),
         )
       : undefined;
-  const threadSearch = useThreadSearch(connectedEnvironmentIds, threadSearchQuery, {
-    ...(scopedProjectGroups.length === 0
-      ? {}
-      : { projectIdsByEnvironment: groupProjectIdsByEnvironment(scopedProjectRefs) }),
-    ...(searchEnvironmentLabels === undefined
-      ? {}
-      : { environmentLabels: searchEnvironmentLabels }),
-  });
+  const threadSearch = useThreadSearch(
+    connectedEnvironmentIds,
+    threadSearchQuery,
+    useInboxSearchScopeFork(colleagueInboxFork, listedThreads, {
+      ...(scopedProjectGroups.length === 0
+        ? {}
+        : { projectIdsByEnvironment: groupProjectIdsByEnvironment(scopedProjectRefs) }),
+      ...(searchEnvironmentLabels === undefined
+        ? {}
+        : { environmentLabels: searchEnvironmentLabels }),
+    }),
+  ); // fork-hook: colleague-collab/inbox-search
   const routeDraftIdForRows = routeTarget?.kind === "draft" ? routeTarget.draftId : null;
   const draftTerminalLabels = useDraftTerminalLabels();
 
@@ -1479,6 +1513,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     connectedEnvironmentIds,
     optimisticDrop,
     threads: listedThreads,
+    ...useInboxSidebarThreadsFork(colleagueInboxFork, listedThreads), // fork-hook: colleague-collab/sidebar-requests
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
@@ -1490,6 +1525,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       : null,
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
+    ...inboxEmptyFoldersFork(
+      colleagueInboxFork.view,
+      scopedProjectKeys,
+      scopedProjectGroups.length > 0,
+      colleagueInboxFork.teamProjectKeys,
+    ), // fork-hook: colleague-collab/inbox-empty-folders
+    threadGroups, // fork-hook: thread-ordering/group-working-input
   });
   const threadGroupKey = (thread: EnvironmentThreadShell) =>
     scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)); // fork-hook: thread-ordering/group-key
@@ -1691,6 +1733,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return mapping;
   })();
 
+  const mentionRouteFork = useMentionRouteFork(); // fork-hook: colleague-collab/mention-open
   const navigateToThread = (threadRef: ScopedThreadRef, state?: HistoryState) => {
     if (useThreadSelectionStore.getState().selectedThreadKeys.size > 0) {
       clearSelection();
@@ -1701,6 +1744,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return router.navigate({
       to: "/$environmentId/$threadId",
       params: buildThreadRouteParams(threadRef),
+      ...mentionRouteFork(threadRef), // fork-hook: colleague-collab/mention-open
       ...(state ? { state } : {}),
     });
   };
@@ -2279,6 +2323,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       !Object.entries(store.draftThreadsByThreadKey).some(
         ([draftKey, session]) =>
           session.promotedTo == null &&
+          colleagueInboxFork.listsDraft(session) && // fork-hook: colleague-collab/inbox-drafts-count
           (scopedProjectKeys === null ||
             scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)) &&
           (draftTerminalLabel(session, draftTerminalLabels) !== null ||
@@ -3379,6 +3424,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "continue-elsewhere":
             openThreadHandoffDialog(threadRef);
             return;
+          case "share-collaborator": // fork-hook: colleague-collab/sidebar-dispatch
+            return openCollaboratorShareDialog(threadRef); // fork-hook: colleague-collab/sidebar-dispatch
+          case "fork-to-my-machine": // fork-hook: colleague-collab/sidebar-fork-menu-dispatch
+            return openColleagueForkDialogFork(threadRef); // fork-hook: colleague-collab/sidebar-fork-menu-dispatch
           case "regenerate-title": {
             if (isRegeneratingTitle) return;
             const toast = titleRegenerationToast([
@@ -3604,6 +3653,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   return (
     <SidebarFolderDrop>
       <SidebarChromeHeader isElectron={isElectron} />
+      {/* fork-hook: colleague-collab/inbox-switch */}
+      <ColleagueInboxSwitchFork inbox={colleagueInboxFork} />
+      {/* fork-hook-end */}
       <SidebarContent
         ref={sidebarContentRef}
         className="min-h-full"
@@ -3801,6 +3853,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               )}
                             </ProjectScopeRowIcon>
                             <span className="min-w-0 truncate text-sm">{item.label}</span>
+                            {/* fork-hook: colleague-collab/team-project-mark */}
+                            <TeamProjectMarkFork project={project} />
+                            {/* fork-hook-end */}
                             {project && showProjectEnvironments ? (
                               <ProjectEnvironmentBadge
                                 group={project}
@@ -4128,6 +4183,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           environmentMachine={
                             environmentMachineById.get(thread.environmentId) ?? "server"
                           }
+                          {...sharedCardPropsFork(
+                            thread,
+                            projectByKey.get(`${thread.environmentId}:${thread.projectId}`),
+                          )} /* fork-hook: colleague-collab/shared-card */
                           project={
                             projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null
                           }

@@ -1,0 +1,215 @@
+// Fork-only (colleague-collab): the sidebar's inbox switch, and the threads its view lists. Every
+// view is the normal sidebar list; a colleague's threads opened from theirs only ask the host.
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { ThreadSearchScope } from "@t3tools/client-runtime/state/thread-search";
+import { resolveOlderSettledScopes } from "@t3tools/client-runtime/state/thread-list";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { useGT } from "gt-react";
+import { ArrowLeftRightIcon, InboxIcon, LayersIcon } from "lucide-react";
+
+import { useProjects } from "~/state/entities";
+import {
+  Select,
+  SelectGroup,
+  SelectGroupLabel,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "../ui/select";
+import { Separator } from "../ui/separator";
+import {
+  allSettledScopesFork,
+  browsedMachinesAtomFork,
+  colleagueInboxAtom,
+  inboxProjectKeysFork,
+  type InboxThreadFork,
+  type InboxViewFork,
+  inboxListsDraftFork,
+  inboxListsThreadFork,
+  inboxSearchScopeFork,
+  sharedInboxAvailableFork,
+  teamProjectKeysFork,
+} from "./colleagueInboxState.fork";
+import type { CollaboratorRequestShellFork } from "./collaboratorRequests.logic.fork";
+import { colleaguePeopleAtomFork } from "~/state/colleagues.fork";
+import { useMentionedFamiliesFork } from "./MentionAttention.fork";
+import { sharedWithAtomFork } from "./colleagueShare.fork";
+import {
+  useThreadFamiliesFork,
+  useThreadsWithCollaboratorRequestsFork,
+} from "./useCollaboratorRequests.fork";
+import { PersonAvatarFork } from "./PersonAvatar.fork";
+
+/** Each colleague once and the view the sidebar shows; a removed colleague's, or an unavailable Shared, falls back to mine. */
+export function useColleagueInboxFork() {
+  const colleagues = useAtomValue(colleaguePeopleAtomFork);
+  const browsed = useAtomValue(browsedMachinesAtomFork);
+  const sharedOutCount = useAtomValue(sharedWithAtomFork).size;
+  const projects = useProjects();
+  const sharedAvailable = sharedInboxAvailableFork(colleagues.length, sharedOutCount, projects);
+  const stored = useAtomValue(colleagueInboxAtom);
+  const browsing = colleagues.find((person) => browsed.has(person.key)) ?? null;
+  const view: InboxViewFork =
+    browsing?.key ??
+    ((stored === "shared" || stored === "all") && sharedAvailable ? stored : "mine");
+  const teamProjectKeys = teamProjectKeysFork(projects);
+  const listsDraft = inboxListsDraftFork(view, teamProjectKeys);
+  return { colleagues, browsing, browsed, view, sharedAvailable, teamProjectKeys, listsDraft };
+}
+
+type ColleagueInboxFork = ReturnType<typeof useColleagueInboxFork>;
+
+interface InboxSidebarThreadFork extends InboxThreadFork {
+  readonly id: ThreadId;
+}
+
+const NOT_SHARED: ReadonlyMap<string, unknown> = new Map();
+const NO_MACHINES: ReadonlySet<EnvironmentId> = new Set();
+
+/**
+ * The sidebar list's `threads` with their waiting requests, and which of them the inbox view lists.
+ * The list keeps every thread, so the Working shelf sees rows the view hides. Shared reads each
+ * thread I shared by id, so shells that leave older settled threads out still list it.
+ */
+export function useInboxSidebarThreadsFork<
+  T extends InboxSidebarThreadFork & CollaboratorRequestShellFork,
+>(
+  { view, teamProjectKeys }: Pick<ColleagueInboxFork, "view" | "teamProjectKeys">,
+  threads: readonly T[],
+): { readonly threads?: readonly T[]; readonly inboxListsFork?: (thread: T) => boolean } {
+  useMentionedFamiliesFork(threads);
+  const listed = useThreadsWithCollaboratorRequestsFork(threads);
+  const sharedWith = useAtomValue(sharedWithAtomFork);
+  useThreadFamiliesFork(view === "shared" || view === "all" ? sharedWith : NOT_SHARED, threads);
+  const lists = useInboxListsFork({ view, teamProjectKeys });
+  return {
+    ...(listed !== threads && { threads: listed }),
+    ...(lists !== undefined && { inboxListsFork: lists }),
+  };
+}
+
+const useInboxListsFork = <T extends InboxSidebarThreadFork>({
+  view,
+  teamProjectKeys,
+}: Pick<ColleagueInboxFork, "view" | "teamProjectKeys">) => {
+  const sharedWith = useAtomValue(sharedWithAtomFork);
+  return inboxListsThreadFork(
+    view,
+    (thread: T) => sharedWith.has(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))),
+    teamProjectKeys,
+  );
+};
+
+/** The sidebar search's scope, narrowed in All to what All lists. */
+export function useInboxSearchScopeFork<T extends InboxSidebarThreadFork>(
+  inbox: Pick<ColleagueInboxFork, "view" | "teamProjectKeys">,
+  threads: readonly T[],
+  scope: ThreadSearchScope,
+): ThreadSearchScope {
+  const lists = useInboxListsFork<T>(inbox);
+  const projects = useProjects();
+  const listed = inbox.view === "all" && lists ? threads.filter(lists) : [];
+  return inboxSearchScopeFork(scope, inbox.view, projects, listed);
+}
+
+/** The sidebar's project scope as the inbox view narrows it, so drafts and Settled follow it. */
+export const useInboxProjectKeysFork = (
+  inbox: { readonly browsing: unknown; readonly browsed: ReadonlySet<EnvironmentId> },
+  scopedProjectKeys: ReadonlySet<string> | null,
+) =>
+  inboxProjectKeysFork(
+    inbox.browsing === null ? NO_MACHINES : inbox.browsed,
+    scopedProjectKeys,
+    useProjects(),
+  );
+
+/**
+ * The Settled shelf's scopes: none in Shared, Team projects in All, so it pages and counts no
+ * settled history the view would hide. Shared threads arrive whole: mine read by id, a colleague's
+ * in untrimmed snapshots.
+ */
+export const useInboxSettledShelfFork = (
+  scope: Parameters<typeof resolveOlderSettledScopes>[0],
+) => {
+  const { view } = useColleagueInboxFork();
+  const projects = useProjects();
+  if (view === "shared") return { scopes: [] };
+  return view === "all"
+    ? { scopes: allSettledScopesFork(resolveOlderSettledScopes(scope), projects) }
+    : {};
+};
+
+/** My drafts are never shared: Shared lists none, All only those in a team project. */
+export const useInboxListsDraftFork = () => useColleagueInboxFork().listsDraft;
+
+function InboxViewIconFork(props: {
+  readonly view: string;
+  readonly name: string;
+  readonly githubLogin: string | undefined;
+}) {
+  if (props.view === "mine") return <InboxIcon aria-hidden />;
+  if (props.view === "shared") return <ArrowLeftRightIcon aria-hidden />;
+  if (props.view === "all") return <LayersIcon aria-hidden />;
+  return <PersonAvatarFork name={props.name} githubLogin={props.githubLogin} />;
+}
+
+export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueInboxFork }) {
+  const gt = useGT();
+  const browse = useAtomSet(colleagueInboxAtom);
+  if (!inbox.sharedAvailable) return null;
+  const items: Record<string, string> = {
+    mine: gt`My inbox`,
+    shared: gt`Shared`,
+    all: gt`All`,
+    ...Object.fromEntries(inbox.colleagues.map((person) => [person.key, person.name])),
+  };
+  const label = (value: string) => (
+    <span className="flex min-w-0 items-center gap-2">
+      <InboxViewIconFork
+        view={value}
+        name={items[value] ?? ""}
+        githubLogin={inbox.colleagues.find((person) => person.key === value)?.githubLogin}
+      />
+      <span className="truncate">{items[value]}</span>
+    </span>
+  );
+  const option = (value: string) => (
+    <SelectItem key={value} value={value}>
+      {label(value)}
+    </SelectItem>
+  );
+  return (
+    <div className="px-(--sidebar-content-inset) pt-(--sidebar-content-inset)">
+      <Select
+        value={inbox.view}
+        items={items}
+        onValueChange={(value: string | null) => browse((value ?? "mine") as InboxViewFork)}
+      >
+        <SelectTrigger
+          size="sm"
+          variant="ghost"
+          aria-label={gt`Switch inbox`}
+          className="w-full justify-start"
+        >
+          <SelectValue>{(value: string) => label(value)}</SelectValue>
+        </SelectTrigger>
+        <SelectPopup alignItemWithTrigger={false}>
+          {option("mine")}
+          {option("shared")}
+          {option("all")}
+          {inbox.colleagues.length > 0 ? (
+            <>
+              <Separator className="my-1" />
+              <SelectGroup>
+                <SelectGroupLabel>{gt`Colleagues`}</SelectGroupLabel>
+                {inbox.colleagues.map((person) => option(person.key))}
+              </SelectGroup>
+            </>
+          ) : null}
+        </SelectPopup>
+      </Select>
+    </div>
+  );
+}
