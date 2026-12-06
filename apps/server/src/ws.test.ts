@@ -179,6 +179,7 @@ import {
   subscribeOrchestrationV2Thread,
   WS_RPC_SERVER_OPTIONS,
 } from "./ws.ts";
+import { layerUnusedWsRpcServicesFork } from "./wsRpcHandlers.fork-test-harness.ts"; // fork-hook: upstream-fixes/ws-rpc-test-services-import
 
 it("sameProvidersIgnoringCheckedAt ignores volatile check stamps but catches real and legacy snapshot changes", () => {
   const base: ServerProvider = {

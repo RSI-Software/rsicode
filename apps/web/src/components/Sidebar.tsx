@@ -109,6 +109,29 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
+import { openCollaboratorShareDialog } from "./collaborator/collaboratorShareDialogState.fork"; // fork-hook: colleague-collab/sidebar-dispatch-import
+import {
+  dispatchColleagueShareFork,
+  collaboratorShareOfferedFork,
+  loadColleagueShareTargetsFork,
+} from "./collaborator/colleagueShare.fork"; // fork-hook: colleague-collab/sidebar-colleague-menu-import
+import {
+  canForkColleagueThreadFork,
+  openColleagueForkDialogFork,
+} from "./collaborator/colleagueForkDialogState.fork"; // fork-hook: colleague-collab/sidebar-fork-menu-import
+import { canLeaveThreadFork } from "./collaborator/leaveThread.fork"; // fork-hook: colleague-collab/sidebar-leave-menu-import
+import { collaboratorRowControlsFork } from "./collaborator/collaboratorAccess.fork"; // fork-hook: colleague-collab/sidebar-row-controls-import
+import { useSharedCardPropsFork } from "./collaborator/SharedThreadCard.fork"; // fork-hook: colleague-collab/shared-card-import
+import { useMentionRouteFork } from "./collaborator/MentionAttention.fork"; // fork-hook: colleague-collab/mention-open-import
+import {
+  ColleagueInboxSwitchFork,
+  useColleagueInboxFork,
+  useInboxProjectKeysFork,
+  useInboxSearchScopeFork,
+  useInboxSidebarThreadsFork,
+} from "./collaborator/ColleagueInbox.fork"; // fork-hook: colleague-collab/inbox-import
+import { inboxEmptyFoldersFork } from "./collaborator/colleagueInboxState.fork"; // fork-hook: colleague-collab/inbox-empty-folders-import
+import { useInboxSettledShelfFork } from "./collaborator/ColleagueInbox.fork"; // fork-hook: colleague-collab/inbox-settled-import
 import { isElectron } from "../env";
 import {
   resolveShortcutCommand,
@@ -286,6 +309,7 @@ import { SidebarPointerSensor } from "./Sidebar.pointer";
 import { createSidebarListMotion } from "./Sidebar.motion";
 import { createSidebarShiftGuard } from "./Sidebar.shiftGuard";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "./Sidebar.snooze";
+import { TeamProjectMarkFork } from "./collaborator/TeamProject.fork"; // fork-hook: colleague-collab/team-project-mark-import
 import { deriveProviderEntriesByEnvironment } from "../providerInstances";
 import { useStableCallback } from "../hooks/useStableCallback";
 import {
@@ -686,6 +710,10 @@ function useSidebarThreads(input: {
     }),
     expanded: settledShelfExpanded,
     visibleCount: settledVisibleCount,
+    ...useInboxSettledShelfFork({
+      environmentIds: [...serverConfigs.keys()],
+      scopedProjectKeys,
+    }), // fork-hook: colleague-collab/inbox-settled
   });
   const shelves = deriveThreadListShelves({
     workingThreads,
@@ -1106,11 +1134,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectDisplayNameByKey,
     projectIconFallbacksByKey,
   } = useSidebarLookups(excludedEnvironmentIds);
+  const sharedCardPropsFork = useSharedCardPropsFork(); // fork-hook: colleague-collab/shared-card
   const delegatedUnderParent = useDelegatedUnderParent();
   const savedThreadGroupsFork = threadGroupsFork.useThreadGroupStoreFork(
     (store) => store.threadGroups,
   ); // fork-hook: thread-ordering/group-state
-  const threadGroups = threadGroupsFork.visibleLegacyThreadGroupsFork(
+  const legacyThreadGroups = threadGroupsFork.visibleLegacyThreadGroupsFork(
     savedThreadGroupsFork,
     serverConfigs,
   ); // fork-hook: thread-ordering/group-mode
@@ -1233,6 +1262,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const projectGroupsRef = useRef(projectGroups);
   const persistedProjectScopeKeys = useUiStateStore((store) => store.sidebarProjectScopeKeys);
   const setPersistedProjectScopeKeys = useUiStateStore((store) => store.setSidebarProjectScopeKeys);
+  const colleagueInboxFork = useColleagueInboxFork(); // fork-hook: colleague-collab/inbox
   const allProjectSnapshotsReady = useAllEnvironmentProjectSnapshotsReady();
   const allProjectConfigsReady = useAtomValue(environmentProjects.projectConfigsReadyAtom);
   // Hold dropped rows until server placement is confirmed; block another pickup from replacing the hold.
@@ -1464,6 +1494,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
+  const inboxScopeFork = useInboxProjectKeysFork(colleagueInboxFork, scopedProjectKeys); // fork-hook: colleague-collab/inbox-project-keys
   const searchEnvironmentLabels =
     environmentLabelById.size > 1
       ? Object.fromEntries(
@@ -1480,6 +1511,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ...(searchEnvironmentLabels === undefined
       ? {}
       : { environmentLabels: searchEnvironmentLabels }),
+    ...useInboxSearchScopeFork(colleagueInboxFork, listedThreads, scopedProjectGroups.length > 0), // fork-hook: colleague-collab/inbox-search
   });
   const routeDraftIdForRows = routeTarget?.kind === "draft" ? routeTarget.draftId : null;
   const draftTerminalLabels = useDraftTerminalLabels();
@@ -1618,12 +1650,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   } = useSidebarThreads({
     projectScopeKey,
     scopedProjectKeys,
+    ...inboxScopeFork, // fork-hook: colleague-collab/inbox-project-keys-pass
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
     renamingRow:
       renamingThreadKey === null ? null : { key: renamingThreadKey, section: renamingSection },
     threads: listedThreads,
+    ...useInboxSidebarThreadsFork(colleagueInboxFork, listedThreads), // fork-hook: colleague-collab/sidebar-requests
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
@@ -1635,16 +1669,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       : null,
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
+    ...inboxEmptyFoldersFork(
+      colleagueInboxFork.view,
+      inboxScopeFork.scopedProjectKeys ?? null,
+      scopedProjectGroups.length > 0,
+      colleagueInboxFork.teamProjectKeys,
+    ), // fork-hook: colleague-collab/inbox-empty-folders
+    threadGroups: legacyThreadGroups, // fork-hook: thread-ordering/group-working-input
   });
   const threadGroupKey = (thread: EnvironmentThreadShell) =>
     scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)); // fork-hook: thread-ordering/group-key
   const shelvedParentKeysFork = new Set([...pinnedThreads, ...snoozedThreads].map(threadGroupKey)); // fork-hook: thread-ordering/group-section-owners
-  const inboxGroupsFork = threadGroups.filter(
+  const inboxGroupsFork = legacyThreadGroups.filter(
     (group) => !shelvedParentKeysFork.has(group.parentThreadId),
   ); // fork-hook: thread-ordering/group-section-owners
   const snoozeOwnersFork = inheritedSidebarSnoozeOwnersFork(
     snoozedThreads,
-    threadGroups,
+    legacyThreadGroups,
     (thread) => effectiveSnoozed(thread, { now: snoozeNow }),
   ); // fork-hook: thread-ordering/group-snooze-owners
   const activeThreadGroups = sidebarThreadGroupLayoutFork(
@@ -1653,14 +1694,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threadGroupKey,
   ); // fork-hook: thread-ordering/group-layout
   const pinnedThreadGroups = sidebarThreadGroupLayoutFork(
-    anchorSidebarGroupsFork(pinnedThreads, threadGroups, threadGroupKey),
-    threadGroups,
+    anchorSidebarGroupsFork(pinnedThreads, legacyThreadGroups, threadGroupKey),
+    legacyThreadGroups,
     threadGroupKey,
     true,
   ); // fork-hook: thread-ordering/group-pinned-layout
   const snoozedThreadGroupsFork = sidebarThreadGroupLayoutFork(
-    anchorSidebarGroupsFork(visibleSnoozedThreads, threadGroups, threadGroupKey),
-    threadGroups,
+    anchorSidebarGroupsFork(visibleSnoozedThreads, legacyThreadGroups, threadGroupKey),
+    legacyThreadGroups,
     threadGroupKey,
     true,
   ); // fork-hook: thread-ordering/group-snoozed-layout
@@ -1888,6 +1929,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return mapping;
   })();
 
+  const mentionRouteFork = useMentionRouteFork(); // fork-hook: colleague-collab/mention-open
   const navigateToThread = (threadRef: ScopedThreadRef, state?: HistoryState) => {
     if (useThreadSelectionStore.getState().selectedThreadKeys.size > 0) {
       clearSelection();
@@ -1898,6 +1940,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return router.navigate({
       to: "/$environmentId/$threadId",
       params: buildThreadRouteParams(threadRef),
+      ...mentionRouteFork(threadRef), // fork-hook: colleague-collab/mention-open
       ...(state ? { state } : {}),
     });
   };
@@ -2731,6 +2774,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ([draftKey, session]) =>
           session.promotedTo == null &&
           !excludedEnvironmentIds.has(session.environmentId) &&
+          colleagueInboxFork.listsDraft(session) && // fork-hook: colleague-collab/inbox-drafts-count
           (scopedProjectKeys === null ||
             scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)) &&
           (draftTerminalLabel(session, draftTerminalLabels) !== null ||
@@ -3221,7 +3265,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     snoozingThreadKeysRef.current.add(threadKey);
     const coSnoozingKeys = groupSnoozeCarryKeysFork(
       threadKey,
-      threadGroups,
+      legacyThreadGroups,
       threadByKeyRef.current,
       opts.coSnoozingKeys,
     ); // fork-hook: thread-ordering/group-snooze-navigation
@@ -3753,7 +3797,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           (activeThreadKeys.includes(threadKey) || activeGroupByThreadKey.has(threadKey)) &&
           threadGroupsFork.canGroupThreadsFork([threadKey]) &&
           canOperateThreads([thread])
-            ? threadGroupsFork.environmentThreadGroupsFork(threadGroups, thread.environmentId)
+            ? threadGroupsFork.environmentThreadGroupsFork(legacyThreadGroups, thread.environmentId)
             : []; // fork-hook: thread-ordering/group-menu-state
         const currentGroup = legacyGroupsFork.find((group) => group.threadIds.includes(threadKey)); // fork-hook: thread-ordering/group-menu-state
         const membershipItems = buildThreadGroupMembershipContextMenuItems({
@@ -3924,6 +3968,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "continue-elsewhere":
             openThreadHandoffDialog(threadRef);
             return;
+          case "share-collaborator": // fork-hook: colleague-collab/sidebar-dispatch
+            return openCollaboratorShareDialog(threadRef); // fork-hook: colleague-collab/sidebar-dispatch
+          case "fork-to-my-machine": // fork-hook: colleague-collab/sidebar-fork-menu-dispatch
+            return openColleagueForkDialogFork(threadRef); // fork-hook: colleague-collab/sidebar-fork-menu-dispatch
           case "regenerate-title": {
             if (isRegeneratingTitle) return;
             const toast = titleRegenerationToast(
@@ -4157,6 +4205,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   return (
     <SidebarFolderDrop>
       <SidebarChromeHeader isElectron={isElectron} />
+      {/* fork-hook: colleague-collab/inbox-switch */}
+      <ColleagueInboxSwitchFork inbox={colleagueInboxFork} />
+      {/* fork-hook-end */}
       <SidebarContent
         ref={sidebarContentRef}
         className={cn(
@@ -4553,6 +4604,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           environmentMachine={
                             environmentMachineById.get(thread.environmentId) ?? "server"
                           }
+                          {...sharedCardPropsFork(
+                            thread,
+                            projectByKey.get(`${thread.environmentId}:${thread.projectId}`),
+                          )} /* fork-hook: colleague-collab/shared-card */
                           project={
                             projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null
                           }
