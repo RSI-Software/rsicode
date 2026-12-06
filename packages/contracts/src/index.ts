@@ -84,3 +84,10 @@ export * from "./agentFeedback.ts";
 export * from "./secretReference.ts";
 export * from "./settingsSecretValue.ts";
 export * from "./clientRpcPermissions.ts";
+export * from "./textGeneration.fork.ts"; // fork-hook: thread-ordering/title-budget-export
+export * from "./threadGroups.fork.ts"; // fork-hook: thread-ordering/thread-groups-export
+export * from "./collaborator.fork.ts"; // fork-hook: colleague-collab/contracts-export
+export * from "./colleagueThreads.fork.ts"; // fork-hook: colleague-collab/colleague-threads-export
+export { teamProjectChangeFork } from "./teamProject.fork.ts"; // fork-hook: colleague-collab/team-project-export
+export * from "./speechRemoteModel.fork.ts"; // fork-hook: voice-input/contracts-export
+export * from "./voiceDucking.fork.ts"; // fork-hook: voice-input/ducking-contracts

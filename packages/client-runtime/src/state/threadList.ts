@@ -191,6 +191,7 @@ export interface PartitionThreadListInput<T extends PartitionableThread> {
   readonly sortActiveBySend?: boolean | undefined;
   readonly isWorking?: ((thread: T) => boolean) | undefined;
   readonly inboxReturnAt?: ((thread: T) => number | undefined) | undefined;
+  readonly includeThreadFork?: ((thread: T) => boolean) | undefined; // fork-hook: colleague-collab/include-thread-input
   readonly sortSettled?: ((threads: readonly T[]) => readonly T[]) | undefined;
   readonly adjustSectionsFork?: (sections: {
     active: T[];
@@ -235,6 +236,7 @@ export function partitionThreadList<T extends PartitionableThread>(
   const settled: T[] = [];
 
   for (const thread of visibleThreads) {
+    if (input.includeThreadFork?.(thread) === false) continue; // fork-hook: colleague-collab/include-thread
     const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
     const overridden = input.overrideThread?.(thread, key) ?? null;
     if (overridden !== null) {

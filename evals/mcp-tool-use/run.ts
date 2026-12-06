@@ -80,6 +80,12 @@ import {
 import { ThemeToolkit } from "../../apps/server/src/mcp/toolkits/theme/tools.ts";
 import { ThreadToolkit } from "../../apps/server/src/mcp/toolkits/thread/tools.ts";
 import { WorktreeToolkit } from "../../apps/server/src/mcp/toolkits/worktree/tools.ts";
+import { ColleagueToolkitFork } from "../../apps/server/src/mcp/toolkits/colleague/tools.fork.ts"; // fork-hook: colleague-collab/eval-colleague-toolkit-import
+import {
+  colleagueSendCaseFork,
+  SharedThreadFork,
+  sharedThreadSampleFork,
+} from "./sharedThread.fork.ts"; // fork-hook: colleague-collab/eval-shared-thread-import
 import {
   CLAUDE_PROVIDER,
   makeClaudeQueryOptions,
@@ -387,6 +393,7 @@ export const McpToolUseCase = Schema.Struct({
   }),
   /** Empty to resume a top-level thread without side-chat context after its last tool result. */
   prompt: Schema.String,
+  sharedThreadFork: Schema.optional(SharedThreadFork), // fork-hook: colleague-collab/eval-shared-thread
   /** Records for the context chips `prompt` links, projected as T3 sends them. */
   promptContext: Schema.optional(Schema.Struct({ records: Schema.Array(ComposerContextRecord) })),
   expect: McpToolUseExpect,
@@ -514,6 +521,7 @@ const t3SourceTools: ReadonlyArray<Tool.Any> = [
   DeviceToolkit,
   HtmlToolkit,
   MessageToolkit,
+  ColleagueToolkitFork, // fork-hook: colleague-collab/eval-colleague-toolkit
 ].flatMap((toolkit): ReadonlyArray<Tool.Any> => Object.values(toolkit.tools));
 // McpHttpServer decodes arguments with each tool's JSON codec, which drops undeclared keys.
 const t3InputDecoders = new Map(
@@ -1037,6 +1045,7 @@ type Sample = {
 const SHELL_TOOLS = new Set(["Bash", "Read", "Edit", "Write", "WebFetch"]);
 
 export const makeSample = (testCase: McpToolUseCase, base: Base): Sample => {
+  testCase = colleagueSendCaseFork(testCase); // fork-hook: colleague-collab/eval-colleague-send-status
   const prior = testCase.setup.priorTurns ?? [];
   const priorCalls = prior.flatMap((turn) => turn.toolCalls ?? []);
   const repo = testCase.setup.world?.repo ?? "acme/app";
@@ -1198,6 +1207,7 @@ const loadTools = (tools: Array<ApiTool>, id: string, found: ReadonlyArray<ApiTo
 
 /** Messages for a case: reminders, context, prior turns with real tool blocks, then the prompt. */
 export const buildMessages = (sample: Sample) => {
+  sample = sharedThreadSampleFork(sample); // fork-hook: colleague-collab/eval-shared-thread-prompt
   const { testCase, base, tools } = sample;
   const messages: Array<ApiMessage> = [];
   const push = (role: ApiMessage["role"], ...blocks: ReadonlyArray<Block>) => {

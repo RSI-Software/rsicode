@@ -40,6 +40,7 @@ import {
   linkTroubleRank,
 } from "./environmentsMap.logic";
 import { peerLinkStatusText, useForgetPeerLink } from "./LinkedEnvironmentsSettings";
+import { MyMachineToggleFork } from "./MyMachineToggle.fork"; // fork-hook: colleague-collab/my-machine-import
 import { savedBackendStatus } from "./SavedEnvironmentRows";
 
 type GT = ReturnType<typeof useGT>;
@@ -937,6 +938,9 @@ function LinkDetails({
           </>
         ) : null}
       </dl>
+      {/* fork-hook: colleague-collab/my-machine */}
+      <MyMachineToggleFork environmentId={edge.sourceEnvironmentId} link={link} />
+      {/* fork-hook-end */}
     </div>
   );
 }

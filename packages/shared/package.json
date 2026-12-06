@@ -15,6 +15,10 @@
       "types": "./src/markdownFileIcon.ts",
       "import": "./src/markdownFileIcon.ts"
     },
+    "./personMentions.fork": {
+      "types": "./src/personMentions.fork.ts",
+      "import": "./src/personMentions.fork.ts"
+    },
     "./png": {
       "types": "./src/png.ts",
       "import": "./src/png.ts"

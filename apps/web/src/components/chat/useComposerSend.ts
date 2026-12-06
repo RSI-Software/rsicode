@@ -122,6 +122,10 @@ import {
   referencedThreadContexts,
 } from "./composerSend.logic";
 import { useMultipleModelSend } from "./useMultipleModelSend";
+import { worktrunkBootstrapFork, worktrunkDispatchFork } from "./useComposerSend.fork"; // fork-hook: worktrunk-hooks/send-bootstrap-import
+import { forceReplyMessageFork, takeForceReplyFork } from "../collaborator/sendMenu.fork"; // fork-hook: colleague-collab/send-force-import
+import { readSendPermittedFork } from "../collaborator/collaboratorAccess.fork"; // fork-hook: colleague-collab/send-inbox-import
+import { shareMentionedColleaguesFork } from "../collaborator/colleagueShare.fork"; // fork-hook: colleague-collab/mention-share-import
 import type { SideChatMessage } from "./useSideChat";
 import { type ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
 import {
@@ -403,9 +407,11 @@ export function useComposerSend(input: ComposerSendInput) {
   const handleNewThread = useNewThreadHandler();
   const navigate = useNavigate();
   const clientSettingsHydrated = useClientSettingsHydrated();
-  const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
-    reportFailure: false,
-  });
+  const startThreadTurn = useOrchestrationCommand(
+    threadEnvironment.startTurn,
+    { reportFailure: false },
+    (id) => readSendPermittedFork(id, activeThread),
+  ); // fork-hook: colleague-collab/send-inbox
   const uploadThreadFeedback = useOrchestrationCommand(threadEnvironment.uploadFeedback, {
     reportFailure: false,
   });
@@ -458,6 +464,7 @@ export function useComposerSend(input: ComposerSendInput) {
     },
   ) => {
     e?.preventDefault();
+    const forceReplyFork = takeForceReplyFork(composerTargetKey(composerDraftTarget)); // fork-hook: colleague-collab/send-force-take
     // What the user pressed send on; uploads below can take a while, and a redirect must not
     // decline approvals for a draft that changed meanwhile.
     let promptAtSend = detachedOverride ? detachedOverride.prompt : promptRef.current;
@@ -515,7 +522,7 @@ export function useComposerSend(input: ComposerSendInput) {
       );
     };
     if (
-      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
+      !readSendPermittedFork(environmentId, activeThread) || // fork-hook: colleague-collab/send-inbox
       !activeThread ||
       // Saving a queued edit is fine; steering or restarting with it starts a turn.
       (input.workspaceMissing &&
@@ -600,6 +607,7 @@ export function useComposerSend(input: ComposerSendInput) {
           reviewComments: draftAfterHold.reviewComments,
           threadContexts: draftAfterHold.threadContexts,
           environmentContexts: draftAfterHold.environmentContexts,
+          personMentionsFork: draftAfterHold.personMentionsFork ?? [], // fork-hook: colleague-collab/person-mentions
         };
       }
     }
@@ -823,6 +831,7 @@ export function useComposerSend(input: ComposerSendInput) {
       reviewComments: composerReviewComments,
       threadContexts: composerThreadContexts,
       environmentContexts: composerEnvironmentContexts,
+      personMentionsFork, // fork-hook: colleague-collab/person-mentions
       selectedProvider: ctxSelectedProvider,
       selectedModel: ctxSelectedModel,
       selectedProviderModels: ctxSelectedProviderModels,
@@ -861,6 +870,17 @@ export function useComposerSend(input: ComposerSendInput) {
         );
         return;
       }
+      if (
+        !(await shareMentionedColleaguesFork(
+          scopeThreadRef(environmentId, activeThread.id),
+          promptForSend,
+          personMentionsFork ?? [],
+          sendInFlightRef,
+          composerDraftTarget,
+        ))
+      ) {
+        return;
+      } // fork-hook: colleague-collab/mention-share-queued
       // Edit mode repurposes the composer: sending saves the queued message
       // in place instead of dispatching a new turn.
       await queuedRunEdit.saveEdit(
@@ -874,6 +894,7 @@ export function useComposerSend(input: ComposerSendInput) {
           previewAnnotations: composerPreviewAnnotations,
           threadContexts: composerThreadContexts,
           environmentContexts: composerEnvironmentContexts,
+          personMentionsFork: personMentionsFork ?? [], // fork-hook: colleague-collab/person-mentions
           replyTo,
         },
         setThreadError,
@@ -1017,6 +1038,7 @@ export function useComposerSend(input: ComposerSendInput) {
       reviewComments: composerReviewComments,
       threadContexts: composerThreadContexts,
       environmentContexts: composerEnvironmentContexts,
+      personMentionsFork: personMentionsFork ?? [], // fork-hook: colleague-collab/person-mentions
       replyTo,
     });
     const {
@@ -1148,6 +1170,8 @@ export function useComposerSend(input: ComposerSendInput) {
         previewAnnotations: composerPreviewAnnotationsSnapshot,
         threadContexts: composerThreadContextsSnapshot,
         environmentContexts: composerEnvironmentContextsSnapshot,
+        personMentionsFork: sendSnapshot.personMentionsFork, // fork-hook: colleague-collab/person-mentions
+        messageText: messageTextForSend, // fork-hook: colleague-collab/person-mentions
         replyTo,
         attachments: composerAttachmentsSnapshot.map((attachment, index) => ({
           attachment,
@@ -1251,7 +1275,7 @@ export function useComposerSend(input: ComposerSendInput) {
       return;
     }
     if (
-      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
+      !readSendPermittedFork(environmentId, activeThread) || // fork-hook: colleague-collab/send-inbox
       attachmentCapabilitiesBeforeDispatch.fileBlockReason !== null
     ) {
       sendInFlightRef.current = false;
@@ -1301,6 +1325,20 @@ export function useComposerSend(input: ComposerSendInput) {
         return;
       }
     }
+    if (
+      approvalFeedbackTarget === undefined &&
+      !(await shareMentionedColleaguesFork(
+        scopeThreadRef(environmentId, threadIdForSend),
+        messageTextForSend,
+        sendSnapshot.personMentionsFork,
+        sendInFlightRef,
+        composerDraftTarget,
+      ))
+    ) {
+      sendInFlightRef.current = false;
+      setDockedDraftHeroThreadKey((key) => (key === activeThreadKey ? null : key));
+      return;
+    } // fork-hook: colleague-collab/mention-share
     // A message sent while approvals are pending redirects the agent. They are declined only
     // here, after everything above has accepted the send, so local commands and rejected
     // drafts leave them alone. After navigating away during an upload, the shown approvals
@@ -1660,6 +1698,11 @@ export function useComposerSend(input: ComposerSendInput) {
                 boundAttachmentIds(turnAttachmentsResult.value, composerAttachmentsSnapshot),
               ),
             }),
+            ...forceReplyMessageFork(forceReplyFork, () =>
+              buildOutgoingMessageContext(
+                boundAttachmentIds(turnAttachmentsResult.value, composerAttachmentsSnapshot),
+              ),
+            ), // fork-hook: colleague-collab/send-force-context
           },
           modelSelection: ctxSelectedModelSelection,
           titleSeed: title,
