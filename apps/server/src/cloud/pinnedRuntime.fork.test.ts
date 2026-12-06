@@ -7,17 +7,10 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import * as Path from "effect/Path";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { forkSupersedes } from "../../../../scripts/lib/fork-supersedes.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { ensurePinnedRuntimeInstalled } from "./pinnedRuntime.ts";
 
 it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled (fork)", (it) => {
-  forkSupersedes({
-    upstream:
-      "apps/server/src/cloud/pinnedRuntime.test.ts > downloads draft preview release assets via the GitHub API when authenticated",
-    reason: "the fork downloads authenticated release assets from its own GitHub repository",
-    commit: "c9416eced6",
-  });
   it.effect("downloads draft preview release assets via the GitHub API when authenticated", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

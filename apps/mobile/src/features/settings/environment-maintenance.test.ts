@@ -61,5 +61,4 @@ describe("environment release checks", () => {
         .map((tag) => `<entry><id>tag:github.com,2008:Repository/1/${tag}</id></entry>`)
         .join("")}</feed>`,
     );
-
 });

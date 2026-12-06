@@ -65,12 +65,6 @@ describe("environment release checks", () => {
     expect(await findEnvironmentUpdate("1.0.0-preview.20260925.1", signal)).toBeNull();
   });
 
-  forkSupersedes({
-    upstream:
-      "apps/mobile/src/features/settings/environment-maintenance.test.ts > finds a published preview beyond the ten-entry feed and first API page",
-    reason: "the fork checks its own releases, not upstream's",
-    commit: "c6fd4ad1e4",
-  });
   it("finds a published preview beyond the ten-entry feed and first API page", async () => {
     const nightlies = Array.from({ length: 10 }, (_, i) => `v1.0.0-nightly.20260930.${i}`);
     vi.stubGlobal(
