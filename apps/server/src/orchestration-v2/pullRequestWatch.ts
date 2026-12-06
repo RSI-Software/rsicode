@@ -460,6 +460,7 @@ function changeLines(
       ];
   }
 }
+export { changeLines }; // fork-hook: pr-watch-step/change-lines-export
 
 const SUMMARY: Record<PullRequestWatchChange["kind"], string> = {
   "checks-failed": "checks failed",
