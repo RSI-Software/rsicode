@@ -1,9 +1,13 @@
 // Fork-only (colleague-collab): Settings → Sharing & access lists the colleagues saved on the
-// chosen server, once each, with what they read (team projects and threads shared with them),
-// and invites one by a colleague-only link. Removing one ends their access on both servers;
-// their devices stay listed under Authorized clients until then.
+// chosen server, with what they read, their machines (not in Environments), and a colleague-only
+// invite link. Removing a colleague ends their access on both servers; their devices stay listed
+// under Authorized clients until then.
 import { useAtomValue } from "@effect/atom-react";
-import { connectionErrorText, connectionStatusText } from "@t3tools/client-runtime/connection";
+import {
+  connectionErrorText,
+  connectionStatusText,
+  hasSavedBearerRoute,
+} from "@t3tools/client-runtime/connection";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   createEnvironmentRpcCommand,
@@ -23,10 +27,12 @@ import {
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { useGT, useMessages } from "gt-react";
-import { CheckIcon, CopyIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, EllipsisIcon } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { requestConfirmDialog } from "~/confirmDialog";
+import { environmentCatalog } from "~/connection/catalog";
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { useRelativeTimeState } from "~/hooks/useRelativeTimeState";
@@ -35,7 +41,7 @@ import { authEnvironment } from "~/state/auth";
 import { useEnvironment } from "~/state/environments";
 import { useProjects, useQuietThreadShell, useServerConfigs } from "~/state/entities";
 import { orchestrationEnvironment } from "~/state/orchestration";
-import { useEnvironmentPresentation } from "~/state/presentation";
+import { environmentPresentations, useEnvironmentPresentation } from "~/state/presentation";
 import { useEnvironmentQuery } from "~/state/query";
 import {
   readPreparedConnection,
@@ -49,6 +55,8 @@ import { SettingsRow, SettingsSection } from "../settings/settingsLayout";
 import { useSearchableSetting } from "../settings/settingsSearch";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
 import { GitHubAccountRowFork } from "./GitHubAccountRow.fork";
@@ -60,8 +68,12 @@ import {
   colleagueHomeAtomFork,
   colleagueKeepersAtomFork,
   colleagueSaversAtomFork,
+  myColleagueListsAtomFork,
   colleaguesAtom,
   colleaguesServedFork,
+  removeColleagueMachineFork,
+  removedColleagueMachinesAtomFork,
+  setColleagueMachineRemovedFork,
 } from "~/state/colleagues.fork";
 import { offersColleagueHomeFork } from "./colleagueHome.logic.fork";
 import {
@@ -275,6 +287,11 @@ function useNotAttachedReason(environmentId: EnvironmentId): MachineLink | null 
   };
 }
 
+type Presentation = NonNullable<ReturnType<typeof useEnvironmentPresentation>["presentation"]>;
+
+const isOnline = (presentation: Presentation) =>
+  presentation.entry.enabled && presentation.connection.phase === "connected";
+
 /** This app to one machine of theirs: its catalog connection once attached, else why it is not. */
 function useMachineLink(
   environmentId: EnvironmentId,
@@ -296,38 +313,154 @@ function useMachineLink(
   }
   const { connection } = environment;
   return {
-    online: environment.entry.enabled && connection.phase === "connected",
+    online: isOnline(environment),
     tooltip:
       connection.phase === "unsupported"
         ? (connectionErrorText(connection, m) ?? connectionStatusText(connection, m))
         : environment.entry.enabled
           ? connectionStatusText(connection, m)
-          : gt`Off in Environments`,
+          : gt`Switched off`,
   };
 }
 
-function MachineStatus(props: {
+/** Points Environments at Colleagues while it hides colleague machines. */
+export function ColleagueMachinesLinkFork() {
+  const gt = useGT();
+  const lists = useAtomValue(myColleagueListsAtomFork).filter((list) => list.colleagues.length > 0);
+  const presentations = useAtomValue(environmentPresentations.presentationsAtom);
+  // Online first, then switched on and supported, then any: Colleagues opens on a list that loads.
+  const rank = (server: EnvironmentId) => {
+    const presentation = presentations.get(server);
+    if (presentation === undefined) return 1;
+    if (isOnline(presentation)) return 0;
+    return presentation.entry.enabled && presentation.connection.phase !== "unsupported" ? 1 : 2;
+  };
+  const keeper = lists.toSorted((a, b) => rank(a.server) - rank(b.server))[0]?.server;
+  if (keeper === undefined) return null;
+  return (
+    <p className={`${ITEM_ROW_CLASSNAME} text-xs text-muted-foreground`}>
+      {gt`Colleagues' machines live under their person.`}{" "}
+      <Link
+        to="/settings/access"
+        search={{ machine: keeper }}
+        hash="colleagues"
+        className="text-foreground underline"
+      >
+        {gt`Open Colleagues`}
+      </Link>
+    </p>
+  );
+}
+
+/** One machine of theirs: how this app reaches it, switched off, or removed from this device. */
+function ColleagueMachineRow(props: {
   readonly machine: ColleagueMachineFork;
+  readonly name: string;
   readonly notAttached: MachineLink | null;
+  readonly reachable: boolean;
 }) {
   const gt = useGT();
+  const { machine } = props;
   // The catalog's own label: `useEnvironment` swaps in the colleague's name for every machine.
-  const { presentation } = useEnvironmentPresentation(props.machine.environmentId);
-  const link = useMachineLink(props.machine.environmentId, presentation, props.notAttached);
-  const label = presentation?.entry.target.label ?? hostOf(props.machine.url);
+  const presentation = useEnvironmentPresentation(machine.environmentId).presentation;
+  const link = useMachineLink(machine.environmentId, presentation, props.notAttached);
+  const label = presentation?.entry.target.label ?? hostOf(machine.url);
+  const removed = useAtomValue(removedColleagueMachinesAtomFork).has(machine.environmentId);
+  const setEnabled = useAtomCommand(environmentCatalog.setEnabled);
+  const removeEnvironment = useAtomCommand(removeColleagueMachineFork);
+  const remove = async () => {
+    const confirmed = await requestConfirmDialog(
+      gt`Remove ${{ machine: label }} from this device?\nThis forgets its pairing and cached threads here; ${{ name: props.name }} stays a colleague. Switch it off instead to keep it saved.`,
+      { variant: "destructive" },
+    );
+    if (confirmed !== true) return;
+    // Marked first: the colleague sync then never pairs it again, and drops one still pairing.
+    setColleagueMachineRemovedFork(machine.environmentId, true);
+    if (presentation === null) return;
+    const result = await removeEnvironment(machine.environmentId);
+    if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+    setColleagueMachineRemovedFork(machine.environmentId, false);
+    toastManager.add({
+      type: "error",
+      title: gt`Could not remove ${{ machine: label }}`,
+      description: collaboratorErrorTextFork(squashAtomCommandFailure(result)) ?? undefined,
+    });
+  };
+  const toggle = async (checked: boolean) => {
+    const result = await setEnabled({ environmentId: machine.environmentId, enabled: checked });
+    if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+    toastManager.add({
+      type: "error",
+      title: checked ? gt`Could not switch on ${{ label }}` : gt`Could not switch off ${{ label }}`,
+      description: collaboratorErrorTextFork(squashAtomCommandFailure(result)) ?? undefined,
+    });
+  };
+  // As the saved row: a rejected client shows off, and stays off without a bearer route to retry.
+  const unsupported = presentation?.connection.phase === "unsupported";
+  const blocked = unsupported && !hasSavedBearerRoute(presentation.entry);
+  const enabled = presentation?.entry.enabled === true && !unsupported;
+  const online = !removed && props.reachable && link.online;
   return (
     <li className="contents">
       <span className="inline-flex min-w-0 items-center gap-1.5">
-        <ConnectionStatusDot
-          tooltipText={link.tooltip}
-          dotClassName={link.online ? "bg-success" : "bg-muted-foreground/30"}
-        />
+        {props.reachable || removed ? (
+          <ConnectionStatusDot
+            {...(removed ? {} : { tooltipText: link.tooltip })}
+            dotClassName={online ? "bg-success" : "bg-muted-foreground/30"}
+          />
+        ) : null}
         <span className="min-w-0 wrap-anywhere">{label}</span>
       </span>
-      <span className={link.online ? "text-foreground" : undefined}>
-        {link.online
-          ? gt({ context: "colleague machine reachable" })`Online`
-          : gt({ context: "colleague machine unreachable" })`Offline`}
+      <span className={online ? "text-foreground" : undefined}>
+        {removed
+          ? gt`Removed from this device`
+          : !props.reachable
+            ? null
+            : online
+              ? gt({ context: "colleague machine reachable" })`Online`
+              : gt({ context: "colleague machine unreachable" })`Offline`}
+      </span>
+      <span className="flex min-h-7 items-center justify-end gap-2">
+        {removed ? (
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => setColleagueMachineRemovedFork(machine.environmentId, false)}
+          >
+            {gt({ context: "pairs a removed colleague machine with this device again" })`Add back`}
+          </Button>
+        ) : (
+          <>
+            {presentation === null ? null : (
+              <Switch
+                size="sm"
+                checked={enabled}
+                disabled={blocked}
+                aria-label={enabled ? gt`Switch off ${{ label }}` : gt`Switch on ${{ label }}`}
+                onCheckedChange={(checked) => void toggle(checked)}
+              />
+            )}
+            <Menu>
+              <MenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost-muted"
+                    size="icon-xs"
+                    aria-label={gt`More actions for ${{ label }}`}
+                  />
+                }
+              >
+                <EllipsisIcon className="size-3.5" />
+              </MenuTrigger>
+              <MenuPopup align="end">
+                <MenuItem variant="destructive" onClick={() => void remove()}>
+                  {gt`Remove from this device…`}
+                </MenuItem>
+              </MenuPopup>
+            </Menu>
+          </>
+        )}
       </span>
     </li>
   );
@@ -434,20 +567,20 @@ function ColleagueRow(props: {
               />
             ) : null}
           </h3>
-          {props.reachable ? (
-            <ul
-              aria-label={gt`${{ name: colleague.name }}'s machines`}
-              className="grid w-fit grid-cols-[auto_auto] gap-x-4 gap-y-0.5 text-xs text-muted-foreground"
-            >
-              {person.machines.map((machine) => (
-                <MachineStatus
-                  key={machine.environmentId}
-                  machine={machine}
-                  notAttached={props.notAttached}
-                />
-              ))}
-            </ul>
-          ) : null}
+          <ul
+            aria-label={gt`${{ name: colleague.name }}'s machines`}
+            className="grid w-fit grid-cols-[auto_auto_auto] items-center gap-x-4 text-xs text-muted-foreground"
+          >
+            {person.machines.map((machine) => (
+              <ColleagueMachineRow
+                key={machine.environmentId}
+                machine={machine}
+                name={person.name}
+                notAttached={props.notAttached}
+                reachable={props.reachable}
+              />
+            ))}
+          </ul>
           <div className="text-xs text-muted-foreground">
             {colleague.threadIds.length === 0 && props.teamProjects.length === 0 ? (
               <p>{gt`Nothing shared with them`}</p>
