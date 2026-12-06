@@ -60,6 +60,14 @@ import { isModelPickerOpen, subscribeToModelPickerVisibility } from "../modelPic
 import { shortcutModifierStore } from "../shortcutModifierState";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
+import type { SidebarThreadGroup } from "../state/threadGroups"; // fork-hook: thread-ordering/group-type-import
+import { normalizeGroupedSidebarThreadDropFork } from "./Sidebar.groupSections.fork"; // fork-hook: thread-ordering/group-drop-import
+import { pushSidebarWorkingShelfFork } from "./Sidebar.workingShelf.fork"; // fork-hook: thread-ordering/working-shelf-rows-import
+import {
+  insertSidebarThreadGroupMarkersFork,
+  type SidebarThreadGroupMarker,
+  type SidebarThreadGroupSpan,
+} from "./SidebarThreadGroup.markers"; // fork-hook: thread-ordering/group-span-markers-import
 
 export function shouldNavigateAfterThreadPark(input: {
   readonly threadKey: string;
@@ -214,6 +222,7 @@ export type SidebarListMarker =
   | "pinned-divider"
   | "working-header"
   | "snoozed-header"
+  | SidebarThreadGroupMarker // fork-hook: thread-ordering/group-span-marker-type
   | "settled-header";
 
 export function sidebarMarkerId(marker: SidebarListMarker): string {
@@ -228,6 +237,35 @@ export function sidebarListItemId(item: SidebarListItem): string {
   return item.kind === "thread" ? item.key : sidebarMarkerId(item.marker);
 }
 
+export function buildSidebarListItems(input: {
+  readonly hasNoThreads: boolean;
+  readonly pinnedKeys: readonly string[];
+  readonly activeKeys: readonly string[];
+  readonly workingKeys?: readonly string[] | undefined; // fork-hook: thread-ordering/working-shelf-input
+  readonly hasSnoozedThreads: boolean;
+  readonly snoozedVisibleKeys: readonly string[];
+  readonly settledKeys: readonly string[];
+  readonly activeGroups?: readonly SidebarThreadGroupSpan[]; // fork-hook: thread-ordering/group-span-input
+}): readonly SidebarListItem[] {
+  if (input.hasNoThreads) return [];
+  const items: SidebarListItem[] = [{ kind: "marker", marker: "pinned-header" }];
+  for (const key of input.pinnedKeys) items.push({ kind: "thread", key, section: "pinned" });
+  items.push({ kind: "marker", marker: "pinned-divider" });
+  items.push({ kind: "marker", marker: "active-placeholder" });
+  for (const key of input.activeKeys) items.push({ kind: "thread", key, section: "active" });
+  pushSidebarWorkingShelfFork(items, input.workingKeys); // fork-hook: thread-ordering/working-shelf-rows
+  if (input.hasSnoozedThreads) {
+    items.push({ kind: "marker", marker: "snoozed-header" });
+    for (const key of input.snoozedVisibleKeys)
+      items.push({ kind: "thread", key, section: "snoozed" });
+  }
+  items.push({ kind: "marker", marker: "settled-header" });
+  items.push({ kind: "marker", marker: "settled-placeholder" });
+  for (const key of input.settledKeys) items.push({ kind: "thread", key, section: "settled" });
+  insertSidebarThreadGroupMarkersFork(items, input.activeGroups); // fork-hook: thread-ordering/group-span-markers
+  return items;
+}
+
 function sectionAtSidebarSlot(items: readonly SidebarListItem[], index: number): SidebarSection {
   let section: SidebarSection = "pinned";
   for (let i = 0; i < index && i < items.length; i += 1) {
@@ -240,6 +278,8 @@ function sectionAtSidebarSlot(items: readonly SidebarListItem[], index: number):
   }
   return section;
 }
+
+export { sectionAtSidebarSlot as sectionAtSidebarSlotFork }; // fork-hook: thread-ordering/group-slot-section
 
 type SidebarDropTarget = {
   readonly section: "pinned" | "active" | "settled";
@@ -377,7 +417,9 @@ export function planSidebarThreadDrop(input: {
   readonly activeKeysById: ReadonlyMap<string, string | null | undefined>;
   readonly activeReorderableKeys?: ReadonlySet<string>;
   readonly activeTimeOrdered?: boolean;
+  readonly keepInheritedPin?: boolean; // fork-hook: thread-ordering/group-drop-input
 }): SidebarThreadDropPlan {
+  input = normalizeGroupedSidebarThreadDropFork(input); // fork-hook: thread-ordering/group-drop-input
   const {
     activeKey,
     activeSection,
@@ -492,6 +534,45 @@ export function planSidebarThreadDrop(input: {
     }
   }
 }
+
+export type SidebarThreadGroupLayoutItem<T> =
+  | { readonly kind: "thread"; readonly thread: T }
+  | {
+      readonly kind: "group";
+      readonly group: SidebarThreadGroup;
+      /** Visible members in list order, the group's parent first. */
+      readonly threads: readonly T[];
+      /** The parent is among the visible members; a filtered-out one leads nothing. */
+      readonly hasParent: boolean;
+    }; // fork-hook: thread-ordering/group-layout-item
+
+export function buildSidebarThreadGroupLayout<T>(input: {
+  readonly threads: readonly T[];
+  readonly groups: readonly SidebarThreadGroup[];
+  readonly getId: (thread: T) => string;
+}): SidebarThreadGroupLayoutItem<T>[] {
+  const groupByThreadId = new Map<
+    string,
+    { readonly group: SidebarThreadGroup; readonly threads: T[]; readonly hasParent: boolean }
+  >();
+  for (const group of input.groups) {
+    const threads = input.threads.filter((thread) => group.threadIds.includes(input.getId(thread)));
+    if (threads.length < 2) continue;
+    const parentIndex = threads.findIndex((thread) => input.getId(thread) === group.parentThreadId);
+    if (parentIndex > 0) threads.unshift(...threads.splice(parentIndex, 1));
+    const entry = { group, threads, hasParent: parentIndex >= 0 };
+    for (const thread of threads) groupByThreadId.set(input.getId(thread), entry);
+  }
+
+  const emittedGroups = new Set<string>();
+  return input.threads.flatMap((thread): SidebarThreadGroupLayoutItem<T>[] => {
+    const entry = groupByThreadId.get(input.getId(thread));
+    if (!entry) return [{ kind: "thread", thread }];
+    if (emittedGroups.has(entry.group.id)) return [];
+    emittedGroups.add(entry.group.id);
+    return [{ kind: "group", ...entry }];
+  });
+} // fork-hook: thread-ordering/group-layout
 
 export function applySidebarThreadDrop<
   T extends Pick<
@@ -608,6 +689,76 @@ export function buildBulkUnpinContextMenuItem(input: {
   if (input.pinnedCount === 0) return null;
   return { id: "unpin", label: m(msg`Unpin (${{ count: input.pinnedCount }})`) };
 }
+
+export type SidebarThreadGroupContextMenuId =
+  | "create-thread-group"
+  | "move-to-group"
+  | `move-to-group:${string}`
+  | "move-out-of-group"
+  | "set-group-parent"; // fork-hook: thread-ordering/group-menu-id
+
+export function isSidebarThreadGroupContextMenuId(
+  id: string,
+): id is SidebarThreadGroupContextMenuId {
+  return (
+    id === "create-thread-group" ||
+    id === "move-to-group" ||
+    id === "move-out-of-group" ||
+    id === "set-group-parent" ||
+    id.startsWith("move-to-group:")
+  );
+} // fork-hook: upstream-fixes/split-session-permissions
+
+export function buildCreateThreadGroupContextMenuItem(input: {
+  readonly count: number;
+  readonly eligible: boolean;
+}): ContextMenuItem<SidebarThreadGroupContextMenuId> | null {
+  if (!input.eligible || input.count < 2) return null;
+  return {
+    id: "create-thread-group",
+    label: `Create group (${input.count})`,
+    icon: "folder-tree",
+  };
+}
+
+export function buildThreadGroupMembershipContextMenuItems(input: {
+  readonly groups: readonly Pick<SidebarThreadGroup, "id" | "title">[];
+  readonly currentGroupId: string | null;
+  readonly isGroupParent: boolean;
+}): readonly ContextMenuItem<SidebarThreadGroupContextMenuId>[] {
+  const availableGroups = input.groups.filter((group) => group.id !== input.currentGroupId);
+  return [
+    ...(availableGroups.length > 0
+      ? [
+          {
+            id: "move-to-group" as const,
+            label: "Move to group",
+            icon: "folder-tree",
+            separatorBefore: true,
+            children: availableGroups.map((group) => ({
+              id: `move-to-group:${group.id}` as const,
+              label: group.title,
+              icon: "folder",
+            })),
+          },
+        ]
+      : []),
+    ...(input.currentGroupId === null
+      ? []
+      : [
+          {
+            id: "move-out-of-group" as const,
+            label: "Remove from group",
+            icon: "folder",
+            separatorBefore: availableGroups.length === 0,
+          },
+          // A parent steps down by promoting another member.
+          ...(input.isGroupParent
+            ? []
+            : [{ id: "set-group-parent" as const, label: "Set as group parent" }]),
+        ]),
+  ];
+} // fork-hook: thread-ordering/group-menu-items
 
 export interface ThreadStatusPill {
   /** A `msg()` string; render it through `useMessages()`. */
