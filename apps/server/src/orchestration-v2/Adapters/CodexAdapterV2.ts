@@ -140,6 +140,10 @@ import {
   resolveCodexHomeLayout,
 } from "../../provider/Drivers/CodexHomeLayout.ts";
 import {
+  codexAgentAdditionalContext,
+  resolveCodexTurnAgent,
+} from "../../provider/CodexAgentOptions.fork.ts"; // fork-hook: custom-agents/codex-turn-agent-import
+import {
   boundProviderEventForLogging,
   shouldPersistProviderEvent,
 } from "../../provider/EventNdjsonLogger.ts";
@@ -964,6 +968,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
     readonly cyberAccess?: { readonly defaultProgram: string | undefined } | undefined;
     /** The user's `model_reasoning_summary` from the Codex config, when set. */
     readonly configuredReasoningSummary?: CodexSchema.V2TurnStartParams__ReasoningSummary;
+    readonly agentInstructions?: string | undefined; // fork-hook: custom-agents/codex-turn-agent-instructions-input
   }) {
     const runtimeModeDefaults = codexRuntimeModeTurnDefaults(input.runtimePolicy.runtimeMode);
     const approvalPolicy =
@@ -1038,6 +1043,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
       threadId: input.nativeThreadId,
       input: input.codexInput,
       ...(additionalContext ? { additionalContext } : {}),
+      ...codexAgentAdditionalContext(additionalContext, input.agentInstructions), // fork-hook: custom-agents/codex-turn-agent-context
       cwd: input.runtimePolicy.cwd,
       model: input.modelSelection.model,
       // Catalogues can default summaries to "none", and turn/start overrides the user's config,
@@ -8473,13 +8479,20 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 }),
               }).pipe(withAppServerDeadline("thread/resume"));
             }
+            const codexAgent = yield* resolveCodexTurnAgent({
+              modelSelection: turnInput.modelSelection,
+              settings: resolvedRuntime?.config ?? adapterOptions.settings,
+              environment: resolvedRuntime?.environment ?? adapterOptions.environment,
+              cwd: turnInput.runtimePolicy.cwd,
+              fileSystem,
+            }); // fork-hook: custom-agents/codex-turn-agent
             const turnStartParams = yield* buildCodexTurnStartParams({
               cyberAccess: codexCyberAccess(models, turnInput.modelSelection.model),
               models,
               nativeThreadId: threadId,
               codexInput,
               runtimePolicy: turnInput.runtimePolicy,
-              modelSelection: turnInput.modelSelection,
+              modelSelection: codexAgent.modelSelection, // fork-hook: custom-agents/codex-turn-agent-model
               hasT3Mcp: mcpSession !== undefined,
               agentFeedback: turnInput.agentFeedback ?? "off",
               browserToolsAvailable: mcpSession?.browserToolsAvailable ?? true,
@@ -8487,6 +8500,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               subscriptionSharing: adapterOptions.resolveRuntime !== undefined,
               ...(turnInput.appContext === undefined ? {} : { appContext: turnInput.appContext }),
               ...(configuredReasoningSummary === undefined ? {} : { configuredReasoningSummary }),
+              agentInstructions: codexAgent.agentInstructions, // fork-hook: custom-agents/codex-turn-agent-instructions
             });
             const pendingTurn = { turnInput, hasPrompt: codexInput.length > 0, startSent: false };
             yield* Ref.update(pendingRootTurns, (current) => {
