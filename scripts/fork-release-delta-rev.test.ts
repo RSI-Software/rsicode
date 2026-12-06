@@ -40,15 +40,15 @@ it("computes the release range from the merge base and stable patch IDs", () => 
   };
 
   assert.equal(
-    resolveStackRangeHash(runner, "main", "hyprws"),
+    resolveStackRangeHash(runner, "main", "rsi"),
     "sha256:5aa79872074472c4e083eda6da6837b89afe1575efd540c548c6cc5130ebbfbb",
   );
   assert.deepStrictEqual(calls.slice(0, 3), [
-    { command: "git", args: ["merge-base", "main", "hyprws"] },
-    { command: "git", args: ["rev-list", "--merges", `${"a".repeat(40)}..hyprws`] },
+    { command: "git", args: ["merge-base", "main", "rsi"] },
+    { command: "git", args: ["rev-list", "--merges", `${"a".repeat(40)}..rsi`] },
     {
       command: "git",
-      args: ["rev-list", "--reverse", "--no-merges", `${"a".repeat(40)}..hyprws`],
+      args: ["rev-list", "--reverse", "--no-merges", `${"a".repeat(40)}..rsi`],
     },
   ]);
 });
