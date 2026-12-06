@@ -213,6 +213,7 @@ A partial marker's issue **names the commits left**; the next `vp run fork:sync 
 ### Trial run
 
 A trial **replays a past tag** through a checkout of the tooling under test, to compare sync tooling.
+Seed it from an `rsi`-era trunk: the land run reads `rsi-ci.yml`, which older trunks lack.
 
 ```bash
 git push --force origin <old trunk>:refs/heads/trial/<name>/rsi

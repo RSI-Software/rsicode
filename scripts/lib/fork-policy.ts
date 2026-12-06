@@ -4,8 +4,6 @@ import { FORK_RELEASE_LABEL } from "@t3tools/shared/forkVersion";
 export const FORK_REPOSITORY = "RSI-Software/t3code-rsi";
 export const UPSTREAM_REPOSITORY = "pingdotgg/t3code";
 export const TRUNK_BRANCH = "rsi";
-export const TRUNK_REF = `refs/heads/${TRUNK_BRANCH}`;
-export const ORIGIN_TRUNK_REF = `refs/remotes/origin/${TRUNK_BRANCH}`;
 /** Where `fork:sync` pushes a rebased tip for rsi CI before the trunk moves. */
 export const SYNC_CANDIDATE_BRANCH = "sync/candidate";
 /** Where a resolved sync's conflict resolutions wait, as data, for the next `fork:sync`. */
