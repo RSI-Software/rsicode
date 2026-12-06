@@ -67,12 +67,12 @@ it("a new batch keeps a live batch's homes and the mobile fixture's", async () =
   const mobileHome = NodePath.join(root, "home-mobile");
   await NodeFSP.mkdir(mobileHome, { recursive: true });
   await NodeFSP.writeFile(NodePath.join(mobileHome, "kept"), "");
-  const first = await startServersFork("http://127.0.0.1:5733", ["Alice"]);
+  const first = await startServersFork("http://127.0.0.1:5733", [{ name: "Alice" }]);
   const aliceHome = first.servers[0]!.home;
   try {
     await NodeFSP.writeFile(NodePath.join(aliceHome, "kept"), "");
     fixture.serversStart = false;
-    await expect(startServersFork("http://127.0.0.1:5733", ["Mobile"])).rejects.toThrow(
+    await expect(startServersFork("http://127.0.0.1:5733", [{ name: "Mobile" }])).rejects.toThrow(
       "exited with code 1",
     );
     await expect(NodeFSP.access(NodePath.join(aliceHome, "kept"))).resolves.toBeUndefined();
