@@ -207,9 +207,22 @@
   "946ade4965446f01": "Se connecter aux collègues demande un accès complet à cette machine.",
   "f89e9068d31035b0": "Cette app ne peut pas joindre cette machine ni lire ses collègues.",
   "98535236393edd3b": "Sa machine n'a pas répondu.",
-  "1ac6b17696a9a56a": "Désactivée dans Environnements",
+  "d894dc65aa7ba8f7": "Les machines des collègues sont rangées sous chaque personne.",
+  "52a74698f6895f4f": "Ouvrir Collègues",
+  "34a8a24c04647ebb": [
+    "Retirer ",
+    ["machine"],
+    " de cet appareil ?\nCela oublie ici son appairage et ses fils en cache ; ",
+    ["name"],
+    " reste un collègue. Désactivez-le plutôt pour le garder enregistré."
+  ],
+  "7dc683110f8604cf": ["Impossible de retirer ", ["machine"]],
+  "6350b3a528579678": ["Impossible d’activer ", ["label"]],
+  "5769b9343ab0b01e": ["Impossible de désactiver ", ["label"]],
+  "10abf83a56a63e73": "Retiré de cet appareil",
   "5001ad2b628a28b9": "En ligne",
   "166b136fc2a2a87f": "Hors ligne",
+  "1ba8aff404c3d47a": "Rajouter",
   "7fade2c759adc13c": "Actif maintenant",
   "3553f50660917b75": ["Actif ", ["time"]],
   "93192586e6f2beab": [

@@ -32,9 +32,15 @@ test(
           await dialog.getByPlaceholder("backend.example.com").fill(host);
           await dialog.getByPlaceholder("PAIRCODE").fill(token);
           await dialog.getByRole("button", "Add environment").tap();
-          // Alice's machine is saved here once it shows under Environments.
-          await screen.getByText("Alice · Scenario").first().waitFor({ timeout: 60_000 });
-          await screen.getByRole("button", "List", { exact: true }).tap();
+          await expect(dialog.getByPlaceholder("PAIRCODE")).toHaveCount(0, { timeout: 60_000 });
+          // Alice's machine is saved here once its switch shows under her in Colleagues.
+          await app.open("/settings/access");
+          await screen
+            .getByRole("list", "Alice's machines")
+            .getByRole("switch", "Switch off Scenario")
+            .waitFor({ timeout: 90_000 });
+          await app.open("/settings/connections");
+          await screen.getByRole("button", "List", { exact: true }).tap({ timeout: 30_000 });
 
           await screen.getByRole("button", /^Load balancing/).tap();
           await screen.getByRole("button", /^Pull request sharing/).tap();
