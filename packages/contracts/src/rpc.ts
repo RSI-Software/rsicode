@@ -200,6 +200,11 @@ import {
   ReviewDiffPreviewResult,
 } from "./review.ts";
 import { KeybindingsConfigError } from "./keybindings.ts";
+import { threadGroupsRpcFork } from "./rpc.fork.ts"; // fork-hook: thread-ordering/thread-groups-rpc-import
+import { collaboratorRpcFork } from "./rpc.fork.ts"; // fork-hook: colleague-collab/rpc-import
+import { pullRequestActivityRpcFork } from "./rpc.fork.ts"; // fork-hook: upstream-fixes/pr-activity-refresh-rpc-import
+import { pullRequestAttachmentRpcFork } from "./rpc.fork.ts"; // fork-hook: upstream-fixes/pr-attachment-rpc-import
+import { issueSummaryRpcFork } from "./rpc.fork.ts"; // fork-hook: github-issues/issue-summary-rpc-import
 import { OrchestrationSearchThreadsError } from "./threadSearch.ts";
 import {
   ProviderMcpSignInCompleteInput,
@@ -725,6 +730,9 @@ export const WS_METHODS = {
   pullRequestsSetFilesViewed: "pullRequests.setFilesViewed",
   pullRequestsRunAction: "pullRequests.runAction",
   pullRequestsUpdate: "pullRequests.update",
+  ...pullRequestActivityRpcFork.methodNames, // fork-hook: upstream-fixes/pr-activity-refresh-rpc-methods
+  ...pullRequestAttachmentRpcFork.methodNames, // fork-hook: upstream-fixes/pr-attachment-rpc-methods
+  ...issueSummaryRpcFork.methodNames, // fork-hook: github-issues/issue-summary-rpc-methods
   pullRequestsComment: "pullRequests.comment",
   pullRequestsUpdateComment: "pullRequests.updateComment",
   pullRequestsSubmitReview: "pullRequests.submitReview",
@@ -2798,6 +2806,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsPullRequestsSetFilesViewedRpc,
   WsPullRequestsRunActionRpc,
   WsPullRequestsUpdateRpc,
+  ...pullRequestActivityRpcFork.rpcs, // fork-hook: upstream-fixes/pr-activity-refresh-rpc-group
+  ...pullRequestAttachmentRpcFork.rpcs, // fork-hook: upstream-fixes/pr-attachment-rpc-group
+  ...issueSummaryRpcFork.rpcs, // fork-hook: github-issues/issue-summary-rpc-group
   WsPullRequestsCommentRpc,
   WsPullRequestsUpdateCommentRpc,
   WsPullRequestsSubmitReviewRpc,
