@@ -2188,6 +2188,11 @@ export default function ChatView(props: ChatViewProps) {
 
   const { focusComposer: focusComposerStable, scheduleComposerFocus: scheduleComposerFocusStable } =
     useComposerFocus(composerRef);
+  useOpenDrawerComposerFocusFork(
+    activeThreadKey,
+    terminalUiState.terminalOpen,
+    focusComposerStable,
+  ); // fork-hook: upstream-fixes/composer-refocus-open-drawer
   const canInterruptRunningThread =
     canOperateThread && deriveCanInterruptRunningThread(activeThread !== undefined, activeRuntime);
   const onInterrupt = async () => {
@@ -3237,6 +3242,15 @@ export default function ChatView(props: ChatViewProps) {
     },
     commands: {
       ...terminalShortcuts,
+      ...composerFocusCommandsFork({
+        maximized: rightPanelMaximized,
+        toggleMaximized: toggleRightPanelMaximizedStable,
+        drawerOpen: terminalUiState.terminalOpen,
+        toggleDrawer: toggleTerminalVisibilityStable,
+        threadRef: activeThreadRef,
+        focusComposer: focusComposerStable,
+        scheduleComposerFocus: scheduleComposerFocusStable,
+      }), // fork-hook: upstream-fixes/terminal-focus-command
       ...rightPanelShortcuts,
       ...threadLifecycleShortcuts,
       "rightPanel.close": ({ event }) => {
