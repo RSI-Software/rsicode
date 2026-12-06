@@ -68,6 +68,10 @@ import { PullRequestReviewsGraphQLGroup } from "./pullRequestReviews.graphql.ts"
 import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import {
+  type GitHubAttachmentUploadError,
+  uploadGitHubAttachment,
+} from "./gitHubAttachmentUpload.fork.ts"; // fork-hook: upstream-fixes/attachment-media-verified-host
+import {
   buildReviewSubmission,
   buildReviewerRequest,
   decodeCommitFilesJson,
@@ -3374,6 +3378,10 @@ export const make = Effect.gen(function* () {
         Effect.asVoid,
       );
     }),
+
+    uploadAttachment: Effect.fn("GitHubPullRequestApi.uploadAttachment")((input) =>
+      uploadGitHubAttachment({ api, process: sourceControlHost.process }, input),
+    ), // fork-hook: upstream-fixes/attachment-media-verified-host
 
     updateComment: Effect.fn("GitHubPullRequestApi.updateComment")(function (input) {
       return subjectBelongsToPullRequest({
