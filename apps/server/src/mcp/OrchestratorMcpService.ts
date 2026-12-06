@@ -139,7 +139,6 @@ import {
   SUBAGENT_RESULT_TURN_ITEM_TYPES,
   subagentResultForRun,
   subagentStopNotice,
-  delegatedTaskProgress,
   delegatedTaskReportRuns,
   monitorUpdateRunIds,
 } from "@t3tools/provider-core/server/subagentProjection";
@@ -863,10 +862,7 @@ function delegatedTaskWork(
   limitedRunIds: ReadonlySet<RunId>,
 ) {
   const childRun = delegatedTaskRun(child, task);
-  const progress = delegatedTaskProgress(child, {
-    unsettled: task.result === null && task.cancelledRunId === undefined,
-    limitedRunIds,
-  });
+  const progress = delegatedRoundProgressFork(child, task.threadId); // fork-hook: delegated-rounds/mcp-progress
   const followupRuns =
     childRun?.delegatedTaskId === task.id ? delegatedTaskRuns(child, task.id) : undefined;
   const taskResultRun =
@@ -2744,7 +2740,11 @@ const make = Effect.gen(function* () {
             ? resultTransfers.find((transfer) => transfer.sourcePoint.runId === undefined)
             : undefined) ??
           null);
-    const resultTransfer = taskResultTransfer(scope.thread.threadId, childControls, task) ?? null;
+    const resultTransfer =
+      resultTransferForRun(taskResultRun) ??
+      (task.result === null
+        ? null
+        : taskResultTransfer(scope.thread.threadId, childControls, task)); // fork-hook: delegated-rounds/current-round-transfer
     const terminalStatus = terminalRun === undefined ? null : taskStatusForRun(terminalRun);
     const resultContextTransferId = resultTransfer?.id ?? null;
     const latestTerminalResultContextTransferId = resultTransferForRun(terminalRun)?.id ?? null;
@@ -3915,6 +3915,9 @@ const make = Effect.gen(function* () {
               // delegations deliver through the blocking tool call until `awaitTask`
               // gives up the wait (timeout, cancelled call) and upgrades the wake.
               completionWake: input.mode === "wait" ? "settled_only" : "always",
+              ...(input.continueTaskId === undefined
+                ? {}
+                : { continueTaskId: input.continueTaskId }), // fork-hook: delegated-rounds/mcp-continue
             })
             .pipe(
               Effect.mapError((error) =>
