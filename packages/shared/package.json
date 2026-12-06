@@ -76,6 +76,14 @@
     "./projectScripts": "./src/projectScripts.ts",
     "./projectSettings": "./src/projectSettings.ts",
     "./listedModels": "./src/listedModels.ts",
+    "./threadEnvMode.fork": {
+      "types": "./src/threadEnvMode.fork.ts",
+      "import": "./src/threadEnvMode.fork.ts"
+    },
+    "./markdownStyledHtml.fork": {
+      "types": "./src/markdownStyledHtml.fork.ts",
+      "import": "./src/markdownStyledHtml.fork.ts"
+    },
     "./t3ProjectFile": "./src/t3ProjectFile.ts",
     "./orchestrationTiming": "./src/orchestrationTiming.ts",
     "./remote": "./src/remote.ts",

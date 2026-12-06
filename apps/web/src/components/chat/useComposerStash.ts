@@ -2,6 +2,8 @@ import { useMessages, msg, plural, part } from "gt-react";
 
 import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
 import type { ChatComposerProps } from "./ChatComposer";
+import { isFileEditorSaveShortcutFork } from "../files/fileEditorSaveShortcut.fork"; // fork-hook: markdown-editing/file-save-import
+import { keepPersonMentionsInThreadFork } from "@t3tools/shared/personMentions.fork"; // fork-hook: colleague-collab/person-mentions
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
 import type {
@@ -940,6 +942,7 @@ export function useComposerStash(input: {
   // Read at event time, so the scope registers once per mounted composer instead of
   // re-registering (and reshuffling capture-scope priority) whenever a guard flips.
   const handleStashShortcut = useStableCallback((event: KeyboardEvent) => {
+    if (isFileEditorSaveShortcutFork(event)) return; // fork-hook: markdown-editing/file-save-stash-guard
     // Always claim the shortcut so the browser save dialog never opens,
     // even when the composer is in a state that can't stash.
     event.preventDefault();
