@@ -434,6 +434,14 @@ export interface PullRequestProviderApi {
     readonly repository: string;
   }) => Effect.Effect<string>;
 
+  readonly uploadAttachment?: (
+    input: ProviderRepositoryRef & {
+      readonly path: string;
+      readonly name: string;
+      readonly mimeType: string;
+    },
+  ) => Effect.Effect<string, PullRequestProviderError>;
+
   /** `repository` picks the account for a host with a `credentialScope`. */
   readonly getViewer: (input: {
     readonly cwd: string;
