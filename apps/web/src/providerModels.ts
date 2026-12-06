@@ -107,6 +107,7 @@ function withoutPlanAgentOption(caps: ModelCapabilities): ModelCapabilities {
       if (descriptor.type !== "select" || descriptor.id !== "agent") {
         return [descriptor];
       }
+      if (descriptor.customAgentFork) return [descriptor]; // fork-hook: custom-agents/plan-agent-opencode-only
       const options = descriptor.options.filter((option) => option.id !== "plan");
       if (options.length === 0) {
         return [];
