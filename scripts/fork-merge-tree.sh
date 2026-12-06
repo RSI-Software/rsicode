@@ -2,10 +2,10 @@
 # Merge-tree conflict gate: is this head harder to rebase than the trunk?
 # `git merge-tree --write-tree upstream/main <ref>` lists every path whose
 # merge back into live upstream/main conflicts. Running it for the head and
-# for origin/hyprws separates conflicts the head introduces (head-only paths
+# for origin/rsi separates conflicts the head introduces (head-only paths
 # fail the gate) from conflicts the trunk already carries (silent). The
-# hyprws CI merge-tree job and `vp run fork:ci` both run this file, against
-# whatever upstream/main and origin/hyprws the checkout has fetched.
+# rsi CI merge-tree job and `vp run fork:ci` both run this file, against
+# whatever upstream/main and origin/rsi the checkout has fetched.
 #
 # Usage: bash scripts/fork-merge-tree.sh <head>
 set -euo pipefail
@@ -29,14 +29,14 @@ conflicts() {
 }
 
 conflicts "$head_sha" >"$work/head"
-conflicts origin/hyprws >"$work/base"
+conflicts origin/rsi >"$work/base"
 comm -23 "$work/head" "$work/base" >"$work/head-only"
 
 if [ -s "$work/head-only" ]; then
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     {
       printf '## Merge-tree conflicts introduced by this head\n\n'
-      printf 'These paths conflict against `upstream/main` for this head but not for `origin/hyprws`:\n\n```\n'
+      printf 'These paths conflict against `upstream/main` for this head but not for `origin/rsi`:\n\n```\n'
       cat "$work/head-only"
       printf '```\n'
     } >>"$GITHUB_STEP_SUMMARY"
