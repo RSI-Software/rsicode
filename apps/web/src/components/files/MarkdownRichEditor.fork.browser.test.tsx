@@ -20,7 +20,7 @@ function editor(value: string, onChange: (markdown: string) => void) {
   );
 }
 
-// RSI-Software/t3code-hyprws#1361: the rich editor kept its first document.
+// RSI-Software/t3code-rsi#1361: the rich editor kept its first document.
 describe("rich Markdown editor disk changes", () => {
   it("shows new file contents without saving them back", async () => {
     const onChange = vi.fn();
