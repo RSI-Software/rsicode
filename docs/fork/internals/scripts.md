@@ -14,13 +14,13 @@ An upstream URL **naming no item** is not a finding.
 [Upstream citations](./fork-development.md#upstream-citations) own the **wrapping forms**.
 
 **The pre-publication run is the gate**: the backlink posts the moment the item is created, and nothing withdraws it.
-`hyprws-body.yml` re-runs it on pull-request bodies as a **backstop that reports** a fired backlink.
+`rsi-body.yml` re-runs it on pull-request bodies as a **backstop that reports** a fired backlink.
 
 The guard **does not cover**:
 
 - **Issue bodies and comments** get no CI backstop
 - **Titles** are never scanned
-- **Pull requests** not based on `hyprws` or `release/**`
+- **Pull requests** not based on `rsi` or `release/**`
 
 It **over-reports**, erring toward a finding:
 

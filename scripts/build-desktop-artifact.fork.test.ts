@@ -48,11 +48,11 @@ it.layer(NodeServices.layer)((it) => {
       assert.deepStrictEqual(stable, {
         appId: "com.t3tools.t3code",
         productName: "T3 Code (Beta)",
-        entry: { StartupWMClass: "com.t3tools.T3Code", Name: "T3 Code (hyprws)" },
+        entry: { StartupWMClass: "com.t3tools.T3Code", Name: "T3 Code (rsi)" },
       });
 
       const nightly = yield* linuxEntry("0.0.43-hyprws-nightly.20260927.743");
-      assert.equal(nightly.entry.Name, "T3 Code (hyprws Nightly)");
+      assert.equal(nightly.entry.Name, "T3 Code (rsi Nightly)");
       assert.equal(nightly.productName, "T3 Code (Nightly)");
     }),
   );
@@ -89,7 +89,7 @@ it.effect("publishes fork nightlies to the hyprws-nightly update channel", () =>
       resolveGitHubPublishConfig(channel).pipe(
         Effect.provide(
           ConfigProvider.layer(
-            ConfigProvider.fromEnv({ env: { GITHUB_REPOSITORY: "RSI-Software/t3code-hyprws" } }),
+            ConfigProvider.fromEnv({ env: { GITHUB_REPOSITORY: "RSI-Software/t3code-rsi" } }),
           ),
         ),
       );
@@ -97,13 +97,13 @@ it.effect("publishes fork nightlies to the hyprws-nightly update channel", () =>
     assert.deepStrictEqual(yield* publishConfig("latest"), {
       provider: "github",
       owner: "RSI-Software",
-      repo: "t3code-hyprws",
+      repo: "t3code-rsi",
       releaseType: "release",
     });
     assert.deepStrictEqual(yield* publishConfig("nightly"), {
       provider: "github",
       owner: "RSI-Software",
-      repo: "t3code-hyprws",
+      repo: "t3code-rsi",
       releaseType: "prerelease",
       channel: "hyprws-nightly",
     });
