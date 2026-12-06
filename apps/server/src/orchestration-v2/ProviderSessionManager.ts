@@ -4277,9 +4277,12 @@ export const layerWithOptions = (
                 ? mcpGateway.value.revokeCredential(credential)
                 : Effect.void;
             };
-            const detachResult = yield* Ref.modify(sessions, (current) => {
+            const detach = Ref.modify(sessions, (current) => {
               const entry = current.get(key);
-              if (entry === undefined || !entry.attachedThreadIds.has(input.threadId)) {
+              if (
+                entry?.runtime !== currentEntry.runtime || // fork-hook: upstream-fixes/detach-request-cutoff
+                !entry.attachedThreadIds.has(input.threadId)
+              ) {
                 return [
                   Option.none<{
                     readonly entry: LiveSessionEntry;
@@ -4342,6 +4345,9 @@ export const layerWithOptions = (
                 updated,
               ] as const;
             }).pipe(Effect.tap(revokeDetached), Effect.uninterruptible);
+            const [detachedAt, detachResult] = yield* Effect.zip(DateTime.now, detach).pipe(
+              currentEntry.requestEventPermit.withPermits(1), // fork-hook: upstream-fixes/detach-request-cutoff
+            );
             if (Option.isSome(detachResult)) {
               yield* Effect.forEach(detachResult.value.idleUnloadFibers, cancelIdleFiber, {
                 discard: true,
