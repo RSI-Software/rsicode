@@ -1,13 +1,13 @@
 ---
 name: fork-sync
-description: Sync RSI-Software/t3code-hyprws with upstream: rebase onto a release tag, resolve its seams by hand, and hand the tip to the land run through the sync/resolution marker. One procedure for a human session and the rsi-agent job.
+description: Sync RSI-Software/t3code-rsi with upstream: rebase onto a release tag, resolve its seams by hand, and hand the tip to the land run through the sync/resolution marker. One procedure for a human session and the rsi-agent job.
 ---
 
 # Fork sync
 
 A human session and an rsi-agent job follow one procedure; only the [hand-off](#hand-off) differs.
-A session rebases; the `hyprws upstream sync` workflow lands.
-The trunk moves only to a sha `hyprws CI` passed on `sync/candidate`.
+A session rebases; the `rsi upstream sync` workflow lands.
+The trunk moves only to a sha `rsi CI` passed on `sync/candidate`.
 A rerun of the same command is always the next move.
 
 ## Run
@@ -34,9 +34,9 @@ Any other flag is a defect.
 
 1. Kept worktree: **same tag** and target, live lease
 2. A **valid [marker](#hand-off)'s** tip
-3. Fresh: **`origin/hyprws` rebased** onto the tag
+3. Fresh: **`origin/rsi` rebased** onto the tag
 
-A lease is live while `origin/hyprws` contains it.
+A lease is live while `origin/rsi` contains it.
 A partial marker resumes its saved rebase todo.
 
 A moved trunk keeps the lease: the run carries the new trunk commits at the end.
@@ -203,7 +203,7 @@ The fold is **tree-equal**, so the rerun that follows adopts it, and the marker 
 - Refold: new tip, **same tree** as its lease
 - **Other markers** stay `already-applied`
 
-**A `hyprws refold` issue** follows each stable cut: refold the tag the trunk is on, with the whole budget.
+**An `rsi refold` issue** follows each stable cut: refold the tag the trunk is on, with the whole budget.
 
 - **No fold earns it?** Hand off nothing
 - **Landing** closes the issue
@@ -227,16 +227,16 @@ git update-ref --no-deref HEAD refs/fork-sync/resolution
 git rev-parse '<tag>^{commit}'   # prerequisites: ["<sha>"]
 ```
 
-The push runs `hyprws-sync-resolution.yml`, which dispatches the trunk's sync: [the land run](../../../docs/fork/operations/fork-sync.md#the-land-run).
+The push runs `rsi-sync-resolution.yml`, which dispatches the trunk's sync: [the land run](../../../docs/fork/operations/fork-sync.md#the-land-run).
 A partial marker **never lands**; it rewrites the attention issue as blocked.
 
 ### Trial
 
 A [trial](../../../docs/fork/operations/fork-sync.md#trial-run) job's brief names a **`--trial <name>`**.
-The same procedure runs on **`trial/<name>/*`** in place of `hyprws` and `sync/*`:
+The same procedure runs on **`trial/<name>/*`** in place of `rsi` and `sync/*`:
 
 - Every `fork:sync`: **`--trial <name>`**
-- Trunk: **`origin/trial/<name>/hyprws`**
+- Trunk: **`origin/trial/<name>/rsi`**
 - Marker: **`refs/fork-sync/trial/<name>/resolution`**
 - Hand-off: **`trial/<name>/resolution`**
 - State: **`.t3/fork-sync/trial/<name>/`**
@@ -307,9 +307,9 @@ The one exception: `fork:fold apply`'s own rebase worktree, which holds no insta
 ## Never
 
 - **Post** to `pingdotgg/t3code`
-- **Merge** upstream into `hyprws`
-- **Push** `hyprws`: the land run writes it
-- **Touch** `hyprws` or `sync/*` in a trial
+- **Merge** upstream into `rsi`
+- **Push** `rsi`: the land run writes it
+- **Touch** `rsi` or `sync/*` in a trial
 - **Move** published tags
 - **Force** past a refused lease: inspect, rerun
 - **Edit** a report; a comment decides nothing

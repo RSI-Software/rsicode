@@ -273,9 +273,7 @@ export const comparisonBase = Effect.fn("checkChanged.comparisonBase")(function*
         rev: "refs/remotes/" + name + "/main",
       }));
   candidates.push(
-    ...(Option.isSome(explicitRef)
-      ? []
-      : [{ ref: "origin/hyprws", rev: "refs/remotes/origin/hyprws" }]),
+    ...(Option.isSome(explicitRef) ? [] : [{ ref: "origin/rsi", rev: "refs/remotes/origin/rsi" }]),
   ); // fork-hook: fork-meta/check-changed-trunk-base
   let closest: { ref: string; base: string; ahead: number } | undefined;
   for (const { ref, rev } of candidates) {
