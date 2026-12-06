@@ -1,4 +1,4 @@
-import { Menu as MenuPrimitive } from "@base-ui/react/menu";
+import { MenuFilterPrimitivesFork as MenuPrimitive } from "../ui/menu"; // fork-hook: fork-meta/voice-menu-filter-primitives
 import { ArrowDownUpIcon, LanguagesIcon, SearchIcon } from "lucide-react";
 import { T, useGT, useLocale } from "gt-react";
 import { useState } from "react";

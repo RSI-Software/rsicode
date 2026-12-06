@@ -1,0 +1,48 @@
+name: hyprws Agent Context Budget
+
+# Fork copy of upstream's agent-context-budget.yml, which compares against `main`,
+# the fork's upstream mirror. This one compares against the PR's base branch, so
+# a stack layer is judged against the layer below it. scripts/fork-context-budget.sh
+# holds the comparison, which `vp run fork:ci` runs too. Fails when a PR raises a
+# value in agentContextBudget.json; the agent-context-increase label accepts it.
+# The pin names the upstream commit this copy last matched; fork:scan flags a sync past it.
+# fork-mirror: .github/workflows/agent-context-budget.yml@2808e878de91aacc7fb82887f18414976be7ae34
+# AgentContextBudget.test.ts keeps the budget file equal to the measured context, so a
+# PR that grows the context changes that file. The paths filter runs on that file, the
+# script and this workflow, and skips every other PR.
+# Drafts start no runner; `ready_for_review` runs the check.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review]
+    paths:
+      - apps/server/src/provider/agentContextBudget.json
+      - scripts/fork-context-budget.sh
+      - .github/workflows/hyprws-agent-context-budget.yml
+
+permissions:
+  contents: read
+
+# No concurrency group: label events arrive in bursts, and a cancelled run reports as a failed check.
+
+jobs:
+  budget:
+    name: Agent context budget
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      ALLOW_INCREASE: ${{ contains(github.event.pull_request.labels.*.name, 'agent-context-increase') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            apps/server/src/provider/agentContextBudget.json
+            scripts/fork-context-budget.sh
+          sparse-checkout-cone-mode: false
+          fetch-depth: 2
+
+      # HEAD^1 of the PR merge commit is the base branch tip. `vp run fork:ci`
+      # runs the same script against the trunk.
+      - name: Compare with base
+        run: bash scripts/fork-context-budget.sh HEAD^1

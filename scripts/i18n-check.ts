@@ -4,12 +4,15 @@
 // different en.json, or a locale catalog's keys differ from en.json. Needs no GT credentials or network.
 import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
+import { checkForkWebCatalogs } from "./fork-i18n.ts"; // fork-hook: fork-meta/i18n-catalogs-import
 
 const APPS = ["apps/web", "apps/mobile", "apps/desktop"];
 const root = NodePath.resolve(import.meta.dirname, "..");
 let failed = false;
+checkForkWebCatalogs(root); // fork-hook: fork-meta/i18n-catalogs-check
 
 for (const app of APPS) {
+  if (app === "apps/web") continue; // fork-hook: fork-meta/i18n-catalogs
   // The gt CLI runs through Node because the `.bin/gt` shim is a shell script Windows cannot spawn.
   const gt = NodeChildProcess.spawnSync(
     process.execPath,
