@@ -152,6 +152,7 @@ export const ProviderAdapterEvent = Schema.Union([
     subagent: OrchestrationV2Subagent,
     /** Persist a change seen after the run settled, when no run subscriber receives it. */
     sessionScoped: Schema.optional(Schema.Boolean),
+    parentProviderThreadId: Schema.optional(ProviderThreadId),
   }),
   Schema.Struct({
     type: Schema.Literal("message.updated"),
