@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @effect-diagnostics nodeBuiltinImport:off - This standalone Git helper runs before an Effect runtime exists.
 
-// The one derivation of the `fork:scan` flags the hyprws CI Check job pins a head with. The
+// The one derivation of the `fork:scan` flags the rsi CI Check job pins a head with. The
 // workflow's `Fork ledger` and `Fork rebase scan` steps call this file and `vp run fork:ci` imports
 // it, so neither restates the derivation and a local green run means what CI's green means.
 
@@ -9,12 +9,12 @@ import { isUsageError, UsageError } from "./fork-cli.ts";
 import { SystemGit } from "./fork-git-reader.ts";
 
 /** The workflow that consumes the flags. */
-export const FORK_CI_WORKFLOW_PATH = ".github/workflows/hyprws-ci.yml";
+export const FORK_CI_WORKFLOW_PATH = ".github/workflows/rsi-ci.yml";
 /** This file's path as the workflow invokes it. */
 export const FORK_CI_FLAGS_SCRIPT = "scripts/lib/fork-ci-flags.ts";
 
 const UPSTREAM_MAIN = "upstream/main";
-const FORK_TRUNK_REF = "origin/hyprws";
+const FORK_TRUNK_REF = "origin/rsi";
 
 export interface ForkCiFlags {
   /** The branch head the flags are derived for, resolved to a full sha. */
@@ -112,7 +112,7 @@ const parseInvocation = (argv: ReadonlyArray<string>): Invocation => {
 
 const HELP = `Usage: node ${FORK_CI_FLAGS_SCRIPT} <ledger|scan> [--head <ref>]
 
-Derives the fork:scan flags the hyprws CI Check job runs.
+Derives the fork:scan flags the rsi CI Check job runs.
 The workflow calls this file; vp run fork:ci imports the same functions.
 
 Modes:

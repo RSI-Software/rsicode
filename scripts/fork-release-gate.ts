@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
-// The release gate: cut only the origin/hyprws tip (what the lease push landed) with a green
-// `hyprws CI` conclusion. A stable cut may take an older sha carrying a fork nightly tag, since
+// The release gate: cut only the origin/rsi tip (what the lease push landed) with a green
+// `rsi CI` conclusion. A stable cut may take an older sha carrying a fork nightly tag, since
 // that nightly proves it was once the landed tip. Anything else cuts nothing.
 // Preflight runs this before any install, so it imports only node builtins.
 
@@ -10,7 +10,7 @@ import * as NodeUtil from "node:util";
 export interface ReleaseGateInput {
   readonly releaseSha: string;
   readonly trunkTip: string;
-  /** The hyprws CI conclusion on the release sha; null when no completed run exists. */
+  /** The rsi CI conclusion on the release sha; null when no completed run exists. */
   readonly ciConclusion: string | null;
   /** Stable cuts only: a fork nightly tag on the release sha; null for none. */
   readonly landedNightly?: string | null;
@@ -29,7 +29,7 @@ export const decideReleaseGate = (input: ReleaseGateInput): ReleaseGateDecision 
   if (releaseSha.length === 0 || trunkTip.length === 0) {
     return {
       proceed: false,
-      reason: "release gate closed: the release sha or the hyprws tip is missing",
+      reason: "release gate closed: the release sha or the rsi tip is missing",
     };
   }
   const landedNightly = input.landedNightly?.trim() ?? "";
@@ -37,7 +37,7 @@ export const decideReleaseGate = (input: ReleaseGateInput): ReleaseGateDecision 
     return {
       proceed: false,
       reason:
-        `release gate closed: ${short(releaseSha)} is not the hyprws tip ${short(trunkTip)}, ` +
+        `release gate closed: ${short(releaseSha)} is not the rsi tip ${short(trunkTip)}, ` +
         "so it is not what the lease push landed",
     };
   }
@@ -46,7 +46,7 @@ export const decideReleaseGate = (input: ReleaseGateInput): ReleaseGateDecision 
     return {
       proceed: false,
       reason:
-        `release gate closed: hyprws CI on ${short(releaseSha)} is ` +
+        `release gate closed: rsi CI on ${short(releaseSha)} is ` +
         `${conclusion.length === 0 ? "missing" : conclusion}, not success`,
     };
   }
@@ -54,8 +54,8 @@ export const decideReleaseGate = (input: ReleaseGateInput): ReleaseGateDecision 
     proceed: true,
     reason:
       releaseSha === trunkTip
-        ? `release gate open: ${short(releaseSha)} is the hyprws tip with green hyprws CI`
-        : `release gate open: ${short(releaseSha)} landed as ${landedNightly} with green hyprws CI`,
+        ? `release gate open: ${short(releaseSha)} is the rsi tip with green rsi CI`
+        : `release gate open: ${short(releaseSha)} landed as ${landedNightly} with green rsi CI`,
   };
 };
 

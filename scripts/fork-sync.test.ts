@@ -124,17 +124,14 @@ const fixture = (options: {
 
   // The fork branches from the base, or from the tag itself when it already sits on it.
   if (options.forkOnTag === true) tagUpstream();
-  git(
-    ["checkout", "--quiet", "-b", "hyprws", options.forkOnTag === true ? "v1.0.0" : "main"],
-    repo,
-  );
+  git(["checkout", "--quiet", "-b", "rsi", options.forkOnTag === true ? "v1.0.0" : "main"], repo);
   NodeFS.writeFileSync(NodePath.join(repo, "shared.txt"), options.forkContent);
   git(["commit", "--quiet", "-am", "fork change"], repo);
-  git(["push", "--quiet", "origin", "hyprws"], repo);
+  git(["push", "--quiet", "origin", "rsi"], repo);
   if (options.forkOnTag !== true) {
     git(["checkout", "--quiet", "main"], repo);
     tagUpstream();
-    git(["checkout", "--quiet", "hyprws"], repo);
+    git(["checkout", "--quiet", "rsi"], repo);
   }
   return {
     root: repo,
@@ -160,11 +157,11 @@ interface Recording {
   readonly calls: ReadonlyArray<{ readonly command: string; readonly args: ReadonlyArray<string> }>;
 }
 
-const RUN_URL = "https://github.com/RSI-Software/t3code-hyprws/actions/runs/7";
-// The candidate pushes hyprws CI runs on, in every trunk since October; a trial replays an old one.
+const RUN_URL = "https://github.com/RSI-Software/t3code-rsi/actions/runs/7";
+// The candidate pushes rsi CI runs on, in every trunk since October; a trial replays an old one.
 const CANDIDATE_PUSH = /^([0-9a-f]{40}):refs\/heads\/(?:sync\/candidate|release\/.+)$/;
 
-/** hyprws CI as the fake GitHub runs it: one run per pushed candidate sha. */
+/** rsi CI as the fake GitHub runs it: one run per pushed candidate sha. */
 interface CiFake {
   /** The run's conclusion; its `Test Server 2` job carries the same one. */
   readonly conclusion?: string;
@@ -174,7 +171,7 @@ interface CiFake {
   readonly known?: ReadonlyArray<string>;
   /** A candidate push starts no run. */
   readonly silent?: boolean;
-  /** Each red job's failed log; set, the run also carries hyprws CI's red `CI` summary job. */
+  /** Each red job's failed log; set, the run also carries rsi CI's red `CI` summary job. */
   readonly log?: string;
   /** The run's attempt before any rerun. */
   readonly attempt?: number;
@@ -345,7 +342,7 @@ const session = (f: Fixture, tag = "v1.0.0") =>
   capture(() => run([tag], { runner: exec().runner, root: f.root }));
 
 const forkShas = (f: Fixture): { readonly fork: string; readonly upstream: string } => ({
-  fork: f.git(["rev-parse", "hyprws"], f.root),
+  fork: f.git(["rev-parse", "rsi"], f.root),
   upstream: f.git(["rev-parse", "upstream/main"], f.root),
 });
 
@@ -399,7 +396,7 @@ it("stops at a conflict rerere and hooks cannot resolve, then rebases after a ha
     assert.isFalse(
       second.calls.some(({ command, args }) => command === "gh" || isLeasePush({ command, args })),
     );
-    assert.strictEqual(f.git(["rev-parse", "origin/hyprws"], f.root), shas.fork);
+    assert.strictEqual(f.git(["rev-parse", "origin/rsi"], f.root), shas.fork);
   });
 });
 
@@ -431,7 +428,7 @@ it("resumes a handed-off partial marker in a fresh checkout and finishes it", ()
       f.git(["commit", "--quiet", "--amend", "-m", "feat(fork): owned change"], f.root);
       NodeFS.writeFileSync(NodePath.join(f.root, "shared.txt"), "a\nb fix\nc\nd fork\n");
       f.git(["commit", "--quiet", "-am", "fixup! feat(fork): owned change"], f.root);
-      f.git(["push", "--quiet", "--force", "origin", "hyprws"], f.root);
+      f.git(["push", "--quiet", "--force", "origin", "rsi"], f.root);
 
       assert.strictEqual(session(f).value, 1);
       const partial = readReport(f.root, "v1.0.0").marker!;
@@ -486,7 +483,7 @@ it("lands a handed-off finished marker's tip without rebasing again, then files 
           filed.push(NodeFS.readFileSync(args[args.indexOf("--body-file") + 1]!, "utf8"));
           return refuse
             ? { status: 1, stdout: "", stderr: "HTTP 403" }
-            : ok("https://github.com/RSI-Software/t3code-hyprws/issues/9");
+            : ok("https://github.com/RSI-Software/t3code-rsi/issues/9");
         },
       });
       // A refused post keeps the landing but fails the run, so the summary shows it.
@@ -503,9 +500,9 @@ it("lands a handed-off finished marker's tip without rebasing again, then files 
       );
       assert.strictEqual(report.trunk.after, finished.tip);
       assert.strictEqual(report.marker?.commit, finished.commit);
-      assert.strictEqual(filed[0], "hyprws sync landed v1.0.0: 2 decisions to review");
+      assert.strictEqual(filed[0], "rsi sync landed v1.0.0: 2 decisions to review");
       assert.include(filed[1], `- [ ] ${decisions[0]}\n- [ ] ${decisions[1]}`);
-      assert.strictEqual(f.git(["rev-parse", "origin/hyprws"], f.root), finished.tip);
+      assert.strictEqual(f.git(["rev-parse", "origin/rsi"], f.root), finished.tip);
       assert.isFalse(
         landing.calls.some(({ command, args }) => command === "git" && args.includes("rebase")),
       );
@@ -520,7 +517,7 @@ it("lands a tree-equal refold of an applied tag; an unfolded marker stays alread
       forkOnTag: true,
     },
     (f) => {
-      const trunk = f.git(["rev-parse", "hyprws"], f.root);
+      const trunk = f.git(["rev-parse", "rsi"], f.root);
       const refold = () =>
         capture(() => run(["v1.0.0", "--refold"], { runner: exec().runner, root: f.root })).value;
       assert.strictEqual(refold(), 0);
@@ -540,7 +537,7 @@ it("lands a tree-equal refold of an applied tag; an unfolded marker stays alread
       );
       const report = readReport(f.root, "v1.0.0");
       assert.strictEqual(report.outcome, "applied");
-      assert.strictEqual(f.git(["rev-parse", "origin/hyprws"], f.root), folded);
+      assert.strictEqual(f.git(["rev-parse", "origin/rsi"], f.root), folded);
     },
   );
 });
@@ -563,7 +560,7 @@ it("blocks a land run on a partial marker and never pushes the trunk", () => {
     assert.isTrue(
       landing.calls.some(({ command, args }) => command === "gh" && args[1] === "create"),
     );
-    assert.strictEqual(f.git(["rev-parse", "origin/hyprws"], f.root), shas.fork);
+    assert.strictEqual(f.git(["rev-parse", "origin/rsi"], f.root), shas.fork);
   });
 });
 
@@ -604,13 +601,9 @@ it("ignores a marker for another tag, another tree, or a lease the trunk dropped
     ignored("v1.0.0", foreignTree, "its tree is not its lease's");
 
     f.git(["commit", "--quiet", "--amend", "-m", "fork change, rewritten"], f.root);
-    f.git(["push", "--quiet", "--force", "origin", "hyprws"], f.root);
+    f.git(["push", "--quiet", "--force", "origin", "rsi"], f.root);
     offer(marker.commit);
-    ignored(
-      "v1.0.0",
-      marker.commit,
-      `its lease ${marker.lease.slice(0, 7)} is not in origin/hyprws`,
-    );
+    ignored("v1.0.0", marker.commit, `its lease ${marker.lease.slice(0, 7)} is not in origin/rsi`);
 
     // with no tag named and no kept worktree, a marker the run ignores never picks its older tag
     NodeFS.rmSync(NodePath.join(f.root, ".t3", "fork-sync", "worktree.json"));
@@ -651,7 +644,7 @@ it("runs the repo's worktree setup once, so the first stop already has its depen
   );
 });
 
-it("leaves the trunk alone and names the red jobs when hyprws CI is red on the candidate", () => {
+it("leaves the trunk alone and names the red jobs when rsi CI is red on the candidate", () => {
   withFixture(
     {
       forkContent: "fork line1\nline2\nline3\n",
@@ -672,7 +665,7 @@ it("leaves the trunk alone and names the red jobs when hyprws CI is red on the c
       assert.strictEqual(report.trunk.after, tip);
       assert.strictEqual(
         report.error,
-        `hyprws CI failure on candidate ${tip.slice(0, 7)}: Test Server 2 (${RUN_URL})`,
+        `rsi CI failure on candidate ${tip.slice(0, 7)}: Test Server 2 (${RUN_URL})`,
       );
       assert.deepStrictEqual(report.ci, {
         run: RUN_URL,
@@ -689,12 +682,12 @@ it("leaves the trunk alone and names the red jobs when hyprws CI is red on the c
       assert.strictEqual(f.git(["rev-parse", "HEAD"], f.worktree), tip);
       assert.match(
         report.decision.resume,
-        /gh run rerun 7 --failed --repo RSI-Software\/t3code-hyprws/,
+        /gh run rerun 7 --failed --repo RSI-Software\/t3code-rsi/,
       );
       // the candidate went out; the trunk never did
       assert.strictEqual(f.git(["rev-parse", "origin/sync/candidate"], f.root), tip);
       assert.strictEqual(recording.calls.some(isLeasePush), false);
-      assert.strictEqual(f.git(["rev-parse", "origin/hyprws"], f.root), shas.fork);
+      assert.strictEqual(f.git(["rev-parse", "origin/rsi"], f.root), shas.fork);
     },
   );
 });
@@ -724,7 +717,7 @@ it.each([
       "7",
       "--failed",
       "--repo",
-      "RSI-Software/t3code-hyprws",
+      "RSI-Software/t3code-rsi",
     ]);
 });
 
@@ -836,7 +829,7 @@ it("carries a reshape extra committed in the kept worktree into the pushed tip",
       assert.strictEqual(code, 0);
       const report = readReport(f.root, "v1.0.0");
       assert.strictEqual(report.trunk.after, tip);
-      assert.strictEqual(f.git(["rev-parse", "origin/hyprws"], f.root), tip);
+      assert.strictEqual(f.git(["rev-parse", "origin/rsi"], f.root), tip);
       // adoption never replays the rebase
       assert.strictEqual(
         green.calls.some(({ command, args }) => command === "git" && args.includes("rebase")),
@@ -859,7 +852,7 @@ it("recreates when a killed removal left the worktree state behind", () => {
 it("refuses to adopt a kept HEAD without the target and keeps the worktree", () => {
   withFixture(CLEAN, (f) => {
     session(f);
-    f.git(["reset", "--quiet", "--hard", "origin/hyprws"], f.worktree);
+    f.git(["reset", "--quiet", "--hard", "origin/rsi"], f.worktree);
     assert.strictEqual(session(f).value, 1);
     assert.match(readReport(f.root, "v1.0.0").error ?? "", /does not contain v1\.0\.0/);
     assert.strictEqual(NodeFS.existsSync(f.worktree), true);
@@ -880,8 +873,8 @@ it("carries a trunk that moved after the lease onto the finished tip, through a 
     session(f);
     commit(f.worktree, "tip\n", "tip clash");
     commit(f.root, "trunk\n", "trunk clash");
-    f.git(["push", "--quiet", "origin", "hyprws"], f.root);
-    const trunk = f.git(["rev-parse", "hyprws"], f.root);
+    f.git(["push", "--quiet", "origin", "rsi"], f.root);
+    const trunk = f.git(["rev-parse", "rsi"], f.root);
 
     // the carried pick stops; the session keeps it for a hand resolution
     assert.strictEqual(session(f).value, 1);
@@ -924,8 +917,8 @@ it("restarts a carry killed before it picked, keeping a commit the tip already h
     commit(f.worktree, "dup.txt", "tip dup");
     commit(f.root, "dup.txt", "trunk dup (#77)");
     commit(f.root, "extra.txt", "trunk extra");
-    f.git(["push", "--quiet", "origin", "hyprws"], f.root);
-    const trunk = f.git(["rev-parse", "hyprws"], f.root);
+    f.git(["push", "--quiet", "origin", "rsi"], f.root);
+    const trunk = f.git(["rev-parse", "rsi"], f.root);
 
     const statePath = NodePath.join(f.root, ".t3", "fork-sync", "worktree.json");
     const state = JSON.parse(NodeFS.readFileSync(statePath, "utf8"));
@@ -970,7 +963,7 @@ it("blocks again on a rerun while the kept rebase still has unresolved paths", (
   );
 });
 
-it("pushes the candidate, waits for hyprws CI, then lease-pushes the same sha", () => {
+it("pushes the candidate, waits for rsi CI, then lease-pushes the same sha", () => {
   withFixture(
     {
       forkContent: "fork line1\nline2\nline3\n",
@@ -1017,13 +1010,13 @@ it("pushes the candidate, waits for hyprws CI, then lease-pushes the same sha", 
         "sleep 30",
         "gh list",
         "gh view",
-        `--force-with-lease=hyprws:${report.lease.expectedOld}`,
+        `--force-with-lease=rsi:${report.lease.expectedOld}`,
       ]);
       const lease = recording.calls.find(isLeasePush);
-      assert.include(lease!.args, `${tip}:hyprws`);
-      assert.strictEqual(f.git(["rev-parse", "origin/hyprws"], f.root), tip);
+      assert.include(lease!.args, `${tip}:rsi`);
+      assert.strictEqual(f.git(["rev-parse", "origin/rsi"], f.root), tip);
       // The clean local trunk follows, checkout included.
-      assert.strictEqual(f.git(["rev-parse", "hyprws"], f.root), tip);
+      assert.strictEqual(f.git(["rev-parse", "rsi"], f.root), tip);
       assert.strictEqual(f.git(["status", "--porcelain", "--untracked-files=no"], f.root), "");
       // A marker without decision items files nothing.
       assert.isFalse(
@@ -1037,8 +1030,8 @@ it("runs a trial's land, fix session, and land again on its own branches and sta
   assert.throws(() => syncRefs("a/b"), /--trial a\/b/);
   assert.throws(() => syncRefs(".."), /--trial \.\./);
   withFixture(SHARED_CONFLICT, (f) => {
-    const fork = f.git(["rev-parse", "hyprws"], f.root);
-    f.git(["push", "--quiet", "origin", "hyprws:refs/heads/trial/t1/hyprws"], f.root);
+    const fork = f.git(["rev-parse", "rsi"], f.root);
+    f.git(["push", "--quiet", "origin", "rsi:refs/heads/trial/t1/rsi"], f.root);
     // A live session stopped on the seam: the trial must leave all of its local state alone.
     assert.strictEqual(
       capture(() => run(["v1.0.0"], { runner: exec().runner, root: f.root })).value,
@@ -1061,7 +1054,7 @@ it("runs a trial's land, fix session, and land again on its own branches and sta
     const before = refs();
     // A past tag's own fork:ci and merge-tree job judge it against today's upstream: always red.
     const recording = exec({
-      gh: () => ok(JSON.stringify([{ number: 9, title: "hyprws sync failed at ci", body: "" }])),
+      gh: () => ok(JSON.stringify([{ number: 9, title: "rsi sync failed at ci", body: "" }])),
       vp: (args) => (args[1] === "fork:ci" ? refused("merge-tree") : ok()),
       ci: { mergeTree: "failure" },
     });
@@ -1110,7 +1103,7 @@ it("runs a trial's land, fix session, and land again on its own branches and sta
     // The trial trunk moves; the land run again, in the same checkout, starts from that marker
     // and stops carrying the new trunk commit onto its tip.
     clash(f.root, "trunk\n");
-    f.git(["push", "--quiet", "origin", "HEAD:refs/heads/trial/t1/hyprws"], f.root);
+    f.git(["push", "--quiet", "origin", "HEAD:refs/heads/trial/t1/rsi"], f.root);
     const moved = f.git(["rev-parse", "HEAD"], f.root);
     f.git(["reset", "--quiet", "--hard", fork], f.root);
     const carry = trial("--land");
@@ -1160,15 +1153,15 @@ it("runs a trial's land, fix session, and land again on its own branches and sta
       ],
     });
     assert.match(landed.output, /Not counted in a trial: ❌ merge-tree, ❌ CI/);
-    // The candidate sits under `release/**`, which an old trunk's hyprws CI already runs on push.
+    // The candidate sits under `release/**`, which an old trunk's rsi CI already runs on push.
     assert.deepStrictEqual(refs(), {
       ...before,
-      "refs/heads/trial/t1/hyprws": tip,
+      "refs/heads/trial/t1/rsi": tip,
       "refs/heads/release/trial/t1/candidate": tip,
       "refs/heads/trial/t1/resolution": handedOff,
     });
     assert.deepStrictEqual(liveState(), live);
-    assert.strictEqual(f.git(["rev-parse", "hyprws"], f.root), fork);
+    assert.strictEqual(f.git(["rev-parse", "rsi"], f.root), fork);
     assert.isTrue(
       recording.calls
         .filter(({ command }) => command === "gh")
@@ -1189,7 +1182,7 @@ it("keeps the green tip on a refused push, and a rerun on the same lease publish
       const refusing: CommandRunner = {
         run: (command, args, spec) =>
           isLeasePush({ command, args })
-            ? refused("! [rejected] hyprws (stale info)\n")
+            ? refused("! [rejected] rsi (stale info)\n")
             : green.runner.run(command, args, spec),
       };
       assert.strictEqual(
@@ -1202,9 +1195,9 @@ it("keeps the green tip on a refused push, and a rerun on the same lease publish
       const tip = report.decision.tip;
       assert.notStrictEqual(tip, undefined);
       assert.strictEqual(f.git(["rev-parse", "HEAD"], f.worktree), tip);
-      assert.strictEqual(f.git(["rev-parse", "origin/hyprws"], f.root), shas.fork);
+      assert.strictEqual(f.git(["rev-parse", "origin/rsi"], f.root), shas.fork);
 
-      // A dirty trunk checkout keeps local hyprws where it was and says so. The
+      // A dirty trunk checkout keeps local rsi where it was and says so. The
       // rerun starts inside the kept worktree it then drops.
       NodeFS.writeFileSync(NodePath.join(f.root, "shared.txt"), "local edit\n");
       const { output, value: code } = capture(() =>
@@ -1214,9 +1207,9 @@ it("keeps the green tip on a refused push, and a rerun on the same lease publish
       const pushed = readReport(f.root, "v1.0.0");
       assert.strictEqual(pushed.outcome, "applied");
       assert.strictEqual(pushed.trunk.after, tip);
-      assert.strictEqual(f.git(["rev-parse", "origin/hyprws"], f.root), tip);
-      assert.strictEqual(f.git(["rev-parse", "hyprws"], f.root), shas.fork);
-      assert.match(output, /local hyprws kept at .*: its checkout .* has local changes/);
+      assert.strictEqual(f.git(["rev-parse", "origin/rsi"], f.root), tip);
+      assert.strictEqual(f.git(["rev-parse", "rsi"], f.root), shas.fork);
+      assert.match(output, /local rsi kept at .*: its checkout .* has local changes/);
       assert.isFalse(NodeFS.existsSync(f.worktree));
     },
   );
@@ -1263,7 +1256,7 @@ it("re-applies a second commit's hook when the first commit's hook is already in
         ),
       );
       f.git(["commit", "--quiet", "-am", "fork adds a second hook"], f.root);
-      f.git(["push", "--quiet", "origin", "hyprws"], f.root);
+      f.git(["push", "--quiet", "origin", "rsi"], f.root);
       const { runner } = exec();
       const code = capture(() => run(["v1.0.0"], { runner, root: f.root })).value;
       assert.strictEqual(code, 0);
@@ -1291,7 +1284,7 @@ it("refuses a commit that edits an earlier hook, even beside a new one", () => {
         'import { a } from "a";\nimport { forkOne, more } from "fork"; // fork-hook: fork-meta/one\nimport { forkTwo } from "fork"; // fork-hook: fork-meta/two\n',
       );
       f.git(["commit", "--quiet", "-am", "fork edits the hook"], f.root);
-      f.git(["push", "--quiet", "origin", "hyprws"], f.root);
+      f.git(["push", "--quiet", "origin", "rsi"], f.root);
       const { runner } = exec();
       assert.strictEqual(capture(() => run(["v1.0.0"], { runner, root: f.root })).value, 1);
       const report = readReport(f.root, "v1.0.0");
@@ -1351,14 +1344,14 @@ it("accepts an upstream delete whose fork edit is net-zero and continues the reb
       // The fork modifies the file, then restores the base content: net-zero.
       NodeFS.writeFileSync(NodePath.join(f.root, "shared.txt"), "line1\nline2\nline3\n");
       f.git(["commit", "--quiet", "-am", "fork restores"], f.root);
-      f.git(["push", "--quiet", "origin", "hyprws"], f.root);
+      f.git(["push", "--quiet", "origin", "rsi"], f.root);
       // Upstream deletes the file in the new release tag.
       f.git(["checkout", "--quiet", "main"], f.root);
       f.git(["rm", "--quiet", "shared.txt"], f.root);
       f.git(["commit", "--quiet", "-m", "upstream deletes shared"], f.root);
       f.git(["tag", "v2.0.0"], f.root);
       f.git(["push", "--quiet", "upstream", "main", "v2.0.0"], f.root);
-      f.git(["checkout", "--quiet", "hyprws"], f.root);
+      f.git(["checkout", "--quiet", "rsi"], f.root);
 
       const { runner, calls } = exec();
       const applied = capture(() => run(["v2.0.0"], { runner, root: f.root }));
@@ -1368,7 +1361,7 @@ it("accepts an upstream delete whose fork edit is net-zero and continues the reb
       assert.notStrictEqual(report.trunk.after, null);
       assert.strictEqual(report.conflicts.length, 2);
       // Auto maintenance detached by a sequencer commit would race the next
-      // pick for MERGE_RR.lock (RSI-Software/t3code-hyprws#1459).
+      // pick for MERGE_RR.lock (RSI-Software/t3code-rsi#1459).
       const rebases = calls.filter(
         ({ command, args }) => command === "git" && args.includes("rebase"),
       );
@@ -1401,7 +1394,7 @@ it("blocks a delete/modify whose fork edit is not net-zero", () => {
       f.git(["commit", "--quiet", "-m", "upstream deletes shared"], f.root);
       f.git(["tag", "v2.0.0"], f.root);
       f.git(["push", "--quiet", "upstream", "main", "v2.0.0"], f.root);
-      f.git(["checkout", "--quiet", "hyprws"], f.root);
+      f.git(["checkout", "--quiet", "rsi"], f.root);
 
       const { runner } = exec();
       const blockedRun = capture(() => run(["v2.0.0"], { runner, root: f.root }));
@@ -1429,7 +1422,7 @@ it("still blocks when the fork side deleted the path and upstream modified it", 
       // The fork trunk's one commit deletes the file outright.
       f.git(["rm", "--quiet", "shared.txt"], f.root);
       f.git(["commit", "--quiet", "--amend", "-m", "fork deletes"], f.root);
-      f.git(["push", "--quiet", "--force", "origin", "hyprws"], f.root);
+      f.git(["push", "--quiet", "--force", "origin", "rsi"], f.root);
 
       const { runner } = exec();
       const blockedRun = capture(() => run(["v1.0.0"], { runner, root: f.root }));
@@ -1463,13 +1456,13 @@ const changeBothSides = (
 ): void => {
   NodeFS.writeFileSync(NodePath.join(f.root, path), sides.fork);
   f.git(["commit", "--quiet", "--amend", "--no-edit", "-a"], f.root);
-  f.git(["push", "--quiet", "--force", "origin", "hyprws"], f.root);
+  f.git(["push", "--quiet", "--force", "origin", "rsi"], f.root);
   f.git(["checkout", "--quiet", "main"], f.root);
   NodeFS.writeFileSync(NodePath.join(f.root, path), sides.upstream);
   f.git(["commit", "--quiet", "-am", `upstream rewrites ${path}`], f.root);
   f.git(["tag", "v2.0.0"], f.root);
   f.git(["push", "--quiet", "upstream", "main", "v2.0.0"], f.root);
-  f.git(["checkout", "--quiet", "hyprws"], f.root);
+  f.git(["checkout", "--quiet", "rsi"], f.root);
 };
 
 const relockBothSides = (f: Fixture): void =>
@@ -1732,7 +1725,7 @@ it("refuses a target that is not a release tag on upstream", () => {
               title: args[args.indexOf("--title") + 1] ?? "",
               body: NodeFS.readFileSync(args[args.indexOf("--body-file") + 1] ?? "", "utf8"),
             });
-            return ok("https://github.com/RSI-Software/t3code-hyprws/issues/45\n");
+            return ok("https://github.com/RSI-Software/t3code-rsi/issues/45\n");
           }
           return ok("[]");
         },
@@ -1747,7 +1740,7 @@ it("refuses a target that is not a release tag on upstream", () => {
       assert.strictEqual(report.outcome, "failed");
       assert.match(report.error ?? "", /not a release tag/);
       // the named target keys the failure issue even though it never resolved
-      assert.strictEqual(created[0]?.title, "hyprws sync failed at target (v9.9.9)");
+      assert.strictEqual(created[0]?.title, "rsi sync failed at target (v9.9.9)");
       assert.include(created[0]?.body ?? "", failureMarker("target", "v9.9.9"));
     },
   );
@@ -1759,7 +1752,7 @@ const blockedReport = (blockingSha: string): ForkSyncReport => ({
   land: true,
   startedAt: "2026-09-21T10:00:00.000Z",
   finishedAt: "2026-09-21T10:01:00.000Z",
-  repository: "RSI-Software/t3code-hyprws",
+  repository: "RSI-Software/t3code-rsi",
   target: { tag: "v1.0.0", sha: "1".repeat(40) },
   lease: { expectedOld: "2".repeat(40) },
   trunk: { before: "2".repeat(40), after: null },
@@ -1784,7 +1777,7 @@ const blockedReport = (blockingSha: string): ForkSyncReport => ({
   },
   blocked: {
     issue: null,
-    title: "hyprws sync blocked at rebase (v1.0.0)",
+    title: "rsi sync blocked at rebase (v1.0.0)",
     blockingSha,
     publishError: null,
     publishedVia: null,
@@ -1801,7 +1794,7 @@ const failedReport = (step: string, key: string): ForkSyncReport => ({
   land: true,
   startedAt: "2026-09-21T10:00:00.000Z",
   finishedAt: "2026-09-21T10:01:00.000Z",
-  repository: "RSI-Software/t3code-hyprws",
+  repository: "RSI-Software/t3code-rsi",
   target: { tag: key, sha: "1".repeat(40) },
   lease: { expectedOld: "2".repeat(40) },
   trunk: { before: "2".repeat(40), after: null },
@@ -1817,7 +1810,7 @@ const failedReport = (step: string, key: string): ForkSyncReport => ({
   closedBlocks: [],
   failure: {
     issue: null,
-    title: `hyprws sync failed at ${step} (${key})`,
+    title: `rsi sync failed at ${step} (${key})`,
     step,
     key,
     publishError: null,
@@ -1825,7 +1818,7 @@ const failedReport = (step: string, key: string): ForkSyncReport => ({
   },
   marker: null,
   push: { pushed: false, detail: "" },
-  error: "hyprws CI failure on candidate 1111111: Check",
+  error: "rsi CI failure on candidate 1111111: Check",
 });
 
 it("edits one driver status comment in place across a run's states", () => {
@@ -1866,7 +1859,7 @@ it("edits one driver status comment in place across a run's states", () => {
     writes().map(({ args }) => (args.includes("PATCH") ? "edit" : "create")),
     ["create", "edit", "edit", "edit", "edit", "edit"],
   );
-  assert.include(writes().at(-1)!.args, "repos/RSI-Software/t3code-hyprws/issues/comments/55");
+  assert.include(writes().at(-1)!.args, "repos/RSI-Software/t3code-rsi/issues/comments/55");
   const denied = exec({ gh: () => refused("Resource not accessible by integration") });
   using stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
   driverSticky(
@@ -1887,9 +1880,7 @@ it.each([
 ] as const)("a failure at %s labels the job: %s", (step, labelled) => {
   const recording = exec({
     gh: (args) =>
-      args[1] === "create"
-        ? ok("https://github.com/RSI-Software/t3code-hyprws/issues/9\n")
-        : ok("[]"),
+      args[1] === "create" ? ok("https://github.com/RSI-Software/t3code-rsi/issues/9\n") : ok("[]"),
   });
   publishAttention(recording.runner, "/tmp", failedReport(step, "v1.0.0"));
   const create = recording.calls.find(({ args }) => args[0] === "issue" && args[1] === "create");
@@ -1967,7 +1958,7 @@ it("files one attention issue with the governed fields", () => {
     gh: (args) => {
       if (args[0] === "issue" && args[1] === "create") {
         issueBodies.push(NodeFS.readFileSync(args[args.indexOf("--body-file") + 1] ?? "", "utf8"));
-        return ok("https://github.com/RSI-Software/t3code-hyprws/issues/42\n");
+        return ok("https://github.com/RSI-Software/t3code-rsi/issues/42\n");
       }
       return ok("[]");
     },
@@ -1981,7 +1972,7 @@ it("files one attention issue with the governed fields", () => {
   assert.notStrictEqual(create, undefined);
   const args = create!.args;
   const value = (name: string): string | undefined => args[args.indexOf(name) + 1];
-  assert.strictEqual(value("--title"), "hyprws sync blocked at rebase (v1.0.0)");
+  assert.strictEqual(value("--title"), "rsi sync blocked at rebase (v1.0.0)");
   assert.strictEqual(value("--type"), "Notification 🔔");
   assert.deepStrictEqual(
     args.filter((argument, index) => args[index - 1] === "--label"),
@@ -1991,12 +1982,9 @@ it("files one attention issue with the governed fields", () => {
     ({ command, args }) => command === "gh" && args[0] === "issue" && args[1] === "list",
   );
   assert.notStrictEqual(list, undefined);
-  assert.strictEqual(
-    list!.args[list!.args.indexOf("--search") + 1],
-    '"hyprws sync blocked" in:title',
-  );
+  assert.strictEqual(list!.args[list!.args.indexOf("--search") + 1], '"rsi sync blocked" in:title');
   const body = issueBodies[0] ?? "";
-  assert.match(body, /^Origin: hyprws sync run onto v1\.0\.0; `vp run fork:sync v1\.0\.0`\./);
+  assert.match(body, /^Origin: rsi sync run onto v1\.0\.0; `vp run fork:sync v1\.0\.0`\./);
   assert.match(
     body,
     /\| `apps\/web\/src\/page\.tsx` \| `4444444 feat: fork seam` \| `5555555 feat: upstream rewrite` \|/,
@@ -2031,7 +2019,7 @@ it("edits the open issue in place when the rendered body drifts, never comments"
   assert.deepStrictEqual(args.slice(0, 2), ["issue", "edit"]);
   assert.strictEqual(args[2], "11");
   const value = (name: string): string | undefined => args[args.indexOf(name) + 1];
-  assert.strictEqual(value("--title"), "hyprws sync blocked at rebase (v1.0.0)");
+  assert.strictEqual(value("--title"), "rsi sync blocked at rebase (v1.0.0)");
   assert.strictEqual(value("--add-label"), "rsi:fork-sync");
   assert.include(edits[0]!.body, blockingShaMarker("5".repeat(40)));
   assert.strictEqual(
@@ -2072,7 +2060,7 @@ it("rewrites the one standing issue for a new target and supersedes older open o
   assert.strictEqual(edits.length, 1);
   const args = edits[0]!.args;
   assert.strictEqual(args[2], "12");
-  assert.strictEqual(args[args.indexOf("--title") + 1], "hyprws sync failed at check (v1.1.0)");
+  assert.strictEqual(args[args.indexOf("--title") + 1], "rsi sync failed at check (v1.1.0)");
   assert.notInclude(args, "--add-label");
   const body = edits[0]!.body;
   assert.include(body, "Open since 2026-09-21 across 2 targets;");
@@ -2209,7 +2197,7 @@ it("falls back to gh issue edit --type when gh rejects --type at create", () => 
       if (args[0] === "issue" && args[1] === "create")
         return args.includes("--type")
           ? refused("unknown flag: --type")
-          : ok("https://github.com/RSI-Software/t3code-hyprws/issues/44\n");
+          : ok("https://github.com/RSI-Software/t3code-rsi/issues/44\n");
       if (args[0] === "issue" && args[1] === "list") return ok("[]");
       return ok();
     },
@@ -2267,9 +2255,9 @@ it("closes every open block and failure issue with one close-and-comment call", 
       }
       return ok(
         JSON.stringify(
-          args[args.indexOf("--search") + 1] === '"hyprws sync failed" in:title'
+          args[args.indexOf("--search") + 1] === '"rsi sync failed" in:title'
             ? [{ number: 11, title: "f", body: "z" }]
-            : args[args.indexOf("--search") + 1] === '"hyprws refold" in:title'
+            : args[args.indexOf("--search") + 1] === '"rsi refold" in:title'
               ? [{ number: 13, title: "r", body: "w" }]
               : [
                   { number: 7, title: "a", body: "x" },
@@ -2292,9 +2280,9 @@ it("closes every open block and failure issue with one close-and-comment call", 
   assert.deepStrictEqual(sequence, ["7", "9", "11"]);
   // the comment names the applied trunk sha and is the close evidence
   assert.deepStrictEqual(bodies, [
-    "Resolved by hyprws abc1234def.",
-    "Resolved by hyprws abc1234def.",
-    "Resolved by hyprws abc1234def.",
+    "Resolved by rsi abc1234def.",
+    "Resolved by rsi abc1234def.",
+    "Resolved by rsi abc1234def.",
   ]);
   const close = recording.calls.find(
     ({ command, args }) => command === "gh" && args[1] === "close",
@@ -2314,11 +2302,11 @@ it("records a refused close per issue and still closes the others", () => {
     gh: (args) => {
       if (args[0] === "issue" && args[1] === "close")
         return args[2] === "7"
-          ? refused("Issue RSI-Software/t3code-hyprws#7 was not closed: no assignee.")
+          ? refused("Issue RSI-Software/t3code-rsi#7 was not closed: no assignee.")
           : ok();
       return ok(
         JSON.stringify(
-          args[args.indexOf("--search") + 1] === '"hyprws sync failed" in:title'
+          args[args.indexOf("--search") + 1] === '"rsi sync failed" in:title'
             ? []
             : [
                 { number: 7, title: "a", body: "x" },
@@ -2333,7 +2321,7 @@ it("records a refused close per issue and still closes the others", () => {
     {
       issue: 7,
       refusal:
-        'gh issue close 7 --reason completed --comment "Resolved by hyprws abc1234def." --repo RSI-Software/t3code-hyprws failed: Issue RSI-Software/t3code-hyprws#7 was not closed: no assignee.',
+        'gh issue close 7 --reason completed --comment "Resolved by rsi abc1234def." --repo RSI-Software/t3code-rsi failed: Issue RSI-Software/t3code-rsi#7 was not closed: no assignee.',
     },
     { issue: 9, refusal: null },
   ]);
@@ -2352,7 +2340,7 @@ const checkRedFixture = {
   upstreamContent: "line1\nline2\nline3 upstream\n",
 };
 
-it("files one governed failure issue when hyprws CI is red on the candidate", () => {
+it("files one governed failure issue when rsi CI is red on the candidate", () => {
   withFixture(checkRedFixture, (f) => {
     const issueBodies: string[] = [];
     const recording = exec({
@@ -2362,7 +2350,7 @@ it("files one governed failure issue when hyprws CI is red on the candidate", ()
           issueBodies.push(
             NodeFS.readFileSync(args[args.indexOf("--body-file") + 1] ?? "", "utf8"),
           );
-          return ok("https://github.com/RSI-Software/t3code-hyprws/issues/42\n");
+          return ok("https://github.com/RSI-Software/t3code-rsi/issues/42\n");
         }
         return ok("[]");
       },
@@ -2382,7 +2370,7 @@ it("files one governed failure issue when hyprws CI is red on the candidate", ()
     assert.notStrictEqual(create, undefined);
     const args = create!.args;
     const value = (name: string): string | undefined => args[args.indexOf(name) + 1];
-    assert.strictEqual(value("--title"), "hyprws sync failed at ci (v1.0.0)");
+    assert.strictEqual(value("--title"), "rsi sync failed at ci (v1.0.0)");
     assert.strictEqual(value("--type"), "Notification 🔔");
     assert.deepStrictEqual(
       args.filter((argument, index) => args[index - 1] === "--label"),
@@ -2394,10 +2382,10 @@ it("files one governed failure issue when hyprws CI is red on the candidate", ()
         .map(({ args }) => args[args.indexOf("--search") + 1]),
       // the driver status looks once at start, then the publish adopts or files
       [
-        '"hyprws sync blocked" in:title',
-        '"hyprws sync failed" in:title',
-        '"hyprws sync blocked" in:title',
-        '"hyprws sync failed" in:title',
+        '"rsi sync blocked" in:title',
+        '"rsi sync failed" in:title',
+        '"rsi sync blocked" in:title',
+        '"rsi sync failed" in:title',
       ],
     );
     // no issue was open while it ran, so the end state is the status's one write
@@ -2406,14 +2394,14 @@ it("files one governed failure issue when hyprws CI is red on the candidate", ()
         command === "gh" && args[0] === "api" && args.some((arg) => arg.startsWith("body=")),
     );
     assert.strictEqual(statusWrites.length, 1);
-    assert.include(statusWrites[0]!.args, "repos/RSI-Software/t3code-hyprws/issues/42/comments");
+    assert.include(statusWrites[0]!.args, "repos/RSI-Software/t3code-rsi/issues/42/comments");
     assert.match(
       statusWrites[0]!.args.find((arg) => arg.startsWith("body=")) ?? "",
-      /^body=<!-- hyprws:sync-driver -->\n[^]*❌ \*\*failed\*\* at `ci`: hyprws CI failure on candidate [0-9a-f]{7}: Test Server 2/,
+      /^body=<!-- rsi:sync-driver -->\n[^]*❌ \*\*failed\*\* at `ci`: rsi CI failure on candidate [0-9a-f]{7}: Test Server 2/,
     );
     const body = issueBodies[0] ?? "";
     assert.match(body, /failed at the `ci` step/);
-    assert.match(body, /```\nhyprws CI failure on candidate [0-9a-f]{7}: Test Server 2 \(https:/);
+    assert.match(body, /```\nrsi CI failure on candidate [0-9a-f]{7}: Test Server 2 \(https:/);
     assert.include(body, `| [Test Server 2](${RUN_URL}/job/2) | failure |`);
     assert.notInclude(body, "[Check]");
     assert.include(body, failureMarker("ci", "v1.0.0"));
@@ -2431,7 +2419,7 @@ it("a rerun with the same failure edits the issue in place instead of filing aga
         if (args[0] === "issue" && args[1] === "list") return listResponse;
         if (args[0] === "issue" && args[1] === "create") {
           creates += 1;
-          return ok("https://github.com/RSI-Software/t3code-hyprws/issues/42\n");
+          return ok("https://github.com/RSI-Software/t3code-rsi/issues/42\n");
         }
         if (args[0] === "issue" && args[1] === "edit") edits.push(args[2] ?? "");
         return ok();
@@ -2447,7 +2435,7 @@ it("a rerun with the same failure edits the issue in place instead of filing aga
       JSON.stringify([
         {
           number: 42,
-          title: "hyprws sync failed at ci (v1.0.0)",
+          title: "rsi sync failed at ci (v1.0.0)",
           body: `first failure\n${failureMarker("ci", "v1.0.0")}`,
         },
       ]),
@@ -2480,7 +2468,7 @@ it("files a failure issue keyed by the trunk sha when the run crashes before a t
             title: args[args.indexOf("--title") + 1] ?? "",
             body: NodeFS.readFileSync(args[args.indexOf("--body-file") + 1] ?? "", "utf8"),
           });
-          return ok("https://github.com/RSI-Software/t3code-hyprws/issues/44\n");
+          return ok("https://github.com/RSI-Software/t3code-rsi/issues/44\n");
         }
         return ok("[]");
       },
@@ -2495,11 +2483,11 @@ it("files a failure issue keyed by the trunk sha when the run crashes before a t
     assert.strictEqual(code, 1);
     // no tag resolved, none was named, so no report is written
     assert.strictEqual(NodeFS.existsSync(reportPath(f.root, "v1.0.0")), false);
-    assert.strictEqual(created[0]?.title, `hyprws sync failed at fetch (${head.slice(0, 7)})`);
+    assert.strictEqual(created[0]?.title, `rsi sync failed at fetch (${head.slice(0, 7)})`);
     assert.include(created[0]?.body ?? "", failureMarker("fetch", head));
     assert.include(created[0]?.body ?? "", "network unreachable");
     const status = recording.calls.find(({ args }) => args.some((arg) => arg.startsWith("body=")));
-    assert.include(status?.args ?? [], "repos/RSI-Software/t3code-hyprws/issues/44/comments");
+    assert.include(status?.args ?? [], "repos/RSI-Software/t3code-rsi/issues/44/comments");
     assert.match(
       status?.args.find((arg) => arg.startsWith("body=")) ?? "",
       /❌ \*\*failed\*\* at `fetch`: .*network unreachable/,
@@ -2529,7 +2517,7 @@ it("renders the report and the issue body as pure output of the typed report", (
   const report = blockedReport("5".repeat(40));
   const markdown = renderReport(report);
   assert.match(markdown, /🛑 blocked/);
-  assert.match(markdown, /Lease: origin\/hyprws at 2222222/);
+  assert.match(markdown, /Lease: origin\/rsi at 2222222/);
   assert.match(markdown, /## Decision route/);
   assert.match(markdown, /`\/tmp\/fork-sync\/worktree`/);
   const body = attentionIssueBody(report);
@@ -2547,11 +2535,11 @@ const appliedFixture = {
 const alreadyAppliedFixture = { ...appliedFixture, forkOnTag: true } as const;
 
 const openBlocks = (): string =>
-  JSON.stringify([{ number: 1164, title: "hyprws sync blocked at v1.0.0", body: "stale" }]);
+  JSON.stringify([{ number: 1164, title: "rsi sync blocked at v1.0.0", body: "stale" }]);
 
 /** Each governed search matches only its own phrase; no failure issue exists in these runs. */
 const openBlocksPerPhrase = (args: ReadonlyArray<string>): CommandResult =>
-  ok(args[args.indexOf("--search") + 1] === '"hyprws sync blocked" in:title' ? openBlocks() : "[]");
+  ok(args[args.indexOf("--search") + 1] === '"rsi sync blocked" in:title' ? openBlocks() : "[]");
 
 it("a clean applied run closes its open block issues unaided", () => {
   withFixture(appliedFixture, (f) => {
@@ -2560,7 +2548,7 @@ it("a clean applied run closes its open block issues unaided", () => {
         if (args[0] === "issue" && args[1] === "close") {
           assert.match(
             args[args.indexOf("--comment") + 1] ?? "",
-            new RegExp(`Resolved by hyprws ${f.git(["rev-parse", "origin/hyprws"], f.root)}\\.`),
+            new RegExp(`Resolved by rsi ${f.git(["rev-parse", "origin/rsi"], f.root)}\\.`),
           );
           return ok();
         }
@@ -2583,7 +2571,7 @@ it("fails the applied run and records the refusal when the block close is refuse
     const { runner } = exec({
       gh: (args) =>
         args[0] === "issue" && args[1] === "close"
-          ? refused("Issue RSI-Software/t3code-hyprws#1164 was not closed: no assignee.")
+          ? refused("Issue RSI-Software/t3code-rsi#1164 was not closed: no assignee.")
           : openBlocksPerPhrase(args),
     });
     const applied = capture(() => land(["v1.0.0"], { runner, root: f.root }));
@@ -2595,7 +2583,7 @@ it("fails the applied run and records the refusal when the block close is refuse
     assert.deepStrictEqual(report.closedBlocks, [
       {
         issue: 1164,
-        refusal: `gh issue close 1164 --reason completed --comment "Resolved by hyprws ${f.git(["rev-parse", "origin/hyprws"], f.root)}." --repo RSI-Software/t3code-hyprws failed: Issue RSI-Software/t3code-hyprws#1164 was not closed: no assignee.`,
+        refusal: `gh issue close 1164 --reason completed --comment "Resolved by rsi ${f.git(["rev-parse", "origin/rsi"], f.root)}." --repo RSI-Software/t3code-rsi failed: Issue RSI-Software/t3code-rsi#1164 was not closed: no assignee.`,
       },
     ]);
     assert.match(report.error ?? "", /closing stale block issues failed/);
@@ -2628,7 +2616,7 @@ it("an already-applied run also closes its open block issues unaided", () => {
         if (args[0] === "issue" && args[1] === "close") {
           assert.match(
             args[args.indexOf("--comment") + 1] ?? "",
-            new RegExp(`Resolved by hyprws ${f.git(["rev-parse", "origin/hyprws"], f.root)}\\.`),
+            new RegExp(`Resolved by rsi ${f.git(["rev-parse", "origin/rsi"], f.root)}\\.`),
           );
           return ok();
         }
@@ -2644,7 +2632,7 @@ it("an already-applied run also closes its open block issues unaided", () => {
     assert.deepStrictEqual(report.closedBlocks, [{ issue: 1164, refusal: null }]);
     assert.match(applied.output, /- ✅ closed block #1164/);
     const status = recording.calls.find(({ args }) => args.some((arg) => arg.startsWith("body=")));
-    assert.include(status?.args ?? [], "repos/RSI-Software/t3code-hyprws/issues/1164/comments");
+    assert.include(status?.args ?? [], "repos/RSI-Software/t3code-rsi/issues/1164/comments");
     assert.match(status?.args.find((arg) => arg.startsWith("body=")) ?? "", /✅ \*\*landed\*\*/);
   });
 });
@@ -2654,7 +2642,7 @@ it("an already-applied run fails and records the refusal when the block close is
     const { runner } = exec({
       gh: (args) =>
         args[0] === "issue" && args[1] === "close"
-          ? refused("Issue RSI-Software/t3code-hyprws#1164 was not closed: no assignee.")
+          ? refused("Issue RSI-Software/t3code-rsi#1164 was not closed: no assignee.")
           : openBlocksPerPhrase(args),
     });
     const applied = capture(() => land(["v1.0.0"], { runner, root: f.root }));
@@ -2664,7 +2652,7 @@ it("an already-applied run fails and records the refusal when the block close is
     assert.deepStrictEqual(report.closedBlocks, [
       {
         issue: 1164,
-        refusal: `gh issue close 1164 --reason completed --comment "Resolved by hyprws ${f.git(["rev-parse", "origin/hyprws"], f.root)}." --repo RSI-Software/t3code-hyprws failed: Issue RSI-Software/t3code-hyprws#1164 was not closed: no assignee.`,
+        refusal: `gh issue close 1164 --reason completed --comment "Resolved by rsi ${f.git(["rev-parse", "origin/rsi"], f.root)}." --repo RSI-Software/t3code-rsi failed: Issue RSI-Software/t3code-rsi#1164 was not closed: no assignee.`,
       },
     ]);
     assert.match(report.error ?? "", /closing stale block issues failed/);
@@ -2703,7 +2691,7 @@ const foldFixture = (fixupSubject = "fixup! feat(fork): owned change"): Fixture 
   git(["remote", "add", "upstream", upstream], repo);
   git(["push", "--quiet", "origin", "main"], repo);
   git(["push", "--quiet", "upstream", "main"], repo);
-  git(["checkout", "--quiet", "-b", "hyprws", "main"], repo);
+  git(["checkout", "--quiet", "-b", "rsi", "main"], repo);
   NodeFS.writeFileSync(NodePath.join(repo, "shared.txt"), "fork line1\nline2\nline3\n");
   git(["add", "shared.txt"], repo);
   git(
@@ -2718,13 +2706,13 @@ const foldFixture = (fixupSubject = "fixup! feat(fork): owned change"): Fixture 
   NodeFS.writeFileSync(NodePath.join(repo, "shared.txt"), "fork line1 fixed\nline2\nline3\n");
   git(["add", "shared.txt"], repo);
   git(["commit", "--quiet", "-m", fixupSubject], repo);
-  git(["push", "--quiet", "origin", "hyprws"], repo);
+  git(["push", "--quiet", "origin", "rsi"], repo);
   git(["checkout", "--quiet", "main"], repo);
   NodeFS.writeFileSync(NodePath.join(repo, "shared.txt"), "line1\nline2\nline3 upstream\n");
   git(["commit", "--quiet", "-am", "upstream change"], repo);
   git(["tag", "v1.0.0"], repo);
   git(["push", "--quiet", "upstream", "main", "v1.0.0"], repo);
-  git(["checkout", "--quiet", "hyprws"], repo);
+  git(["checkout", "--quiet", "rsi"], repo);
   return {
     root: repo,
     worktree: NodePath.join(repo, ".t3", "fork-sync", "worktree"),
@@ -2826,7 +2814,7 @@ it("folds a squash-landed fixup's link into the owner's message as a fold's Squa
           "Squashes:",
           "",
           "- aaaa111 feat: x",
-          "- cccc222 fixup! feat: x (#16) (RSI-Software/t3code-hyprws#16)",
+          "- cccc222 fixup! feat: x (#16) (RSI-Software/t3code-rsi#16)",
           "",
           "Fork-Domain: fork-meta",
           "Fork-Tier: core",
@@ -2851,7 +2839,7 @@ it("lists a sync's plain fixup beside a squash-landed one under the same owner",
       ["dddd3333333", "aaaa1111111"],
     ],
   ).get("aaaa1111111");
-  assert.include(folded, "- cccc222 fixup! feat: x (#16) (RSI-Software/t3code-hyprws#16)");
+  assert.include(folded, "- cccc222 fixup! feat: x (#16) (RSI-Software/t3code-rsi#16)");
   assert.include(folded, "- dddd333 fixup! feat: x\n");
 });
 
@@ -2945,7 +2933,7 @@ it("starts the sync rebase interactive with autosquash and the fixup-placing seq
       readonly env: NodeJS.ProcessEnv | undefined;
     }> = [];
     const target = { tag: "v1.0.0", sha: f.git(["rev-parse", "v1.0.0"], f.root) };
-    const oldSha = f.git(["rev-parse", "hyprws"], f.root);
+    const oldSha = f.git(["rev-parse", "rsi"], f.root);
     const runner: CommandRunner = {
       run: (command, args, spec) => {
         if (command === "git" && args.includes("rebase"))
@@ -2977,7 +2965,7 @@ it("folds a squash-landed fixup into its owner, keeping its link above the trail
       f.root,
       syncRefs(null),
       target,
-      f.git(["rev-parse", "hyprws"], f.root),
+      f.git(["rev-parse", "rsi"], f.root),
       null,
     );
     assert.strictEqual(outcome.status, "applied");
@@ -2990,16 +2978,16 @@ it("folds a squash-landed fixup into its owner, keeping its link above the trail
       f.git(["show", `${outcome.newSha}:shared.txt`], f.root),
       "fork line1 fixed\nline2\nline3 upstream",
     );
-    // The pre-rebase shas the member lines cite: origin/hyprws still names
+    // The pre-rebase shas the member lines cite: origin/rsi still names
     // them, since only the detached worktree moved.
-    const fixup = f.git(["rev-parse", "origin/hyprws"], f.root);
+    const fixup = f.git(["rev-parse", "origin/rsi"], f.root);
     const fixupShort = f.git(["log", "-1", "--format=%h", fixup], f.root);
-    const ownerShort = f.git(["log", "-1", "--format=%h", "origin/hyprws^"], f.root);
+    const ownerShort = f.git(["log", "-1", "--format=%h", "origin/rsi^"], f.root);
     const body = f.git(["log", "-1", "--format=%B", outcome.newSha], f.root);
     const bodyLines = body.split("\n").map((line) => line.trim());
     assert.ok(
       bodyLines.includes(
-        `- ${fixupShort} fixup! feat(fork): owned change (#1600) (RSI-Software/t3code-hyprws#1600)`,
+        `- ${fixupShort} fixup! feat(fork): owned change (#1600) (RSI-Software/t3code-rsi#1600)`,
       ),
       `the folded message keeps the fixup's PR link: ${body}`,
     );
@@ -3018,13 +3006,13 @@ it("folds a squash-landed fixup into its owner, keeping its link above the trail
 it("refuses a rebased tip that drops a squash landing's pull request link", () => {
   withFoldFixture((f) => {
     const target = { tag: "v1.0.0", sha: f.git(["rev-parse", "v1.0.0"], f.root) };
-    const oldSha = f.git(["rev-parse", "hyprws"], f.root);
+    const oldSha = f.git(["rev-parse", "rsi"], f.root);
     // A tip folded the old way: the fixup's changes land, its link does
     // not. The cherry-picked owner keeps its own message and loses the link.
     f.git(["checkout", "--quiet", "--detach", "v1.0.0"], f.root);
     f.git(["cherry-pick", "--quiet", `${oldSha}^`], f.root);
     const dropped = f.git(["rev-parse", "HEAD"], f.root);
-    assert.throws(() => refuseDroppedLinks(f.root, target, oldSha, dropped), /t3code-hyprws#1600/);
+    assert.throws(() => refuseDroppedLinks(f.root, target, oldSha, dropped), /t3code-rsi#1600/);
     // The rebase that keeps the link passes the same guard.
     assert.strictEqual(
       rebaseOnto(realRunner, f.root, syncRefs(null), target, oldSha, null).status,
@@ -3035,7 +3023,7 @@ it("refuses a rebased tip that drops a squash landing's pull request link", () =
 
 it("retires the link of a fork commit upstream already carries patch-for-patch", () => {
   withFoldFixture((f) => {
-    const oldSha = f.git(["rev-parse", "hyprws"], f.root);
+    const oldSha = f.git(["rev-parse", "rsi"], f.root);
     // Upstream lands the fork's exact patches, so the rebase drops both.
     const forkBase = f.git(["merge-base", "v1.0.0", oldSha], f.root);
     f.git(["checkout", "--quiet", "--detach", forkBase], f.root);
@@ -3048,7 +3036,7 @@ it("retires the link of a fork commit upstream already carries patch-for-patch",
 
 it("retires the link of a fork commit upstream supersedes with its own patch", () => {
   withFoldFixture((f) => {
-    const oldSha = f.git(["rev-parse", "hyprws"], f.root);
+    const oldSha = f.git(["rev-parse", "rsi"], f.root);
     // Upstream lands the fork's result as one commit, patch-for-patch with neither fork commit.
     const forkBase = f.git(["merge-base", "v1.0.0", oldSha], f.root);
     f.git(["checkout", "--quiet", "--detach", forkBase], f.root);
@@ -3079,7 +3067,7 @@ it("folds the fixup into its owner so the applied series never carries fix-of-fi
     assert.deepStrictEqual(subjects, ["feat(fork): owned change"]);
     const folded = f.git(["rev-parse", "HEAD^{tree}"], f.root);
     // Rehearsal: folding the same base a second time reaches the same tree.
-    f.git(["checkout", "--quiet", "hyprws@{1}"], f.root);
+    f.git(["checkout", "--quiet", "rsi@{1}"], f.root);
     fold();
     assert.strictEqual(f.git(["rev-parse", "HEAD^{tree}"], f.root), folded);
     // Trailers survive the fold as exactly one contiguous trailer block.
@@ -3127,7 +3115,7 @@ it("reuses the run a sha already has instead of pushing the candidate again", ()
     );
     assert.deepStrictEqual(pushes.length, 1);
     assert.isTrue(isLeasePush(pushes[0]!));
-    assert.strictEqual(f.git(["rev-parse", "origin/hyprws"], f.root), tip);
+    assert.strictEqual(f.git(["rev-parse", "origin/rsi"], f.root), tip);
   });
 });
 
@@ -3141,11 +3129,11 @@ it("gives up without moving the trunk when the candidate never gets a CI run", (
     );
     const report = readReport(f.root, "v1.0.0");
     assert.deepStrictEqual(report.ci, { run: "", conclusion: "never started", jobs: [] });
-    assert.match(report.error ?? "", /^hyprws CI never started on candidate [0-9a-f]{7}$/);
+    assert.match(report.error ?? "", /^rsi CI never started on candidate [0-9a-f]{7}$/);
     // five minutes of thirty-second polls, then the run stops waiting
     assert.strictEqual(recording.calls.filter(({ command }) => command === "sleep").length, 10);
     assert.strictEqual(recording.calls.some(isLeasePush), false);
-    assert.strictEqual(f.git(["rev-parse", "origin/hyprws"], f.root), shas.fork);
+    assert.strictEqual(f.git(["rev-parse", "origin/rsi"], f.root), shas.fork);
   });
 });
 
@@ -3200,7 +3188,7 @@ it("runs the worktree setup in a scrubbed environment", () => {
   try {
     process.env.T3_SERVICE_LAUNCHER_CONTEXT = '{"childVersion":"9.9.9"}';
     process.env.T3CODE_HOME = "/live-home";
-    process.env.GH_REPO = "RSI-Software/t3code-hyprws";
+    process.env.GH_REPO = "RSI-Software/t3code-rsi";
     process.env.GH_HOST = "github.example.com";
     process.env.GH_TOKEN = "kept";
     withFixture(checkRedFixture, (f) => {
