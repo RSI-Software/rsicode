@@ -10,7 +10,7 @@ import { makeState, rpcClient, runPromise, test, WEB } from "./t3.ts";
 test("A thread a colleague shares arrives in my sidebar", WEB, async ({ t3, app, screen }) => {
   await t3.project("mine");
   const origin = app.baseUrl ?? "";
-  const { servers, stop } = await startServersFork(origin, ["Alice"]);
+  const { servers, stop } = await startServersFork(origin, [{ name: "Alice" }]);
   try {
     const [alice] = servers;
     if (alice === undefined) throw new Error("Alice's server did not start.");

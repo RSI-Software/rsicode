@@ -16,7 +16,10 @@ test(
   async ({ t3, app, browser, screen }) => {
     await t3.project("mine");
     const origin = app.baseUrl ?? "";
-    const { servers, stop } = await startServersFork(origin, ["Jordon", "Casey"]);
+    const { servers, stop } = await startServersFork(origin, [
+      { name: "Jordon" },
+      { name: "Casey" },
+    ]);
     try {
       const [jordon, casey] = servers;
       if (jordon === undefined || casey === undefined) throw new Error("A server did not start.");
