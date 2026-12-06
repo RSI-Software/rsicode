@@ -147,6 +147,16 @@ import {
 import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskEdits";
 import { changeFileSaveSession, useFileSaveSession } from "./fileSaveSessions";
 import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
+import { useSourceFileSaveShortcutFork } from "./fileEditorSaveShortcut.fork"; // fork-hook: markdown-editing/file-save-import
+import {
+  ThreadArtifactReadFork,
+  useThreadArtifactExactAssetFork,
+  useThreadArtifactOnlyFork,
+} from "../collaborator/collaboratorArtifacts.fork"; // fork-hook: colleague-collab/artifact-read-import
+import {
+  RichMarkdownPreviewBoundary,
+  resolveRichMarkdownPreviewMode,
+} from "./RichMarkdownPreviewBoundary"; // fork-hook: markdown-editing/rich-preview-import
 import {
   getOptimisticProjectFileQueryData,
   getProjectFileContents,
@@ -979,6 +989,7 @@ function EditableFileSurface({
   const selectionFrameRef = useRef<number | null>(null);
   const saveTarget = { environmentId, cwd, relativePath };
   useFileSaveSession(saveTarget, onPendingChange);
+  useSourceFileSaveShortcutFork(surfaceRef, saveTarget); // fork-hook: markdown-editing/source-file-save
   // Retain file identity for echoed editor changes; only external changes replace the editor's draft.
   const [externalFile, setExternalFile] = useState(() =>
     editableFileContents(environmentId, cwd, relativePath, contents),
@@ -1453,7 +1464,14 @@ function FilePreviewPanelContent({
     revealLine === null ||
     (handledReveal?.path === relativePath && handledReveal.requestId === revealRequestId);
   const markdownRenderable = isMarkdown && (file.data?.byteLength ?? 0) <= FULL_TEXT_MAX_BYTES;
-  const renderMarkdown = markdownRenderable && renderMarkdownPreferred && revealHandled;
+  const richMarkdownPreview = resolveRichMarkdownPreviewMode({
+    relativePath: previewPath,
+    fileState: file.data === null ? "loading" : file.data.truncated ? "truncated" : "ready",
+    renderPreferred: renderMarkdownPreferred,
+    revealHandled,
+    readOnly: isHostFile || !canWriteFiles || file.data?.readOnly === true, // fork-hook: upstream-fixes/split-session-permissions
+  }); // fork-hook: markdown-editing/rich-preview-mode
+  const renderMarkdown = richMarkdownPreview.rendered; // fork-hook: markdown-editing/rich-preview-rendered
   const renderMermaid = isMermaid && renderMermaidPreferred && revealHandled;
   const renderBrowserFile = isPdf || (isHtml && renderBrowserFilePreferred && revealHandled);
   const renderTable = tableDelimiter !== null && renderTablePreferred && revealHandled;
@@ -1774,6 +1792,7 @@ function FilePreviewPanelContent({
             <FileSurfaceAction
               label={renderedToggleLabel(renderedMode, rendered, m)}
               pressed={rendered}
+              {...richMarkdownPreview.toggleProps} /* fork-hook: markdown-editing/rich-preview-toggle-props */
               onPress={() => {
                 const pressed = !rendered;
                 setRenderedPreferred(pressed);
@@ -2012,20 +2031,43 @@ function FilePreviewPanelContent({
                 <MermaidFilePreview text={file.data.contents} />
               </Suspense>
             ) : isMarkdown && renderMarkdown ? (
-              <RenderedMarkdownSurface
-                key={relativePath}
-                environmentId={environmentId}
-                cwd={cwd}
-                relativePath={relativePath}
-                threadRef={threadRef}
-                contents={file.data.contents}
-                // A refresh re-mints embedded images too; their cached URLs keep the old bytes.
-                workspaceMutationId={withRefreshRevision(workspaceMutationId, fileRefreshRevision)}
-                readOnly={
-                  file.data.truncated || file.data.readOnly === true || isHostFile || !canWriteFiles
-                }
-                onPendingChange={onPendingChange}
-              />
+              <>
+                {/* fork-hook: markdown-editing/rich-preview-boundary */}
+                <RichMarkdownPreviewBoundary
+                  key={relativePath}
+                  enabled={richMarkdownPreview.richEditorEnabled}
+                  environmentId={environmentId}
+                  cwd={cwd}
+                  relativePath={relativePath}
+                  contents={file.data.contents}
+                  theme={resolvedTheme}
+                  wordWrap={wordWrap}
+                  onOpenFile={onOpenFile}
+                  onPendingChange={onPendingChange}
+                >
+                  <RenderedMarkdownSurface
+                    key={relativePath}
+                    environmentId={environmentId}
+                    cwd={cwd}
+                    relativePath={relativePath}
+                    threadRef={threadRef}
+                    contents={file.data.contents}
+                    // A refresh re-mints embedded images too; their cached URLs keep the old bytes.
+                    workspaceMutationId={withRefreshRevision(
+                      workspaceMutationId,
+                      fileRefreshRevision,
+                    )}
+                    readOnly={
+                      file.data.truncated ||
+                      file.data.readOnly === true ||
+                      isHostFile ||
+                      !canWriteFiles
+                    }
+                    onPendingChange={onPendingChange}
+                  />
+                </RichMarkdownPreviewBoundary>
+                {/* fork-hook-end */}
+              </>
             ) : tableDelimiter && renderTable ? (
               <DelimitedTablePreview
                 key={`${threadRef.threadId}:${relativePath}`}
