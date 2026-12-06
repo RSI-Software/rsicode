@@ -28,6 +28,7 @@ import type { installCommand } from "./cli/install.ts";
 import type { pairCommand } from "./cli/pair.ts";
 import type { policyCommand } from "./cli/policy.ts";
 import type { projectCommand } from "./cli/project.ts";
+import type { pullRequestWatchStepCommand } from "./cli/prWatch.fork.ts"; // fork-hook: pr-watch-step/command-import
 import type { serveCommand, startCommand } from "./cli/serverCommand.ts";
 import { sharedServerCommandFlags } from "./cli/serverFlags.ts";
 import type { serviceCommand } from "./cli/service.ts";
@@ -151,6 +152,7 @@ type LoadedCliSubcommand =
   | typeof doctorCommand
   | typeof policyCommand
   | typeof triageCommand
+  | /* fork-hook: pr-watch-step/command-type */ typeof pullRequestWatchStepCommand
   | typeof connectCommand
   | typeof connectUnavailableCommand;
 
@@ -333,6 +335,14 @@ function makeSubcommandEntries(
         "Investigate a T3 Code problem on this machine with Claude Code, Codex, or Antigravity, and help file a good issue.",
       load: () => import("./cli/triage.ts").then((m) => m.triageCommand),
     },
+    {
+      name: "pr-watch-step",
+      description:
+        "Read one PR watch pass as JSON on stdin; print its next watch and wake lines as JSON.",
+      unlisted: true,
+      load: () =>
+        import("./cli/prWatch.fork.ts").then((module) => module.pullRequestWatchStepCommand),
+    }, // fork-hook: pr-watch-step/command
     cloudEnabled
       ? {
           name: "connect",
