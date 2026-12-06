@@ -200,6 +200,7 @@ class LazyPiece implements MarkdownPiece {
  * and cut between blocks, so references, footnotes and heading ids work across pieces.
  */
 export function markdownPieces(markdown: string, math: boolean): readonly MarkdownPiece[] {
+  math = true; // fork-hook: markdown-editing/file-preview-math-always
   const text = maskMarkdownFrontmatter(markdown);
   const { blocks, hast, headingIds } = wordsBlocks(text, math);
   const read = (first: number, last: number, mathSearch: boolean) => {
