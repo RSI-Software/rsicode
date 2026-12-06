@@ -180,6 +180,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.pullRequestsUploadAttachment]: "pull-requests", // fork-hook: upstream-fixes/pr-attachment-rpc-aggregates
   [WS_METHODS.issuesList]: "issues",
   [WS_METHODS.issuesDetail]: "issues",
+  [WS_METHODS.issuesSummaryFork]: "issues", // fork-hook: github-issues/issue-summary-rpc-aggregate
   [WS_METHODS.issuesComments]: "issues",
   [WS_METHODS.issuesTemplates]: "issues",
   [WS_METHODS.issuesCandidates]: "issues",
