@@ -56,6 +56,7 @@ import { remoteRefreshFailureDelay } from "./vcs/VcsStatusBroadcaster.ts";
 import * as ProjectionStore from "./orchestration-v2/ProjectionStore.ts";
 import * as SqlitePersistence from "./persistence/Sqlite.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
+import { reconcileSetupScriptsFork } from "./serverRuntimeStartup.fork.ts"; // fork-hook: upstream-fixes/startup-setup-scripts-import
 import * as AgentAwarenessRelay from "./relay/AgentAwarenessRelay.ts";
 import * as ServerLifecycleEvents from "./serverLifecycleEvents.ts";
 import * as ServerSettings from "./serverSettings.ts";
@@ -689,6 +690,7 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
       ).pipe(Effect.map((targets): AutoBootstrapWelcomeTargets => targets)),
     });
     yield* Effect.logInfo("V2 orchestration recovery completed", recovery);
+    yield* runStartupPhase("project-setup-scripts.reconcile", reconcileSetupScriptsFork); // fork-hook: upstream-fixes/startup-setup-scripts
     // Reads alongside the phases below; joined before activation lets commands in.
     const milestonesStarted = yield* Effect.forkScoped(
       runStartupPhase("milestones.start", milestones.start()),

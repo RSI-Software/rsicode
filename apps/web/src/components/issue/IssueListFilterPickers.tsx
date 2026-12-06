@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { Menu as MenuPrimitive } from "@base-ui/react/menu";
+import { MenuFilterPrimitivesFork as MenuPrimitive } from "~/components/ui/menu"; // fork-hook: fork-meta/issue-menu-filter-import
 import type { IssueCandidatesTarget } from "@t3tools/client-runtime/state/issues";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
