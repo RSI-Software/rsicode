@@ -2,7 +2,7 @@
 
 // Pure fixtures: the re-apply stage decides from text alone, so every anchor rule is exercised
 // without a lane. The last test is the standing proof of the derived model
-// (RSI-Software/t3code-hyprws#1155): every hook the fork tip declares, re-applied onto the tip's
+// (RSI-Software/t3code-rsi#1155): every hook the fork tip declares, re-applied onto the tip's
 // own upstream base, reproduces the tip byte for byte.
 
 import { assert, it } from "@effect/vitest";
@@ -205,7 +205,7 @@ it("refuses a marker whose statement start cannot be proven", () => {
   });
 });
 
-// RSI-Software/t3code-hyprws#1030: a span resolved from the fork tip's marker points at raw
+// RSI-Software/t3code-rsi#1030: a span resolved from the fork tip's marker points at raw
 // lines of the replayed fork text, which carry no marker at that commit. Re-insertion reads
 // those raw lines — never an annotated copy — and an in-file marker keeps precedence.
 

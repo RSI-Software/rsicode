@@ -1,6 +1,6 @@
 import {
   FORK_REPOSITORY,
-  HYPRWS_BRANCH,
+  TRUNK_BRANCH,
   SYNC_CANDIDATE_BRANCH,
   SYNC_RESOLUTION_BRANCH,
 } from "./fork-policy.ts";
@@ -8,10 +8,10 @@ import { runRequire, type CommandRunner } from "./fork-sync-git.ts";
 
 /**
  * The land run's one live-status comment on the open attention issue, edited in place.
- * `hyprws-sync-resolution.yml` reruns the sync only on rsi-agent's comments, so this
+ * `rsi-sync-resolution.yml` reruns the sync only on rsi-agent's comments, so this
  * one never triggers a run; keep its gate on that author.
  */
-export const DRIVER_STICKY_MARKER = "<!-- hyprws:sync-driver -->";
+export const DRIVER_STICKY_MARKER = "<!-- rsi:sync-driver -->";
 /** The land run posts with the workflow's `github.token`; a foreign marker comment is never edited. */
 const DRIVER_LOGIN = "github-actions[bot]";
 
@@ -40,9 +40,9 @@ const stateLine = (state: DriverState): string => {
     case "ci":
       return `**ci** on \`${SYNC_CANDIDATE_BRANCH}\` ${short(state.candidate)}`;
     case "landing":
-      return `**landing** ${short(state.candidate)} on \`${HYPRWS_BRANCH}\``;
+      return `**landing** ${short(state.candidate)} on \`${TRUNK_BRANCH}\``;
     case "landed":
-      return `✅ **landed**: \`${HYPRWS_BRANCH}\` is ${short(state.sha)}`;
+      return `✅ **landed**: \`${TRUNK_BRANCH}\` is ${short(state.sha)}`;
     case "blocked":
     case "failed": {
       const detail =

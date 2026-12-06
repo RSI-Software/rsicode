@@ -75,8 +75,8 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("fork installer
     const { stderr, urls } = await runInstaller({ uname: "Linux x86_64" });
     expect(stderr).toContain("Installing T3 Code 0.1.14-rsi.1\n");
     expect(urls).toEqual([
-      "https://github.com/RSI-Software/t3code-hyprws/releases/latest",
-      "https://github.com/RSI-Software/t3code-hyprws/releases/download/v0.1.14-rsi.1/SHA256SUMS",
+      "https://github.com/RSI-Software/t3code-rsi/releases/latest",
+      "https://github.com/RSI-Software/t3code-rsi/releases/download/v0.1.14-rsi.1/SHA256SUMS",
     ]);
   });
 
@@ -92,7 +92,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("fork installer
     const { status, stderr, urls } = await runInstaller({ uname });
     expect(status).toBe(1);
     expect(stderr.trim().split("\n").at(-1)).toBe(
-      `t3 install: RSI-Software/t3code-hyprws ships Linux x64 builds only, not ${uname}`,
+      `t3 install: RSI-Software/t3code-rsi ships Linux x64 builds only, not ${uname}`,
     );
     expect(urls).toEqual([""]);
   });
