@@ -1124,6 +1124,7 @@ export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
 export interface DesktopBridge {
+  voiceDuckingFork?: import("./voiceDucking.fork.ts").VoiceDuckingBridgeFork; // fork-hook: voice-input/ducking-bridge
   isCustomFrontend?: () => boolean;
   restoreBundledFrontend?: () => Promise<void>;
   chooseCustomFrontend?: () => Promise<void>;
