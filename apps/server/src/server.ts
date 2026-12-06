@@ -61,6 +61,8 @@ import * as LocalSpeechSynthesis from "./speech/LocalSpeechSynthesis.ts";
 import * as MathSpeech from "./speech/MathSpeech.ts";
 import * as SpeechAligner from "./speech/SpeechAligner.ts";
 import * as SpeechService from "./speech/SpeechService.ts";
+import * as RemoteSpeechModelFork from "./speech/RemoteSpeechModel.fork.ts"; // fork-hook: voice-input/speech-remote-model-import
+import { routeLayerFork as remoteSpeechModelRoutesFork } from "./speech/RemoteSpeechModelHttp.fork.ts"; // fork-hook: voice-input/speech-remote-model-routes-import
 import * as CloudSpeech from "./speech/CloudSpeech.ts";
 import { speechHttpApiLayer } from "./speech/http.ts";
 import * as OpenRouterSignIn from "./speech/OpenRouterSignIn.ts";
@@ -980,6 +982,8 @@ const layerMakeRoutes = Layer.mergeAll(
     Ws.layer,
     speechStreamRouteLayer,
     SpeechSynthesisStreams.speechSynthesisAudioRouteLayer,
+    remoteSpeechModelRoutesFork, // fork-hook: voice-input/speech-remote-model-routes
+    colleagueRoutesFork, // fork-hook: colleague-collab/server-routes
   ),
   McpGatewayHttp.layer.pipe(
     Layer.provide(
@@ -1045,7 +1049,10 @@ const layerMakeRoutes = Layer.mergeAll(
     SpeechSynthesisStreams.layer.pipe(
       Layer.provideMerge(
         Layer.mergeAll(
-          SpeechService.layer.pipe(Layer.provide(layerServerSettings)),
+          SpeechService.layer.pipe(
+            Layer.provide(layerServerSettings),
+            RemoteSpeechModelFork.wrapSpeechServiceFork,
+          ), // fork-hook: voice-input/speech-remote-model
           SpeechAligner.layer.pipe(Layer.provideMerge(LocalSpeechSynthesis.layer)),
           MathSpeech.layer,
         ).pipe(Layer.provide(SpeechModelStore.layer)),
