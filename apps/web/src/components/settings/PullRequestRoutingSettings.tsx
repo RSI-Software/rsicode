@@ -12,6 +12,7 @@ import { useState } from "react";
 import { environmentCatalog } from "~/connection/catalog";
 import type { MessageResolver } from "~/i18n/messages";
 import type { EnvironmentPresentation } from "~/state/environments";
+import { useOwnEnvironmentFork } from "~/state/colleagues.fork"; // fork-hook: colleague-collab/own-machines-import
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { toastManager } from "../ui/toast";
@@ -51,6 +52,7 @@ export function PullRequestRoutingSettings({
 }: {
   readonly environments: ReadonlyArray<EnvironmentPresentation>;
 }) {
+  environments = environments.filter(useOwnEnvironmentFork()); // fork-hook: colleague-collab/own-machines
   const searchableSetting = useSearchableSetting();
   const permissions = useAtomValue(environmentCatalog.pullRequestRoutingPermissionsValueAtom);
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
