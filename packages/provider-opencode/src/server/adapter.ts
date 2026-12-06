@@ -70,7 +70,7 @@ import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresen
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import { providerSessionEnvironmentOptionsFork } from "@t3tools/provider-core/server/providerSessionEnvironment.fork"; // fork-hook: upstream-fixes/opencode-session-identity-import
+import { providerSessionIdentityEnvironmentFork } from "@t3tools/provider-core/server/providerSessionEnvironment.fork"; // fork-hook: upstream-fixes/opencode-session-identity-import
 import {
   structuralProtocolMethod,
   summarizeNativeProtocolPayload,
@@ -1308,14 +1308,12 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
         const scope = yield* Effect.scope;
         const cwd = input.runtimePolicy.cwd ?? host.paths.cwd;
         const backgroundCompactionEnabled = input.backgroundCompaction ?? Effect.succeed(false);
+        const forkSessionEnvironment = providerSessionIdentityEnvironmentFork(input); // fork-hook: upstream-fixes/opencode-session-identity
         const environment = {
           ...options.environment,
           ...ProviderAdapter.runtimePolicyEnvironment(input.runtimePolicy),
+          ...forkSessionEnvironment, // fork-hook: upstream-fixes/opencode-session-identity-env
         };
-        const forkSessionEnvironment = providerSessionEnvironmentOptionsFork(
-          options.environment,
-          input,
-        ); // fork-hook: upstream-fixes/opencode-session-identity
         const connection = yield* runtime.connectToOpenCodeServer({
           binaryPath: options.settings.binaryPath,
           directory: cwd,
@@ -1325,7 +1323,6 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
             : {}),
           // An external server keeps the environment it was started with.
           environment,
-          ...forkSessionEnvironment, // fork-hook: upstream-fixes/opencode-session-identity-env
         });
         const broken = brokenVersionDetail({
           name: "OpenCode",
@@ -5753,7 +5750,11 @@ export const OpenCodeAdapterDriver: ProviderAdapterDriver<
       return yield* makeOpenCodeAdapter({
         instanceId: input.instanceId,
         settings: { ...input.config, enabled: input.enabled },
-        environment: yield* mergeProviderInstanceEnvironment(input.environment, hostEnvironment),
+        environment: yield* mergeProviderInstanceEnvironment(
+          input.environment,
+          OPENCODE_PROVIDER,
+          hostEnvironment,
+        ), // fork-hook: upstream-fixes/provider-instance-environment
         ...(providerEventLoggers.native === undefined
           ? {}
           : { nativeEventLogger: providerEventLoggers.native }),
