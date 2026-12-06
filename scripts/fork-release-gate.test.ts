@@ -4,13 +4,13 @@ import { decideReleaseGate, parseReleaseGateOptions } from "./fork-release-gate.
 
 const sha = (prefix: string): string => `${prefix}${"0".repeat(40 - prefix.length)}`;
 
-it("opens the gate only for the trunk tip with green hyprws CI", () => {
+it("opens the gate only for the trunk tip with green rsi CI", () => {
   const tip = sha("abc");
   assert.deepStrictEqual(
     decideReleaseGate({ releaseSha: tip, trunkTip: tip, ciConclusion: "success" }),
     {
       proceed: true,
-      reason: `release gate open: ${tip.slice(0, 12)} is the hyprws tip with green hyprws CI`,
+      reason: `release gate open: ${tip.slice(0, 12)} is the rsi tip with green rsi CI`,
     },
   );
 });
@@ -22,7 +22,7 @@ it("closes the gate for a green sha that is no longer the trunk tip", () => {
     ciConclusion: "success",
   });
   assert.strictEqual(decision.proceed, false);
-  assert.match(decision.reason, /not the hyprws tip/);
+  assert.match(decision.reason, /not the rsi tip/);
   assert.match(decision.reason, /not what the lease push landed/);
 });
 
@@ -37,7 +37,7 @@ it("opens a stable cut of an older sha only when a fork nightly tag shows it lan
   );
 });
 
-it("closes the gate for a trunk tip whose hyprws CI never ran green", () => {
+it("closes the gate for a trunk tip whose rsi CI never ran green", () => {
   const tip = sha("abc");
   for (const ciConclusion of [null, "", "failure", "cancelled", "stale"]) {
     const decision = decideReleaseGate({ releaseSha: tip, trunkTip: tip, ciConclusion });
