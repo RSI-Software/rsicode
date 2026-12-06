@@ -619,17 +619,22 @@ export function createEnvironmentThreadShellAtoms(input: {
 
   // Keeps the previous shell while only recorded opens or (during a run) streaming
   // ticks changed; anything that needs live opens or counts reads threadShellAtom.
-  const quietThreadShellAtomFamily = Atom.family((key: string) => {
-    let previous: EnvironmentThreadShell | null = null;
-    return Atom.make((get) => {
+  const quietShells = new Map<string, EnvironmentThreadShell>();
+  const quietShell = (key: string, next: EnvironmentThreadShell) => {
+    const previous = quietShells.get(key);
+    if (previous !== undefined && sameQuietThreadShell(previous, next)) return previous; // fork-hook: upstream-fixes/shared-quiet-shell-comparison
+    quietShells.set(key, next);
+    return next;
+  };
+
+  const quietThreadShellAtomFamily = Atom.family((key: string) =>
+    Atom.make((get) => {
       const next = get(threadShellAtomFamily(key));
-      if (previous !== null && next !== null && sameQuietThreadShell(previous, next)) {
-        return previous;
-      }
-      previous = next;
-      return next;
-    }).pipe(Atom.withLabel(`environment-quiet-thread-shell:${key}`));
-  });
+      if (next !== null) return quietShell(key, next);
+      quietShells.delete(key);
+      return null;
+    }).pipe(Atom.withLabel(`environment-quiet-thread-shell:${key}`)),
+  );
 
   const hasChildThreadInputsAtom = Atom.make((get) => {
     for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
@@ -875,16 +880,20 @@ export function createEnvironmentThreadShellAtoms(input: {
   }).pipe(Atom.withLabel("environment-visible-thread-shell-list"));
 
   // Lists that arrange threads read this, so a running thread's streaming
-  // ticks reach only what reads its live shell.
+  // ticks reach only what reads its live shell. It filters threadShellsAtom, not
+  // each thread's atom: the registry rebuilds an observed reader once per changed
+  // parent, so a change to every thread would rebuild it once per thread.
   let previousQuietThreadShells: ReadonlyArray<EnvironmentThreadShell> = [];
   const quietThreadShellsAtom = Atom.make((get) => {
-    const next: EnvironmentThreadShell[] = [];
     const hidden = get(hiddenThreadKeysAtom);
-    for (const ref of get(threadRefsAtom)) {
-      if (hidden.has(threadKey(ref))) continue;
-      const shell = get(quietThreadShellAtomFamily(threadKey(ref)));
-      if (shell !== null) next.push(shell);
+    const listed = new Set<string>();
+    const next: EnvironmentThreadShell[] = [];
+    for (const shell of get(threadShellsAtom)) {
+      const key = threadKey({ environmentId: shell.environmentId, threadId: shell.id });
+      listed.add(key);
+      if (!hidden.has(key)) next.push(quietShell(key, shell));
     }
+    for (const key of quietShells.keys()) if (!listed.has(key)) quietShells.delete(key);
     if (arrayElementsEqual(previousQuietThreadShells, next)) return previousQuietThreadShells;
     previousQuietThreadShells = next;
     return next;
