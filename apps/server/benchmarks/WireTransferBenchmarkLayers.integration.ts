@@ -123,6 +123,8 @@ import * as TaskFolderStore from "../src/workspace/TaskFolderStore.ts";
 import * as WorkspaceEntries from "../src/workspace/WorkspaceEntries.ts";
 import * as WorkspacePaths from "../src/workspace/WorkspacePaths.ts";
 import * as ProviderReplayHarness from "../testkit/ProviderReplayHarness.ts";
+import { makeWorktrunkHookRunnerLayer } from "../testkit/WorktrunkHookRunner.fork.ts"; // fork-hook: worktrunk-hooks/wire-benchmark-test-import
+import { pullRequestAttachmentStoreTestLayer } from "../testkit/PullRequestAttachments.fork.ts"; // fork-hook: upstream-fixes/pr-attachment-benchmark
 import { FLEET_PROJECT_IDENTITY } from "./TransferBudgetV2Fixture.integration.ts";
 import type { WireTransportMode } from "./WireTransferBenchmarkReport.integration.ts";
 
@@ -454,11 +456,13 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
   ).pipe(Layer.provideMerge(stageBaseServices));
 
   const stageAuthAndDrivers = Layer.mergeAll(
+    makeWorktrunkHookRunnerLayer(), // fork-hook: worktrunk-hooks/wire-benchmark-test-layer
     SecretResolver.layer,
     BackgroundPolicy.layer,
     LegacyV1ThreadImporter.layer,
     SourceControlBuiltInDrivers.layer,
     PullRequestProviderRegistry.layer,
+    pullRequestAttachmentStoreTestLayer(), // fork-hook: upstream-fixes/pr-attachment-benchmark
     RepositoryIdentityResolver.layer,
     ProjectFaviconResolver.layer,
     Layer.effect(
