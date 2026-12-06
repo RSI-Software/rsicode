@@ -1,4 +1,4 @@
-// Fork-owned thread work schema (RSI-Software/t3code-hyprws upstream-fixes
+// Fork-owned thread work schema (RSI-Software/t3code-rsi upstream-fixes
 // domain): what a thread is doing beyond its runs, as the in-thread `/mcp`
 // thread tools report it. The server derives it.
 import * as Schema from "effect/Schema";

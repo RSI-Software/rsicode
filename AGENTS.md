@@ -2,7 +2,7 @@
 
 ## Fork direction
 
-This checkout is `RSI-Software/t3code-hyprws`.
+This checkout is `RSI-Software/t3code-rsi`.
 Fork rules override upstream guidance below; keep those upstream sections unchanged.
 [Fork development](docs/fork/internals/fork-development.md) and [Fork delta](docs/fork/internals/fork-delta.md) own the detailed procedures and domain boundaries.
 
@@ -18,7 +18,7 @@ Correctness and client compatibility remain the baseline.
 **Fork rules:**
 
 - `main`: **mirrors `upstream/main`**, no fork commits
-- Base: **freshly fetched `origin/hyprws`**
+- Base: **freshly fetched `origin/rsi`**
 - Topology: **rebase onto release tags**; never merge
 - Every commit: **`Fork-Domain`, `Fork-Tier`**
 - Bugfixes: **also `Fork-Upstreamable`**, `yes` or `no`
@@ -28,7 +28,7 @@ Correctness and client compatibility remain the baseline.
 - Upstream citations: **code spans** or fences
 - Fork citations: **full `owner/repo#N` form**
 
-Rebase targets are **stable or nightly tags**, never an untagged commit; never base on stale local `hyprws`.
+Rebase targets are **stable or nightly tags**, never an untagged commit; never base on stale local `rsi`.
 Upstream edits stay **narrow extension hooks**; `fork:ci` **overrides the upstream restriction** on repo-wide checks.
 
 **Fork copy:** web keys live in `apps/web/src/i18n/fork-translations`; run `vp run fork:i18n --write`, never `i18n:generate` in `apps/web`.

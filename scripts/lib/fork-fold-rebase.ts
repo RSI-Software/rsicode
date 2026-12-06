@@ -34,7 +34,7 @@ export interface FoldStack {
 export interface PlanLine {
   readonly line: number;
   readonly members: ReadonlyArray<string>;
-  /** Fork PR refs the plan attaches to this commit, as `RSI-Software/t3code-hyprws#N`. */
+  /** Fork PR refs the plan attaches to this commit, as `RSI-Software/t3code-rsi#N`. */
   readonly links?: ReadonlyArray<string>;
   readonly subject?: string;
   /** The `Fork-Domain` the line's commit takes; a mixed line needs one. */

@@ -10,9 +10,9 @@ timeout: 45
 
 # Fork sync resolution
 
-This issue is the `hyprws` sync attention issue: a sync stopped on a seam the driver cannot resolve, a carried trunk commit conflicted, or its candidate failed CI.
+This issue is the `rsi` sync attention issue: a sync stopped on a seam the driver cannot resolve, a carried trunk commit conflicted, or its candidate failed CI.
 Its title names the target tag; its body names each manual path and blocking commit, the commits left, or each red job.
-A `hyprws refold` issue instead asks for a fold of the current trunk after a stable cut.
+An `rsi refold` issue instead asks for a fold of the current trunk after a stable cut.
 
 The `fork-sync` skill owns every step and rule; follow its procedure and its Job section, and copy nothing from memory.
 
@@ -20,5 +20,5 @@ The `fork-sync` skill owns every step and rule; follow its procedure and its Job
 - Unsure: **decide** per the skill; never block
 - Decisions: **record each** per the skill
 - Partial: **fine**; hand off before the budget
-- `hyprws`: **never push**; the land run writes it
+- `rsi`: **never push**; the land run writes it
 - `pingdotgg/t3code`: **never post**

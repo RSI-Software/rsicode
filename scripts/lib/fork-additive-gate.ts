@@ -362,7 +362,7 @@ const testFindings = (
     // A declared-superseded case's behaviour lives in the sibling under a
     // replacement title, so each documented declaration counts as still
     // present — one documented case, one excusal
-    // (RSI-Software/t3code-hyprws#1208).
+    // (RSI-Software/t3code-rsi#1208).
     const present = headPresent + named.length;
     if (present < upstreamPresent)
       findings.push({

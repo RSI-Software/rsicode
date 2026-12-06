@@ -3,7 +3,7 @@
 
 // `fork:sync [<tag>]` rebases the fork onto one upstream release tag in the kept sync worktree and
 // hands the tip on as a `sync/resolution` marker; rerunning the same command is always the next move.
-// `fork:sync --land` (sync workflow only) lease-pushes the trunk to a sha hyprws CI passed and files
+// `fork:sync --land` (sync workflow only) lease-pushes the trunk to a sha rsi CI passed and files
 // or closes one issue per failing step. `--trial <name>` moves either onto `trial/<name>/…`; it files nothing.
 
 import * as NodeFS from "node:fs";
@@ -34,7 +34,7 @@ import { reapplyForkHooks } from "./lib/fork-hook-reapply.ts";
 import { mergeLicenseLists } from "./lib/fork-license-merge.ts";
 import {
   FORK_REPOSITORY,
-  HYPRWS_BRANCH,
+  TRUNK_BRANCH,
   positionUpstreamReleaseTags,
   selectNewestReleaseTag,
   SYNC_CANDIDATE_BRANCH,
@@ -98,7 +98,7 @@ const AGENT_PUSH_MS = 12 * 60 * 1000;
 const AGENT_TRIES = 3;
 const AGENT_BACKOFF_MS = (1 + 2) * 60 * 1000;
 const AGENT_RETRY_AFTER_MS = AGENT_TRIES * AGENT_RUN_MS + AGENT_BACKOFF_MS + AGENT_PUSH_MS;
-/** rsi-agent's one sticky comment per issue; hyprws-sync-resolution.yml reads the same states. */
+/** rsi-agent's one sticky comment per issue; rsi-sync-resolution.yml reads the same states. */
 const AGENT_STICKY_MARKER = "<!-- rsi:fork-sync -->";
 const AGENT_LIVE_STATES = ["**running**", "**pushing**"];
 /** rsi-agent's own stop after repeated failed jobs; it refuses every `rsi:` label while set. */
@@ -111,10 +111,10 @@ const MARKER_PIN_MAX_MS = 24 * 60 * 60 * 1000;
 const ISSUE_KEY_PATTERN = /^<!-- (?:sync-failure|blocking-sha):\S+ -->$/gm;
 const agentStamp = (at: string, retried: boolean): string =>
   `<!-- agent-labelled:${at}${retried ? " retried" : ""} -->`;
-const BLOCK_TITLE_PHRASE = '"hyprws sync blocked" in:title';
-const FAILURE_TITLE_PHRASE = '"hyprws sync failed" in:title';
-/** hyprws-stable.yml files this after each stable cut; only a landing closes it. */
-const REFOLD_TITLE_PHRASE = '"hyprws refold" in:title';
+const BLOCK_TITLE_PHRASE = '"rsi sync blocked" in:title';
+const FAILURE_TITLE_PHRASE = '"rsi sync failed" in:title';
+/** rsi-stable.yml files this after each stable cut; only a landing closes it. */
+const REFOLD_TITLE_PHRASE = '"rsi refold" in:title';
 const REPORT_SCHEMA = "fork.sync-report.v3";
 
 /** The branches a run reads and pushes, and its local marker and state. */
@@ -127,12 +127,12 @@ interface SyncRefs extends MarkerRefs {
 /**
  * `--trial <name>` swaps every branch, the local marker, and the state dir for its own, for a
  * session or a land run; neither files, edits, or closes an issue. The candidate sits under
- * `release/**`, which every past trunk's hyprws CI already runs on push.
+ * `release/**`, which every past trunk's rsi CI already runs on push.
  */
 export const syncRefs = (trial: string | null): SyncRefs => {
   if (trial === null)
     return {
-      trunk: HYPRWS_BRANCH,
+      trunk: TRUNK_BRANCH,
       candidate: SYNC_CANDIDATE_BRANCH,
       resolution: SYNC_RESOLUTION_BRANCH,
       marker: RESOLUTION_REF,
@@ -142,7 +142,7 @@ export const syncRefs = (trial: string | null): SyncRefs => {
   if (!/^\w[\w.-]*$/.test(trial)) throw new Error(`--trial ${trial}: use letters, digits, . _ -`);
   const prefix = `trial/${trial}`;
   return {
-    trunk: `${prefix}/hyprws`,
+    trunk: `${prefix}/rsi`,
     candidate: `release/${prefix}/candidate`,
     resolution: `${prefix}/resolution`,
     marker: `refs/fork-sync/${prefix}/resolution`,
@@ -153,7 +153,7 @@ export const syncRefs = (trial: string | null): SyncRefs => {
 
 /** Stable per step and target, so a rerun refreshes the issue without renaming it. */
 const syncIssueTitle = (outcome: "blocked" | "failed", step: string, key: string): string =>
-  `hyprws sync ${outcome} at ${step} (${key.length === 40 ? key.slice(0, 7) : key})`;
+  `rsi sync ${outcome} at ${step} (${key.length === 40 ? key.slice(0, 7) : key})`;
 
 const blockingShaMarker = (sha: string): string => `<!-- blocking-sha:${sha} -->`;
 export { blockingShaMarker };
@@ -212,7 +212,7 @@ export const DecisionRoute = Schema.Struct({
 });
 export interface DecisionRoute extends Schema.Schema.Type<typeof DecisionRoute> {}
 
-/** One hyprws CI job on the candidate sha, as GitHub concluded it. */
+/** One rsi CI job on the candidate sha, as GitHub concluded it. */
 export const CiJob = Schema.Struct({
   name: Schema.String,
   /** GitHub's conclusion: `success`, `failure`, `cancelled`, `skipped`, … */
@@ -221,7 +221,7 @@ export const CiJob = Schema.Struct({
 });
 export interface CiJob extends Schema.Schema.Type<typeof CiJob> {}
 
-/** The hyprws CI verdict on the candidate sha: the one gate before the trunk push. */
+/** The rsi CI verdict on the candidate sha: the one gate before the trunk push. */
 export const CandidateCi = Schema.Struct({
   /** The run's URL; `""` when no run started. */
   run: Schema.String,
@@ -277,7 +277,7 @@ export const ForkSyncReport = Schema.Struct({
   finishedAt: Schema.String,
   repository: Schema.String,
   target: Schema.Struct({ tag: Schema.String, sha: Schema.String }),
-  /** The documented expected-old lease: the `origin/hyprws` sha the run fetched. */
+  /** The documented expected-old lease: the `origin/rsi` sha the run fetched. */
   lease: Schema.Struct({ expectedOld: Schema.String }),
   trunk: Schema.Struct({
     before: Schema.String,
@@ -288,7 +288,7 @@ export const ForkSyncReport = Schema.Struct({
   base: Schema.String,
   /** Every stop's rows, earlier runs on the same kept worktree included, in stop order. */
   conflicts: Schema.Array(ConflictRow),
-  /** hyprws CI on the candidate sha; `null` when no rebase completed. */
+  /** rsi CI on the candidate sha; `null` when no rebase completed. */
   ci: Schema.NullOr(CandidateCi),
   /** The block issues the applied run closed, or failed to close, after the push. */
   closedBlocks: Schema.Array(BlockClosure),
@@ -593,7 +593,7 @@ const dropWorktree = (runner: CommandRunner, root: string, refs: SyncRefs): void
 };
 
 /**
- * Move local hyprws to the pushed tip when it still sits at the lease, so the next worktree does
+ * Move local rsi to the pushed tip when it still sits at the lease, so the next worktree does
  * not start from a replaced trunk. Where checked out, `reset --keep` moves that tree too, only when
  * its tracked files are clean. Anything else keeps the branch and says why; this never fails the run.
  */
@@ -1302,7 +1302,7 @@ const VERIFICATION_ENV_KEYS = new Set([
   "GIT_CONFIG_COUNT",
   "GIT_CONFIG_KEY_0",
   "GIT_CONFIG_VALUE_0",
-  "HYPRWS_PUSH_TOKEN",
+  "RSI_PUSH_TOKEN",
   // The server's GitHub code reads these to pick its repository and host; CI
   // sets neither. `GH_TOKEN` stays: it only authenticates.
   "GH_HOST",
@@ -1360,9 +1360,9 @@ const CI_START_SECONDS = 5 * 60;
 const CI_TIMEOUT_SECONDS = 60 * 60;
 /** One GitHub read inside the wait; a hung read must not outlast the deadlines. */
 const CI_READ_TIMEOUT_MS = 60_000;
-/** Failed-log text of a known hyprws CI flake; a run red only on these is rerun once. */
+/** Failed-log text of a known rsi CI flake; a run red only on these is rerun once. */
 const CI_FLAKE_SIGNATURES = ["Browser connection was closed while running tests"];
-/** hyprws CI's summary job, red whenever another job is. */
+/** rsi CI's summary job, red whenever another job is. */
 const CI_SUMMARY_JOB = "CI";
 /** The jobs a trial's verdict ignores: merge-tree, and the summary it reds. */
 const TRIAL_UNCOUNTED_JOBS = new Set(["merge-tree", CI_SUMMARY_JOB]);
@@ -1375,7 +1375,7 @@ interface CiRun {
   readonly url: string;
 }
 
-/** The newest hyprws CI push run on the candidate `branch` at `sha`, if any. */
+/** The newest rsi CI push run on the candidate `branch` at `sha`, if any. */
 const latestCiRun = (
   runner: CommandRunner,
   root: string,
@@ -1450,7 +1450,7 @@ const rerunFlake = (
   if (!flaked) return false;
   process.stdout.write(`sync: rerunning the flaked jobs of ${run.url}\n`);
   // The job's own token stays read-only, since rebased code inherits it; the app token reruns.
-  const pat = process.env.HYPRWS_PUSH_TOKEN;
+  const pat = process.env.RSI_PUSH_TOKEN;
   const env = pat === undefined ? undefined : { ...process.env, GH_TOKEN: pat };
   const rerun = gh(["run", "rerun", String(run.databaseId), "--failed"], env);
   if (rerun.status !== 0) process.stdout.write(`sync: rerun refused: ${rerun.stderr.trim()}\n`);
@@ -1492,7 +1492,7 @@ const localForkCi = (
 };
 
 /**
- * hyprws CI's verdict on `sha`. A sha with a run reuses it; any other runs the local
+ * rsi CI's verdict on `sha`. A sha with a run reuses it; any other runs the local
  * `vp run fork:ci` first, so a refusal costs minutes instead of a CI round, then force-pushes to
  * the candidate branch. Polls until the run completes; one that never starts or ends is not green.
  * A run red only on a known flake is rerun once, and the poll waits out that attempt.
@@ -1549,7 +1549,7 @@ export const candidateCi = (
       };
     if (waited % (10 * CI_POLL_SECONDS) === 0)
       process.stdout.write(
-        `sync: waiting on hyprws CI for ${sha.slice(0, 7)}${latest === null ? "" : ` (${latest.url})`}\n`,
+        `sync: waiting on rsi CI for ${sha.slice(0, 7)}${latest === null ? "" : ` (${latest.url})`}\n`,
       );
     runner.run("sleep", [String(CI_POLL_SECONDS)], { cwd: root });
     latest = latestCiRun(runner, root, sha, branch);
@@ -1630,7 +1630,7 @@ export const attentionIssueBody = (report: ForkSyncReport, previous?: string): s
           ? "the trunk"
           : report.trunk.before.slice(0, 7);
     return [
-      `Origin: hyprws sync run onto ${subject}; \`${command}\`.`,
+      `Origin: rsi sync run onto ${subject}; \`${command}\`.`,
       "",
       `A sync run failed at the \`${failure.step}\` step:`,
       "",
@@ -1666,9 +1666,9 @@ export const attentionIssueBody = (report: ForkSyncReport, previous?: string): s
   const partial = report.marker;
   if (report.conflicts.length === 0 && partial !== null && !partial.finished)
     return [
-      `Origin: hyprws sync run onto ${report.target.tag}; \`vp run fork:sync ${report.target.tag}\`.`,
+      `Origin: rsi sync run onto ${report.target.tag}; \`vp run fork:sync ${report.target.tag}\`.`,
       "",
-      `A sync session handed off a partial rebase of \`${HYPRWS_BRANCH}\` onto \`${report.target.tag}\`: ${partial.remaining} fork commit${partial.remaining === 1 ? "" : "s"} left. A partial marker never lands.`,
+      `A sync session handed off a partial rebase of \`${TRUNK_BRANCH}\` onto \`${report.target.tag}\`: ${partial.remaining} fork commit${partial.remaining === 1 ? "" : "s"} left. A partial marker never lands.`,
       "",
       "## Resume",
       "",
@@ -1689,9 +1689,9 @@ export const attentionIssueBody = (report: ForkSyncReport, previous?: string): s
   // Earlier stops' rows lead the table; the subject is the blocking commit's.
   const blocking = report.conflicts.find((row) => row.upstreamCommit === blocked.blockingSha);
   return [
-    `Origin: hyprws sync run onto ${report.target.tag}; \`vp run fork:sync ${report.target.tag}\`.`,
+    `Origin: rsi sync run onto ${report.target.tag}; \`vp run fork:sync ${report.target.tag}\`.`,
     "",
-    `A sync run rebased \`${HYPRWS_BRANCH}\` onto \`${report.target.tag}\` and stopped at a seam neither hook re-apply nor regeneration resolves.`,
+    `A sync run rebased \`${TRUNK_BRANCH}\` onto \`${report.target.tag}\` and stopped at a seam neither hook re-apply nor regeneration resolves.`,
     "",
     `Blocking upstream commit: ${cell(`${blocked.blockingSha} ${blocking?.upstreamSubject ?? ""}`)}`,
     "",
@@ -1991,7 +1991,7 @@ export const publishAttention = (
 };
 
 /** The applied-sha note the close carries as `gh issue close --comment`; it is the close evidence. */
-const blockCloseComment = (newSha: string): string => `Resolved by ${HYPRWS_BRANCH} ${newSha}.`;
+const blockCloseComment = (newSha: string): string => `Resolved by ${TRUNK_BRANCH} ${newSha}.`;
 
 /**
  * Land, then ask: a landed marker's decision items reach a human as one issue no clean run
@@ -2007,13 +2007,13 @@ const fileDecisions = (
   if (decisions.length === 0) return null;
   const count = `${decisions.length} decision${decisions.length === 1 ? "" : "s"}`;
   const body = [
-    `\`${HYPRWS_BRANCH}\` landed \`${tag}\` at ${sha}, taking the default at each call below.`,
+    `\`${TRUNK_BRANCH}\` landed \`${tag}\` at ${sha}, taking the default at each call below.`,
     "Tick one to keep it, or answer it with a follow-up fix; close this issue once all are settled.",
     "",
     ...decisions.map((item) => `- [ ] ${item}`),
   ].join("\n");
   try {
-    const title = `hyprws sync landed ${tag}: ${count} to review`;
+    const title = `rsi sync landed ${tag}: ${count} to review`;
     const issue = withBodyFile(body, (path) => githubClient(runner, root).create(title, path));
     process.stdout.write(`sync: filed ${count} as #${issue ?? "?"}\n`);
     return null;
@@ -2210,7 +2210,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
   }
   if (files && process.env.GITHUB_ACTIONS !== "true") {
     process.stderr.write(
-      "fork:sync --land runs only in the hyprws upstream sync workflow; a session rebases and hands off the marker\n",
+      "fork:sync --land runs only in the rsi upstream sync workflow; a session rebases and hands off the marker\n",
     );
     return 1;
   }
@@ -2565,7 +2565,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
       );
     }
 
-    // ci — hyprws CI on the candidate sha is the one gate before the trunk moves
+    // ci — rsi CI on the candidate sha is the one gate before the trunk moves
     step = "ci";
     status?.({ kind: "ci", candidate: newSha });
     const ci = candidateCi(runner, root, newSha, refs);
@@ -2590,7 +2590,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
             rerun,
           ].join("\n"),
         },
-        error: `hyprws CI ${ci.conclusion} on candidate ${newSha.slice(0, 7)}${red.length === 0 ? "" : `: ${red.join(", ")}`}${ci.run === "" ? "" : ` (${ci.run})`}`,
+        error: `rsi CI ${ci.conclusion} on candidate ${newSha.slice(0, 7)}${red.length === 0 ? "" : `: ${red.join(", ")}`}${ci.run === "" ? "" : ` (${ci.run})`}`,
       });
     }
 
