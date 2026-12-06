@@ -9,6 +9,10 @@
     "./links": "./src/links.ts",
     "./renderer": "./src/renderer.ts",
     "./runtime": "./src/runtime.ts",
+    "./sprite/draw": {
+      "types": "./src/sprite/draw.ts",
+      "import": "./src/sprite/draw.ts"
+    },
     "./surface": "./src/surface.ts",
     "./vendor/*": "./src/vendor/*"
   },
