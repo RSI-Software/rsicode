@@ -223,9 +223,22 @@
   "946ade4965446f01": "Łączenie ze współpracownikami wymaga pełnego dostępu do tej maszyny.",
   "f89e9068d31035b0": "Ta aplikacja nie łączy się z tą maszyną lub nie może odczytać jej współpracowników.",
   "98535236393edd3b": "Ich komputer nie odpowiedział.",
-  "1ac6b17696a9a56a": "Wyłączona w Środowiskach",
+  "d894dc65aa7ba8f7": "Maszyny kolegów są pod każdą osobą.",
+  "52a74698f6895f4f": "Otwórz Koledzy",
+  "34a8a24c04647ebb": [
+    "Usunąć ",
+    ["machine"],
+    " z tego urządzenia?\nTo zapomina tutaj jego parowanie i wątki w pamięci podręcznej; ",
+    ["name"],
+    " pozostaje współpracownikiem. Zamiast tego wyłącz go, aby go zachować."
+  ],
+  "7dc683110f8604cf": ["Nie można usunąć ", ["machine"]],
+  "6350b3a528579678": ["Nie można włączyć ", ["label"]],
+  "5769b9343ab0b01e": ["Nie można wyłączyć ", ["label"]],
+  "10abf83a56a63e73": "Usunięto z tego urządzenia",
   "5001ad2b628a28b9": "Online",
   "166b136fc2a2a87f": "Offline",
+  "1ba8aff404c3d47a": "Dodaj ponownie",
   "7fade2c759adc13c": "Aktywny teraz",
   "3553f50660917b75": ["Ostatnio aktywny ", ["time"]],
   "93192586e6f2beab": [
