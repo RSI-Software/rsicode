@@ -5,6 +5,7 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
+import { clearWorktrunkDraftPathFork } from "./useComposerSend.fork"; // fork-hook: worktrunk-hooks/draft-env-mode-path-import
 import { createModelSelection, normalizeSelectionOptions } from "@t3tools/shared/model";
 import { useMessages } from "gt-react";
 import type { Dispatch } from "react";
@@ -268,6 +269,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
           newWorktreesStartFromOrigin: activeProjectSettings.settings.newWorktreesStartFromOrigin,
         }),
         ...(mode === "worktree" && draftThread?.worktreePath ? { worktreePath: null } : {}),
+        ...clearWorktrunkDraftPathFork(mode, draftThread?.worktreePath), // fork-hook: worktrunk-hooks/draft-env-mode-path
       });
     }
     scheduleComposerFocus();
