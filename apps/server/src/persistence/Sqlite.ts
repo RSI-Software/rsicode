@@ -17,6 +17,7 @@ import {
   isDatabaseBusy,
   runMigrations,
 } from "./Migrations.ts";
+import { hasPendingForkSchema } from "./ForkSchema.ts"; // fork-hook: device-auth/fork-schema-pending-import
 import { missingDatabaseError } from "./databaseMigrationHead.ts";
 import { initializeV2Database } from "./initializeV2Database.ts";
 import * as ServerConfig from "../config.ts";
@@ -142,6 +143,7 @@ const makeLayerSetup = <E, R>(
           yield* sql`ANALYZE sqlite_schema;`;
         }
       }
+      if (latest >= BUILD_MIGRATION_HEAD && (yield* hasPendingForkSchema())) yield* migrate; // fork-hook: device-auth/fork-schema-pending
       lastSetup.durationMs = Math.max(0, (yield* Clock.currentTimeMillis) - startedAtMs);
       lastSetup.migrated = latest < BUILD_MIGRATION_HEAD;
     }).pipe(Effect.withSpan("Sqlite.setup")),
