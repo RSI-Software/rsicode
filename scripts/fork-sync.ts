@@ -15,7 +15,7 @@ import * as Schema from "effect/Schema";
 import { projectScriptRuntimeEnv } from "@t3tools/shared/projectScripts";
 import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
 
-import { FIXUP_PREFIX, fixupTarget } from "./fork-delta.ts";
+import { resolveFixups } from "./fork-delta.ts";
 import {
   forkPullRequests,
   linkFindings,
@@ -64,11 +64,10 @@ import {
 } from "./lib/fork-sync-resolution.ts";
 import { driverSticky, type DriverState } from "./lib/fork-sync-sticky.ts";
 import {
-  FIXUP_OWNERS_ENV,
-  FOLD_MESSAGES_ENV,
+  driveRebase,
   foldMessagePath,
-  sequenceEditor,
-  shellQuote,
+  rebaseConfig,
+  rebaseInProgress,
 } from "./lib/fork-sync-todo.ts";
 import { HOOK_RETIRED_TRAILER, splitTrailerBlock } from "./lib/fork-trailers.ts";
 import { commitUpstreamContextRenames } from "./lib/fork-workflow-context.ts";
@@ -402,24 +401,6 @@ export const resolveTarget = (
   return newest;
 };
 
-/**
- * `core.commentChar=;` (no fork line opens with `;`): fork lines open with `#1592`, which `#` strips,
- * and `auto` leaves git's fold template in when a conflicting fixup continues with `GIT_EDITOR=true`.
- * `maintenance.auto=false`: an auto maintenance's `rerere gc` holds MERGE_RR.lock while the next
- * pick conflicts, and the rebase dies on that lock before recording the stop.
- */
-const rebaseConfig = (refs: SyncRefs) => [
-  "-c",
-  "core.commentChar=;",
-  "-c",
-  "diff.algorithm=histogram",
-  "-c",
-  // Trials skip rerere: its cache is shared, so one trial would replay another's resolutions.
-  `rerere.enabled=${refs.marker === RESOLUTION_REF}`,
-  "-c",
-  "maintenance.auto=false",
-];
-
 const worktreePath = (root: string, refs: SyncRefs): string =>
   NodePath.join(root, refs.dir, WORKTREE_DIR);
 
@@ -543,7 +524,10 @@ export const carryTrunk = (
   const worktree = worktreePath(root, refs);
   const env = { ...process.env, GIT_EDITOR: "true" };
   const pick = (args: ReadonlyArray<string>): void => {
-    const picked = runner.run("git", [...rebaseConfig(refs), ...args], { cwd: worktree, env });
+    const picked = runner.run("git", [...rebaseConfig(refs.marker === RESOLUTION_REF), ...args], {
+      cwd: worktree,
+      env,
+    });
     if (picked.status !== 0 || picked.error !== undefined)
       throw new Error(
         `a trunk commit carried onto the rebased tip stops on a conflict in ${worktree}; resolve it, git add, then rerun`,
@@ -810,45 +794,6 @@ export type RebaseOutcome =
       readonly conflicts: ReadonlyArray<ConflictRow>;
     };
 
-export interface SubjectCommit {
-  readonly sha: string;
-  readonly subject: string;
-}
-
-export interface FixupResolution {
-  /** `[fixup sha, owner sha]`, oldest fixup first. */
-  readonly owners: ReadonlyArray<readonly [fixup: string, owner: string]>;
-  readonly refusals: ReadonlyArray<string>;
-}
-
-/**
- * Resolve each `fixup!` commit to the one fork commit above `target` it names.
- * A name absent from, or named more than once by, the stack refuses before the
- * rebase starts: an orphan would silently become a regular commit, and an
- * ambiguous name could fold into the wrong commit.
- */
-export const resolveFixups = (commits: ReadonlyArray<SubjectCommit>): FixupResolution => {
-  const ownerShas = new Map<string, Array<string>>();
-  for (const commit of commits) {
-    if (commit.subject.startsWith(FIXUP_PREFIX)) continue;
-    ownerShas.set(commit.subject, [...(ownerShas.get(commit.subject) ?? []), commit.sha]);
-  }
-  const owners: Array<readonly [string, string]> = [];
-  const refusals: Array<string> = [];
-  for (const { sha, subject } of commits) {
-    const named = fixupTarget(subject, ownerShas);
-    if (named === undefined) continue;
-    const shas = ownerShas.get(named) ?? [];
-    const [owner] = shas;
-    if (owner === undefined)
-      refusals.push(`fixup "${subject}" names no fork commit above the target`);
-    else if (shas.length > 1)
-      refusals.push(`fixup "${subject}" names ${shas.length} fork commits above the target`);
-    else owners.push([sha, owner]);
-  }
-  return { owners, refusals };
-};
-
 /**
  * Each owner's message after the sync folds its fixups: a `Squashes:` section above its trailer
  * block lists owner and fixups as fork:fold renders a fold, so a squash landing's PR link survives.
@@ -973,17 +918,10 @@ const replayOnto = (
     NodeFS.writeFileSync(path, message);
     return owner;
   });
-  const editorEnv = {
-    ...process.env,
-    GIT_EDITOR: "true",
-    GIT_SEQUENCE_EDITOR: sequenceEditor(),
-    [FIXUP_OWNERS_ENV]: JSON.stringify(fixups.owners),
-    [FOLD_MESSAGES_ENV]: JSON.stringify(folds),
-  };
   const forkCommitCount = Number(
     git(runner, root, ["rev-list", "--count", `${target.sha}..${lease}`]),
   );
-  if (start === "adopted" && !rebaseInProgress(runner, worktree)) {
+  if (start === "adopted" && !rebaseInProgress((args) => gitResult(runner, worktree, args))) {
     const head = git(runner, worktree, ["rev-parse", "HEAD"]);
     if (!isAncestor(runner, root, target.sha, head))
       throw new Error(
@@ -991,33 +929,15 @@ const replayOnto = (
       );
     return { status: "applied", newSha: head, conflicts: [] };
   }
-  let status: CommandResult;
-  if (start === "adopted") {
-    // A rebase in progress enters the stop loop as if it had just stopped.
-    status = { status: 1, stdout: "", stderr: "" };
-  } else if (start === "fresh") {
-    status = runner.run(
-      "git",
-      [...rebaseConfig(refs), "rebase", "-i", "--autosquash", "--rerere-autoupdate", target.sha],
-      { cwd: worktree, env: editorEnv },
-    );
-  } else {
+  let todoFile: string | undefined;
+  if (typeof start === "object") {
     // An empty `--onto HEAD HEAD` rebase whose todo the editor replaces with
     // the saved one. The leading `exec true` lets a saved todo open on a
     // `fixup`, which git refuses as a todo's first command.
-    const todoFile = gitPath(runner, worktree, "fork-sync-resume.todo");
+    todoFile = gitPath(runner, worktree, "fork-sync-resume.todo");
     NodeFS.writeFileSync(todoFile, ["exec true", ...start.resume, ""].join("\n"));
-    status = runner.run(
-      "git",
-      [...rebaseConfig(refs), "rebase", "-i", "--rerere-autoupdate", "--onto", "HEAD", "HEAD"],
-      { cwd: worktree, env: { ...editorEnv, GIT_SEQUENCE_EDITOR: `cp ${shellQuote(todoFile)}` } },
-    );
   }
-  let stops = 0;
-  while (status.status !== 0) {
-    stops += 1;
-    if (stops > forkCommitCount + 10)
-      throw new Error(`the rebase stopped more times than it had commits to replay (${stops})`);
+  const resolveStop = (status: CommandResult): "continue" | "stop" => {
     if (gitResult(runner, worktree, ["rev-parse", "--verify", "REBASE_HEAD"]).status !== 0)
       throw new Error(
         `git rebase failed without a stop: ${status.stderr.trim() || status.stdout.trim() || "no output"}`,
@@ -1083,7 +1003,7 @@ const replayOnto = (
         hooksReapplied: [...applied.reinserted],
       });
     }
-    if (manual.length > 0) return { status: "blocked", conflicts };
+    if (manual.length > 0) return "stop";
     for (const route of REGENERATION_ROUTES) {
       const touch = regenerable.get(route.path);
       if (touch === undefined) continue;
@@ -1112,19 +1032,33 @@ const replayOnto = (
         refuseReason: `${resolverText(route)} failed: ${failure}`,
       });
     }
-    if (manual.length > 0) return { status: "blocked", conflicts };
-    status = runner.run("git", [...rebaseConfig(refs), "rebase", "--continue"], {
-      cwd: worktree,
-      env: editorEnv,
-    });
-  }
+    return manual.length > 0 ? "stop" : "continue";
+  };
+  const outcome = driveRebase({
+    git: (args, env) =>
+      runner.run("git", args, { cwd: worktree, ...(env === undefined ? {} : { env }) }),
+    config: rebaseConfig(refs.marker === RESOLUTION_REF),
+    ...(start === "adopted"
+      ? {}
+      : {
+          start:
+            todoFile === undefined
+              ? ["-i", "--autosquash", "--rerere-autoupdate", target.sha]
+              : ["-i", "--rerere-autoupdate", "--onto", "HEAD", "HEAD"],
+        }),
+    todo: todoFile === undefined ? { owners: fixups.owners, folds } : { file: todoFile },
+    maxStops: forkCommitCount + 10,
+    onStop: resolveStop,
+  });
+  if (outcome.status === "failed")
+    throw new Error(
+      `git rebase failed without a stop: ${outcome.result.stderr.trim() || outcome.result.stdout.trim() || "no output"}`,
+    );
+  if (outcome.status === "stopped") return { status: "blocked", conflicts };
   return { status: "applied", newSha: git(runner, worktree, ["rev-parse", "HEAD"]), conflicts };
 };
 
 type ReplayStart = "fresh" | "adopted" | { readonly resume: ReadonlyArray<string> };
-
-const rebaseInProgress = (runner: CommandRunner, worktree: string): boolean =>
-  NodeFS.existsSync(gitPath(runner, worktree, "rebase-merge"));
 
 /** A sync rebase as the run sees it: this run's replay plus what the kept worktree carries. */
 export type SyncRebase = RebaseOutcome & {
@@ -1168,7 +1102,10 @@ export const rebaseOnto = (
       ...(marker !== null && marker.todo === null ? { rebased: marker.tip } : {}),
     };
     start = marker === null ? "fresh" : marker.todo === null ? "adopted" : { resume: marker.todo };
-  } else if (state.rebased === undefined && !rebaseInProgress(runner, worktree)) {
+  } else if (
+    state.rebased === undefined &&
+    !rebaseInProgress((args) => gitResult(runner, worktree, args))
+  ) {
     // Its rebase never started, or finished outside a run: HEAD proves neither.
     throw new Error(
       `the kept sync worktree at ${worktree} holds no rebase this run can trust; delete ${worktreeStatePath(root, refs)} and rerun`,
@@ -1878,16 +1815,11 @@ const withBodyFile = <T>(body: string, effect: (path: string) => T): T => {
   }
 };
 
-/**
- * Normalise an issue body for the no-write comparison: strip the agent stamp
- * and any stray `gh-bot:` attest footer line (`<!-- gh-bot:attest … -->`,
- * `<!-- gh-bot:edit-attest … -->`) left over on an issue an older ghb-filed
- * run created, trim trailing whitespace per line, then trim the whole.
- */
+/** An issue body for the no-write comparison: no agent stamp, no trailing whitespace. */
 const normalisedBody = (body: string): string =>
   body
     .split("\n")
-    .filter((line) => !/^<!-- (?:gh-bot:|agent-labelled:).*-->\s*$/.test(line))
+    .filter((line) => !/^<!-- agent-labelled:.*-->\s*$/.test(line))
     .map((line) => line.replace(/\s+$/, ""))
     .join("\n")
     .trim();
