@@ -34,7 +34,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
-import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import { PairEnvironmentAuth as EnvironmentAuth } from "./pairAuth.fork.ts"; // fork-hook: upstream-fixes/pair-running-schema
 import * as ServerConfig from "../config.ts";
 import * as ManagedLimits from "../policy/managedLimits.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
