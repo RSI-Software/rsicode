@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import * as Schema from "effect/Schema";
 import { msg, T, useGT, useMessages, Var, plural, part, select, type Msg } from "gt-react";
+import * as Option from "effect/Option"; // fork-hook: upstream-fixes/pull-request-attachments-import
 import {
   memo,
   useEffect,
@@ -39,6 +40,7 @@ import { m, type MessageResolver } from "~/i18n/messages";
 
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
+import { usePreparedConnection } from "~/state/session"; // fork-hook: upstream-fixes/pull-request-attachments-import
 import { cn } from "~/lib/utils";
 import { LRUCache } from "~/lib/lruCache";
 import { useOpenLink } from "~/browser/useOpenLink";
@@ -673,6 +675,7 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
   };
 
   const update = useAtomCommand(pullRequestEnvironment.update, { reportFailure: false });
+  const preparedConnection = usePreparedConnection(environmentId); // fork-hook: upstream-fixes/pull-request-attachments
   const updateComment = useAtomCommand(pullRequestEnvironment.updateComment, {
     reportFailure: false,
   });
