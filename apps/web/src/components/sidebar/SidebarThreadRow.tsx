@@ -346,6 +346,7 @@ function SidebarThreadTooltip({
   const supportsMultiplePullRequests = useSupportsMultiplePullRequests(thread.environmentId);
   const gt = useGT();
   const m = useMessages();
+  const artifactsFork = <ThreadHoverCardArtifactsFork artifacts={thread.artifacts} />; // fork-hook: thread-artifacts/thread-hover-card-artifacts
   return (
     <>
       <ThreadHoverCard
@@ -467,6 +468,7 @@ function SidebarThreadTooltip({
             </div>
           </div>
         ) : null}
+        {artifactsFork /* fork-hook: thread-artifacts/thread-hover-card-artifacts */}
       </ThreadHoverCard>
     </>
   );
@@ -1366,6 +1368,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         }}
       />
     ) : null;
+  const artifactBadgeFork = thread.artifacts?.length ? (
+    <ThreadArtifactBadgeFork
+      render={<InlineButton />}
+      artifacts={thread.artifacts}
+      onOpenList={() => {
+        useRightPanelStore.getState().open(threadRef, "thread-artifacts");
+        if (!props.isRouteThread) onThreadActivate(threadRef);
+      }}
+    />
+  ) : null; // fork-hook: thread-artifacts/thread-artifact-badge
   const terminalStatusIcon = (
     <ThreadTerminalStatusButton
       threadRef={threadRef}
@@ -1735,6 +1747,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           hasContent: (token) => nodeFor(token) !== null,
         },
   );
+  if (variant === "card" && !groupCompactFork && artifactBadgeFork) {
+    resolvedLines.bottom = resolvedLines.bottom ?? [];
+  } // fork-hook: thread-artifacts/thread-artifact-badge
   const middleFolds = resolvedLines.middle === null;
   const bottomFolds = resolvedLines.bottom === null;
   const tokensFor = (line: "top" | "middle" | "bottom") => resolvedLines[line] ?? [];
@@ -1759,6 +1774,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
       )}
     >
+      {
+        !inFolderVariant &&
+          !groupCompactFork &&
+          artifactBadgeFork /* fork-hook: thread-artifacts/thread-artifact-badge */
+      }
       {renderLine("bottom", tokensFor("bottom"))}
     </div>
   );
