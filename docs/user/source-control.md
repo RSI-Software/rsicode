@@ -83,6 +83,15 @@ The Pull requests page displays stack layer positions and navigation:
 - **Merge stack**: Merges the selected PR and every open layer below it together, respecting branch rules and merge queues.
 - **Rebase stack**: Updates remote branches bottom-to-top without modifying your local checkout (may rewrite history and restart checks).
 
+## GitHub links in chat
+
+GitHub issue and pull request links in chat show their full `owner/repository#number` identity.
+Hover a link to open it in the native panel, T3 Browser, or your external browser.
+
+Choose the normal-click destination under **Settings → Source Control → GitHub links**. Issues and
+pull requests support all three destinations; other repository links support T3 Browser and the
+external browser. The controls on the link stay available for one-click overrides.
+
 ## Issues
 
 Open **Issues** from the sidebar utility row or **Open issues** in the command palette to browse, filter, search, save views, comment, edit, and transition issues across GitHub, GitLab, Azure DevOps, Forgejo, Linear, and Jira Cloud.
