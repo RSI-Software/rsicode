@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto"; // fork-hook: workspace-files/workspace-file-system-test-crypto-import
 import * as NodeModule from "node:module";
 import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -12,6 +13,8 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ServerConfig from "../config.ts";
+import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts"; // fork-hook: workspace-files/workspace-file-system-test-registry-import
+import * as VcsProcess from "../vcs/VcsProcess.ts"; // fork-hook: workspace-files/workspace-file-system-test-process-import
 import * as KnownWorkspaces from "./KnownWorkspaces.ts";
 import * as WorkspaceEntries from "./WorkspaceEntries.ts";
 import * as WorkspaceFileSystem from "./WorkspaceFileSystem.ts";
@@ -40,6 +43,9 @@ const layerKnownWorkspacesTest = Layer.succeed(
 const layerTest = WorkspaceFileSystem.layer.pipe(
   Layer.provide(layerKnownWorkspacesTest),
   Layer.provideMerge(WorkspaceEntries.layer),
+  Layer.provide(
+    VcsDriverRegistry.layer.pipe(Layer.provide(Layer.merge(VcsProcess.layer, NodeCrypto.layer))),
+  ), // fork-hook: workspace-files/workspace-file-system-test-registry-layer
   Layer.provideMerge(WorkspacePaths.layer),
   Layer.provideMerge(
     ServerConfig.ServerConfig.layerTest(process.cwd(), {
