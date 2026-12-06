@@ -37,6 +37,7 @@ import type {
 } from "@t3tools/contracts/server";
 import { type CodexSettings, ServerSettingsError } from "@t3tools/contracts/settings";
 
+import { stripForeignHarnessIdentityEnv, stripInheritedTmuxEnv } from "@t3tools/shared/env"; // fork-hook: upstream-fixes/codex-provider-env
 import { codexModelFamily, createModelCapabilities } from "@t3tools/shared/model";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import {
@@ -63,6 +64,8 @@ import {
 } from "./codexUsageLimits.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import packageJson from "../../package.json" with { type: "json" };
+
+const CODEX_DRIVER_KIND = "codex"; // fork-hook: upstream-fixes/codex-provider-env
 const isCodexAppServerSpawnError = Schema.is(CodexErrors.CodexAppServerSpawnError);
 
 type CodexRateLimitsProbe =
@@ -692,6 +695,7 @@ const codexProcessEnvironment = Effect.fn("codexProcessEnvironment")(function* (
     ? expandHomePath(input.homePath, yield* HostProcess.HomeDirectory)
     : undefined;
   return {
+    ...stripForeignHarnessIdentityEnv(stripInheritedTmuxEnv(process.env), CODEX_DRIVER_KIND), // fork-hook: upstream-fixes/codex-provider-env
     ...codexAppServerEnvironment(input.environment),
     ...(resolvedHomePath ? { CODEX_HOME: resolvedHomePath } : {}),
   };
@@ -713,14 +717,13 @@ export const withCodexAppServerClient = Effect.fn("withCodexAppServerClient")(fu
   const spawnCommand = yield* resolveSpawnCommand(
     input.binaryPath,
     yield* resolveCodexAppServerArgs(input),
-    { env: environment, extendEnv: true },
+    { env: environment }, // fork-hook: upstream-fixes/codex-provider-env
   );
   const child = yield* spawner
     .spawn(
       ChildProcess.make(spawnCommand.command, spawnCommand.args, {
         cwd: input.cwd,
         env: environment,
-        extendEnv: true,
         forceKillAfter: CODEX_APP_SERVER_PROBE_FORCE_KILL_AFTER,
         shell: spawnCommand.shell,
       }),
