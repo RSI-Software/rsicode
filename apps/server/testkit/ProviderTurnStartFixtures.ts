@@ -48,6 +48,8 @@ import * as LayoutCommandApprovals from "../src/workspace/LayoutCommandApprovals
 import * as TaskFolders from "../src/workspace/TaskFolders.ts";
 import * as TaskFolderStore from "../src/workspace/TaskFolderStore.ts";
 import * as WorkspacePaths from "../src/workspace/WorkspacePaths.ts";
+import { makeWorktrunkHookRunnerLayer } from "./WorktrunkHookRunner.fork.ts"; // fork-hook: worktrunk-hooks/turn-start-testkit-layer
+import { pullRequestAttachmentStoreTestLayer } from "./PullRequestAttachments.fork.ts"; // fork-hook: upstream-fixes/pr-attachment-turn
 
 const layerNode = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer);
 
@@ -143,6 +145,7 @@ const makeIsolatedSupport = (prefix: string) => {
     Layer.provide(
       Layer.mergeAll(
         PullRequestProviderRegistry.layer,
+        pullRequestAttachmentStoreTestLayer(), // fork-hook: upstream-fixes/pr-attachment-turn
         PullRequestFilesViewed.layer,
         PullRequestReadCache.layer,
         SourceControlRateLimit.layer,
@@ -165,6 +168,7 @@ const makeIsolatedSupport = (prefix: string) => {
     Layer.provide(layerBase),
   );
   const layerGitWorkflow = GitWorkflow.layer.pipe(
+    Layer.provide(makeWorktrunkHookRunnerLayer()), // fork-hook: worktrunk-hooks/turn-start-testkit-layer
     Layer.provide(
       GitManager.layer.pipe(
         Layer.provide(
