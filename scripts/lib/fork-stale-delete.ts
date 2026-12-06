@@ -49,7 +49,7 @@ export const staleDeletes = (
 
 export const run = (argv: ReadonlyArray<string>, cwd = process.cwd()): number => {
   const { values } = parseArgs(argv, { values: ["--base", "--head"] });
-  const [base, head] = [values.get("--base") ?? "origin/hyprws", values.get("--head") ?? "HEAD"];
+  const [base, head] = [values.get("--base") ?? "origin/rsi", values.get("--head") ?? "HEAD"];
   const hits = staleDeletes(systemForkCiGit(new SystemGit(cwd)), base, head);
   if (hits.length === 0) return 0;
   process.stderr.write(
