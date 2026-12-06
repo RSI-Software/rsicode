@@ -228,6 +228,18 @@ import {
   threadPopoutsSupported,
 } from "../threadPopoutStore";
 import {
+  buildCreateThreadGroupContextMenuItem,
+  buildThreadGroupMembershipContextMenuItems,
+} from "./Sidebar.logic"; // fork-hook: thread-ordering/group-menu-builders
+import { attemptResetThreadOrderFork } from "../hooks/useThreadActions.fork"; // fork-hook: thread-ordering/reset-order-action-import
+import {
+  forkInFlight,
+  forkThreadMenuStateFork,
+  forkThreadStateTailFork, // fork-hook: thread-fork/sidebar-state-import
+  readForkProviderFork,
+  useThreadForkDispatchFork,
+} from "../hooks/useThreadActionMenu.fork"; // fork-hook: thread-fork/sidebar-import
+import {
   applySidebarThreadDrop,
   groupSidebarThreadsByProject,
   sidebarFolderExpansionKeys,
@@ -3411,6 +3423,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ...(threadKey === routeThreadKey
                 ? { shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command) }
                 : {}),
+              fork: forkThreadMenuStateFork(
+                readForkProviderFork(threadRef, thread),
+                forkInFlight(threadKey),
+                ...forkThreadStateTailFork(thread, new Date().toISOString()), // fork-hook: thread-fork/sidebar-state
+              ),
+              canShareWithCollaboratorFork: collaboratorShareOfferedFork(threadRef.environmentId), // fork-hook: colleague-collab/menu-share-state
+              colleaguesFork, // fork-hook: colleague-collab/sidebar-colleague-menu-state
+              colleagueForkFork: canForkColleagueThreadFork(thread), // fork-hook: colleague-collab/sidebar-fork-menu-state
+              leaveFork: canLeaveThreadFork(thread), // fork-hook: colleague-collab/sidebar-leave-menu-state
               supports: {
                 settlement: configLoaded,
                 snooze: configLoaded,
