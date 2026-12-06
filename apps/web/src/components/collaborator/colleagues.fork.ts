@@ -21,12 +21,15 @@ import { connectionAtomRuntime } from "~/connection/runtime";
 import { getLocalStorageItem, setLocalStorageItem } from "~/hooks/useLocalStorage";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
+  attachableColleagueMachinesAtomFork,
+  colleagueMachinesAtomFork,
+  removeColleagueMachineFork,
+  removedColleagueMachinesAtomFork,
   canSaveColleaguesFork,
   chooseColleagueHomeFork,
   colleagueAttachFailuresAtomFork,
   colleagueHomeAtomFork,
   colleagueKeepersAtomFork,
-  colleagueMachinesAtomFork,
   colleaguePeopleAtomFork,
   colleaguesServedFork,
   myColleagueListsAtomFork,
@@ -318,12 +321,14 @@ function AttachColleagues() {
   const gt = useGT();
   const lists = useAtomValue(myColleagueListsAtomFork);
   const people = useAtomValue(colleaguePeopleAtomFork);
-  const machines = useAtomValue(colleagueMachinesAtomFork);
+  const allMachines = useAtomValue(colleagueMachinesAtomFork);
+  const machines = useAtomValue(attachableColleagueMachinesAtomFork);
+  const removed = useAtomValue(removedColleagueMachinesAtomFork);
   // Each machine of mine's colleague machines when its list first came; any other is new.
   const seen = useRef(new Map<EnvironmentId, ReadonlySet<EnvironmentId>>());
   const reconciled = useRef<ReadonlyArray<ColleagueListFork> | null>(null);
   const [reconcile] = useState(windowColleagueReconciler);
-  const removeEnvironment = useAtomCommand(environmentCatalog.remove, { reportFailure: false });
+  const removeEnvironment = useAtomCommand(removeColleagueMachineFork, { reportFailure: false });
   const { environments, isReady } = useEnvironments();
   const pairClient = useAtomCommand(pairClientCommand, { reportFailure: false });
   const connect = useAtomCommand(connectPairing, { reportFailure: false });
@@ -396,6 +401,12 @@ function AttachColleagues() {
       ),
     ]);
     void attachColleagues({ colleagues: machines, known, refused, retry, attach });
+    // Removed from this device: dropped here, so a pairing that lands after Remove goes too.
+    for (const { environmentId } of allMachines) {
+      if (removed.has(environmentId) && known.has(environmentId)) {
+        void removeEnvironment(environmentId);
+      }
+    }
     if (reconciled.current === lists) return;
     reconciled.current = lists;
     const answered = lists.filter((list) => list.retained !== true);
