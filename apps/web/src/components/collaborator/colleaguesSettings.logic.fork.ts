@@ -1,5 +1,7 @@
 // Fork-only (colleague-collab): what Settings → colleagues can say about the list it reads.
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
+import type { AuthClientSession } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 
 import type { ColleagueKeeperFork } from "./colleagueHome.logic.fork";
 
@@ -40,3 +42,22 @@ export const colleaguesNotAttachedFork = (input: {
       : input.writeDenied
         ? "write-denied"
         : "unreachable";
+
+/**
+ * Active while any app of theirs is attached to this machine; else when one last left, or null if
+ * none ever attached. Their server stamps a colleague session's last connect when it closes.
+ */
+export const colleagueActivityFork = (
+  sessions: ReadonlyArray<Pick<AuthClientSession, "subject" | "connected" | "lastConnectedAt">>,
+  subjects: ReadonlySet<string>,
+): "active" | { readonly lastActiveAt: string } | null => {
+  const theirs = sessions.filter((session) => subjects.has(session.subject));
+  if (theirs.some((session) => session.connected)) return "active";
+  const last = theirs
+    .flatMap((session) =>
+      session.lastConnectedAt === null ? [] : [DateTime.formatIso(session.lastConnectedAt)],
+    )
+    .toSorted()
+    .at(-1);
+  return last === undefined ? null : { lastActiveAt: last };
+};

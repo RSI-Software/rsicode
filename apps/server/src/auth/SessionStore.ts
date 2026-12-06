@@ -26,6 +26,7 @@ import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as AuthSessions from "../persistence/AuthSessions.ts";
 import { collaboratorRenewalFork } from "../collaborator/collaboratorSubject.fork.ts"; // fork-hook: colleague-collab/session-renewal-import
+import { colleagueLastSeenFork } from "../collaborator/colleagueLastSeen.fork.ts"; // fork-hook: colleague-collab/last-seen-import
 import type {
   ServerAuthInternalError,
   ServerAuthInvalidCredentialError,
@@ -693,6 +694,7 @@ const make = Effect.gen(function* () {
       return next;
     }).pipe(
       Effect.flatMap(() => loadActiveSession(sessionId)),
+      Effect.flatMap(colleagueLastSeenFork(authSessions, loadActiveSession(sessionId))), // fork-hook: colleague-collab/last-seen
       Effect.flatMap((session) =>
         Option.isSome(session) ? emitUpsert(session.value) : emitRemoved(sessionId),
       ),

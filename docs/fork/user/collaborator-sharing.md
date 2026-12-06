@@ -54,9 +54,8 @@ The share dialog and command palette offer the same; a thread you share **appear
 Or **@ mention** them in your own thread: **sending** shares it, and it shows in their inbox as a mention.
 
 **Settings → Sharing & access → Colleagues** lists each colleague with **your team projects** and the threads you share with them.
-A colleague shows **once**; each of their machines gets its own **you → they** status.
-Each row shows **both directions**: **they → you** is their app on your machine; **you → they** is your app on theirs.
-One direction can work **while the other fails**, for example when your network can't reach their machine.
+A colleague shows **once**, with each of their machines **Online** or **Offline**: whether your app reaches it now.
+Their name says **Active now** while an app of theirs is open on your machine; otherwise **Last active**, with the time, once an app of theirs has connected here.
 **Remove** ends their access to **the machine you picked**, on both sides; if their machine is unreachable, it **drops you once it is back**.
 Your **other machines** that saved them **keep sharing** until you remove them there too.
 A machine going **offline never drops** a colleague; their **Remove** does, as does their **Revoke** of that machine's **Colleague … server** client.
