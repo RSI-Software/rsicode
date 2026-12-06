@@ -263,6 +263,7 @@ export interface ColleagueCaller {
 
 const encodeGrant = Schema.encodeSync(ColleagueGrantFork);
 const isStorageError = Schema.is(ColleagueStorageErrorFork);
+const isNotInvited = Schema.is(ColleagueNotInvitedErrorFork);
 
 export class ColleaguesFork extends Context.Service<
   ColleaguesFork,
@@ -582,8 +583,7 @@ const make = Effect.gen(function* () {
   /**
    * Keeps one machine's grant under a fresh secret; a replaced row loses its secret and our grant.
    * A removed person never saves again. `alongside` commits with the row, or neither does. A `join`
-   * may move the machine off a duplicate subject in one transaction; its last machine takes the
-   * shares and waiting messages, then its sessions end.
+   * may move the machine off a duplicate subject, whose last machine takes its shares and messages.
    */
   const store = Effect.fn("ColleaguesFork.store")(function* (
     subject: string,
@@ -596,7 +596,7 @@ const make = Effect.gen(function* () {
     }: {
       readonly alongside?: Effect.Effect<void, ColleagueStorageErrorFork>;
       // A join keeps the save time it came from, so it never reads as a re-invite past a removal.
-      readonly join?: { readonly savedAt: string | undefined };
+      readonly join?: { readonly savedAt: string | undefined; readonly voucher?: string };
     } = {},
   ) {
     if (grant.environmentId === (yield* selfId)) {
@@ -631,6 +631,24 @@ const make = Effect.gen(function* () {
             WHERE environment_id = ${grant.environmentId}
             RETURNING subject, secret_name, grant_session_id
           `;
+          if (join !== undefined) {
+            // Read in this write transaction, which any Revoke (app, CLI, or a drop) commits before
+            // or after: one before refuses the join, so it never undoes a revoke or saves a dead
+            // grant the sweep would read as one.
+            const live = new Set<string>(
+              (yield* auth.listSessions().pipe(storage({ subject }))).map(
+                (session) => session.sessionId,
+              ),
+            );
+            const rests = [
+              grantSessionId,
+              join.voucher,
+              ...replaced.map((row) => row.grant_session_id),
+            ];
+            if (!rests.every((id) => id == null || live.has(id))) {
+              return yield* new ColleagueNotInvitedErrorFork();
+            }
+          }
           yield* sql`
             INSERT INTO fork_colleagues
               (subject, person_id, name, environment_id, url, secret_name, saved_at,
@@ -652,7 +670,7 @@ const make = Effect.gen(function* () {
       )
       .pipe(
         Effect.mapError((cause) =>
-          isStorageError(cause)
+          isStorageError(cause) || isNotInvited(cause)
             ? cause
             : new ColleagueStorageErrorFork({ environmentId: grant.environmentId, cause }),
         ),
@@ -1605,17 +1623,8 @@ const make = Effect.gen(function* () {
     const { base } = yield* shares.publicBaseUrl(undefined);
     return yield* exclusive(
       Effect.gen(function* () {
-        // A revoke of the voucher or the target visible here now is recorded first, so this vouch
-        // cannot replace it; one landing after this check is not caught. Other cleanup is the
-        // sweep's.
-        yield* dropRevoked(
-          (yield* SubscriptionRef.get(ref)).filter(
-            (row) =>
-              row.secret_name === voucher.secret_name || row.environment_id === grant.environmentId,
-          ),
-        );
         const rows = yield* SubscriptionRef.get(ref);
-        // The voucher dropped since it was looked up no longer vouches.
+        // The voucher replaced since it was looked up no longer vouches.
         if (!rows.some((row) => row.secret_name === voucher.secret_name)) {
           return yield* new ColleagueNotInvitedErrorFork();
         }
@@ -1629,7 +1638,7 @@ const make = Effect.gen(function* () {
         // Whole, as in `join`: no cut revokes the grant of a row already saved.
         yield* Effect.uninterruptible(
           store(voucher.subject, voucher.name, vouched, issued.sessionId, {
-            join: { savedAt: held?.saved_at },
+            join: { savedAt: held?.saved_at, voucher: caller.sessionId },
           }).pipe(Effect.onError(() => revoke(issued.sessionId))),
         );
         return issued.grant;

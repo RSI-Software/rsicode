@@ -2371,41 +2371,37 @@ it.effect("a colleague invited again on one machine of mine reaches the others a
 );
 
 /**
- * The laptop joins through the host, and `during` runs while Sam probes the laptop's grant, between
- * the vouch's checks and its commit. Returns the join's failure.
+ * The laptop joins through the host, and Sam revokes `grantId` once the vouch has passed every
+ * check, just before it commits. A sweep follows.
  */
-const vouchWhile = <E>(host: Server, laptop: Server, during: Effect.Effect<void, E>) =>
+const revokeWhileVouching = (host: Server, sam: Server, laptop: Server, grantId: string) =>
   Effect.gen(function* () {
     const [reached, release] = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
-    const { colleagues } = laptop;
-    laptop.colleagues = {
-      ...colleagues,
-      probe: (caller) =>
-        Deferred.succeed(reached, undefined).pipe(
-          Effect.andThen(Deferred.await(release)),
-          Effect.andThen(colleagues.probe(caller)),
-        ),
-    };
+    // The save's secret is its last step before the commit.
+    sam.secretGate = Deferred.succeed(reached, undefined).pipe(
+      Effect.andThen(Deferred.await(release)),
+    );
     const joining = yield* Effect.forkChild(joinThroughHost(host, laptop));
     yield* Deferred.await(reached);
-    yield* during;
+    sam.secretGate = Effect.void;
+    yield* sam.revoke(grantId);
     yield* Deferred.succeed(release, undefined);
-    return yield* Effect.flip(Fiber.join(joining));
+    yield* Fiber.await(joining);
+    yield* TestClock.adjust("5 minutes");
   });
 
-it.effect("a vouch whose voucher goes while its machine is probed saves nothing", () =>
+it.effect("a Revoke of a vouch's voucher just before it commits saves nothing", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam } = yield* acceptedInvite;
       const laptop = yield* makeServer("laptop", 3803);
-      const voucher = yield* grantIdOf(sam, host.environmentId);
-      yield* vouchWhile(host, laptop, Effect.andThen(sam.revoke(voucher), listsMachines(sam, 0)));
+      yield* revokeWhileVouching(host, sam, laptop, yield* grantIdOf(sam, host.environmentId));
       assert.deepStrictEqual(yield* sam.colleagues.list, []);
     }),
   ),
 );
 
-it.effect("a vouch commit reads a revoke its sweep has not yet, and refuses the machine", () =>
+it.effect("a Revoke of a vouch's machine just before it commits ends that machine", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam } = yield* acceptedInvite;
@@ -2415,19 +2411,41 @@ it.effect("a vouch commit reads a revoke its sweep has not yet, and refuses the 
       const { subject } = laptop.links.at(-1)!;
       laptop.sessions.set("sam-app", { sessionId: "sam-app", subject });
       yield* accept(laptop, sam, inviteOf(pairingUrl), { ...samApp, subject });
-      // Sam revokes the laptop while the host's vouch for it is probed, before any sweep reads it.
-      const target = yield* grantIdOf(sam, laptop.environmentId);
-      yield* vouchWhile(
-        host,
-        laptop,
-        Effect.sync(() => {
-          for (const [token, session] of sam.sessions) {
-            if (session.sessionId === target) sam.sessions.delete(token);
-          }
-        }),
-      );
+      yield* revokeWhileVouching(host, sam, laptop, yield* grantIdOf(sam, laptop.environmentId));
       assert.deepStrictEqual(yield* environmentsOf(sam), [["colleague:jo", host.environmentId]]);
       assert.isTrue(yield* sam.colleagues.removedHere(laptop.environmentId));
+    }),
+  ),
+);
+
+it.effect("a drop that ends a rejoin's grant mid-ask keeps the rejoin from saving", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      const laptop = yield* makeServer("laptop", 3803);
+      yield* joinThroughHost(host, laptop);
+      // Sam's second machine, which the host holds under Sam's subject, joins the laptop too.
+      const peers = yield* host.colleagues.machines;
+      const sam2 = { ...peers[0]!, environmentId: EnvironmentId.make("env-sam2") };
+      const joining = laptop.colleagues.join(
+        sam2,
+        [...peers, sam2],
+        () =>
+          Effect.gen(function* () {
+            // Mid-ask, Sam revokes the laptop, which drops Sam's last machine there.
+            yield* sam.revoke(yield* grantIdOf(sam, laptop.environmentId));
+            yield* listsMachines(sam, 1);
+            yield* Effect.ignore(laptop.colleagues.pairClient({ subject: samApp.subject }));
+            assert.deepStrictEqual(yield* laptop.colleagues.list, []);
+            return { ...grantFrom(laptop), environmentId: sam2.environmentId };
+          }),
+        undefined,
+      );
+      const joined = yield* Effect.exit(joining);
+      yield* TestClock.adjust("5 minutes");
+      assert.isFalse(yield* laptop.colleagues.removedHere(sam2.environmentId));
+      const refused = Option.getOrUndefined(Exit.findErrorOption(joined));
+      assert.strictEqual(refused?._tag, "ColleagueNotInvitedErrorFork");
     }),
   ),
 );
