@@ -63,6 +63,7 @@ import { WizardFooter, WizardHeader, WizardPanel, WizardPopup, WizardSteps } fro
 import { afterFailedCheck, resolveMcpGate } from "./mcpGate";
 import { MCP_APPS, type McpApp, mcpHandoffAction, OTHER_MCP_APP_STEPS } from "./mcpApps";
 import { closeUseInAnotherApp } from "./useInAnotherAppDialogStore";
+import { ownAddressGate, ownAddressMcp, ownMcpUrl, OwnAddressNote } from "./ownAddressMcp";
 
 export function UseInAnotherAppDialog({ requested }: { readonly requested: EnvironmentId | null }) {
   const { environment, label } = useAccessEnvironment(requested);
@@ -71,7 +72,7 @@ export function UseInAnotherAppDialog({ requested }: { readonly requested: Envir
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : closeUseInAnotherApp())}>
       <WizardPopup>
-        {environment !== null && hasCloudPublicConfig() ? (
+        {environment !== null && (hasCloudPublicConfig() || ownMcpUrl(environment) !== null) ? (
           <Wizard key={environment.environmentId} environment={environment} title={title} />
         ) : (
           <>
@@ -110,7 +111,7 @@ function Wizard({
 }) {
   const gt = useGT();
   const m = useMessages();
-  const gate = useGate(environment);
+  const gate = useMcpGate(environment);
   const levels = useGrantableLevels(environment);
   const [step, setStep] = useState<Step>(0);
   const [choice, setChoice] = useState<Choice | null>(null);
@@ -119,7 +120,7 @@ function Wizard({
   const open = gate.gate.kind === "open";
   // The level is picked on the sign-in page, so the wizard neither asks for it nor needs a code.
   const hostedApproval =
-    environment.serverConfig?.environment.capabilities.mcpHostedApproval === true;
+    environment.serverConfig?.environment.capabilities.mcpHostedApproval === true && !ownAddressMcp;
   const steps = hostedApproval ? HOSTED_APPROVAL_STEPS : STEPS;
   const shownStep = hostedApproval && step === 2 ? 1 : step;
   const next = () => setStep(step === 0 ? (hostedApproval ? 2 : 1) : 2);
@@ -143,7 +144,10 @@ function Wizard({
         {gate.gate.kind !== "open" ? (
           <GateScreen environment={environment} gate={gate} />
         ) : step === 0 ? (
-          <AppStep choice={choice} onChoose={setChoice} />
+          <>
+            <AppStep choice={choice} onChoose={setChoice} />
+            <OwnAddressNote environment={environment} />
+          </>
         ) : step === 1 ? (
           <section className="space-y-3">
             <h3 className="text-sm font-medium">{levelsHeading}</h3>
@@ -361,6 +365,9 @@ function useGate(environment: EnvironmentPresentation) {
 }
 
 type Gate = ReturnType<typeof useGate>;
+const useMcpGate: (environment: EnvironmentPresentation) => Gate = ownAddressMcp
+  ? ownAddressGate
+  : useGate;
 
 function GateScreen({
   environment,
