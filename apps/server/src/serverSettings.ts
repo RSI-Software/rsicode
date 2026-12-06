@@ -74,6 +74,7 @@ import {
   planMcpServerSecrets,
   redactMcpServerSecrets,
 } from "./mcpServerSecrets.ts";
+import { foldLegacyWorktrunkEnvModeFork } from "./serverSettings.fork.ts"; // fork-hook: worktrunk-hooks/fold-legacy-worktrunk-env-mode-import
 
 import {
   mapSettingsSecrets,
@@ -83,6 +84,7 @@ import {
   SECRET_REDACTED,
   type SettingsSecret,
 } from "./settingsSecrets.ts";
+import { migrateLegacySettingsJsonFork } from "./serverSettingsMigration.fork.ts"; // fork-hook: worktrunk-hooks/legacy-settings-json-import
 
 export {
   resolveReviewGuideModelSelection,
@@ -907,6 +909,7 @@ function foldLegacyProjectSettings(
     if (row.defaultThreadEnvMode === "local" || row.defaultThreadEnvMode === "worktree") {
       set(row.projectId, "defaultThreadEnvMode", row.defaultThreadEnvMode);
     }
+    foldLegacyWorktrunkEnvModeFork(entries, row); // fork-hook: worktrunk-hooks/fold-legacy-worktrunk-env-mode
     if (row.autoPull === 1) set(row.projectId, "defaultAutoPull", true);
     const scripts = decodeProjectScriptsJson(row.scripts);
     if (Option.isSome(scripts) && scripts.value.length > 0 && !resetScripts.has(row.projectId)) {
@@ -964,6 +967,7 @@ const make = Effect.gen(function* () {
   );
 
   const readRawConfig = fs.readFileString(settingsPath).pipe(
+    migrateLegacySettingsJsonFork, // fork-hook: worktrunk-hooks/legacy-settings-json
     Effect.mapError(
       (cause) =>
         new ServerSettingsError({
