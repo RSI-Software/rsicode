@@ -193,7 +193,9 @@ export function parseNewThreadLink(
       kind: "new",
       prompt: prompt.value,
       repository,
-      ...linearRepoLabelFork(repository, prompt.value.text), // fork-hook: github-issues/linear-repo-label
+      ...linearRepoLabelFork(repository, prompt.value.text, (label) =>
+        readRepository(label, sourceControl),
+      ), // fork-hook: github-issues/linear-repo-label
       provider: optionalParam(params, "provider")?.toLowerCase() ?? null,
       model: optionalParam(params, "model"),
     },
