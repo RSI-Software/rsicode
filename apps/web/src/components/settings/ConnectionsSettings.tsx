@@ -55,6 +55,10 @@ import { useSearchableSetting, useSettingsSubsection } from "./settingsSearch";
 import { ConnectDeviceApprovalSettings } from "./ConnectDeviceApprovalSettings";
 import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
 import { RenameEnvironmentDialog } from "./RenameEnvironmentDialog";
+import {
+  ColleaguesSettingsFork,
+  NoColleagueHomeNoticeFork,
+} from "../collaborator/ColleaguesSettings.fork"; // fork-hook: colleague-collab/colleagues-section-import
 import { EnvironmentsMap } from "./EnvironmentsMap";
 import { LinkedEnvironmentsSettings } from "./LinkedEnvironmentsSettings";
 import { type AddEnvironmentPrefill, addEnvironmentPrefillAtom } from "~/state/linkedThreadView";
@@ -1353,6 +1357,9 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
               </details>
             ) : null}
           </SettingsSection>
+          {/* fork-hook: colleague-collab/colleagues-section */}
+          <ColleaguesSettingsFork environmentId={accessEnvironmentId} canRemove={canWriteAccess} />
+          {/* fork-hook-end */}
 
           <AlertDialog
             open={pendingDesktopServerExposureMode !== null && canManageLocalBackend}
@@ -1643,6 +1650,9 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
           />
         </SettingsSection>
       )}
+      {/* fork-hook: colleague-collab/colleagues-no-environment */}
+      {accessEnvironmentId === null ? <NoColleagueHomeNoticeFork /> : null}
+      {/* fork-hook-end */}
     </>
   );
 
