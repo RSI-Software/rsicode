@@ -3271,6 +3271,7 @@ export function makeClaudeQueryOptions(input: {
   if (requestThinkingSummaries && extraArgs["thinking-display"] === undefined) {
     extraArgs["thinking-display"] = "summarized";
   }
+  applyClaudeAgentLaunchArg(extraArgs, input.modelSelection); // fork-hook: custom-agents/claude-agent-launch-arg
   const pluginDirectories =
     input.settings === undefined || input.captain
       ? []
