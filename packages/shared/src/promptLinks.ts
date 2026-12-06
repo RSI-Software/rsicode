@@ -1,5 +1,6 @@
 import { DEFAULT_HOSTED_APP_URL } from "./connectAuth.ts";
 import { parseUrl } from "./url.ts";
+import { linearRepoLabelFork } from "./promptLinks.fork.ts"; // fork-hook: github-issues/linear-repo-label
 
 export const PROMPT_LINK_MAX_PROMPT_LENGTH = 8_000;
 
@@ -192,6 +193,9 @@ export function parseNewThreadLink(
       kind: "new",
       prompt: prompt.value,
       repository,
+      ...linearRepoLabelFork(repository, prompt.value.text, (label) =>
+        readRepository(label, sourceControl),
+      ), // fork-hook: github-issues/linear-repo-label
       provider: optionalParam(params, "provider")?.toLowerCase() ?? null,
       model: optionalParam(params, "model"),
     },
