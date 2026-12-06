@@ -56,6 +56,8 @@ import * as NodePtyAdapter from "./terminal/NodePtyAdapter.ts";
 import * as PullRequestHttp from "./pullRequest/http.ts";
 import * as SpeechModelStore from "./speech/SpeechModelStore.ts";
 import * as SpeechService from "./speech/SpeechService.ts";
+import * as RemoteSpeechModelFork from "./speech/RemoteSpeechModel.fork.ts"; // fork-hook: voice-input/speech-remote-model-import
+import { routeLayerFork as remoteSpeechModelRoutesFork } from "./speech/RemoteSpeechModelHttp.fork.ts"; // fork-hook: voice-input/speech-remote-model-routes-import
 import * as CloudSpeech from "./speech/CloudSpeech.ts";
 import { speechHttpApiLayer } from "./speech/http.ts";
 import { speechStreamRouteLayer } from "./speech/stream.ts";
@@ -962,6 +964,8 @@ const layerMakeRoutes = Layer.mergeAll(
     ServerHttp.layerStaticAndDevRoute,
     Ws.layer,
     speechStreamRouteLayer,
+    remoteSpeechModelRoutesFork, // fork-hook: voice-input/speech-remote-model-routes
+    colleagueRoutesFork, // fork-hook: colleague-collab/server-routes
   ),
   McpGatewayHttp.layer.pipe(
     Layer.provide(
@@ -1026,6 +1030,7 @@ const layerMakeRoutes = Layer.mergeAll(
     SpeechService.layer.pipe(
       Layer.provide(layerServerSettings),
       Layer.provide(SpeechModelStore.layer),
+      RemoteSpeechModelFork.wrapSpeechServiceFork, // fork-hook: voice-input/speech-remote-model
     ),
   ),
   Layer.provide(CloudSpeech.layer.pipe(Layer.provide(SecretResolver.layer))),
