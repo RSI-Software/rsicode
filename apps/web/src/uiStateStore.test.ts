@@ -82,6 +82,8 @@ describe("parsePersistedState", () => {
         logical: false,
       },
       projectOrder: ["physical-b", "physical-a"],
+      // Fork state a parsed UiState always carries; see uiStateStore.fork.test.ts.
+      threadOrderByProject: {},
       threadLastVisitedAtById: {
         "environment:thread-1": "2026-02-25T12:35:00.000Z",
       },
