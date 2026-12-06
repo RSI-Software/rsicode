@@ -234,6 +234,13 @@ export const make = Effect.gen(function* () {
       fileAttachments: { maxUploadBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES },
       pullRequests: true,
       pullRequestChecks: true,
+      threadGroupsFork: true, // fork-hook: thread-ordering/server-environment-thread-groups-capability
+      mentionsFork: true, // fork-hook: colleague-collab/mentions-capability
+      collaboratorsFork: true, // fork-hook: colleague-collab/server-environment-capability
+      colleaguesFork: true, // fork-hook: colleague-collab/server-colleagues-capability
+      collaboratorSharesFeedFork: true, // fork-hook: colleague-collab/server-shares-feed-capability
+      collaboratorLeaveFork: true, // fork-hook: colleague-collab/server-leave-capability
+      speechRemoteModelFork: true, // fork-hook: voice-input/server-environment-capability
       issues: true,
       linkedThreadRefreshes: true,
       issueLinkedThreads: true,

@@ -8,6 +8,7 @@ import { connectionAtomRuntime } from "../connection/runtime";
 import { useMessages } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 import { useEnvironmentConnection } from "./presentation";
+import { useArtifactReadSessionFork } from "./artifactRead.fork"; // fork-hook: colleague-collab/artifact-read-session-import
 import { useEnvironmentQuery } from "./query";
 import { environmentSession } from "./session";
 
@@ -24,12 +25,14 @@ export function useFilesystemReadAccess(
     resolve,
   );
   const environment = useEnvironmentConnection(environmentId);
+  const artifactReadFork = useArtifactReadSessionFork(); // fork-hook: colleague-collab/artifact-read-session
   return resolveFilesystemReadAccess(
     {
       isCatalogReady: environment.isReady,
       connection: environment.connection,
       session: session.data,
       sessionError: session.error,
+      ...artifactReadFork, // fork-hook: colleague-collab/artifact-read-session-spread
     },
     resolve,
   );
