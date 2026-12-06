@@ -104,6 +104,8 @@ export function useThreadActionMenu(input: {
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
     reportFailure: false,
   });
+  const forkThreadDispatch = useThreadForkDispatchFork(); // fork-hook: thread-fork/header-dispatch-hook
+  useColleagueShareTargetsWarmFork(threadRef); // fork-hook: colleague-collab/colleague-menu-warm
   const handleNewThread = useNewThreadHandler();
   const confirmThreadDelete = useClientSettings((s) => s.confirmThreadDelete);
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
