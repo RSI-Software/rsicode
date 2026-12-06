@@ -696,6 +696,7 @@ const SETTINGS_SEARCH_ITEMS = [
       ),
     ],
   },
+  ...voiceSearchItemsFork, // fork-hook: voice-input/settings-search-items
   {
     id: "read-aloud",
     title: msg("Read aloud"),
