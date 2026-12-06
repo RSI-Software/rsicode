@@ -62,7 +62,7 @@ export interface ParsedForkHook {
   readonly endLine: number;
   /**
    * `true` when the span was resolved in the replayed commit's text from the fork tip's marker
-   * rather than read from an in-file marker (RSI-Software/t3code-hyprws#1030). The marked lines
+   * rather than read from an in-file marker (RSI-Software/t3code-rsi#1030). The marked lines
    * carry no marker there, so re-insertion skips the marker-syntax assertion and the raw lines
    * — unmarked — are what lands. `parseForkHookMarkers` never sets it.
    */
@@ -327,7 +327,7 @@ const HOOK_BRANCH = /^\s*(?:if|for|while|switch)\s*\(/;
 // not a second construct smuggled in behind it.
 const HOOK_CONST_FROM_CALL =
   /^\s*(?:export\s+)?const\s+[\w$]+(?:\s*:\s*[^=]+)?\s*=\s*(?:yield\s*\*\s*|await\s+)?[A-Za-z_$][\w$.]*\s*\(/;
-const HOOK_FORK_NAMED = /[Ff]ork|Hypr|hyprws/;
+const HOOK_FORK_NAMED = /[Ff]ork|Hypr/;
 // The spread half covers both spellings of the same construct: an object spread and its JSX
 // attribute form, `{...forkProps}`, which is the shape that avoids rewriting upstream prop lines.
 const HOOK_PROPERTY =

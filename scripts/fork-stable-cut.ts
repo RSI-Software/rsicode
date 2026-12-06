@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off - hyprws-stable.yml runs this before any install.
+// @effect-diagnostics nodeBuiltinImport:off - rsi-stable.yml runs this before any install.
 
 // Automatic: the newest upstream stable without a fork stable, cut from the fork nightly on
 // exactly its commit. `--recut`: the trunk tip, under the newest upstream stable it contains.

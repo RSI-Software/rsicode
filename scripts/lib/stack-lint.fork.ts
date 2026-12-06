@@ -1,5 +1,5 @@
 // RSI's stack lint: the caller copy of RSI-Software/.github actions/stack-lint/stack.oxlintrc.json.
-// hyprws CI's stack-lint step fails when root `rules` drift from it. Oxlint merges every options
+// rsi CI's stack-lint step fails when root `rules` drift from it. Oxlint merges every options
 // object of `no-restricted-imports`, so each upstream config appends `options` after its own.
 const STACK_DOC = "https://github.com/RSI-Software/rsi/blob/main/docs/app-stack.md";
 const OFF_STACK_UI = `Off the app stack: use the UI primitives in apps/web/src/components/ui (${STACK_DOC}).`;

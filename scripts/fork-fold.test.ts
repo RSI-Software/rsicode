@@ -59,8 +59,9 @@ it("parses members, a subject override, and skips blank and comment lines", () =
 });
 
 it("parses fork PR link fields on a plan line beside its members and subject", () => {
-  const link = "RSI-Software/t3code-hyprws#395";
-  assert.deepStrictEqual(parsePlan(`aaaa1111\t${link}\tbbbb2222\t${link}\tfix: reworded\n`), [
+  const link = "RSI-Software/t3code-rsi#395";
+  const preRename = "RSI-Software/t3code-hyprws#395";
+  assert.deepStrictEqual(parsePlan(`aaaa1111\t${link}\tbbbb2222\t${preRename}\tfix: reworded\n`), [
     { line: 1, members: ["aaaa1111", "bbbb2222"], links: [link], subject: "fix: reworded" },
   ]);
   const stack = stackOf(commit("aaaa1111"));
@@ -199,11 +200,11 @@ it("appends every member fork PR link, and squashedMembers still reads the sha p
   });
   const second = commit("bbbb2222", {
     subject: "fix(web): second",
-    message: "fix(web): second\n\nhttps://github.com/RSI-Software/t3code-hyprws/pull/1361\n",
+    message: "fix(web): second\n\nhttps://github.com/RSI-Software/t3code-rsi/pull/1361\n",
   });
   const folded = foldMessage({ members: [first, second] });
-  assert.include(folded, "- aaaa1111 feat(web): first (#1355) (RSI-Software/t3code-hyprws#1355)");
-  assert.include(folded, "- bbbb2222 fix(web): second (RSI-Software/t3code-hyprws#1361)");
+  assert.include(folded, "- aaaa1111 feat(web): first (#1355) (RSI-Software/t3code-rsi#1355)");
+  assert.include(folded, "- bbbb2222 fix(web): second (RSI-Software/t3code-rsi#1361)");
   assert.deepStrictEqual(memberShas(folded), ["aaaa1111", "bbbb2222"]);
 });
 
@@ -224,8 +225,8 @@ it("lists a sync's plain fixup as an ordinary member, beside a squash-landed one
   assert.include(folded, "- bbbb2222 fixup! feat: alpha feature (#31)");
   assert.deepStrictEqual(memberShas(folded), ["aaaa1111", "bbbb2222", "cccc3333"]);
   assert.deepStrictEqual(forkPullRequests(folded), [
-    "RSI-Software/t3code-hyprws#31",
-    "RSI-Software/t3code-hyprws#1567",
+    "RSI-Software/t3code-rsi#31",
+    "RSI-Software/t3code-rsi#1567",
   ]);
 });
 
@@ -242,8 +243,8 @@ it("lists a squash-landed fixup as a member, keeping its pull request link", () 
   assert.include(folded, "- cccc2222 fixup! feat: alpha feature (#31) (#1567)");
   assert.deepStrictEqual(memberShas(folded), ["aaaa1111", "cccc2222"]);
   assert.deepStrictEqual(forkPullRequests(folded), [
-    "RSI-Software/t3code-hyprws#31",
-    "RSI-Software/t3code-hyprws#1567",
+    "RSI-Software/t3code-rsi#31",
+    "RSI-Software/t3code-rsi#1567",
   ]);
 });
 
@@ -257,8 +258,8 @@ it("carries an earlier fold's links into the next fold", () => {
       "",
       "Squashes:",
       "",
-      "- aaaa1111 feat(web): first (RSI-Software/t3code-hyprws#1355)",
-      "- bbb2222 fix(web): second (RSI-Software/t3code-hyprws#1355) (RSI-Software/t3code-hyprws#1361)",
+      "- aaaa1111 feat(web): first (RSI-Software/t3code-rsi#1355)",
+      "- bbb2222 fix(web): second (RSI-Software/t3code-rsi#1355) (RSI-Software/t3code-rsi#1361)",
       "",
       "Fork-Domain: fork-meta",
       "Fork-Tier: qol",
@@ -271,9 +272,9 @@ it("carries an earlier fold's links into the next fold", () => {
   const folded = foldMessage({ members: [earlier, tail] });
   assert.include(
     folded,
-    "- cccc3333 feat(web): folded (#1355) (RSI-Software/t3code-hyprws#1355) (RSI-Software/t3code-hyprws#1361)",
+    "- cccc3333 feat(web): folded (#1355) (RSI-Software/t3code-rsi#1355) (RSI-Software/t3code-rsi#1361)",
   );
-  assert.include(folded, "- dddd4444 fix(web): third (#1370) (RSI-Software/t3code-hyprws#1370)");
+  assert.include(folded, "- dddd4444 fix(web): third (#1370) (RSI-Software/t3code-rsi#1370)");
   // The old members are gone; only this fold's members are replay counterparts.
   assert.deepStrictEqual(memberShas(folded), ["cccc3333", "dddd4444"]);
 });
@@ -297,7 +298,7 @@ it("keeps the bare (#N) links an older fold's member lines carry", () => {
   const folded = foldMessage({ members: [older, commit("dddd4444")] });
   assert.include(
     folded,
-    "- cccc3333 feat(desktop): launch Electron into Hyprland workspaces (#224) (RSI-Software/t3code-hyprws#224) (RSI-Software/t3code-hyprws#395)",
+    "- cccc3333 feat(desktop): launch Electron into Hyprland workspaces (#224) (RSI-Software/t3code-rsi#224) (RSI-Software/t3code-rsi#395)",
   );
   assert.notInclude(folded, "d0aef4f9c7");
 });
@@ -310,7 +311,7 @@ it("attaches plan links to the lead line, re-rendering a single member as a fold
   });
   const linked = foldMessage({
     members: [lead],
-    links: ["RSI-Software/t3code-hyprws#29", "RSI-Software/t3code-hyprws#2"],
+    links: ["RSI-Software/t3code-rsi#29", "RSI-Software/t3code-rsi#2"],
   });
   assert.strictEqual(
     linked,
@@ -321,7 +322,7 @@ it("attaches plan links to the lead line, re-rendering a single member as a fold
       "",
       "Squashes:",
       "",
-      "- aaaa1111 refactor(web): centralize thread route navigation (RSI-Software/t3code-hyprws#29) (RSI-Software/t3code-hyprws#2)",
+      "- aaaa1111 refactor(web): centralize thread route navigation (RSI-Software/t3code-rsi#29) (RSI-Software/t3code-rsi#2)",
       "",
       "Fork-Domain: fork-meta",
       "Fork-Tier: qol",
@@ -330,9 +331,9 @@ it("attaches plan links to the lead line, re-rendering a single member as a fold
   assert.deepStrictEqual(memberShas(linked), ["aaaa1111"]);
   // A link a member line already names is not repeated.
   const tail = commit("bbbb2222", { subject: "fix: b (#29)", message: "fix: b (#29)\n" });
-  const folded = foldMessage({ members: [lead, tail], links: ["RSI-Software/t3code-hyprws#29"] });
-  assert.strictEqual(folded.split("RSI-Software/t3code-hyprws#29").length - 1, 1);
-  assert.include(folded, "- bbbb2222 fix: b (#29) (RSI-Software/t3code-hyprws#29)");
+  const folded = foldMessage({ members: [lead, tail], links: ["RSI-Software/t3code-rsi#29"] });
+  assert.strictEqual(folded.split("RSI-Software/t3code-rsi#29").length - 1, 1);
+  assert.include(folded, "- bbbb2222 fix: b (#29) (RSI-Software/t3code-rsi#29)");
 });
 
 it("no fold drops a link any member cites, and the link guard finds one that does", () => {
@@ -340,12 +341,12 @@ it("no fold drops a link any member cites, and the link guard finds one that doe
     commit("aaaa1111", { subject: "feat: a (#10)", message: "feat: a (#10)\n" }),
     commit("bbbb2222", {
       subject: "fix: b",
-      message: "fix: b\n\nhttps://github.com/RSI-Software/t3code-hyprws/pull/11\n",
+      message: "fix: b\n\nhttps://github.com/RSI-Software/t3code-rsi/pull/11\n",
     }),
     commit("cccc3333", {
       subject: "feat: c",
       message:
-        "feat: c\n\nSquashes:\n\n- 0123456 feat: old (#12)\n- 1234567 fix: old (RSI-Software/t3code-hyprws#13)\n",
+        "feat: c\n\nSquashes:\n\n- 0123456 feat: old (#12)\n- 1234567 fix: old (RSI-Software/t3code-rsi#13)\n",
     }),
     commit("dddd4444", {
       subject: "fixup! feat: a (#10)",
@@ -373,7 +374,7 @@ it("no fold drops a link any member cites, and the link guard finds one that doe
   assert.deepStrictEqual(linkFindings(stackOf(...members), stackOf(folded)), []);
   const bare = commit("ffff0002", { message: "feat: a\n\nSquashes:\n\n- aaaa1111 feat: a\n" });
   assert.deepStrictEqual(linkFindings(stackOf(a), stackOf(bare)), [
-    "RSI-Software/t3code-hyprws#10: cited by aaaa1111 feat: a (#10), by no new commit",
+    "RSI-Software/t3code-rsi#10: cited by aaaa1111 feat: a (#10), by no new commit",
   ]);
 });
 
@@ -386,7 +387,7 @@ it("carries only fork PR links: no upstream ref, no bare body #N", () => {
     "Fork-Domain: fork-meta",
     "Fork-Tier: qol",
   ].join("\n");
-  assert.deepStrictEqual(forkPullRequests(message), ["RSI-Software/t3code-hyprws#1355"]);
+  assert.deepStrictEqual(forkPullRequests(message), ["RSI-Software/t3code-rsi#1355"]);
   const folded = foldMessage({
     members: [
       commit("aaaa1111", { subject: "feat(web): port of pingdotgg/t3code#6452 (#1355)", message }),
@@ -395,7 +396,7 @@ it("carries only fork PR links: no upstream ref, no bare body #N", () => {
   });
   assert.include(
     folded,
-    "- aaaa1111 feat(web): port of pingdotgg/t3code#6452 (#1355) (RSI-Software/t3code-hyprws#1355)",
+    "- aaaa1111 feat(web): port of pingdotgg/t3code#6452 (#1355) (RSI-Software/t3code-rsi#1355)",
   );
 });
 
@@ -474,22 +475,22 @@ it("reads fork PR refs from a subject marker, a fork pull URL, and earlier Squas
   const message = [
     "feat(web): first (#1355)",
     "",
-    "Body cites https://github.com/RSI-Software/t3code-hyprws/pull/1361,",
+    "Body cites https://github.com/RSI-Software/t3code-rsi/pull/1361,",
     "an upstream https://github.com/pingdotgg/t3code/pull/6452, pingdotgg/t3code#6452,",
-    "an issue RSI-Software/t3code-hyprws#999, and a bare #123.",
+    "an issue RSI-Software/t3code-rsi#999, and a bare #123.",
     "",
     "Squashes:",
     "",
-    "- aaaa1111 feat: older (RSI-Software/t3code-hyprws#1370)",
+    "- aaaa1111 feat: older (RSI-Software/t3code-rsi#1370)",
     "- bbbb2222 fix: older still (#395)",
     "",
     "Fork-Domain: fork-meta",
   ].join("\n");
   assert.deepStrictEqual(forkPullRequests(message), [
-    "RSI-Software/t3code-hyprws#1355",
-    "RSI-Software/t3code-hyprws#1361",
-    "RSI-Software/t3code-hyprws#1370",
-    "RSI-Software/t3code-hyprws#395",
+    "RSI-Software/t3code-rsi#1355",
+    "RSI-Software/t3code-rsi#1361",
+    "RSI-Software/t3code-rsi#1370",
+    "RSI-Software/t3code-rsi#395",
   ]);
 });
 
@@ -838,7 +839,7 @@ it("falls back to a worktree rebase at the first refused block and resumes acros
     assert.include(second.stderr, "stopped: ");
     assert.include(second.stderr, "fix: beta edit");
     // A detached maintenance run's `rerere gc` would race the next pick for
-    // MERGE_RR.lock and kill the rebase mid-stop (RSI-Software/t3code-hyprws#1459).
+    // MERGE_RR.lock and kill the rebase mid-stop (RSI-Software/t3code-rsi#1459).
     assert.notInclude(NodeFS.readFileSync(trace, "utf8"), '"maintenance","run"');
 
     resolveStop(root, worktree, "A1!\nB2\nl3\nl4\nl5\n");

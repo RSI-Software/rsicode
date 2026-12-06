@@ -35,7 +35,7 @@ const fakeGit = (overrides: {
   },
   attempt: (args) => {
     if (args[0] === "merge-base" && args[1] === "--is-ancestor")
-      return args[2] !== "origin/hyprws" && overrides.trunkBelowBase === true ? "" : null;
+      return args[2] !== "origin/rsi" && overrides.trunkBelowBase === true ? "" : null;
     if (args[0] === "merge-base")
       return overrides.trunkMergeBase === undefined ? `${TRUNK}\n` : overrides.trunkMergeBase;
     if (args[0] === "rev-parse") return overrides.trunkResolves === false ? null : `${TRUNK}\n`;
@@ -49,7 +49,7 @@ it("derives base, since, target, and replay-of the way the workflow used to", ()
     base: BASE,
     since: TRUNK,
     target: BASE,
-    replayOf: "origin/hyprws",
+    replayOf: "origin/rsi",
     rebased: false,
   });
 });
@@ -75,7 +75,7 @@ it("passes the whole CI shape to fork:scan, replay-of included only when it reso
     "--since",
     TRUNK,
     "--replay-of",
-    "origin/hyprws",
+    "origin/rsi",
     "--no-typecheck",
   ]);
   const offTrunk = deriveForkCiFlags(fakeGit({ trunkResolves: false, trunkMergeBase: null }), HEAD);
@@ -115,7 +115,7 @@ it("renders the base and since outputs the workflow consumes", () => {
 it("renders the scan argv one token per line for the workflow's mapfile", () => {
   assert.strictEqual(
     renderForkCiScanArguments(deriveForkCiFlags(fakeGit({}), HEAD)),
-    `--head\n${HEAD}\n--target\n${BASE}\n--since\n${TRUNK}\n--replay-of\norigin/hyprws\n--no-typecheck\n`,
+    `--head\n${HEAD}\n--target\n${BASE}\n--since\n${TRUNK}\n--replay-of\norigin/rsi\n--no-typecheck\n`,
   );
 });
 
@@ -147,7 +147,7 @@ it("derives the same flags from a real repository with remote-tracking refs", ()
     const reader = new SystemGit(root);
     const head = reader.run(["rev-parse", "HEAD"]).trim();
     const base = reader.run(["rev-parse", "trunk"]).trim();
-    // No origin/hyprws ref yet: since falls back to head^ and replay-of is absent.
+    // No origin/rsi ref yet: since falls back to head^ and replay-of is absent.
     assert.deepStrictEqual(deriveForkCiFlags(git, head), {
       head,
       base,
@@ -156,24 +156,24 @@ it("derives the same flags from a real repository with remote-tracking refs", ()
       replayOf: null,
       rebased: false,
     });
-    reader.run(["update-ref", "refs/remotes/origin/hyprws", "main"]);
+    reader.run(["update-ref", "refs/remotes/origin/rsi", "main"]);
     // The head sits on the trunk tip: still head^, but the trunk now resolves.
     assert.deepStrictEqual(deriveForkCiFlags(git, head), {
       head,
       base,
       since: `${head}^`,
       target: base,
-      replayOf: "origin/hyprws",
+      replayOf: "origin/rsi",
       rebased: false,
     });
-    reader.run(["update-ref", "refs/remotes/origin/hyprws", "trunk"]);
+    reader.run(["update-ref", "refs/remotes/origin/rsi", "trunk"]);
     // One fork commit above the trunk: the trunk commit is the since.
     assert.deepStrictEqual(deriveForkCiFlags(git, head), {
       head,
       base,
       since: base,
       target: base,
-      replayOf: "origin/hyprws",
+      replayOf: "origin/rsi",
       rebased: false,
     });
     // A sync candidate: the fork commit replayed onto a newer upstream base.
@@ -183,18 +183,18 @@ it("derives the same flags from a real repository with remote-tracking refs", ()
     reader.run(["update-ref", "refs/remotes/upstream/main", "HEAD"]);
     const newBase = reader.run(["rev-parse", "HEAD"]).trim();
     reader.run(["cherry-pick", head]);
-    reader.run(["update-ref", "refs/remotes/origin/hyprws", head]);
+    reader.run(["update-ref", "refs/remotes/origin/rsi", head]);
     const candidate = reader.run(["rev-parse", "HEAD"]).trim();
     assert.deepStrictEqual(deriveForkCiFlags(git, candidate), {
       head: candidate,
       base: newBase,
       since: newBase,
       target: newBase,
-      replayOf: "origin/hyprws",
+      replayOf: "origin/rsi",
       rebased: true,
     });
     // A refold: the trunk's own stack rewritten on the same base.
-    reader.run(["update-ref", "refs/remotes/origin/hyprws", candidate]);
+    reader.run(["update-ref", "refs/remotes/origin/rsi", candidate]);
     reader.run(["commit", "--quiet", "--amend", "-m", "folded fork commit"]);
     const refold = reader.run(["rev-parse", "HEAD"]).trim();
     assert.deepStrictEqual(deriveForkCiFlags(git, refold), {
@@ -202,7 +202,7 @@ it("derives the same flags from a real repository with remote-tracking refs", ()
       base: newBase,
       since: newBase,
       target: newBase,
-      replayOf: "origin/hyprws",
+      replayOf: "origin/rsi",
       rebased: true,
     });
   } finally {

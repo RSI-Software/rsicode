@@ -52,7 +52,7 @@ Options:
 
 Plan: one line per output commit, tab-separated member shas in stack order.
 A last field that is not a sha overrides the first member's subject.
-A RSI-Software/t3code-hyprws#N field attaches that PR link to the line's
+A RSI-Software/t3code-rsi#N field attaches that PR link to the line's
 commit, even a single member, which then renders as a fold.
 A "Fork-Domain: <domain>" field sets the line's domain, even for a single
 member, which then renders as a fold; a line mixing domains needs one.
@@ -65,7 +65,7 @@ resolves to the old head on both paths; only an upstream-owned conflict stops.
 Each stop names the worktree; resolve and rerun the same apply command to
 continue.
 
-fork:fold never writes hyprws. Fold inside a fork:sync session: move its kept
+fork:fold never writes rsi. Fold inside a fork:sync session: move its kept
 worktree to the proven tip, rerun fork:sync, and hand off the marker.
 
 Exit 0 passes, 1 fails, 2 is usage.
@@ -175,7 +175,13 @@ export const parsePlan = (text: string): ReadonlyArray<PlanLine> =>
       .split("\t")
       .map((field) => field.trim())
       .filter((field) => field.length > 0);
-    const links = [...new Set(all.filter((field) => PLAN_LINK.test(field)))];
+    const links = [
+      ...new Set(
+        all
+          .filter((field) => PLAN_LINK.test(field))
+          .map((field) => field.replace(/^[^#]+/, FORK_REPO)),
+      ),
+    ];
     const domains = all.flatMap((field) => PLAN_DOMAIN.exec(field)?.[1] ?? []);
     const domain = domains.find(isForkDomain);
     if (domains.length > 1 || (domains.length === 1 && domain === undefined)) {
@@ -297,25 +303,27 @@ export const withoutSquashes = (prose: string): string =>
     })
     .join("\n\n");
 
-const FORK_REPO = "RSI-Software/t3code-hyprws";
-const FORK_PULL_URL = new RegExp(`https://github\\.com/${FORK_REPO}/pull/(\\d+)`, "g");
+const FORK_REPO = "RSI-Software/t3code-rsi";
+/** The fork as messages cite it; commits landed before the rename name `t3code-hyprws`. */
+const CITED_FORK_REPO = "RSI-Software/t3code-(?:rsi|hyprws)";
+const FORK_PULL_URL = new RegExp(`https://github\\.com/${CITED_FORK_REPO}/pull/(\\d+)`, "g");
 /** A plan field naming a fork pull request to attach to the line's commit. */
-const PLAN_LINK = new RegExp(`^${FORK_REPO}#\\d+$`);
+const PLAN_LINK = new RegExp(`^${CITED_FORK_REPO}#\\d+$`);
 /** A plan field setting the line's commit domain. */
 const PLAN_DOMAIN = /^Fork-Domain:\s*(.*)$/is;
 /**
  * A PR ref on a `Squashes:` member line: the full fork ref, or the bare `(#N)`
  * squash marker a member subject carries — the only form folds before
- * RSI-Software/t3code-hyprws#1404 wrote.
+ * RSI-Software/t3code-rsi#1404 wrote.
  */
-const MEMBER_LINE_REF = new RegExp(`${FORK_REPO}#(\\d+)|\\(#(\\d+)\\)`, "g");
+const MEMBER_LINE_REF = new RegExp(`${CITED_FORK_REPO}#(\\d+)|\\(#(\\d+)\\)`, "g");
 /** GitHub squash-merge appends ` (#N)` to a landed pull request's subject. */
 const SQUASH_MARKER = /\(#(\d+)\)\s*$/;
 /** A `Squashes:` member line; fork-scan's squashedMembers reads the same shape. */
 const SQUASH_MEMBER_LINE = /^- [0-9a-f]{7,40}\b/;
 
 /**
- * The fork pull requests a commit cites, as full `RSI-Software/t3code-hyprws#N` refs in first-seen
+ * The fork pull requests a commit cites, as full `RSI-Software/t3code-rsi#N` refs in first-seen
  * order: its subject's squash marker, fork pull URLs, and earlier `Squashes:` refs, full or bare
  * `(#N)`. A bare `#N` in a body is usually an issue, and another repo's ref backlinks upstream.
  */

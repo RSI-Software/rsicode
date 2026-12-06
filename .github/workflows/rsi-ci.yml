@@ -1,6 +1,6 @@
-name: hyprws CI
+name: rsi CI
 
-# Fork-only CI for RSI-Software/t3code-hyprws. Upstream's ci.yml targets
+# Fork-only CI for RSI-Software/t3code-rsi. Upstream's ci.yml targets
 # Blacksmith runners the fork does not have, so it stays disabled on the fork
 # (docs/fork/operations/fork-sync.md). Jobs run on GitHub-hosted runners, which are
 # free for a public repository. The pin names the upstream ci.yml commit these steps
@@ -22,12 +22,12 @@ on:
   # trunk only once this workflow is green on that exact sha.
   push:
     branches:
-      - hyprws
+      - rsi
       - "release/**"
       - sync/candidate
 
 concurrency:
-  group: hyprws-ci-${{ github.event.pull_request.number || github.ref }}
+  group: rsi-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/sync/candidate' }}
 
 permissions:
@@ -36,7 +36,7 @@ permissions:
 jobs:
   # Upstream's gate: .github/scripts/ci-changes.cjs maps a pull request's files
   # to affected packages and fails open. Pushes and merge groups run every job,
-  # except a hyprws push of a sha this workflow already passed on sync/candidate.
+  # except a rsi push of a sha this workflow already passed on sync/candidate.
   changes:
     name: Changes
     # The org draft and stack skip (RSI-Software/.github docs/ci.md); every job
@@ -63,13 +63,13 @@ jobs:
       # with this same workflow file. A failed lookup runs everything.
       - name: Reuse a green sync/candidate run
         id: reuse
-        if: github.event_name == 'push' && github.ref == 'refs/heads/hyprws'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/rsi'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/hyprws-ci.yml/runs?head_sha=$GITHUB_SHA&branch=sync/candidate&event=push&status=success" --jq .total_count) || runs=0
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/rsi-ci.yml/runs?head_sha=$GITHUB_SHA&branch=sync/candidate&event=push&status=success" --jq .total_count) || runs=0
           if [[ "$runs" -gt 0 ]]; then
-            echo "hyprws CI already passed $GITHUB_SHA on sync/candidate; skipping every job."
+            echo "rsi CI already passed $GITHUB_SHA on sync/candidate; skipping every job."
             echo "reuse=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -309,7 +309,7 @@ jobs:
         run: |
           git remote add upstream https://github.com/pingdotgg/t3code.git 2>/dev/null || true
           git fetch --no-tags upstream main
-          git fetch --no-tags origin hyprws
+          git fetch --no-tags origin rsi
           bash scripts/fork-merge-tree.sh "$HEAD_SHA"
 
   # Everything except `t3` (apps/server), `web`, `mobile`, and the fork's own

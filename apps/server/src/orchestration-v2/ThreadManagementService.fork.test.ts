@@ -27,7 +27,7 @@ import * as ThreadManagementService from "./ThreadManagementService.ts";
 // Fork: a thread waiting on a pending runtime request must return from
 // waitForThread with pendingRequestCount instead of blocking until the run
 // turns terminal, while settlement keeps waiting for the run itself
-// (RSI-Software/t3code-hyprws#1640).
+// (RSI-Software/t3code-rsi#1640).
 
 const projectId = ProjectId.make("project:thread-wait-request");
 const threadId = ThreadId.make("thread:thread-wait-request");
