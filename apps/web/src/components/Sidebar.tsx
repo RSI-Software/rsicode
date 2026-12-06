@@ -105,6 +105,7 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
+import { confirmWorktreeBatchFork } from "./sidebar/deleteWorktreeBatch.fork"; // fork-hook: upstream-fixes/batch-worktree-confirm-import
 import { openCollaboratorShareDialog } from "./collaborator/collaboratorShareDialogState.fork"; // fork-hook: colleague-collab/sidebar-dispatch-import
 import {
   dispatchColleagueShareFork,
@@ -1154,6 +1155,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     reorderActiveThreadOrClear, // fork-hook: thread-ordering/reset-order-clear
     archiveThread,
     deleteThread,
+    collectOrphanedWorktreePathsForThreads, // fork-hook: upstream-fixes/batch-worktree-collector
   } = useThreadActions();
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
@@ -3574,6 +3576,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         )
       )
         return;
+      const worktreeBatchFork = await confirmWorktreeBatchFork(
+        collectOrphanedWorktreePathsForThreads(
+          threadKeys.flatMap((threadKey) => {
+            const thread = threadByKeyRef.current.get(threadKey);
+            return thread ? [scopeThreadRef(thread.environmentId, thread.id)] : [];
+          }),
+        ),
+        api.dialogs.confirm,
+      ); // fork-hook: upstream-fixes/batch-worktree-confirm
+      if (worktreeBatchFork === null) {
+        return;
+      } // fork-hook: upstream-fixes/batch-worktree-confirm-cancel
       const { deletedThreadKeys, firstFailure } = await deleteSelectedThreadEntries({
         entries: threadKeys.map((threadKey) => ({ threadKey })),
         delete: async ({ threadKey }, deletedThreadKeys) => {
@@ -3581,6 +3595,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           if (!thread) return null;
           return deleteThread(scopeThreadRef(thread.environmentId, thread.id), {
             deletedThreadKeys,
+            worktreeBatch: worktreeBatchFork, // fork-hook: upstream-fixes/batch-worktree-confirm-pass
           });
         },
       });
