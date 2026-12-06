@@ -4,6 +4,11 @@ import { flushSync } from "react-dom";
 import { AuthSourceControlWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import {
+  PullRequestAttachmentBarFork,
+  usePullRequestAttachmentFork,
+  type PullRequestAttachmentTarget,
+} from "./PullRequestMarkdownEditor.fork"; // fork-hook: upstream-fixes/pr-editor-attachment-import
 
 import { cn } from "~/lib/utils";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
@@ -25,8 +30,9 @@ export function PullRequestMarkdownEditor({
   threadRef = null,
   placeholder,
   label,
-  saving,
+  saving: savePending, // fork-hook: upstream-fixes/pr-editor-save-pending
   allowEmpty = false,
+  attachment,
   className,
   onSave,
   onCancel,
@@ -41,6 +47,8 @@ export function PullRequestMarkdownEditor({
   readonly label: string;
   readonly saving: boolean;
   readonly allowEmpty?: boolean;
+  /** fork-owned: present only for a connected, host-backed PR description. (upstream-shape debt) */
+  readonly attachment?: PullRequestAttachmentTarget | undefined;
   readonly className?: string | undefined;
   readonly onSave: (next: string) => void;
   readonly onCancel: () => void;
@@ -52,6 +60,15 @@ export function PullRequestMarkdownEditor({
   const textarea = useRef<HTMLTextAreaElement>(null);
   const [preview, setPreview] = useState(false);
   const [seed, setSeed] = useState(value);
+  const attachmentFork = usePullRequestAttachmentFork({
+    attachment,
+    environmentId,
+    value,
+    draft,
+    setDraft,
+    textareaRef: textarea,
+  }); // fork-hook: upstream-fixes/pr-editor-attachment
+  const saving = savePending || attachmentFork.busy; // fork-hook: upstream-fixes/pr-editor-saving
   if (seed !== value) {
     setSeed(value);
     // Each issue or comment mounts its own editor, so a new value is a refresh: keep typed text.
@@ -134,8 +151,17 @@ export function PullRequestMarkdownEditor({
             setDraft(next);
             onDraftChange?.(next);
           }}
+          {...attachmentFork.textareaProps} // fork-hook: upstream-fixes/pr-editor-attachment-textarea
         />
       </div>
+      {/* fork-hook: upstream-fixes/pr-editor-attachment-bar */}
+      <PullRequestAttachmentBarFork
+        fork={attachmentFork}
+        attachment={attachment}
+        busy={saving}
+        preview={preview}
+      />
+      {/* fork-hook-end */}
       <div className="flex justify-end gap-2">
         <Button size="xs" variant="ghost" disabled={saving} onClick={onCancel}>
           <T>Cancel</T>

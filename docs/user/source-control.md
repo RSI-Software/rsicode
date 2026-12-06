@@ -54,6 +54,11 @@ Use **Git actions** to commit, push and open a PR. In **Pull requests**, draft c
 - Enable **Settings → Source control & issues → Review guides**, then **Guide → Write guide** for a Claude or Codex walkthrough. Use **Rewrite guide** after pushes.
 - To route PRs through another machine signed into the same account, enable **Settings → Environments → Pull request sharing** (**Pull request routing** on mobile) on both. Grant **Read and act** only to machines you control.
 
+On GitHub, paste or choose an image or video up to 10 MB while editing a pull request
+description. Uploads run on the server environment that owns the project and appear when that
+environment has the pinned `gh-image` extension and an active GitHub browser session. Install it
+there with `gh extension install drogers0/gh-image --pin v1.2.0`.
+
 ## Linked pull requests and watching
 
 Manage PRs in **Linked items**. Ask the parent agent to watch a PR or toggle the eye in thread details. Required checks passing, failures, approval requests, reviews, comments, conflicts and merge or closure can wake the agent. Toggle off to stop watching without stopping the thread.
