@@ -28,6 +28,7 @@ import {
   type GhosttyCellMetrics,
 } from "./renderer";
 import symbolsFontUrl from "./fonts/SymbolsNerdFontMono-Regular.woff2?url";
+import { loadGhosttySprites } from "./sprite/draw";
 
 const DEFAULT_TERMINAL_FONT_SIZE = 12;
 const MIN_TERMINAL_FONT_SIZE = 6;
@@ -920,6 +921,8 @@ export class GhosttyTerminalSurface {
         metrics,
         CONTENT_PADDING,
       );
+      // Sprite glyphs load beside the core so the first frame already draws them.
+      const spritesLoaded = loadGhosttySprites();
       const core = await GhosttyTerminalCore.create(
         grid.cols,
         grid.rows,
@@ -928,6 +931,7 @@ export class GhosttyTerminalSurface {
         options.theme,
         options.onReply,
       );
+      await spritesLoaded;
       const surface = new GhosttyTerminalSurface(
         mount,
         canvas,
