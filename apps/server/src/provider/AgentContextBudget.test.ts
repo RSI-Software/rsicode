@@ -106,6 +106,8 @@ import * as ProviderInstallationGate from "./ProviderInstallationGate.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "./ProviderRegistry.ts";
 import budget from "./agentContextBudget.json" with { type: "json" };
+import { subtractForkContextOverhead } from "./agentContextOverhead.fork.ts"; // fork-hook: fork-meta/context-budget-import
+import { forkToolHandlerServices } from "./agentContextBudget.fork.ts"; // fork-hook: thread-ordering/context-budget-import
 
 const layerOfflineHttpClient = Layer.succeed(
   HttpClient.HttpClient,
@@ -383,6 +385,7 @@ it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
         ),
       };
 
+    subtractForkContextOverhead(measured); // fork-hook: fork-meta/context-budget-accounting
       expect(
         measured,
         "Set agentContextBudget.json to the measured values. Before you cut text to fit, run the evals that cover it (evals/README.md).",

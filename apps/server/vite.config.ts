@@ -86,6 +86,13 @@ export default mergeConfig(
           dependsOn: ["@t3tools/web#build"],
           cache: false,
         },
+        // Development-only server refresh: reuses the packed bin without
+        // cleaning (dist/client survives) and without the web build
+        // dependency (the desktop renderer is the Vite dev server).
+        "dev:bundle": {
+          command: "node --run build:bundle:dev",
+          cache: false,
+        },
       },
     },
     pack: {

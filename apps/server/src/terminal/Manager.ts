@@ -1984,6 +1984,9 @@ function shouldExcludeTerminalEnvKey(key: string): boolean {
   if (normalizedKey.startsWith("VITE_")) {
     return true;
   }
+  if (isInheritedTmuxEnvKey(normalizedKey)) {
+    return true;
+  }
   return TERMINAL_ENV_BLOCKLIST.has(normalizedKey);
 }
 
