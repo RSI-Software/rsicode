@@ -7,6 +7,7 @@ import {
   type ServerSettingsPatch,
 } from "@t3tools/contracts/settings";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+import { patchProjectThreadEnvModeOverride } from "@t3tools/shared/threadEnvMode.fork"; // fork-hook: worktrunk-hooks/env-mode-patch-replace-import
 import * as Equal from "effect/Equal";
 
 import { projectWorktreeCleanupOverride } from "./worktreeCleanupSettings.ts";
@@ -56,6 +57,7 @@ export function patchProjectOverrides(
         ? { instanceId: base.instanceId, model: base.model, ...value }
         : { ...base, ...value };
   }
+  patchProjectThreadEnvModeOverride(next, patch); // fork-hook: worktrunk-hooks/env-mode-patch-replace
   return next as ProjectSettingsOverrides;
 }
 

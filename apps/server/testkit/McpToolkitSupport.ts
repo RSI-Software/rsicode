@@ -74,6 +74,7 @@ import * as LayoutCommandApprovals from "../src/workspace/LayoutCommandApprovals
 import * as TaskFolders from "../src/workspace/TaskFolders.ts";
 import * as TaskFolderStore from "../src/workspace/TaskFolderStore.ts";
 import * as WorkspacePaths from "../src/workspace/WorkspacePaths.ts";
+import * as WorktrunkHookRunner from "../src/worktrunk/WorktrunkHookRunner.ts"; // fork-hook: worktrunk-hooks/launch-test-runner-import
 import * as ProviderReplayHarness from "./ProviderReplayHarness.ts";
 import { makeProviderSession, makeProviderThread } from "./PersistenceFixtures.ts";
 
@@ -120,6 +121,7 @@ const layerSourceControlDrivers = SourceControlBuiltInDrivers.layer.pipe(
 );
 
 const layerVcsDerived = Layer.mergeAll(
+  Layer.fresh(WorktrunkHookRunner.layer), // fork-hook: worktrunk-hooks/launch-test-runner
   RepositoryIdentityResolver.layer,
   ProjectFaviconResolver.layer,
   layerTerminalManager,
