@@ -27,6 +27,7 @@ export const SelectProviderOptionDescriptor = Schema.Struct({
   options: Schema.Array(ProviderOptionChoice),
   currentValue: Schema.optional(TrimmedNonEmptyString),
   promptInjectedValues: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
+  customAgentFork: Schema.optionalKey(Schema.Literal(true)), // fork-hook: custom-agents/custom-agent-descriptor
   /**
    * `reasoning` marks the reasoning control when its id is an agent's own, such as an ACP
    * `thought_level`. `mode` marks the agent's own session mode, which can skip approvals.
