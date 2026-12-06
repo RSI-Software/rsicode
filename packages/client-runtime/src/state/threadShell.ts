@@ -697,17 +697,22 @@ export function createEnvironmentThreadShellAtoms(input: {
 
   // Keeps the previous shell while only recorded opens or (during a run) streaming
   // ticks changed; anything that needs live opens or counts reads threadShellAtom.
-  const quietThreadShellAtomFamily = Atom.family((key: string) => {
-    let previous: EnvironmentThreadShell | null = null;
-    return Atom.make((get) => {
+  const quietShells = new Map<string, EnvironmentThreadShell>();
+  const quietShell = (key: string, next: EnvironmentThreadShell) => {
+    const previous = quietShells.get(key);
+    if (previous !== undefined && sameQuietThreadShell(previous, next)) return previous; // fork-hook: upstream-fixes/shared-quiet-shell-comparison
+    quietShells.set(key, next);
+    return next;
+  };
+
+  const quietThreadShellAtomFamily = Atom.family((key: string) =>
+    Atom.make((get) => {
       const next = get(threadShellAtomFamily(key));
-      if (previous !== null && next !== null && sameQuietThreadShell(previous, next)) {
-        return previous;
-      }
-      previous = next;
-      return next;
-    }).pipe(Atom.withLabel(`environment-quiet-thread-shell:${key}`));
-  });
+      if (next !== null) return quietShell(key, next);
+      quietShells.delete(key);
+      return null;
+    }).pipe(Atom.withLabel(`environment-quiet-thread-shell:${key}`)),
+  );
 
   const hasChildThreadInputsAtom = Atom.make((get) => {
     for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
