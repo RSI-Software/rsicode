@@ -38,6 +38,8 @@ const FORK_COLUMNS: ReadonlyArray<{
   { table: "fork_colleagues", column: "their_subject", definition: "TEXT" },
   // 1 when the user's agent queued it, so it goes out as theirs; null for the user's own.
   { table: "fork_colleague_outbox", column: "agent", definition: "INTEGER" },
+  // When their last app session here closed; null until one has.
+  { table: "fork_colleagues", column: "last_seen_at", definition: "TEXT" },
 ];
 
 // Saved colleagues (colleague-collab), one row per machine: a subject repeats for each machine of
@@ -53,7 +55,8 @@ const colleaguesTable = (name: string) => `CREATE TABLE IF NOT EXISTS ${name} (
     saved_at TEXT NOT NULL,
     grant_session_id TEXT,
     github_login TEXT,
-    their_subject TEXT
+    their_subject TEXT,
+    last_seen_at TEXT
   )`;
 
 /**
