@@ -9,7 +9,6 @@ import {
 import { getComposerProviderState } from "./composerProviderState";
 import { DraftId } from "../../composerDraftStore";
 import { nonDefaultAgentLabel } from "./agentTriggerSuffix.fork";
-import { forkSupersedes } from "../../../../../scripts/lib/fork-supersedes.ts";
 // Everything in composerProviderState is now data-driven by the model's
 // optionDescriptors, so these tests use a single synthetic provider/model and
 // vary only the descriptor shape per scenario.
@@ -55,13 +54,6 @@ function selections(
   return entries.map(([id, value]) => ({ id, value }));
 }
 describe("getComposerProviderState plan agent", () => {
-  forkSupersedes({
-    upstream:
-      "apps/web/src/components/chat/composerProviderState.test.tsx > drops the plan agent from dispatch unless it is included",
-    reason:
-      "only OpenCode hides its plan agent; other providers keep plan as a selectable main-thread agent",
-    commit: "cfe211a818a",
-  });
   it("drops the plan agent from dispatch unless it is included", () => {
     const input = {
       model: MODEL,
