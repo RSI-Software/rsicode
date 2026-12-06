@@ -292,6 +292,7 @@ it.each(["failed send", "stopped question"] as const)(
         images: returning,
         files: [],
         attachments: returning,
+        personMentionsFork: [], // fork-hook: colleague-collab/person-mentions
         terminalContexts: [],
         previewAnnotations: [],
         reviewComments: [],
