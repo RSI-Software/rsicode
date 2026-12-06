@@ -1062,6 +1062,11 @@ const SETTINGS_ROWS = [
     searchTerms: [msg("click file path chip preview dialog popup modal right panel side panel")],
   },
   {
+    id: "show-ignored-files",
+    title: "Show ignored files",
+    to: "/settings/general",
+  },
+  {
     id: "provider-update-checks",
     title: msg("Provider update checks"),
     to: "/settings/maintenance",
