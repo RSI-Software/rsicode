@@ -136,6 +136,9 @@ import { observeResize } from "~/lib/observeResize";
 import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
 import { textDirection } from "~/textDirection";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { threadArtifactsSurfaceActionsFork } from "./threadArtifacts/threadArtifacts.fork"; // fork-hook: thread-artifacts/right-panel-launcher-import
+import { ThreadArtifactsTabIconFork } from "./threadArtifacts/threadArtifacts.fork"; // fork-hook: thread-artifacts/panel-tab-icon-import
+import { threadArtifactsEmptyStateActionsFork } from "./threadArtifacts/threadArtifacts.fork"; // fork-hook: thread-artifacts/empty-state-launcher
 
 export interface RightPanelTabsHandle {
   closeSelectedTabs: () => boolean;
@@ -203,6 +206,8 @@ export interface RightPanelTabsProps {
   sideChatAvailable?: boolean;
   /** Overrides the default reason while side chats are available but cannot start. */
   sideChatDisabledReason?: string | null;
+  onAddArtifacts?: () => void; // fork-hook: thread-artifacts/right-panel-launcher
+  artifactsAvailable?: boolean; // fork-hook: thread-artifacts/right-panel-launcher
   pullRequestStatusSeeds?: Readonly<Record<string, PullRequestTabStatusSeed>>;
   children: ReactNode;
 }
@@ -395,6 +400,7 @@ function RightPanelEmptyState(props: {
   subagentsAvailable: boolean;
   sideChatAvailable: boolean;
   sideChatDisabledReason: string | null;
+  artifactLaunchersFork?: Parameters<typeof threadArtifactsEmptyStateActionsFork>[0]; // fork-hook: thread-artifacts/empty-state-launcher
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -451,6 +457,7 @@ function RightPanelEmptyState(props: {
       onPreload: preloadThreadPullRequestsPanel,
       onClick: props.onAddPullRequests,
     },
+    ...threadArtifactsEmptyStateActionsFork(props.artifactLaunchersFork ?? {}), // fork-hook: thread-artifacts/empty-state-launcher
     {
       label: msg("Device"),
       description: msg("Watch an iOS Simulator or Android Emulator."),
@@ -683,6 +690,8 @@ function surfaceTitle(
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
+    case "thread-artifacts": // fork-hook: thread-artifacts/panel-tab-title
+      return "Artifacts"; // fork-hook: thread-artifacts/panel-tab-title
     case "device":
       return surface.title ?? surface.target?.name ?? resolve(msg("Device"));
     case "thread":
@@ -805,6 +814,8 @@ function SurfaceIcon({
       return <MessagesSquare className="size-3 shrink-0" />;
     case "workflow-run":
       return <WorkflowIcon className="size-3 shrink-0" />;
+    case "thread-artifacts": // fork-hook: thread-artifacts/panel-tab-icon
+      return <ThreadArtifactsTabIconFork className="size-3 shrink-0" />; // fork-hook: thread-artifacts/panel-tab-icon
     case "device":
       return surface.target?.platform === "ios" ? (
         <AppleIcon className="size-3 shrink-0" />
@@ -1417,6 +1428,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       onPreload: preloadThreadPullRequestsPanel,
       onClick: props.onAddPullRequests,
     },
+    ...threadArtifactsSurfaceActionsFork(props), // fork-hook: thread-artifacts/right-panel-launcher
     {
       label: msg("Device"),
       icon: Smartphone,
@@ -1994,6 +2006,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             subagentsAvailable={props.subagentsAvailable === true}
             sideChatAvailable={props.sideChatAvailable === true}
             sideChatDisabledReason={props.sideChatDisabledReason ?? null}
+            artifactLaunchersFork={props} // fork-hook: thread-artifacts/empty-state-launcher
           />
         ) : (
           props.children
