@@ -37,7 +37,7 @@ const layer = layerWithRegistry(
 );
 
 const threadId = ThreadId.make("pr-watch-wakes");
-const repository = { host: "github.com", repository: "rsi-software/t3code-hyprws" };
+const repository = { host: "github.com", repository: "rsi-software/t3code-rsi" };
 
 it.layer(layer)("pull request watch wakes (fork)", (it) => {
   it.effect("cancels the queued wakes of a watch that ends, and keeps its last wake", () =>
@@ -66,7 +66,7 @@ it.layer(layer)("pull request watch wakes (fork)", (it) => {
           number,
           watching: true,
           link: {
-            url: `https://github.com/rsi-software/t3code-hyprws/pull/${number}`,
+            url: `https://github.com/rsi-software/t3code-rsi/pull/${number}`,
             source: "agent",
           },
         });

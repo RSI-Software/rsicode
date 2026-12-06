@@ -22,7 +22,7 @@ const env = {
   GIT_COMMITTER_EMAIL: "fixture@example.invalid",
 };
 
-it("compares a fork branch against origin/hyprws, not upstream's main", async () => {
+it("compares a fork branch against origin/rsi, not upstream's main", async () => {
   const root = NodeFS.realpathSync(
     NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-check-changed-fork-")),
   );
@@ -39,7 +39,7 @@ it("compares a fork branch against origin/hyprws, not upstream's main", async ()
       git("remote", "add", remote, NodePath.join(root, "missing"));
       git("update-ref", `refs/remotes/${remote}/main`, commits.A!);
     }
-    git("update-ref", "refs/remotes/origin/hyprws", commits.B!);
+    git("update-ref", "refs/remotes/origin/rsi", commits.B!);
 
     const compare = (ref: Option.Option<string>) =>
       Effect.gen(function* () {
@@ -53,7 +53,7 @@ it("compares a fork branch against origin/hyprws, not upstream's main", async ()
       }).pipe(Effect.provide(NodeServices.layer), Effect.runPromise);
 
     const trunk = await compare(Option.none());
-    assert.strictEqual(trunk.ref, "origin/hyprws");
+    assert.strictEqual(trunk.ref, "origin/rsi");
     assert.strictEqual(trunk.base, commits.B);
     assert.strictEqual((await compare(Option.some("upstream/main"))).base, commits.A);
   } finally {
