@@ -43,6 +43,7 @@ import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { shortcutLabelForCommand } from "../keybindings";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
+import { MachineAvatarFork } from "./collaborator/PersonAvatar.fork"; // fork-hook: colleague-collab/person-pictures-import
 import { ProjectPinButton } from "./ProjectPinButton";
 import { useProject, useThreadShellsForProjectRefs } from "../state/entities";
 import {
@@ -300,6 +301,14 @@ const RunContextSelector = memo(function RunContextSelector({
       render={<span className="relative inline-flex shrink-0" />}
       label={badgeWorkspaceMode ? `${machineLabel} · ${workspaceLabel}` : machineLabel}
     >
+      {/* fork-hook: colleague-collab/person-pictures */}
+      {!autoEnvironmentLabel && activeEnvironment ? (
+        <MachineAvatarFork
+          environmentId={activeEnvironment.environmentId}
+          size={isPanel ? 16 : 12}
+        />
+      ) : null}
+      {/* fork-hook-end */}
       {autoEnvironmentLabel ? (
         <ScaleIcon
           className={isPanel ? THREAD_DETAILS_PANEL_ICON_CLASS : "size-3 shrink-0"}
@@ -449,6 +458,9 @@ const RunContextSelector = memo(function RunContextSelector({
                         closeOnClick
                       >
                         <span className="flex w-full min-w-0 items-center gap-1.5">
+                          {/* fork-hook: colleague-collab/person-pictures */}
+                          <MachineAvatarFork environmentId={env.environmentId} size={12} />
+                          {/* fork-hook-end */}
                           <EnvironmentMachineIcon kind={env.machine} className="size-3 shrink-0" />
                           <span className="min-w-0 flex-1 truncate" dir={textDirection(env.label)}>
                             {env.label}
@@ -908,6 +920,7 @@ export const BranchToolbar = memo(function BranchToolbar({
           {showEnvironmentIndicator && availableEnvironments && (
             <>
               <BranchToolbarEnvironmentSelector
+                machineAvatarFork={MachineAvatarFork} // fork-hook: colleague-collab/selector-avatar
                 autoEnvironmentLabel={autoEnvironmentLabel}
                 onAutoEnvironment={onAutoEnvironment}
                 envLocked={envLocked}

@@ -1,4 +1,5 @@
 import { ComposerContextRecord, ForwardCompatibleArray } from "@t3tools/contracts";
+import { ScopedThreadRef } from "@t3tools/contracts"; // fork-hook: colleague-collab/person-mentions
 import { toKindScopedComposerContextId } from "@t3tools/shared/composerContextReferences";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
@@ -29,6 +30,7 @@ const StashEntrySchema = Schema.Struct({
   unreadableImageNames: Schema.optionalKey(Schema.Array(Schema.String)),
   pendingImageCount: Schema.optionalKey(Schema.Number),
   records: Schema.optionalKey(ForwardCompatibleArray(ComposerContextRecord)),
+  threadFork: Schema.optionalKey(ScopedThreadRef), // fork-hook: colleague-collab/person-mentions
 });
 export type PromptStashEntry = typeof StashEntrySchema.Type;
 

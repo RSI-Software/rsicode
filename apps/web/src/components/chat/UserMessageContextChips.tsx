@@ -66,6 +66,7 @@ import { preloadChunk, trackRequiredChunkLoad } from "../../lib/chunkReloadGuard
 import { TimelineRowCtx } from "./timelineRowContext";
 import { userMessageFileLabel } from "./TimelineUserMessageRow.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { PersonMentionChipFork } from "../collaborator/personMentions.fork"; // fork-hook: colleague-collab/person-mentions
 
 const loadUserMessageReviewCommentCard = () => import("./UserMessageReviewCommentCard");
 
@@ -615,6 +616,7 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
 export function UserMessageContextReferenceChip(props: {
   reference: ChatMarkdownContextReference;
   record: KnownComposerContextRecord | undefined;
+  personRecordFork?: unknown; // fork-hook: colleague-collab/person-mentions
   annotationImage: ChatImageAttachment | null;
   attachment: ChatImageAttachment | ChatFileAttachment | null;
   onExpandImage: (image: ChatImageAttachment) => void;
@@ -628,6 +630,14 @@ export function UserMessageContextReferenceChip(props: {
     contextId: props.reference.contextId as ComposerContextId,
     label: props.reference.label,
   });
+  if (props.reference.kind === "person-fork")
+    return (
+      <PersonMentionChipFork
+        label={props.reference.label}
+        environmentId={use(TimelineRowCtx).activeThreadEnvironmentId}
+        record={props.personRecordFork}
+      />
+    ); // fork-hook: colleague-collab/person-mentions
   return userMessageContextPresentationRegistry.render(props.reference.kind, props.record, {
     reference: props.reference,
     annotationImage: props.annotationImage,

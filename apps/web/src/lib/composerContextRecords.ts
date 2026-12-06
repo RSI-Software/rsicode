@@ -70,6 +70,10 @@ import type { ReviewCommentContext } from "~/reviewCommentContext";
 import { m, type MessageResolver } from "~/i18n/messages";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { changeRequestTermKind } from "~/components/pullRequest/changeRequestTerm";
+import {
+  type PersonMentionRecordFork,
+  referencedPersonMentionsFork,
+} from "@t3tools/shared/personMentions.fork"; // fork-hook: colleague-collab/person-mentions
 
 const PREVIEW_LABEL_MAX_CHARS = 48;
 const RESPONSE_LABEL_MAX_CHARS = 64;
@@ -640,6 +644,8 @@ export function attachmentContextRecord(
 }
 
 export function buildMessageContext(input: {
+  personMentionsFork?: ReadonlyArray<PersonMentionRecordFork>; // fork-hook: colleague-collab/person-mentions
+  messageText?: string; // fork-hook: colleague-collab/person-mentions
   terminalContexts: ReadonlyArray<TerminalContextDraft>;
   reviewComments: ReadonlyArray<ReviewCommentContext>;
   previewAnnotations: ReadonlyArray<PreviewAnnotationPayload>;
@@ -654,6 +660,7 @@ export function buildMessageContext(input: {
     ),
   );
   const records: ComposerContextRecord[] = [
+    ...referencedPersonMentionsFork(input.messageText ?? "", input.personMentionsFork ?? []), // fork-hook: colleague-collab/person-mentions
     ...input.terminalContexts.map(terminalContextRecord),
     ...input.reviewComments.map(reviewCommentContextRecord),
     ...(input.threadContexts ?? []),
