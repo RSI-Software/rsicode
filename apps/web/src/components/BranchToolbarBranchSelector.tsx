@@ -84,6 +84,8 @@ import {
 
 import { ComboboxItem, ComboboxTrigger } from "./ui/combobox";
 import { ComposerControl } from "./chat/ComposerControl";
+import { ThreadArtifactBadgeFork } from "./threadArtifacts/ThreadArtifactBadge.fork"; // fork-hook: thread-artifacts/thread-artifact-badge-import
+import { ThreadDetailsArtifactRowsFork } from "./threadArtifacts/ThreadArtifactBadge.fork"; // fork-hook: thread-artifacts/thread-details-artifact-rows-import
 import { MiddleTruncate } from "./ui/middle-truncate";
 import { closeOpenPopups } from "./ui/open-popups";
 import { PickerRowContent } from "./ui/picker-row-content";
@@ -918,6 +920,19 @@ export function BranchToolbarBranchSelector({
     );
   }
 
+  const artifactBadgeFork =
+    displayMode === "panel" ? null : (
+      <ThreadArtifactBadgeFork
+        render={<ComposerControl size="xs" />}
+        artifacts={serverThread?.artifacts}
+        onOpenList={() => useRightPanelStore.getState().open(threadRef, "thread-artifacts")}
+      />
+    ); // fork-hook: thread-artifacts/thread-artifact-badge
+  const artifactRowsFork =
+    displayMode === "panel" ? (
+      <ThreadDetailsArtifactRowsFork threadRef={threadRef} artifacts={serverThread?.artifacts} />
+    ) : null; // fork-hook: thread-artifacts/thread-details-artifact-rows
+
   return (
     <BranchPicker
       items={branchPickerItems}
@@ -965,6 +980,7 @@ export function BranchToolbarBranchSelector({
           className,
         )}
       >
+        {artifactBadgeFork /* fork-hook: thread-artifacts/thread-artifact-badge */}
         {displayMode !== "panel" ? (
           <ThreadPullRequestBadgeControl
             render={<ComposerControl size="xs" />}
@@ -1039,6 +1055,7 @@ export function BranchToolbarBranchSelector({
           />
         ) : null}
         {displayMode === "panel" ? <ThreadDetailsThreadIssueRows threadRef={threadRef} /> : null}
+        {artifactRowsFork /* fork-hook: thread-artifacts/thread-details-artifact-rows */}
       </div>
     </BranchPicker>
   );
