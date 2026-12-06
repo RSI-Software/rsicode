@@ -38,7 +38,7 @@ import {
   withDraftCitationComment,
   withoutDraftCitation,
   type Annotation,
-} from "./assistantCitationAnnotations.fork";
+} from "./assistantCitationAnnotationModel.fork";
 import { queuedRunEdits } from "./useQueuedRunEdit";
 
 const HIGHLIGHT = {
