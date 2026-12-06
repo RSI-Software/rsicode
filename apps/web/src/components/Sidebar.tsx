@@ -32,6 +32,7 @@ import {
   canSnooze,
   effectiveSnoozed,
   threadWokeAt,
+  threadRaisedHandWhileSnoozed, // fork-hook: thread-ordering/group-snooze-attention
 } from "@t3tools/client-runtime/state/thread-settled";
 import {
   asLaunchingThread,
@@ -109,6 +110,26 @@ import {
 } from "../keybindings";
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { isMacPlatform } from "~/lib/utils";
+import * as threadGroupsFork from "../state/threadGroups"; // fork-hook: thread-ordering/group-title-command-import
+import { SidebarThreadGroupDropLayerFork, SidebarThreadGroupHeader } from "./SidebarThreadGroup"; // fork-hook: thread-ordering/group-header-import
+import { useSidebarThreadGroupDragFork } from "./SidebarThreadGroup.drag"; // fork-hook: thread-ordering/group-drag-import
+import { liftCollaboratorRequestsFork } from "./collaborator/collaboratorRequests.logic.fork"; // fork-hook: colleague-collab/sidebar-requests-active-import
+import { parseSidebarThreadGroupMarker } from "./SidebarThreadGroup.markers"; // fork-hook: thread-ordering/group-span-marker-import
+import { sidebarThreadGroupLayoutFork } from "./SidebarThreadGroup.span"; // fork-hook: thread-ordering/group-span-import
+import { useThreadGroupTitlesFork } from "./SidebarThreadGroup.title"; // fork-hook: thread-ordering/group-titles-import
+import {
+  sidebarWorkingShelfKeysFork,
+  applySidebarThreadGroupsFork,
+} from "./Sidebar.workingShelf.fork"; // fork-hook: thread-ordering/working-shelf-keys-import
+import {
+  anchorSidebarGroupsFork,
+  groupNestDropVerbFork,
+  groupSnoozeCarryKeysFork,
+  inheritedSidebarSnoozeOwnersFork,
+  inheritedSidebarSnoozePropsFork,
+  regroupSidebarSectionsFork,
+} from "./Sidebar.groupSections.fork"; // fork-hook: thread-ordering/group-working-import
+import { SortableSidebarMarker } from "./sidebar/SidebarListMarkers"; // fork-hook: thread-ordering/group-marker-import
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
@@ -127,6 +148,7 @@ import {
   type SidebarProjectSnapshot,
 } from "../sidebarProjectGrouping";
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
+import type { SidebarThreadGroup as LegacySidebarThreadGroup } from "../state/threadGroups"; // fork-hook: thread-ordering/sidebar-thread-group-import
 import {
   getThreadKeysToDeselectAfterDelete,
   useThreadSelectionStore,
@@ -188,6 +210,7 @@ import {
 import { useAtomCommand } from "../state/use-atom-command"; // fork-hook: upstream-fixes/thread-group-title-command
 import type { SidebarThreadSummary } from "../types";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
+import type { SidebarListItem } from "./Sidebar.logic"; // fork-hook: thread-ordering/list-item-type
 import { cn } from "~/lib/utils";
 import {
   buildDraftActionMenuItems,
@@ -431,6 +454,8 @@ interface SidebarThreadPartitionInput {
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly optimisticDrop: SidebarOptimisticDrop | null;
   readonly workingShelfEnabled: boolean;
+  readonly threadGroups: readonly LegacySidebarThreadGroup[]; // fork-hook: thread-ordering/group-working-input
+  readonly inboxListsFork?: ((thread: EnvironmentThreadShell) => boolean) | undefined; // fork-hook: colleague-collab/inbox-lists
   /** Boring mode: folders list active threads by the user's latest message. */
   readonly sortActiveBySend: boolean;
   // Snooze wakes, the queued-turn grace and the Working shelf's exit grace depend
@@ -481,6 +506,8 @@ function useSidebarThreads(input: {
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly routeRowThreadKey: string | null;
   readonly departingThreadKey: string | null;
+  readonly threadGroups: readonly LegacySidebarThreadGroup[]; // fork-hook: thread-ordering/group-working-input
+  readonly inboxListsFork?: ((thread: EnvironmentThreadShell) => boolean) | undefined; // fork-hook: colleague-collab/inbox-lists
   // Set in boring mode: the project groups to fold active threads into, in order.
   readonly folderGroups: readonly SidebarProjectSnapshot[] | null;
   // Keeps folders with no active threads, so a project the user filtered to or pinned can start one.
@@ -550,6 +577,8 @@ function useSidebarThreads(input: {
     optimisticDrop,
     workingShelfEnabled,
     sortActiveBySend: folderGroups !== null,
+    threadGroups: input.threadGroups, // fork-hook: thread-ordering/group-working-input
+    inboxListsFork: input.inboxListsFork, // fork-hook: colleague-collab/inbox-lists
     clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
@@ -675,7 +704,7 @@ function useSidebarThreads(input: {
     settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
     snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
     sectionByThreadKey,
-    pinnedKeys: pinnedThreads.map(threadShellKey),
+    pinnedKeys: pinnedThreads.filter((thread) => thread.pinnedAt != null).map(threadShellKey), // fork-hook: thread-ordering/group-pinned-keys
     activeKeys: activeThreads.map(threadShellKey),
     pinnedKeysById: new Map(
       threads.map((thread) => [threadShellKey(thread), thread.pinOrderKey ?? null] as const),
@@ -717,6 +746,14 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     sortActiveBySend,
     isWorking: inboxObservation.isWorking,
     inboxReturnAt: inboxObservation.returnedAt,
+    includeThreadFork: input.inboxListsFork, // fork-hook: colleague-collab/inbox-lists
+    adjustSectionsFork: ({ active, working, pinned, snoozed }) => {
+      regroupSidebarSectionsFork(active, working, input.threadGroups, pinned, workingShelfEnabled, {
+        snoozed,
+        canInheritSnooze: (thread) => !threadRaisedHandWhileSnoozed(thread),
+      });
+      liftCollaboratorRequestsFork(active, working, input.threadGroups); // fork-hook: colleague-collab/sidebar-requests-active
+    }, // fork-hook: thread-ordering/group-working-partition
     overrideThread:
       optimisticDrop === null
         ? undefined
@@ -767,6 +804,12 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     serverConfigs,
     connectedEnvironmentIds: input.connectedEnvironmentIds,
   });
+  const inheritedSnoozes = inheritedSidebarSnoozeOwnersFork(
+    partition.snoozedThreads,
+    input.threadGroups,
+    (thread) => effectiveSnoozed(thread, { now: preciseNow }),
+  ); // fork-hook: thread-ordering/group-snooze-drag
+  for (const key of inheritedSnoozes.keys()) draggableThreadKeys.delete(key); // fork-hook: thread-ordering/group-snooze-drag
   return {
     pinnedThreads:
       optimisticDrop?.section !== "pinned" || optimisticDrop.order === null
@@ -983,6 +1026,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectIconFallbacksByKey,
   } = useSidebarLookups();
   const delegatedUnderParent = useDelegatedUnderParent();
+  const savedThreadGroupsFork = threadGroupsFork.useThreadGroupStoreFork(
+    (store) => store.threadGroups,
+  ); // fork-hook: thread-ordering/group-state
+  const threadGroups = threadGroupsFork.visibleLegacyThreadGroupsFork(
+    savedThreadGroupsFork,
+    serverConfigs,
+  ); // fork-hook: thread-ordering/group-mode
+  const {
+    setThreadGroupMembership,
+    renameThreadGroup,
+    setThreadGroupCollapsed,
+    setThreadGroupParent,
+    removeThreadGroup,
+    threadGroupEnvironment,
+  } = threadGroupsFork; // fork-hook: thread-ordering/group-state
   const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
@@ -1005,6 +1063,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     reorderPinnedThread,
     reorderActiveThread,
     markThreadUnread,
+    reorderActiveThreadOrClear, // fork-hook: thread-ordering/reset-order-clear
     archiveThread,
     deleteThread,
     collectOrphanedWorktreePathsForThreads,
@@ -1423,6 +1482,74 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
+  const threadGroupKey = (thread: EnvironmentThreadShell) =>
+    scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)); // fork-hook: thread-ordering/group-key
+  const shelvedParentKeysFork = new Set([...pinnedThreads, ...snoozedThreads].map(threadGroupKey)); // fork-hook: thread-ordering/group-section-owners
+  const inboxGroupsFork = threadGroups.filter(
+    (group) => !shelvedParentKeysFork.has(group.parentThreadId),
+  ); // fork-hook: thread-ordering/group-section-owners
+  const snoozeOwnersFork = inheritedSidebarSnoozeOwnersFork(
+    snoozedThreads,
+    threadGroups,
+    (thread) => effectiveSnoozed(thread, { now: snoozeNow }),
+  ); // fork-hook: thread-ordering/group-snooze-owners
+  const activeThreadGroups = sidebarThreadGroupLayoutFork(
+    activeThreads,
+    inboxGroupsFork,
+    threadGroupKey,
+  ); // fork-hook: thread-ordering/group-layout
+  const pinnedThreadGroups = sidebarThreadGroupLayoutFork(
+    anchorSidebarGroupsFork(pinnedThreads, threadGroups, threadGroupKey),
+    threadGroups,
+    threadGroupKey,
+    true,
+  ); // fork-hook: thread-ordering/group-pinned-layout
+  const snoozedThreadGroupsFork = sidebarThreadGroupLayoutFork(
+    anchorSidebarGroupsFork(visibleSnoozedThreads, threadGroups, threadGroupKey),
+    threadGroups,
+    threadGroupKey,
+    true,
+  ); // fork-hook: thread-ordering/group-snoozed-layout
+  const workingShelfGroups = sidebarThreadGroupLayoutFork(
+    visibleWorkingThreads,
+    inboxGroupsFork,
+    threadGroupKey,
+  ); // fork-hook: thread-ordering/group-working-layout
+  const threadGroupSpans = [
+    ...pinnedThreadGroups.spans,
+    ...activeThreadGroups.spans,
+    ...workingShelfGroups.spans,
+    ...snoozedThreadGroupsFork.spans,
+  ]; // fork-hook: thread-ordering/group-working-spans
+
+  const activeGroupByThreadKey = (() => {
+    const byKey = new Map<
+      string,
+      {
+        readonly group: LegacySidebarThreadGroup;
+        readonly threads: readonly EnvironmentThreadShell[];
+        readonly isAnchor: boolean;
+        readonly isParent: boolean;
+      }
+    >();
+    for (const item of [
+      ...pinnedThreadGroups.layout,
+      ...activeThreadGroups.layout,
+      ...workingShelfGroups.layout,
+      ...snoozedThreadGroupsFork.layout,
+    ]) {
+      if (item.kind !== "group") continue;
+      item.threads.forEach((thread, index) => {
+        byKey.set(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)), {
+          group: item.group,
+          threads: item.threads,
+          isAnchor: index === 0,
+          isParent: index === 0 && item.hasParent,
+        });
+      });
+    }
+    return byKey;
+  })(); // fork-hook: thread-ordering/group-by-thread-key
 
   const setThreadGroups = useSetThreadGroups();
   const logicalProjectKeys = new Map(
@@ -1870,7 +1997,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       }
     })();
   };
+  const attemptResetOrder = attemptResetThreadOrderFork(reorderActiveThreadOrClear); // fork-hook: thread-ordering/reset-order-action
+  const forkThreadDispatch = useThreadForkDispatchFork(); // fork-hook: thread-fork/sidebar-dispatch-hook
+  const readSnoozeOwnerFork = useStableCallback((key: string) => snoozeOwnersFork.get(key)); // fork-hook: thread-ordering/group-snooze-owner
   const attemptUnsnooze = (threadRef: ScopedThreadRef) => {
+    const owner = readSnoozeOwnerFork(scopedThreadKey(threadRef)); // fork-hook: thread-ordering/group-snooze-owner
+    if (owner !== undefined) threadRef = scopeThreadRef(owner.environmentId, owner.id); // fork-hook: thread-ordering/group-snooze-owner
     void (async () => {
       const result = await unsnoozeThread(threadRef);
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
@@ -2224,6 +2356,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             composerDraftHasUserContent(store.draftsByThreadKey[draftKey])),
       ),
   );
+  const workingShelfKeysFork = sidebarWorkingShelfKeysFork(
+    workingThreads,
+    workingShelfGroups.visibleThreads,
+  ); // fork-hook: thread-ordering/working-shelf-keys
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
     const rowsOf = (
       list: readonly EnvironmentThreadShell[],
@@ -2279,6 +2415,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const settledRows = rowsOf(renderedSettledThreads, "settled");
     items.push({ kind: "marker", marker: "settled-placeholder" });
     items.push(...settledRows);
+    applySidebarThreadGroupsFork(items, {
+      pinnedKeys: pinnedThreadGroups.visibleThreads.map(threadGroupKey), // fork-hook: thread-ordering/group-pinned-visible
+      activeKeys: hasProjectFolders ? null : activeThreadGroups.visibleThreads.map(threadGroupKey),
+      snoozedKeys: snoozedThreadGroupsFork.visibleThreads.map(threadGroupKey), // fork-hook: thread-ordering/group-snoozed-visible
+      workingKeys: workingShelfKeysFork,
+      activeGroups: hasProjectFolders
+        ? [...pinnedThreadGroups.spans, ...snoozedThreadGroupsFork.spans]
+        : threadGroupSpans, // fork-hook: thread-ordering/group-span-items
+    }); // fork-hook: thread-ordering/sidebar-list-items
     return items;
   })();
   // Preserve the list while streamed updates leave order unchanged to retain row memoization.
@@ -2341,7 +2486,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     previousShelfLayoutKeyRef.current = shelfLayoutKey;
     listMotionRef.current?.update(listMotionPass.animate && shelvesUnchanged);
   }, [listMotionPass, shelfLayoutKey]);
+  const threadGroupDragFork = useSidebarThreadGroupDragFork({
+    items: sidebarListItems,
+    spans: threadGroupSpans, // fork-hook: thread-ordering/group-pinned-drag
+    threadByKey,
+    setMembership: setThreadGroupMembership,
+    canGroup: (threadKeys, groupKey) => {
+      const threads = threadKeys.flatMap((key) => threadByKey.get(key) ?? []);
+      return (
+        threads.length === threadKeys.length &&
+        threadGroupsFork.canGroupThreadsFork(threadKeys, groupKey) &&
+        canOperateThreads(threads)
+      );
+    },
+    requestTitle: requestThreadGroupTitle,
+  }); // fork-hook: thread-ordering/group-drag
+  const {
+    over: groupDragOverFork,
+    release: groupDragReleaseFork,
+    isValidTarget: groupSlotValidTargetFork,
+  } = threadGroupDragFork; // fork-hook: thread-ordering/group-drag-callbacks
   const handleThreadDragOver = (event: DragOverEvent) => {
+    groupDragOverFork(event); // fork-hook: thread-ordering/group-drag-over
     const target = event.over
       ? resolveSidebarDropTarget(sidebarListItems, String(event.active.id), String(event.over.id))
       : null;
@@ -2427,6 +2593,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       reorderableKeys,
       activeOrder: activeKeys,
       activeKeysById,
+      keepInheritedPin: threadGroupDragFork.keepsGroupSection, // fork-hook: thread-ordering/group-pinned-drop-plan
     });
     // A pin with no key goes to the top of Pinned, and the thread's group would go with it.
     if (
@@ -2468,11 +2635,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       : createSidebarCollisionDetection((id) => planDrop(draggedKey, id) !== null, {
           items: sidebarListItems,
           activationY: dragActivationY ?? null,
+          nestingFork: threadGroupDragFork.nesting, // fork-hook: thread-ordering/group-nesting-collision
+          groupSlotValidTargetFork: (id) => groupSlotValidTargetFork(draggedKey, id), // fork-hook: thread-ordering/group-drag-valid
         });
   const handleThreadDragEnd = (event: DragEndEvent) => {
     if (projectFolders !== null) return;
     // dnd-kit publishes `over` in an effect, one commit behind the measured collisions.
     const overId = event.collisions?.[0]?.id ?? event.over?.id;
+    groupDragReleaseFork(String(event.active.id), overId); // fork-hook: thread-ordering/group-drag-release
     const planned = overId === undefined ? null : planDrop(String(event.active.id), String(overId));
     if (planned === null) return;
     const { plan, target, thread: activeThread, group } = planned;
@@ -2522,6 +2692,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       assignedKeys: new Map(assignments.map(({ id, orderKey }) => [id, orderKey])),
       ...(group ? { group } : {}),
     };
+    if (plan.kind === "move-active" && plan.order === null) {
+      drop.section = "active";
+    } // fork-hook: thread-ordering/group-pinned-drop-projection
     setOptimisticDrop(drop);
     void (async () => {
       const run = async (
@@ -2635,6 +2808,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       return { status: "skipped" } as const;
     }
     snoozingThreadKeysRef.current.add(threadKey);
+    const coSnoozingKeys = groupSnoozeCarryKeysFork(
+      threadKey,
+      threadGroups,
+      threadByKeyRef.current,
+      opts.coSnoozingKeys,
+    ); // fork-hook: thread-ordering/group-snooze-navigation
+    opts = { ...opts, coSnoozingKeys }; // fork-hook: thread-ordering/group-snooze-navigation
     const navigateAfterSnooze = planForwardNavigation(threadKey, opts.coSnoozingKeys);
     if (navigateAfterSnooze) departRouteThread(threadKey);
     const result = await snoozeThread(threadRef, preset.snoozedUntil);
@@ -2742,6 +2922,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const settlingThreads = selectedThreads.filter(
         (thread) => thread.settledOverride !== "settled",
       );
+      const createGroupMenuItem = buildCreateThreadGroupContextMenuItem({
+        count,
+        eligible:
+          selectedThreads.length === threadKeys.length &&
+          selectedThreads.every((thread) => activeThreads.includes(thread)) &&
+          threadGroupsFork.canGroupThreadsFork(threadKeys) &&
+          canOperateThreads(selectedThreads),
+      }); // fork-hook: thread-ordering/group-create-eligible
       const canSnoozeSelection = selectedThreads.every(
         (thread) =>
           serverConfigs.has(thread.environmentId) &&
@@ -2786,6 +2974,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   disabled: !canOperateThreads(selectedThreads),
                 })
               : []),
+            ...(createGroupMenuItem ? [createGroupMenuItem] : []), // fork-hook: thread-ordering/group-create-eligible
             ...(unpinMenuItem
               ? [{ ...unpinMenuItem, disabled: !canOperateThreads(pinnedSelectedThreads) }]
               : []),
@@ -2847,6 +3036,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ),
       );
       if (clicked._tag === "Failure" || clicked.value === null) return;
+      if (clicked.value === "create-thread-group") {
+        const selectedKeys = new Set(threadKeys);
+        const members = activeThreads.filter((thread) =>
+          selectedKeys.has(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))),
+        );
+        if (members.length < 2) return;
+        const memberKeys = members.map((thread) =>
+          scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
+        );
+        const newGroup = {
+          id: threadGroupsFork.newThreadGroupKeyFork(memberKeys[0]!),
+          title: "New group",
+        };
+        if (!setThreadGroupMembership(memberKeys, { kind: "new", group: newGroup })) return;
+        clearSelection();
+        void requestThreadGroupTitle({
+          groupId: newGroup.id,
+          members,
+          expectedGroup: { title: newGroup.title, threadIds: memberKeys },
+        });
+        return;
+      } // fork-hook: thread-ordering/group-create
       const actionTargets =
         clicked.value === "unpin"
           ? pinnedSelectedThreads
@@ -3133,9 +3344,26 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const groups = joinableGroups([thread]);
         // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
         const wasPoppedOut = isThreadPoppedOut(threadRef);
+        const activeThreadKeys = activeThreads.map((candidate) =>
+          scopedThreadKey(scopeThreadRef(candidate.environmentId, candidate.id)),
+        ); // fork-hook: thread-ordering/group-menu-state
+        const legacyGroupsFork =
+          (activeThreadKeys.includes(threadKey) || activeGroupByThreadKey.has(threadKey)) &&
+          threadGroupsFork.canGroupThreadsFork([threadKey]) &&
+          canOperateThreads([thread])
+            ? threadGroupsFork.environmentThreadGroupsFork(threadGroups, thread.environmentId)
+            : []; // fork-hook: thread-ordering/group-menu-state
+        const currentGroup = legacyGroupsFork.find((group) => group.threadIds.includes(threadKey)); // fork-hook: thread-ordering/group-menu-state
+        const membershipItems = buildThreadGroupMembershipContextMenuItems({
+          groups: legacyGroupsFork,
+          currentGroupId: currentGroup?.id ?? null,
+          isGroupParent: currentGroup?.parentThreadId === threadKey,
+        }); // fork-hook: thread-ordering/group-menu-state
+        const colleaguesFork = await loadColleagueShareTargetsFork(threadRef); // fork-hook: colleague-collab/sidebar-colleague-menu-state
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             buildThreadActionMenuItems({
+              threadGroupsFork: membershipItems, // fork-hook: thread-ordering/group-menu-state
               canOperate: readEnvironmentScope(
                 threadRef.environmentId,
                 AuthOrchestrationOperateScope,
@@ -3159,6 +3387,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               isRegeneratingTitle,
               isRunning: !threadRuntimeCanArchive(thread.runtime),
               hasCompletedRun: canMarkLatestRunUnread(thread.latestRun),
+              hasManualOrder: thread.activeOrderKey != null, // fork-hook: thread-ordering/reset-order-state
               canShareWithGuest: appAtomRegistry.get(
                 canShareWithGuestAtom(threadRef.environmentId),
               ),
@@ -3187,6 +3416,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
+        const colleagueShare = dispatchColleagueShareFork(threadRef, clicked.value, colleaguesFork); // fork-hook: colleague-collab/sidebar-colleague-menu-dispatch
+        if (colleagueShare !== false) return colleagueShare; // fork-hook: colleague-collab/sidebar-colleague-menu-dispatch
+        if (clicked.value.startsWith("move-to-group:")) {
+          const targetGroupId = clicked.value.slice("move-to-group:".length);
+          if (!legacyGroupsFork.some((group) => group.id === targetGroupId)) return;
+          setThreadGroupMembership([threadKey], { kind: "existing", groupId: targetGroupId });
+          return;
+        } // fork-hook: thread-ordering/group-menu-action
+        if (clicked.value === "move-out-of-group") {
+          setThreadGroupMembership([threadKey], { kind: "none" }); // fork-hook: thread-ordering/group-menu-action
+          return;
+        }
+        if (currentGroup && clicked.value === "set-group-parent") {
+          setThreadGroupParent(currentGroup.id, threadKey);
+          return;
+        } // fork-hook: thread-ordering/group-menu-action
+        if (isSidebarThreadGroupContextMenuId(clicked.value)) return; // fork-hook: upstream-fixes/split-session-permissions
         if (
           threadActionRequiresOperate(clicked.value) &&
           !checkThreadOperations([thread], isThreadTriageAction(clicked.value))
@@ -3312,6 +3558,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             }
             return;
           }
+          case "fork":
+            return forkThreadDispatch(threadRef); // fork-hook: thread-fork/sidebar-dispatch
+          case "reset-order":
+            return attemptResetOrder(threadRef); // fork-hook: thread-ordering/reset-order-dispatch
           case "rename":
             startThreadRename(threadRef, thread.title);
             return;
@@ -3732,11 +3982,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               modifiers={dndModifiers}
               onDragStart={handleThreadDragStart}
               onDragOver={handleThreadDragOver}
+              {...threadGroupDragFork.dndHandlers} /* fork-hook: thread-ordering/group-drag-handlers */
               onDragEnd={handleThreadDragEnd}
             >
               <SidebarSortableContext
                 items={sidebarListItems}
                 enabled={!isContextDrag}
+                {...(projectFolders === null &&
+                dragState?.activeSection === "working" &&
+                !dragState.contextDrag
+                  ? { enabled: true }
+                  : {})} /* fork-hook: thread-ordering/group-working-drop-preview */
                 settledOrder={draggedSettledOrder}
                 settledExpanded={settledShelfExpanded}
                 settledVisibleCount={settledVisibleCount}
@@ -3849,6 +4105,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           dragOverPinned={
                             dragState?.activeKey === threadKey && dragTargetSection === "pinned"
                           }
+                          {...groupNestDropVerbFork({
+                            from:
+                              dragState?.activeKey === threadKey ? dragState.activeSection : null,
+                            to: dragTargetSection,
+                            pinned: thread.pinnedAt != null,
+                            keepsGroupSection: threadGroupDragFork.keepsGroupSection,
+                          })} /* fork-hook: thread-ordering/group-pinned-drop-verb */
                           sweepAction={actionSweep?.keys.has(threadKey) ? actionSweep.action : null}
                           snoozeWakeLabelText={
                             section === "snoozed" &&
@@ -3861,6 +4124,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 )
                               : null
                           }
+                          {...inheritedSnoozePropsFork} /* fork-hook: thread-ordering/group-snooze-label */
                           wokeAt={threadWokeAt(thread, { now: snoozeNow })}
                           isActive={routeRowThreadKey === threadKey}
                           revealRef={routeRowThreadKey === threadKey ? revealActiveRow : undefined}
@@ -4096,6 +4360,42 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         }
                         continue;
                       }
+                      const threadGroupMarkerFork = parseSidebarThreadGroupMarker(item.marker); // fork-hook: thread-ordering/group-span-marker-parse
+                      if (threadGroupMarkerFork !== null) {
+                        const span = threadGroupSpans.find(
+                          (candidate) => candidate.groupKey === threadGroupMarkerFork.groupKey,
+                        );
+                        if (span === undefined) continue;
+                        items.push(
+                          <SortableSidebarMarker
+                            key={item.marker}
+                            marker={item.marker}
+                            // A parent's tab lines up with the card edge below it.
+                            className={span.parentKey === null ? "mx-0.5" : ""}
+                          >
+                            <SidebarThreadGroupHeader
+                              group={span.group}
+                              childThreads={span.parentKey === null ? null : span.threads.slice(1)}
+                              canEdit={
+                                threadGroupsFork.canGroupThreadsFork(span.group.threadIds) &&
+                                canOperateThreads(span.threads)
+                              }
+                              memberCount={span.threads.length}
+                              isGenerating={generatingGroupIds.has(span.groupKey)}
+                              isDissolving={
+                                threadGroupDragFork.dissolvingGroupKey === span.groupKey
+                              }
+                              onCollapsedChange={(collapsed) =>
+                                setThreadGroupCollapsed(span.group.id, collapsed)
+                              }
+                              onRename={(title) => renameThreadGroup(span.group.id, title)}
+                              onRegenerate={() => regenerateThreadGroupTitle(span.group.id)}
+                              onRemove={() => removeThreadGroup(span.group.id)}
+                            />
+                          </SortableSidebarMarker>,
+                        );
+                        continue;
+                      } // fork-hook: thread-ordering/group-span-marker-render
                       switch (item.marker) {
                         case "pinned-header":
                           items.push(
@@ -4208,6 +4508,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     }
                     return items;
                   })()}
+                  {/* fork-hook: thread-ordering/group-drop-layer */}
+                  <SidebarThreadGroupDropLayerFork {...threadGroupDragFork.layerProps} />
+                  {/* fork-hook-end */}
                   {settledShelfExpanded && hiddenSettledCount > 0 ? (
                     <li className="list-none">
                       <button
