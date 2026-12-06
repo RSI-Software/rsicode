@@ -41,8 +41,6 @@ export const makeWsRpcHandlersFork = Effect.fn("makeWsRpcHandlersFork")(function
     "pullRequests.createAttachmentUploadUrl": (input) =>
       pullRequests.createAttachmentUploadUrl(input),
     "pullRequests.uploadAttachment": (input) => pullRequests.uploadAttachment(input),
-    "pullRequests.subscribeActivityRefreshesFork": () =>
-      pullRequests.subscribeActivityRefreshesFork,
     "threadGroups.subscribeFork": () => threadGroups.changes,
     "threadGroups.mutateFork": (mutation) => threadGroups.mutate(mutation),
     "collaborator.shareThreadFork": (input) => collaborators.share(input),
