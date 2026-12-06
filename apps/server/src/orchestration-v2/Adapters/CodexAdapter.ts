@@ -171,9 +171,7 @@ import {
 } from "../../provider/EventNdjsonLogger.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { resolveCodexLaunchArgs } from "../../provider/codexLaunchArgs.ts";
-import {
-  withVendorCliInstallPath,
-} from "@t3tools/provider-core/server/instanceEnvironment";
+import { withVendorCliInstallPath } from "@t3tools/provider-core/server/instanceEnvironment"; // fork-hook: upstream-fixes/provider-vendor-path-import
 import { mergeForkProviderInstanceEnvironment as mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment.fork"; // fork-hook: upstream-fixes/provider-instance-env-import
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
@@ -2339,10 +2337,11 @@ export const createCodexAdapter = Effect.fn("CodexAdapter.createCodexAdapter")(f
     launchArgs: codexHomeLaunchArgs(yield* Path.Path, homeLayout, config.launchArgs),
   } satisfies CodexSettings;
 
-  const mergedEnvironment = withCodexSqliteHome(
-    homeLayout,
-    yield* mergeProviderInstanceEnvironment(environment, hostEnvironment),
-  );
+  const mergedEnvironment = yield* mergeProviderInstanceEnvironment(
+    environment,
+    CODEX_DRIVER_KIND,
+    hostEnvironment,
+  ); // fork-hook: upstream-fixes/provider-instance-environment
   return yield* makeCodexAdapter({
     instanceId,
     settings,
