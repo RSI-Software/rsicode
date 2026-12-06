@@ -34,3 +34,31 @@ when motion, timing, transitions, or interaction details are needed to demonstra
 the change. Upload evidence to GitHub and embed or link it here. Never commit PR-only assets. -->
 
 <!-- If you used an agent, end with the model and harness that did the work. -->
+
+## Fork trailers
+
+<!-- RSI-Software/t3code-hyprws only. Delete this section on an upstream PR.
+
+     This body becomes the squash commit's message, so it must END with the
+     trailer block; git only reads trailers from the final paragraph. The
+     advisory hyprws Body workflow reports a body that does not.
+
+     Fork-Domain takes one value from FORK_DOMAINS in
+     scripts/lib/fork-trailers.ts; copy it exactly and never invent one. The
+     check only rejects an unknown value, so a plausible wrong pick quietly
+     mis-attributes the change to a domain nobody touched.
+
+     Valid Fork-Tier values: core, qol, bugfix.
+     Fork-Upstreamable values: yes, no. Required when Fork-Tier is bugfix.
+
+     Write a fork issue in full: `Closes RSI-Software/t3code-hyprws#N`.
+     A bare `#N` counts as a live upstream reference and fails hyprws Body;
+     `vp run fork:upstream-refs <file>` runs the same check on a draft body.
+
+     Do not copy Base branch or Head branch prompt context into the PR body.
+     Do not add prose, metadata, mentions, or headings after the trailers.
+
+     Replace the placeholders below; hyprws Body rejects them unedited. -->
+
+Fork-Domain: DOMAIN
+Fork-Tier: TIER
