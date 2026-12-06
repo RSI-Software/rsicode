@@ -1,12 +1,10 @@
 // @effect-diagnostics globalDate:off - Calendar validation must reject normalized impossible dates.
 import { FORK_RELEASE_LABEL } from "@t3tools/shared/forkVersion";
 
-export const FORK_REPOSITORY = "RSI-Software/t3code-hyprws";
+export const FORK_REPOSITORY = "RSI-Software/t3code-rsi";
 export const UPSTREAM_REPOSITORY = "pingdotgg/t3code";
-export const HYPRWS_BRANCH = "hyprws";
-export const HYPRWS_REF = `refs/heads/${HYPRWS_BRANCH}`;
-export const ORIGIN_HYPRWS_REF = `refs/remotes/origin/${HYPRWS_BRANCH}`;
-/** Where `fork:sync` pushes a rebased tip for hyprws CI before the trunk moves. */
+export const TRUNK_BRANCH = "rsi";
+/** Where `fork:sync` pushes a rebased tip for rsi CI before the trunk moves. */
 export const SYNC_CANDIDATE_BRANCH = "sync/candidate";
 /** Where a resolved sync's conflict resolutions wait, as data, for the next `fork:sync`. */
 export const SYNC_RESOLUTION_BRANCH = "sync/resolution";

@@ -145,7 +145,8 @@ export const squashedMembers = (body: string): ReadonlyArray<SquashedMember> => 
   return members;
 };
 
-const APPENDED_FORK_REF = / \(RSI-Software\/t3code-hyprws#\d+\)$/;
+// Subjects landed before the rename cite the old repository name.
+const APPENDED_FORK_REF = / \(RSI-Software\/t3code-(?:rsi|hyprws)#\d+\)$/;
 
 const readSquashedMembers = (
   git: GitReader,

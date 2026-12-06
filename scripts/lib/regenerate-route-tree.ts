@@ -2,7 +2,7 @@
 // Regenerates `apps/web/src/routeTree.gen.ts` with the same generator call the
 // TanStack vite plugin makes at `configResolved` (see apps/web/vite.config.ts),
 // so a sync can restore HEAD and regenerate instead of resolving the file by
-// hand (RSI-Software/t3code-hyprws#949, RSI-Software/t3code-hyprws#1488).
+// hand (RSI-Software/t3code-rsi#949, RSI-Software/t3code-rsi#1488).
 //
 // `vp run fork:regenerate-route-tree [<checkout>]` regenerates this checkout,
 // or the named one. The generator always resolves from this checkout's

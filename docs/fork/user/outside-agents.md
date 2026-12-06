@@ -1,6 +1,6 @@
-# Outside agents in the hyprws build
+# Outside agents in the rsi build
 
-The hyprws build ships **without T3 Connect**, so agents reach an environment at **its own address**.
+The rsi build ships **without T3 Connect**, so agents reach an environment at **its own address**.
 [Outside agents](../../user/outside-agents.md) covers the rest; this page covers **what differs**.
 
 ## Add T3 Code to an app

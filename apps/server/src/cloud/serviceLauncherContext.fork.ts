@@ -6,7 +6,7 @@ let held: string | undefined;
  * Moves the launcher context out of `process.env` at process start. A trial
  * child keeps a pending context for life, and every agent, provider, and test
  * it spawns would otherwise inherit an update whose `dbPath` is the live
- * database (RSI-Software/t3code-hyprws#1707).
+ * database (RSI-Software/t3code-rsi#1707).
  */
 export function takeServiceLauncherContextFork(env: NodeJS.ProcessEnv = process.env): void {
   const raw = env[SERVICE_LAUNCHER_CONTEXT_ENV];
