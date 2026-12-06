@@ -5,6 +5,7 @@ import {
   connectionRoutes,
 } from "@t3tools/client-runtime/connection";
 import type { DesktopSshEnvironmentTarget, EnvironmentMachineKind } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts"; // fork-hook: colleague-collab/person-pictures-id-import
 import * as Option from "effect/Option";
 import { msg, useMessages } from "gt-react";
 import type { ReactNode } from "react";
@@ -14,6 +15,7 @@ import type { EnvironmentPresentation } from "~/state/environments";
 import { usePreparedConnection } from "~/state/session";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { MachineAvatarFork } from "../collaborator/PersonAvatar.fork"; // fork-hook: colleague-collab/person-pictures-import
 import { m, type MessageResolver } from "../../i18n/messages";
 
 const T3_CONNECT_NAME = "T3 Connect";
@@ -83,7 +85,9 @@ export function EnvironmentRow({
   dimmed = false,
   className,
   children,
+  environmentIdFork, // fork-hook: colleague-collab/person-pictures-id
 }: {
+  readonly environmentIdFork?: EnvironmentId; // fork-hook: colleague-collab/person-pictures-id-type
   readonly kind: EnvironmentMachineKind;
   readonly label: string;
   readonly subtitle: ReactNode;
@@ -101,6 +105,14 @@ export function EnvironmentRow({
       )}
     >
       {/* Dim only identity so switched-off controls remain readable and distinct from disabled controls. */}
+      {/* fork-hook: colleague-collab/person-pictures */}
+      {environmentIdFork ? (
+        <MachineAvatarFork
+          environmentId={environmentIdFork}
+          className={cn(dimmed && "opacity-60")}
+        />
+      ) : null}
+      {/* fork-hook-end */}
       <EnvironmentMachineIcon
         aria-hidden
         kind={kind}

@@ -34,6 +34,11 @@ import { SnapShotCoordinator } from "../components/desktop/SnapShotCoordinator";
 import { DesktopAppActivationCoordinator } from "../components/desktop/DesktopAppActivationCoordinator";
 import { DesktopWebLinkCoordinator } from "../components/desktop/DesktopWebLinkCoordinator";
 import { RunningThreadKeepAlive } from "../components/desktop/RunningThreadKeepAlive";
+import { ThreadGroupsSyncFork } from "../components/ThreadGroupsSyncFork"; // fork-hook: thread-ordering/thread-groups-sync-import
+import { ColleaguesAttachSyncFork } from "../components/collaborator/colleagues.fork"; // fork-hook: colleague-collab/colleagues-sync-import
+import { ColleagueOutboxFlushFork } from "../components/collaborator/colleagueOutbox.fork"; // fork-hook: colleague-collab/outbox-flush-import
+import { CollaboratorShareDialogHostFork } from "../components/collaborator/CollaboratorShareDialog.fork"; // fork-hook: colleague-collab/share-dialog-import
+import { CollaboratorMessageToastsFork } from "../components/collaborator/CollaboratorChat.fork"; // fork-hook: colleague-collab/message-toasts-import
 import { ReopenClosedViewShortcut } from "../components/ReopenClosedViewShortcut";
 import { ProjectCloneToastCoordinator } from "../components/ProjectCloneToastCoordinator";
 import { ConnectDeviceApprovalCoordinator } from "../components/ConnectDeviceApprovalCoordinator";
@@ -205,6 +210,13 @@ function RootRouteBranch() {
       <ConnectOnboardingDialog />
       <SshPasswordPromptDialog />
       <SnapShotCoordinator />
+      {/* fork-hook: thread-ordering/thread-groups-sync */}
+      <ThreadGroupsSyncFork />
+      {/* fork-hook-end */}
+      {/* fork-hook: colleague-collab/colleagues-sync */}
+      <ColleaguesAttachSyncFork />
+      <ColleagueOutboxFlushFork />
+      {/* fork-hook-end */}
       <ReopenClosedViewShortcut />
       <ConfirmDialogHost />
       <WorktreeLayoutApprovalDialogHost />

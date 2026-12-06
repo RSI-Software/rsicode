@@ -312,6 +312,9 @@ import { listLinkedPullRequestThreads } from "./pullRequest/linkedThreads.ts";
 import { pullRequestSyncKey } from "./pullRequest/pullRequestSyncKey.ts";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as PullRequestSyncReactor from "./orchestration-v2/PullRequestSyncReactor.ts";
+import { makeWsRpcHandlersFork } from "./wsRpcHandlers.fork.ts"; // fork-hook: upstream-fixes/ws-rpc-handlers-import
+import { CollaboratorSharesFork } from "./collaborator/CollaboratorShares.fork.ts"; // fork-hook: colleague-collab/ws-handlers-import
+import { displayNameDefaultConfigFork } from "./collaborator/CollaboratorShares.fork.ts"; // fork-hook: colleague-collab/display-name-default-import
 import * as SourceControlDiscovery from "./sourceControl/SourceControlDiscovery.ts";
 import * as OtlpEndpointCheck from "./observability/OtlpEndpointCheck.ts";
 import * as TextGenerators from "./textGeneration/TextGenerators.ts";
@@ -2495,6 +2498,7 @@ export const layerWsRpc = (
           auth,
           cwd: config.cwd,
           hostname: yield* HostProcess.Hostname,
+          ...(yield* displayNameDefaultConfigFork), // fork-hook: colleague-collab/display-name-default
           keybindingsConfigPath: config.keybindingsConfigPath,
           keybindings: keybindingsConfig.keybindings,
           issues: keybindingsConfig.issues,
@@ -2665,6 +2669,7 @@ export const layerWsRpc = (
         },
       );
 
+      const handlersFork = yield* makeWsRpcHandlersFork(currentSession); // fork-hook: upstream-fixes/ws-rpc-handlers-make
       const handlers = ServerWsRpcGroup.of({
         [WS_METHODS.issuesList]: (input) => issues.list(input),
         [WS_METHODS.issuesDetail]: (input) => issues.detail(input),
@@ -2680,6 +2685,7 @@ export const layerWsRpc = (
         [WS_METHODS.issueTrackersList]: () => issueTrackers.list,
         [WS_METHODS.issueTrackersConnect]: (input) => issueTrackers.connect(input),
         [WS_METHODS.issueTrackersBindProject]: (input) => issueTrackers.bindProject(input),
+        ...handlersFork, // fork-hook: upstream-fixes/ws-rpc-handlers
         [ORCHESTRATION_V2_WS_METHODS.dispatchCommand]: (command) =>
           Effect.annotateCurrentSpan({
             "orchestration_v2.command_id": command.commandId,
@@ -4705,6 +4711,10 @@ export const layerWsRpc = (
             ),
           ),
       });
+      Object.assign(
+        handlers,
+        (yield* CollaboratorSharesFork).wrapHandlers(currentSession.subject, handlers),
+      ); // fork-hook: colleague-collab/ws-handlers
       const splitHandlers: Pick<typeof handlers, SplitWsRpc["_tag"]> = handlers;
       const otherHandlers: Pick<typeof handlers, Exclude<ServerWsRpc, SplitWsRpc>["_tag"]> =
         handlers;
@@ -4738,6 +4748,7 @@ export const layer = Layer.unwrap(
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
     const sql = yield* SqlClient.SqlClient;
+    const collaboratorsFork = yield* CollaboratorSharesFork; // fork-hook: colleague-collab/ws-rpc-guard-service
     return HttpRouter.add(
       "GET",
       "/ws",
@@ -4784,6 +4795,7 @@ export const layer = Layer.unwrap(
           const { protocol, httpEffect } = yield* RpcServer.makeProtocolWithHttpEffectWebsocket;
           yield* RpcServer.make(ServerWsRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(
             Effect.provideService(RpcServer.Protocol, withOutputWindow(protocol, { ackWindow })),
+            collaboratorsFork.guardRpc(session.subject), // fork-hook: colleague-collab/ws-rpc-guard
             Effect.provide(
               Layer.merge(
                 RpcAuthorization.layer(session.scopes, (method, payload) => {
