@@ -101,9 +101,7 @@ import {
   type ProviderDriver,
   type ProviderInstance,
 } from "@t3tools/provider-core/server/driver";
-import {
-  withVendorCliInstallPath,
-} from "@t3tools/provider-core/server/instanceEnvironment";
+import { withVendorCliInstallPath } from "@t3tools/provider-core/server/instanceEnvironment"; // fork-hook: upstream-fixes/provider-vendor-path-import
 import {
   maskOmittedHostEnvironmentFork,
   mergeForkProviderInstanceEnvironment as mergeProviderInstanceEnvironment,
@@ -425,8 +423,8 @@ export const AntigravityDriver: ProviderDriver<
     };
     const authConfigIssue = antigravityAuthConfigIssue(auth);
     const processEnvironment = yield* withVendorCliInstallPath(
-      yield* mergeProviderInstanceEnvironment(environment),
-    );
+      yield* mergeProviderInstanceEnvironment(environment, DRIVER),
+    ); // fork-hook: upstream-fixes/provider-driver-instance-env
     const hostPlatform = yield* HostProcess.Platform;
     const userHome = resolveAntigravityUserHome(
       hostPlatform,
