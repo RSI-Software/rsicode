@@ -40,6 +40,7 @@ import { attachmentEnvironment } from "../state/attachments";
 import { readEnvironmentScope, readPreparedConnection } from "../state/session";
 import type { AttachmentUploadState, ReadyAttachmentUpload } from "./attachmentUploadState";
 import { m } from "../i18n/messages";
+import { permitSharedUploadFork } from "../components/collaborator/collaboratorAccess.fork"; // fork-hook: colleague-collab/inbox-upload-import
 
 const MAX_UPLOADS_PER_ENVIRONMENT = 3;
 const UPLOAD_TIMEOUT_MS = 5 * 60_000;
@@ -205,6 +206,7 @@ const failUpload = (job: UploadJob, reasonMessage: string | Msg, attachmentId?: 
 
 /** Uploads one composer attachment, writing the state its composer shows as it goes. */
 const uploadJob = Effect.fn("WebAttachmentUploads.upload")(function* (job: UploadJob) {
+  permitSharedUploadFork(job); // fork-hook: colleague-collab/inbox-upload
   if (!canOperate(job.environmentId)) {
     return yield* failUpload(job, msg("This connection cannot upload attachments."));
   }
@@ -262,6 +264,7 @@ const uploadJob = Effect.fn("WebAttachmentUploads.upload")(function* (job: Uploa
   if (!mimeType) return yield* failUpload(job, msg("Unsupported image type"));
   const file = job.image.file;
   if (!file) return yield* failUpload(job, msg("Original file is no longer available"));
+  permitSharedUploadFork(job); // fork-hook: colleague-collab/inbox-upload
   if (!canOperate(job.environmentId)) {
     return yield* failUpload(job, msg("This connection cannot upload attachments."));
   }
@@ -280,6 +283,7 @@ const uploadJob = Effect.fn("WebAttachmentUploads.upload")(function* (job: Uploa
       sizeBytes: file.size,
     },
     resolveUploadUrl: (relativeUrl) => {
+      permitSharedUploadFork(job); // fork-hook: colleague-collab/inbox-upload
       if (!canOperate(job.environmentId)) return null;
       const connection = readPreparedConnection(job.environmentId);
       return connection ? resolveAssetUrl(connection.httpBaseUrl, relativeUrl) : null;
@@ -377,6 +381,7 @@ export function startAttachmentUpload(input: {
   readonly draftTarget?: ComposerThreadTarget;
   readonly force?: boolean;
 }): void {
+  permitSharedUploadFork(input); // fork-hook: colleague-collab/inbox-upload
   if (!canOperate(input.environmentId)) return;
   const existingHold = heldUploads.get(input.image.id);
   if (existingHold?.job.environmentId === input.environmentId) {
@@ -536,6 +541,7 @@ export function retryAttachmentUpload(input: {
   readonly image: ComposerImageAttachment | ComposerFileAttachment;
   readonly draftTarget?: ComposerThreadTarget;
 }): void {
+  permitSharedUploadFork(input); // fork-hook: colleague-collab/inbox-upload
   if (!canOperate(input.environmentId)) return;
   const previous = readAttachmentUpload(input.image.id);
   const held = heldUploads.get(input.image.id);

@@ -92,7 +92,11 @@ export function blockedAssetUrlState(
     readonly isPending: boolean;
     readonly error: string | null;
   },
+  hostDecidesFork?: boolean, // fork-hook: colleague-collab/chat-media-read-param
 ): AssetUrlState | null {
+  if (hostDecidesFork === true) {
+    return null;
+  } // fork-hook: colleague-collab/chat-media-read-host
   if (
     resource === null ||
     fileAccess.canReadFiles ||

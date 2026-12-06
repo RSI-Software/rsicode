@@ -78,6 +78,8 @@ import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { canMoveThreadWorkspaceAtom } from "../state/threadWorkspace";
 import { MissingWorkspaceWarning } from "./chat/ThreadWorkspaceDialog";
 import { ChatBannerLane } from "./chat/ChatBannerLane";
+import { useCollaboratorChatFork } from "./collaborator/CollaboratorChat.fork"; // fork-hook: colleague-collab/chat-import
+import { useMentionRequestFork } from "./collaborator/mentionNavigation.fork"; // fork-hook: colleague-collab/mention-navigation
 import * as Schema from "effect/Schema";
 import {
   AuthOrchestrationOperateScope,
@@ -1881,6 +1883,7 @@ export default function ChatView(props: ChatViewProps) {
     entry.kind === "message" ? [entry.message] : [],
   );
   const displayedTimelineKey = activeThreadKey ?? routeThreadKey;
+  const mentionRequestFork = useMentionRequestFork(displayedTimelineKey); // fork-hook: colleague-collab/mention-navigation
   const displayedThreadRef = parseScopedThreadKey(displayedTimelineKey);
   const {
     worktreeSetup,
@@ -3448,6 +3451,13 @@ export default function ChatView(props: ChatViewProps) {
   };
   const onWorktreeSetupWorkLocallyStable = useStableCallback(onWorktreeSetupWorkLocally);
   const onComposerSendStable = useStableCallback(onSend);
+  const collaboratorFork = useCollaboratorChatFork(
+    activeThread,
+    composerDraftTarget,
+    composerRef,
+    timelineLiveFollowEnabled,
+    scrollToEnd,
+  ); // fork-hook: colleague-collab/chat-state
   const sendPreviewAnnotation = (
     annotation: PreviewAnnotationPayload,
     image: ComposerImageAttachment | null,
@@ -3995,6 +4005,7 @@ export default function ChatView(props: ChatViewProps) {
                   syncing={threadSyncPhase !== null}
                   detailLoading={threadDetailLoading}
                   citationRequest={citationRequest}
+                  mentionRequestFork={mentionRequestFork} // fork-hook: colleague-collab/mention-navigation
                   citationHistory={citationHistory}
                   onCiteAssistantText={citeAssistantTextStable}
                   {...(sideChat.available && sideChatDisabledReason === null
@@ -4045,6 +4056,8 @@ export default function ChatView(props: ChatViewProps) {
                       <ThreadSyncStatus phase={shownThreadSyncPhase} />
                     )
                   }
+                  {...collaboratorFork.footerStatus} // fork-hook: colleague-collab/chat-no-copy
+                  {...collaboratorFork.footer(timelineFooter)} // fork-hook: colleague-collab/chat-waiting-messages
                   listRef={legendListRef}
                   runs={serverProjection?.runs ?? []}
                   latestRun={activeActivityRun}
@@ -4159,6 +4172,9 @@ export default function ChatView(props: ChatViewProps) {
                     }
                   >
                     <ChildThreadApprovals threadRef={activeThreadRef} />
+                    {/* fork-hook: colleague-collab/chat-typing */}
+                    {isServerThread ? collaboratorFork.typing : null}
+                    {/* fork-hook-end */}
                     <div className="relative">
                       <ComposerSurface.Shell contextRow={showComposerContextStrip}>
                         <ComposerSurface.Host
@@ -4353,6 +4369,7 @@ export default function ChatView(props: ChatViewProps) {
                                 onRemoveEditingQueuedAttachment={
                                   queuedRunEdit.removeEditingAttachment
                                 }
+                                {...collaboratorFork.composer(composerBannerItems)} // fork-hook: colleague-collab/chat-composer
                                 onRestoreEditingQueuedAttachment={
                                   queuedRunEdit.restoreEditingAttachment
                                 }
