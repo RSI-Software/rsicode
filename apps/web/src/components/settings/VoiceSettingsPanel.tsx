@@ -149,6 +149,7 @@ import { useSearchableSetting } from "./settingsSearch";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+import * as VoiceSettingsFork from "./VoiceSettings.fork"; // fork-hook: voice-input/settings-sections-import
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const OFF = "off";
@@ -1512,6 +1513,12 @@ export function VoiceSettingsPanel() {
       })),
     }));
   const cloudChoices = cloudGroups.flatMap((group) => group.choices);
+  const customFork = VoiceSettingsFork.useCustomTranscriptionFork({
+    destination,
+    environments,
+    status: modelStatus,
+    run: catalog.run,
+  }); // fork-hook: voice-input/custom-destination
   const destinationValue = destination.device
     ? DEVICE
     : destination.cloudProvider
@@ -1589,8 +1596,10 @@ export function VoiceSettingsPanel() {
             <div className="flex w-full min-w-0 items-center gap-1.5 @min-[32rem]/settings-row:w-auto">
               <Select
                 value={destinationValue}
+                {...customFork.selectProps} // fork-hook: voice-input/custom-destination-value
                 onValueChange={(value) => {
                   if (!value) return;
+                  if (customFork.select(value)) return; // fork-hook: voice-input/custom-destination-select
                   const cloud = cloudChoices.find((choice) => choice.value === value);
                   if (cloud) {
                     setPendingCloud({
@@ -1616,6 +1625,7 @@ export function VoiceSettingsPanel() {
                   className="min-w-0 @min-[32rem]/settings-row:w-auto @min-[32rem]/settings-row:max-w-72"
                 >
                   <SelectValue>
+                    {customFork.label /* fork-hook: voice-input/custom-destination-label */}
                     <span className="flex min-w-0 items-center gap-2">
                       {destination.device ? (
                         <LaptopIcon aria-hidden className="size-4" />
@@ -1708,6 +1718,7 @@ export function VoiceSettingsPanel() {
                       ))}
                     </SelectGroup>
                   ))}
+                  {customFork.items /* fork-hook: voice-input/custom-destination-items */}
                   {destination.environmentId &&
                   (!chosenEnvironment ||
                     (destination.cloudProvider &&
@@ -1718,6 +1729,7 @@ export function VoiceSettingsPanel() {
                   ) : null}
                 </SelectPopup>
               </Select>
+              {customFork.controls /* fork-hook: voice-input/custom-destination-controls */}
               {destination.cloudProvider && chosenEnvironment && canManageKey && (
                 <SharedTooltipTrigger
                   render={
@@ -1999,6 +2011,7 @@ export function VoiceSettingsPanel() {
                 key={prepared.environmentId}
                 prepared={prepared}
                 catalog={catalog}
+                {...VoiceSettingsFork.speechModelBrowserPropsFork(catalog)} // fork-hook: voice-input/custom-model-listing
                 testEnvironmentId={
                   project?.environmentId ?? target?.environmentId ?? prepared.environmentId
                 }
@@ -2106,6 +2119,9 @@ export function VoiceSettingsPanel() {
         </AdvancedSettings>
       </SettingsSection>
       <ReadAloudSettingsSection />
+      {/* fork-hook: voice-input/settings-sections */}
+      <VoiceSettingsFork.VoiceSettingsFork />
+      {/* fork-hook-end */}
     </SettingsPageContainer>
   );
 }
