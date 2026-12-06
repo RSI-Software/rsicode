@@ -121,6 +121,8 @@ import {
   showExternalLinkContextMenu,
 } from "./chat/externalLinkContextMenu";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { useGitHubDestinationLinkFork } from "./chat/GitHubDestinationLink.fork"; // fork-hook: github-issues/chat-markdown-github-destination-import
+import { GITHUB_REFERENCE_EXTENSIONS_FORK } from "./chat/githubReferences.fork"; // fork-hook: github-issues/chat-markdown-github-reference-import
 import { Button } from "./ui/button";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 import { recordVisitForThread } from "../browserHistoryStore";
@@ -894,6 +896,11 @@ function useChatMarkdownState(
       return result;
     });
   };
+  const githubDestination = useGitHubDestinationLinkFork({
+    openExternalLinkInPreview,
+    environmentId,
+    threadRef,
+  }); // fork-hook: github-issues/chat-markdown-github-destination
   const openMarkdownFileInPreview = (path: string) => {
     const preparedConnection = threadRef ? readPreparedConnection(threadRef.environmentId) : null;
     if (!threadRef || !canOperatePreview || preparedConnection === null) {
@@ -1143,6 +1150,7 @@ function useChatMarkdownState(
     environmentId,
     expandMedia,
     fileLinkChip,
+    githubDestination, // fork-hook: github-issues/chat-markdown-github-destination-state
     sourceControlMedia,
     sourceControlMediaRepository,
     renderContextReference,
@@ -1375,6 +1383,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       canOperatePreview,
       cwd,
       environmentId,
+      githubDestination, // fork-hook: github-issues/chat-markdown-github-destination-value
       imageBaseDir,
       markdownFileLinkMetaByHref,
       threadRef,
@@ -1398,6 +1407,9 @@ const CHAT_MARKDOWN_COMPONENTS = {
       renderContextReference,
     } = use(ChatMarkdownRendererContext);
     const text = use(ChatMarkdownTextContext);
+    const resolvedHref = githubDestination.resolveHref(href); // fork-hook: github-issues/chat-markdown-github-reference-resolve
+    if (resolvedHref === null) return children; // fork-hook: github-issues/chat-markdown-github-reference-unresolved
+    href = resolvedHref; // fork-hook: github-issues/chat-markdown-github-reference-href
     const citation = href ? parseAssistantCitationHref(href) : null;
     const before = node?.position?.start.offset;
     const after = node?.position?.end.offset;
@@ -1479,6 +1491,23 @@ const CHAT_MARKDOWN_COMPONENTS = {
       const canOpenInPreview =
         canOperatePreview && Boolean(threadRef && isPreviewAvailableFor(threadRef.environmentId));
       const linkChildren = <MarkdownLinkContext value>{children}</MarkdownLinkContext>;
+      if (githubDestination.claims(href))
+        return githubDestination.render({
+          href: href ?? "",
+          props,
+          children: linkChildren,
+          written: node?.children.every((child) => child.type === "text")
+            ? plainHastText(node)
+            : null,
+          canOpenInPreview,
+          canOperateHost,
+          faviconHost,
+          openChangeRequestLink,
+          openIssueLink,
+          linkedThreadPullRequestFor,
+          resolveThreadPullRequest,
+          updateThreadPullRequestLink,
+        }); // fork-hook: github-issues/chat-markdown-github-destination-return
       const link = (
         <a
           {...props}
@@ -2265,6 +2294,7 @@ function ChatMarkdown({
   const bindMarkdownRef = (node: HTMLElement | null) => {
     markdownRef.current = node;
   };
+  extensions = extensions === NO_EXTENSIONS ? GITHUB_REFERENCE_EXTENSIONS_FORK : extensions; // fork-hook: github-issues/chat-markdown-github-reference-plugins
   const markdown = wordsOptions(extensions, {
     math: componentState.mathEnabled,
     breaks: lineBreaks,
