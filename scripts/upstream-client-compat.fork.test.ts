@@ -1,6 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off - Extracts upstream sources with git before any Effect runtime exists.
 // The fork ships no mobile build: users run the upstream app against a fork
-// server (RSI-Software/t3code-hyprws#1435). These cases encode fork payloads
+// server (RSI-Software/t3code-rsi#1435). These cases encode fork payloads
 // with the fork contracts and decode them with the contracts at the upstream
 // base, `git merge-base HEAD upstream/main`, extracted into a gitignored cache.
 import * as NodeChildProcess from "node:child_process";
