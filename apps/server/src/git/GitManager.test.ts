@@ -83,6 +83,7 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { makeWorktrunkHookRunnerLayer } from "../../testkit/WorktrunkHookRunner.fork.ts"; // fork-hook: worktrunk-hooks/git-manager-test-layer
 import * as GitManager from "./GitManager.ts";
 
 /** A change request the fake host reports. Omitted fields read as an open, undated request. */
@@ -867,6 +868,7 @@ const layerGitManagerTest = layerGitFixtureTemplates.pipe(
   Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-git-manager-test-" })),
   Layer.provideMerge(VcsProcess.layer),
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+  Layer.provideMerge(makeWorktrunkHookRunnerLayer()), // fork-hook: worktrunk-hooks/git-manager-test-layer
 );
 
 it.layer(layerGitManagerTest)("GitManager", (it) => {
