@@ -17,6 +17,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { freshConversationForkMetadataFork } from "./conversationFork.fork.ts"; // fork-hook: upstream-fixes/conversation-fork-copy-import
 
 export interface ThreadForkPlanV2 {
   readonly targetThread: OrchestrationV2AppThread;
@@ -114,6 +115,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
       } = input.sourceProjection.thread;
       const targetThread: OrchestrationV2AppThread = {
         ...inherited,
+        ...freshConversationForkMetadataFork(), // fork-hook: upstream-fixes/conversation-fork-copy-reset
         ...(input.group === undefined ? {} : { group: input.group }),
         // PR context follows the conversation; watching remains the source thread's responsibility.
         pullRequests: input.sourceProjection.thread.pullRequests?.map(
