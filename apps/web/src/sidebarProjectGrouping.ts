@@ -16,6 +16,7 @@ import { msg, type Msg } from "gt-react";
 
 import { m, type MessageResolver } from "./i18n/messages";
 import type { Project } from "./types";
+import { colleagueMemberFork, ownGroupStateFork } from "./projectOwnCheckouts.fork"; // fork-hook: colleague-collab/own-checkouts
 
 export const PROJECT_GROUPING_MODE_LABELS: Record<SidebarProjectGroupingMode, string | Msg> = {
   repository: msg({ context: "sidebar project grouping mode" })`Group by repository`,
@@ -39,6 +40,7 @@ export type EnvironmentPresence = "local-only" | "remote-only" | "mixed";
 export interface SidebarProjectGroupMember extends Project {
   physicalProjectKey: string;
   environmentLabel: string | null;
+  colleagueFork?: boolean; // fork-hook: colleague-collab/own-checkouts
 }
 
 export interface SidebarProjectSnapshot extends Project {
@@ -172,6 +174,7 @@ export function buildSidebarProjectSnapshots(
     resolveEnvironmentLabel: (environmentId: EnvironmentId) => string | null;
     isDesktopLocalEnvironment?: (environmentId: EnvironmentId) => boolean;
     isWslEnvironment?: (environmentId: EnvironmentId) => boolean;
+    colleagueEnvironmentIdsFork?: ReadonlySet<EnvironmentId>; // fork-hook: colleague-collab/own-checkouts
   },
   resolve: MessageResolver = m,
 ): SidebarProjectSnapshot[] {
@@ -189,6 +192,10 @@ export function buildSidebarProjectSnapshots(
         ...project,
         physicalProjectKey,
         environmentLabel: input.resolveEnvironmentLabel(project.environmentId),
+        colleagueFork: colleagueMemberFork(
+          input.colleagueEnvironmentIdsFork,
+          project.environmentId,
+        ), // fork-hook: colleague-collab/own-checkouts
       }),
     );
     const representative =
@@ -234,6 +241,7 @@ export function buildSidebarProjectSnapshots(
       remoteEnvironmentLabels,
       pinned: group.pinned,
       archived: group.archived,
+      ...ownGroupStateFork(members), // fork-hook: colleague-collab/own-checkouts
     };
   });
 }
