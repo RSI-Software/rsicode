@@ -67,6 +67,10 @@ export const THREAD_SHELL_WIRE_POLICY = {
   pullRequests: "keep",
   branchPullRequest: "keep",
   issues: "keep",
+  artifacts: "keep", // fork-hook: thread-artifacts/thread-shell-wire-artifacts
+  collaboratorFork: "keep", // fork-hook: colleague-collab/thread-shell-wire-access
+  collaboratorSubjectFork: "keep", // fork-hook: colleague-collab/thread-shell-wire-subject
+  collaboratorViaTeamFork: "keep", // fork-hook: colleague-collab/thread-shell-wire-via-team
   lineage: "derived",
   forkedFrom: "null",
   activeProviderThreadId: "null",
@@ -139,6 +143,7 @@ export const PROJECT_SHELL_WIRE_POLICY = {
   projectIcon: "keep",
   scripts: "empty-array",
   trackedFolders: "keep",
+  teamFork: "keep", // fork-hook: colleague-collab/project-shell-wire-team
   pinnedAt: "keep",
   archivedAt: "keep",
   createdAt: "keep",
