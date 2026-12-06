@@ -204,9 +204,22 @@
   "946ade4965446f01": "Conectar a colegas exige acesso total a esta máquina.",
   "f89e9068d31035b0": "Este app não consegue acessar esta máquina nem ler os colegas dela.",
   "98535236393edd3b": "A máquina da pessoa não respondeu.",
-  "1ac6b17696a9a56a": "Desligada em Ambientes",
+  "d894dc65aa7ba8f7": "As máquinas dos colegas ficam sob cada pessoa.",
+  "52a74698f6895f4f": "Abrir Colegas",
+  "34a8a24c04647ebb": [
+    "Remover ",
+    ["machine"],
+    " deste dispositivo?\nIsso esquece aqui o pareamento e as threads em cache; ",
+    ["name"],
+    " continua colega. Desligue-o em vez disso para mantê-lo salvo."
+  ],
+  "7dc683110f8604cf": ["Não foi possível remover ", ["machine"]],
+  "6350b3a528579678": ["Não foi possível ligar ", ["label"]],
+  "5769b9343ab0b01e": ["Não foi possível desligar ", ["label"]],
+  "10abf83a56a63e73": "Removido deste dispositivo",
   "5001ad2b628a28b9": "On-line",
   "166b136fc2a2a87f": "Off-line",
+  "1ba8aff404c3d47a": "Adicionar de volta",
   "7fade2c759adc13c": "Ativo agora",
   "3553f50660917b75": ["Ativo por último ", ["time"]],
   "93192586e6f2beab": [
