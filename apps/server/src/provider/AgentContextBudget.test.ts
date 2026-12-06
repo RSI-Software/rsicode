@@ -17,6 +17,7 @@ import * as McpServer from "effect/ai/McpServer";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
+import { makeWorktrunkHookRunnerLayer } from "../../testkit/WorktrunkHookRunner.fork.ts"; // fork-hook: worktrunk-hooks/context-budget-test-import
 import * as AssetSigner from "../assets/AssetSigner.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
@@ -231,6 +232,7 @@ const layerIdentityAndStores = Layer.mergeAll(
 ).pipe(Layer.provideMerge(layerSecrets));
 
 const layerVcs = Layer.mergeAll(
+  makeWorktrunkHookRunnerLayer(), // fork-hook: worktrunk-hooks/context-budget-test-layer
   ServerBrowser.layer,
   GitVcsDriver.layer,
   VcsDriverRegistry.layer,

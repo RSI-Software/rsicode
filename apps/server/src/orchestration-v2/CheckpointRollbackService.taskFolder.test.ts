@@ -47,6 +47,7 @@ import * as ProjectStore from "./ProjectStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
+import { makeWorktrunkHookRunnerLayer } from "../../testkit/WorktrunkHookRunner.fork.ts"; // fork-hook: worktrunk-hooks/rollback-task-folder-test-import
 import { makeProviderThread, makeRun, makeThread } from "../../testkit/PersistenceFixtures.ts";
 import { makeRollbackAdapter, makeRootTurnNode } from "../../testkit/CheckpointFixtures.ts";
 
@@ -154,6 +155,7 @@ const layerFor = (state: State) => {
     }),
   ).pipe(Layer.provide(layerRuntime));
   const layerWorkflow = GitWorkflow.layerGitOnly.pipe(
+    Layer.provide(makeWorktrunkHookRunnerLayer()), // fork-hook: worktrunk-hooks/rollback-task-folder-test-layer
     Layer.provide(layerVcs),
     Layer.provide(layerGit),
     Layer.provide(layerNode),
