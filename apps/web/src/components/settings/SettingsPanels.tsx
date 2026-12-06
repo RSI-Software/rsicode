@@ -147,6 +147,7 @@ import { confirmAndInstallLocalUpdate, downloadLocalUpdate } from "../sidebar/Si
 import { useUpdateEverythingRun } from "../sidebar/updateEverythingRun";
 import { awaitsTrackSwitch, channelSwitchLabel } from "../sidebar/updateEverything.logic";
 import { isHostedByThisApp } from "../sidebar/useUpdateEverything";
+import { ShowIgnoredFilesSettingsRowFork } from "./SettingsPanels.fork"; // fork-hook: upstream-fixes/settings-row-import
 
 const RESPONSE_STREAMING_MODE_LABELS: Record<ResponseStreamingMode, string> = {
   turn: msg("Wait for the full response"),
@@ -619,6 +620,9 @@ export function useSettingsRestore(onRestored?: () => void) {
       : []),
     ...(settings.responseStreamingMode !== DEFAULT_UNIFIED_SETTINGS.responseStreamingMode
       ? [gt`Response streaming`]
+      : []),
+    ...(settings.showIgnoredFiles !== DEFAULT_UNIFIED_SETTINGS.showIgnoredFiles
+      ? ["Show ignored files"]
       : []),
     ...(settings.enableProviderUpdateChecks !== DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks
       ? [gt`Provider update checks`]
@@ -1295,6 +1299,10 @@ export function GeneralSettingsPanel() {
             </Select>
           }
         />
+
+        {/* fork-hook: workspace-files/show-ignored-files-row */}
+        <ShowIgnoredFilesSettingsRowFork />
+        {/* fork-hook-end */}
       </SettingsSection>
     </SettingsPageContainer>
   );
