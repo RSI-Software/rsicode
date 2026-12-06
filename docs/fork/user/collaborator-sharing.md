@@ -56,6 +56,7 @@ Or **@ mention** them in your own thread: **sending** shares it, and it shows in
 **Settings → Sharing & access → Colleagues** lists each colleague with **your team projects** and the threads you share with them.
 A colleague shows **once**, with each of their machines **Online** or **Offline**: whether your app reaches it now.
 Their name says **Active now** while an app of theirs is open on your machine; otherwise **Last active**, with when one last closed here.
+Their machines show **only here**, not under **Environments**: each has an **on/off switch** and **Remove from this device**, which keeps it off this device until **Add back**.
 **Remove** ends their access to **the machine you picked**, on both sides; if their machine is unreachable, it **drops you once it is back**.
 Your **other machines** that saved them **keep sharing** until you remove them there too.
 A machine going **offline never drops** a colleague; their **Remove** does, as does their **Revoke** of that machine's **Colleague … server** client.
