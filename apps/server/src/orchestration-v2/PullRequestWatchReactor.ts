@@ -55,6 +55,7 @@ import {
   PULL_REQUEST_WATCH_NO_CHECKS_MS,
   pullRequestWatchEndMessage,
   pullRequestWatchMessage,
+  pullRequestWatchWakePrefix,
 } from "./pullRequestWatch.ts";
 
 /**
@@ -401,7 +402,12 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
       ...(endedWatch === undefined ? {} : { endedWatch }),
       ...(wake === undefined
         ? {}
-        : { wake: { ...wake, messageId: MessageId.make(`message:pr-watch:${uuid}`) } }),
+        : {
+            wake: {
+              ...wake,
+              messageId: MessageId.make(`${pullRequestWatchWakePrefix(target.link)}${uuid}`),
+            },
+          }),
     });
   });
 
