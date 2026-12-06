@@ -22,6 +22,7 @@ const LEGACY_PERSISTED_STATE_KEYS = [
 export interface PersistedUiState {
   projectExpandedById?: Record<string, boolean>;
   projectOrder?: string[];
+  threadOrderByProject?: Record<string, string[]>;
   threadLastVisitedAtById?: Record<string, string>;
   collapsedProjectCwds?: string[];
   expandedProjectCwds?: string[];
@@ -41,6 +42,7 @@ export interface UiProjectState {
 }
 
 export interface UiThreadState {
+  threadOrderByProject: Record<string, string[]>;
   threadLastVisitedAtById: Record<string, string>;
 }
 
@@ -60,6 +62,7 @@ const initialState: UiState = {
   projectOrder: [],
   sidebarProjectScopeKeys: [],
   sidebarExcludedEnvironmentIds: [],
+  threadOrderByProject: {},
   threadLastVisitedAtById: {},
   defaultAdvertisedEndpointKey: null,
   pullRequestMergeMethod: "merge",
@@ -100,6 +103,19 @@ function sanitizeOptionalKey(value: unknown): string | null {
 }
 
 const isPullRequestMergeMethod = Schema.is(PullRequestMergeMethod);
+
+function sanitizeStringArrayRecord(value: unknown): Record<string, string[]> {
+  if (!value || typeof value !== "object") {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([key, entries]) => {
+      if (key.length === 0) return [];
+      const sanitized = sanitizeStringArray(entries);
+      return sanitized.length > 0 ? [[key, sanitized] as const] : [];
+    }),
+  );
+}
 
 function sanitizeTimestampRecord(value: unknown): Record<string, string> {
   if (!value || typeof value !== "object") {
@@ -143,6 +159,7 @@ export function parsePersistedState(parsed: PersistedUiState): UiState {
   return {
     projectExpandedById,
     projectOrder,
+    threadOrderByProject: sanitizeStringArrayRecord(parsed.threadOrderByProject),
     threadLastVisitedAtById: sanitizeTimestampRecord(parsed.threadLastVisitedAtById),
     defaultAdvertisedEndpointKey: sanitizeOptionalKey(parsed.defaultAdvertisedEndpointKey),
     sidebarExcludedEnvironmentIds: sanitizeStringArray(parsed.sidebarExcludedEnvironmentIds).filter(
@@ -368,6 +385,36 @@ export function reorderProjects(
   return { ...state, projectOrder: projectOrder.concat(ordered.slice(index)) };
 }
 
+export function reorderProjectThreads(
+  state: UiState,
+  projectKey: string,
+  currentThreadOrder: readonly string[],
+  draggedThreadId: string,
+  targetThreadId: string,
+): UiState {
+  if (!projectKey || draggedThreadId === targetThreadId) {
+    return state;
+  }
+  const fromIndex = currentThreadOrder.indexOf(draggedThreadId);
+  const toIndex = currentThreadOrder.indexOf(targetThreadId);
+  if (fromIndex < 0 || toIndex < 0) {
+    return state;
+  }
+  const threadOrder = [...currentThreadOrder];
+  const [dragged] = threadOrder.splice(fromIndex, 1);
+  if (dragged === undefined) {
+    return state;
+  }
+  threadOrder.splice(toIndex, 0, dragged);
+  return {
+    ...state,
+    threadOrderByProject: {
+      ...state.threadOrderByProject,
+      [projectKey]: threadOrder,
+    },
+  };
+}
+
 interface UiStateStore extends UiState {
   markThreadVisited: (threadId: string, visitedAt: string) => void;
   markThreadUnread: (threadId: string, latestTurnCompletedAt: string | null | undefined) => void;
@@ -376,6 +423,12 @@ interface UiStateStore extends UiState {
   setPullRequestMergeMethod: (method: PullRequestMergeMethod) => void;
   setProjectExpanded: (projectIds: string | readonly string[], expanded: boolean) => void;
   reorderProjects: (groups: readonly ProjectOrderGroup[], from: number, to: number) => void;
+  reorderProjectThreads: (
+    projectKey: string,
+    currentThreadOrder: readonly string[],
+    draggedThreadId: string,
+    targetThreadId: string,
+  ) => void;
 }
 
 // Keep only the latest local edit per key until a successful write. Other tabs
@@ -433,6 +486,10 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
   setProjectExpanded: (projectIds, expanded) =>
     set((state) => setProjectExpanded(state, projectIds, expanded)),
   reorderProjects: (groups, from, to) => set((state) => reorderProjects(state, groups, from, to)),
+  reorderProjectThreads: (projectKey, currentThreadOrder, draggedThreadId, targetThreadId) =>
+    set((state) =>
+      reorderProjectThreads(state, projectKey, currentThreadOrder, draggedThreadId, targetThreadId),
+    ),
 }));
 
 useUiStateStore.subscribe((state, previous) => {
