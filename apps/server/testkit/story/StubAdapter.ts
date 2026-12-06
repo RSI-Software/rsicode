@@ -19,6 +19,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import { CodexProviderCapabilities } from "../../src/orchestration-v2/Adapters/CodexAdapterSupport.ts";
+import { noticeFreeTurnTextFork } from "../conversationFork.fork.ts"; // fork-hook: upstream-fixes/conversation-fork-story-notice-import
 import type { Calls } from "./Calls.ts";
 
 export interface StoryProviderConfig {
@@ -250,6 +251,7 @@ export const make = (input: {
             messageId: turn.message.messageId,
             text: turn.message.text,
             attachments: turn.message.attachments.map((attachment) => attachment.name),
+            ...noticeFreeTurnTextFork(turn.message.text), // fork-hook: upstream-fixes/conversation-fork-story-notice
             model: turn.modelSelection.model,
             cwd: turn.runtimePolicy.cwd,
             providerThreadId: turn.providerThread.id,
