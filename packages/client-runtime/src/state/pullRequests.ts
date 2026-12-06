@@ -45,6 +45,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { persistPullRequestStats } from "./pullRequestStatsPersistence.ts";
 import { persistQuery, type QueryPersistence } from "./queryPersistence.ts";
+import { createPullRequestActivityRefreshAtomFamilyFork } from "./pullRequestActivityRefresh.fork.ts"; // fork-hook: upstream-fixes/pr-activity-refresh-client-import
 import * as Option from "effect/Option";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
@@ -1565,6 +1566,7 @@ export function createPullRequestEnvironmentAtoms<R, E>(
       return (legacyPollTick += 1);
     }).pipe(Atom.withEquality(sameData));
   });
+  const activityRefreshesFork = createPullRequestActivityRefreshAtomFamilyFork(runtime); // fork-hook: upstream-fixes/pr-activity-refresh-client-state
   const commandScheduler = createAtomCommandScheduler();
   const routedRequest = createPullRequestRouter({
     onServingProject: (environmentId, reference, projectId) =>
