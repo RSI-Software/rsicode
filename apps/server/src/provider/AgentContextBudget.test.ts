@@ -24,6 +24,7 @@ import { TaskFolders } from "../workspace/TaskFolders.ts";
 import { WorkspaceFolders } from "../workspace/WorkspaceFolders.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
+import { withDeclaredVisibilityForBudget } from "../mcp/McpToolVisibility.fork.ts"; // fork-hook: upstream-fixes/context-budget-visibility-import
 import { PreviewAutomationBroker } from "../mcp/PreviewAutomationBroker.ts";
 import {
   CLAUDE_PROVIDER,
@@ -179,6 +180,7 @@ it.effect("agent context matches the committed budget", () =>
       mcpToolListJsonBytes: utf8Bytes(
         JSON.stringify(
           mcp.tools
+            .map(withDeclaredVisibilityForBudget) // fork-hook: upstream-fixes/context-budget-visibility
             // No agent in a thread is offered these, so they cost no agent any context.
             .filter(({ annotations }) => {
               const enabledWhen = Context.getOrUndefined(annotations, McpSchema.EnabledWhen);
