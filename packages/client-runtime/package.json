@@ -204,6 +204,10 @@
     "./state/source-control": "./src/state/sourceControl.ts",
     "./state/terminal": "./src/state/terminal.ts",
     "./state/threads": "./src/state/threads.ts",
+    "./state/colleague-thread-read": {
+      "types": "./src/state/colleagueThreadRead.fork.ts",
+      "default": "./src/state/colleagueThreadRead.fork.ts"
+    },
     "./state/thread-activity-announcement": "./src/state/threadActivityAnnouncement.ts",
     "./state/subagent-display": "./src/state/subagentDisplay.ts",
     "./state/subagentRuntime": "./src/state/subagentRuntime.ts",

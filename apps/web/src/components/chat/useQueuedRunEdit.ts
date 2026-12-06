@@ -1,3 +1,7 @@
+import {
+  type PersonMentionRecordFork,
+  isPersonMentionRecordFork,
+} from "@t3tools/shared/personMentions.fork"; // fork-hook: colleague-collab/person-mentions
 import { getMessages, useMessages, msg } from "gt-react";
 import { trimMessageText } from "@t3tools/shared/model";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -122,6 +126,7 @@ interface QueuedRunEditContent {
   readonly previewAnnotations: ReadonlyArray<PreviewAnnotationPayload>;
   readonly threadContexts: ReadonlyArray<ThreadContextRecord>;
   readonly environmentContexts: ReadonlyArray<EnvironmentContextRecord>;
+  readonly personMentionsFork?: ReadonlyArray<PersonMentionRecordFork>; // fork-hook: colleague-collab/person-mentions
   readonly replyTo?: ResponseContextRecord | null;
 }
 
@@ -130,6 +135,7 @@ const isOwnedByEditDraft = (
   record: ComposerContextRecord,
   originalReplyContextId: ResponseContextRecord["contextId"] | undefined,
 ) => {
+  if (isPersonMentionRecordFork(record)) return true; // fork-hook: colleague-collab/person-mentions
   switch (asKnownContextRecord(record)?.kind) {
     case "thread":
     case "environment":
@@ -209,6 +215,8 @@ async function submitQueuedRunEdit(input: {
         previewAnnotations: content.previewAnnotations,
         threadContexts: content.threadContexts,
         environmentContexts: content.environmentContexts,
+        personMentionsFork: content.personMentionsFork ?? [], // fork-hook: colleague-collab/person-mentions
+        messageText: content.prompt, // fork-hook: colleague-collab/person-mentions
         replyTo: content.replyTo ?? null,
         attachments: newAttachments.map((attachment, index) => ({
           attachment,
@@ -395,6 +403,10 @@ export function useQueuedRunEdit(input: {
           replaceOptions: true,
         });
       store.setThreadContexts(target, hydrated.threadContexts);
+      store.setPersonMentionsFork(
+        target,
+        (context?.records ?? []).filter(isPersonMentionRecordFork),
+      ); // fork-hook: colleague-collab/person-mentions
       store.setEnvironmentContexts(target, hydrated.environmentContexts);
       store.setTerminalContexts(target, hydrated.terminalContexts);
       store.setReviewComments(target, hydrated.reviewComments);
