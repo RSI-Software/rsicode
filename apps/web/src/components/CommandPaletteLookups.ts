@@ -17,6 +17,8 @@ import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments"
 import { projectIconFallbacksByKeyAtom } from "../state/projects";
 import { sortLogicalProjectsByRanks, useProjectSortRanks } from "../hooks/useSidebarProjectGroups";
 import { buildSidebarProjectSnapshots } from "../sidebarProjectGrouping";
+import { useAtomValue } from "@effect/atom-react"; // fork-hook: colleague-collab/own-checkouts
+import { colleagueEnvironmentIdsAtomFork } from "../state/colleagues.fork"; // fork-hook: colleague-collab/own-checkouts
 import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
 import { orderItemsByPreferredIds } from "./Sidebar.logic";
 
@@ -93,6 +95,7 @@ export function useSortedProjectGroups(environmentLabelById: ReadonlyMap<Environ
       settings: projectGroupingSettings,
       primaryEnvironmentId,
       resolveEnvironmentLabel: (environmentId) => environmentLabelById.get(environmentId) ?? null,
+      colleagueEnvironmentIdsFork: useAtomValue(colleagueEnvironmentIdsAtomFork), // fork-hook: colleague-collab/own-checkouts
     },
     resolve,
   );
