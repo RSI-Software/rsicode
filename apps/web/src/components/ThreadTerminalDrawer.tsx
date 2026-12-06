@@ -1,6 +1,7 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
+import { resolveShortcutCommand } from "../keybindings"; // fork-hook: upstream-fixes/terminal-composer-shortcut-import
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { m } from "../i18n/messages";
@@ -1116,6 +1117,8 @@ function TerminalSessionViewport({
       function handleBeforeKey(event: KeyboardEvent): boolean {
         const currentKeybindings = readKeybindings();
         const options = { context: { ...readThreadShortcutContext(), terminalFocus: true } };
+        if (resolveShortcutCommand(event, currentKeybindings, options) === "chat.focusComposer")
+          return false; // fork-hook: upstream-fixes/thread-terminal-focus-command-set
         if (preventTerminalCloseShortcut(event, currentKeybindings)) {
           return false;
         }
