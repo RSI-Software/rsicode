@@ -9,10 +9,12 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Path from "effect/Path";
+import * as Schedule from "effect/Schedule";
 
 import { APP_DIR, T3_HOME } from "../e2e.config.ts";
 import { ScenarioError } from "./shell.ts";
 import { prepareHome, SCENARIO_MACHINE_ENV, start } from "./start-app.ts";
+import { rpcClient } from "./t3.ts";
 
 export const SECOND_HOME = `${T3_HOME}-second-environment`;
 
@@ -61,12 +63,39 @@ const runSecondServer = Effect.fn("scenario.secondServer")(function* (
         new ScenarioError({ message: `The second server exited with code ${code} at startup.` }),
     ),
   );
-  paired({
+  const target = {
     host: `http://127.0.0.1:${port}`,
     token: yield* Effect.raceFirst(Deferred.await(token), exited),
-  });
+  };
+  yield* Effect.raceFirst(replayListed(SECOND_HOME, target.host), exited);
+  paired(target);
   return yield* Effect.never;
 });
+
+// Until its first probe ends, the replay agent offers only a placeholder `default` model, and a
+// thread started on a recording is refused. The token prints seconds before that probe ends.
+const replayListed = Effect.fn("scenario.secondServer.replayListed")(function* (
+  home: string,
+  host: string,
+) {
+  const client = yield* rpcClient(home, host);
+  yield* client["server.getConfig"]({}).pipe(
+    Effect.filterOrFail(
+      ({ providers }) =>
+        providers.some(
+          (provider) =>
+            provider.instanceId === "devReplay" &&
+            provider.models.some((model) => model.slug !== "default"),
+        ),
+      () => new ScenarioError({ message: "The second server's replay agent lists no recordings." }),
+    ),
+    Effect.retry({
+      schedule: Schedule.spaced("250 millis"),
+      times: 120,
+      while: (error) => error._tag === "ScenarioError",
+    }),
+  );
+}, Effect.scoped);
 
 /** Starts the second server for the web app at `devUrl`. `ready` settles with its pairing input. */
 export function startSecondServer(devUrl: string) {
