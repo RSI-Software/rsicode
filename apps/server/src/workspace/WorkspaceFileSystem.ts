@@ -26,6 +26,7 @@ import * as Semaphore from "effect/Semaphore";
 
 import { makeIsServerInternalPath } from "../auth/serverInternalPaths.ts";
 import * as KnownWorkspaces from "./KnownWorkspaces.ts";
+import * as WorkspaceFileSystemFork from "./WorkspaceFileSystem.fork.ts"; // fork-hook: upstream-fixes/wfs-fork-import
 import * as WorkspaceEntries from "./WorkspaceEntries.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
 import { fileHeaderMimeType } from "./fileHeaderMimeType.ts";
