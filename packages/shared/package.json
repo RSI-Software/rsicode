@@ -455,6 +455,10 @@
       "types": "./src/databaseMigrationLog.ts",
       "import": "./src/databaseMigrationLog.ts"
     },
+    "./env": {
+      "types": "./src/env.ts",
+      "import": "./src/env.ts"
+    },
     "./httpReadiness": {
       "types": "./src/httpReadiness.ts",
       "import": "./src/httpReadiness.ts"
