@@ -278,43 +278,34 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
       !serverUpdateFailureDismissed
     ) {
       const updateFailed = serverUpdateState.status === "failed";
+      const updateSettled = updateFailed || serverUpdateState.status === "completed"; // fork-hook: upstream-fixes/server-update-completed-dismiss
       items.push({
         id: `server-version:${serverUpdateEnvironmentId}`,
         variant: updateFailed ? "error" : "default",
         group: "environment",
         icon: <ComposerServerUpdateIcon status={serverUpdateState.status} />,
-        title:
-          versionMismatchServerName !== null
-            ? updateFailed
-              ? gt`Could not update ${{ environment: versionMismatchServerName }} server`
-              : gt`Updating ${{ environment: versionMismatchServerName }} server`
-            : updateFailed
-              ? gt`Could not update server`
-              : gt`Updating server`,
-        description:
-          serverUpdateState.status === "failed" ? (
-            <ServerUpdateErrorText message={serverUpdateFailureText(serverUpdateState, messages)} />
-          ) : (
-            serverUpdateStageLabel(serverUpdateState.stage, messages)
+        title: `${serverUpdateVerb(serverUpdateState.status)} ${versionMismatchServerLabel}`, // fork-hook: upstream-fixes/server-update-completed-banner
+        description: <ServerUpdateDetail state={serverUpdateState} />, // fork-hook: upstream-fixes/server-update-completed-banner
+        actions:
+          serverUpdateState.status === "running" ? ( // fork-hook: upstream-fixes/server-update-completed-actions
+            disconnectAction
+          ) : serverUpdateState.status === "completed" || // fork-hook: upstream-fixes/server-update-completed-actions
+            !versionMismatch ||
+            refusedUpdateReason(serverConfig, versionMismatch.clientVersion) !== null || // fork-hook: upstream-fixes/server-update-completed-actions
+            (versionMismatchSelfUpdate === "desktop-managed" &&
+              !versionMismatchDesktopAppUpdate) ? undefined : (
+            <ServerUpdateAction
+              environmentId={serverUpdateEnvironmentId}
+              serverLabel={versionMismatchServerLabel}
+              selfUpdate={versionMismatchSelfUpdate}
+              installation={versionMismatchInstallation}
+              desktopAppUpdate={versionMismatchDesktopAppUpdate}
+              targetVersion={versionMismatch.clientVersion}
+              label={gt({ context: "verb, retries the server update" })`Retry`}
+              variant="ghost"
+            />
           ),
-        actions: !updateFailed ? (
-          disconnectAction
-        ) : !versionMismatch ||
-          refusedUpdateReason(serverConfig, versionMismatch.clientVersion) !== null ||
-          (versionMismatchSelfUpdate === "desktop-managed" &&
-            !versionMismatchDesktopAppUpdate) ? undefined : (
-          <ServerUpdateAction
-            environmentId={serverUpdateEnvironmentId}
-            serverLabel={versionMismatchServerLabel}
-            selfUpdate={versionMismatchSelfUpdate}
-            installation={versionMismatchInstallation}
-            desktopAppUpdate={versionMismatchDesktopAppUpdate}
-            targetVersion={versionMismatch.clientVersion}
-            label={gt({ context: "verb, retries the server update" })`Retry`}
-            variant="ghost"
-          />
-        ),
-        ...(updateFailed
+        ...(updateSettled // fork-hook: upstream-fixes/server-update-completed-dismiss
           ? {
               dismissLabel: gt`Dismiss update notice`,
               onDismiss: () => {
