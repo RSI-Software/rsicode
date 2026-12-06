@@ -1,5 +1,5 @@
 // Fork-owned runtime instruction for thread ↔ GitHub issue links
-// (RSI-Software/t3code-hyprws#1433). `RuntimeInstructions.ts` interpolates it
+// (RSI-Software/t3code-rsi#1433). `RuntimeInstructions.ts` interpolates it
 // on its own line beside the pull request instruction through the marked
 // `github-issues/runtime-instructions` hook.
 

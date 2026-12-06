@@ -47,11 +47,11 @@ describe("ssh tunnel scripts (fork)", () => {
           assert.include(result.stderr, ARCHIVE.archiveVersion);
           assert.include(
             result.stderr,
-            "https://github.com/RSI-Software/t3code-hyprws/releases/download",
+            "https://github.com/RSI-Software/t3code-rsi/releases/download",
           );
           assert.include(
             result.stderr,
-            "https://raw.githubusercontent.com/RSI-Software/t3code-hyprws/hyprws/scripts/install.sh",
+            "https://raw.githubusercontent.com/RSI-Software/t3code-rsi/rsi/scripts/install.sh",
           );
         } else {
           assert.notInclude(result.stderr, "download attempt");
@@ -70,7 +70,7 @@ describe("ssh tunnel scripts (fork)", () => {
     assert.include(script, "T3_NODE_SCRIPT_PATH=''");
     assert.include(
       script,
-      "T3_RELEASE_BASE_URL='https://github.com/RSI-Software/t3code-hyprws/releases/download'",
+      "T3_RELEASE_BASE_URL='https://github.com/RSI-Software/t3code-rsi/releases/download'",
     );
     assert.include(script, 'T3_RUNTIME_DIR="$HOME/.t3/runtime/versions/$T3_ARCHIVE_VERSION"');
     assert.include(script, 'T3_ARCHIVE="t3-$T3_ARCHIVE_VERSION-$T3_PLATFORM_KEY.tar.gz"');

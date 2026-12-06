@@ -1,6 +1,6 @@
 # Calls the RSI-Software org PR title workflow: the title is the squash commit
 # header, `type(scope)!: subject`, 80 characters at most. Any scope or none.
-name: hyprws PR title
+name: rsi PR title
 on:
   pull_request:
     types: [opened, edited, reopened, ready_for_review]
