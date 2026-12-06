@@ -45,6 +45,11 @@ import * as EventStore from "./EventStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
+import {
+  prepareUnfencedProgressFork,
+  withSubagentOwnerFenceFork,
+  type SubagentOwnerGuardFork,
+} from "./SubagentOwnerFence.fork.ts"; // fork-hook: upstream-fixes/subagent-owner-fence-import
 
 export class EventSinkWriteError extends Schema.TaggedError<EventSinkWriteError>()(
   "EventSinkWriteError",
@@ -127,6 +132,7 @@ export interface EventSinkV2Shape {
     >;
     /** Return no events unless this holds at commit time. */
     readonly onlyIf?: Effect.Effect<boolean>;
+    readonly guardSubagentOwnership?: SubagentOwnerGuardFork;
     readonly guardPendingRequestCancellations?: boolean;
     readonly commandId?: CommandId;
     readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
@@ -145,12 +151,14 @@ export interface EventSinkV2Shape {
       "driver" | "providerInstanceId" | "appThreadId" | "nativeThreadRef"
     >;
     readonly onlyIf?: Effect.Effect<boolean>;
+    readonly guardSubagentOwnership?: SubagentOwnerGuardFork;
     readonly guardPendingRequestCancellations?: boolean;
     readonly commandId?: CommandId;
     readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
     readonly effects: ReadonlyArray<EffectOutbox.PendingOrchestrationEffectV2>;
   }) => Effect.Effect<ReadonlyArray<OrchestrationV2StoredEvent>, EventSinkV2Error>;
   readonly writeIfRunCurrent: (input: {
+    readonly guardSubagentOwnership?: SubagentOwnerGuardFork;
     readonly guardPendingRequestCancellations?: boolean;
     readonly commandId?: CommandId;
     readonly threadId: ThreadId;
@@ -562,6 +570,8 @@ const layerBase: Layer.Layer<
       );
     };
 
+    const normalizeWithOwnerFork = withSubagentOwnerFenceFork(sql, normalizeEvents); // fork-hook: upstream-fixes/subagent-owner-normalizer
+
     const applyStoredEvents =
       /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
       Effect.fnUntraced(function* (storedEvents: ReadonlyArray<OrchestrationV2StoredEvent>) {
@@ -703,7 +713,11 @@ const layerBase: Layer.Layer<
       const batch = yield* CurrentProviderBatch;
       if (batch !== undefined) batch.eventCount += input.events.length;
       const event = input.events[0];
-      const prepareInsert = eventStore.prepareProgressInsert;
+      const prepareInsert = prepareUnfencedProgressFork(
+        eventStore.prepareProgressInsert,
+        event,
+        input.guardSubagentOwnership,
+      ); // fork-hook: upstream-fixes/subagent-owner-fence-progress
       if (
         batch === undefined &&
         event !== undefined &&
@@ -785,6 +799,7 @@ const layerBase: Layer.Layer<
           const events = input.updateDelegatedCompletionOnly
             ? yield* updateDelegatedCompletionOnly(input.events, () => true)
             : input.events;
+          const normalizeEvents = normalizeWithOwnerFork(input.guardSubagentOwnership); // fork-hook: upstream-fixes/subagent-owner-fence-write
           const normalized = yield* normalizeEvents(
             input.guardPendingRequestCancellations === true
               ? yield* guardRequestCancellations(events)
@@ -870,6 +885,7 @@ const layerBase: Layer.Layer<
               }
             }
 
+            const normalizeEvents = normalizeWithOwnerFork(input.guardSubagentOwnership); // fork-hook: upstream-fixes/subagent-owner-fence-run
             const normalized = yield* normalizeEvents(
               input.guardPendingRequestCancellations === true
                 ? yield* guardRequestCancellations(input.events)
