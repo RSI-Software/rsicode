@@ -45,7 +45,7 @@ export const LIVE_SCAN_TARGET = "upstream/main";
 // The default scan target is a moving remote-tracking ref, not a pin: a bare
 // run watches live upstream while CI's blocking gate pins --target to the
 // merge base. A failure against the live ref is deferred rebase-time debt,
-// never a defect on this head (RSI-Software/t3code-hyprws#1129).
+// never a defect on this head (RSI-Software/t3code-rsi#1129).
 
 export interface ScanOptions {
   // null resolves to the merge base of head and target: the upstream commit the
@@ -267,7 +267,7 @@ export interface ScanInput extends ScanRange {
   // Additive-gate findings, computed by the runner from the scan's own range so
   // unit tests can pass them in directly without a git checkout.
   readonly additive?: ReadonlyArray<AdditiveFinding>;
-  // forkSupersedes findings (RSI-Software/t3code-hyprws#716), likewise injectable:
+  // forkSupersedes findings (RSI-Software/t3code-rsi#716), likewise injectable:
   // declaration refusals plus undeclared-contradiction findings.
   readonly supersedes?: ReadonlyArray<string>;
   readonly retireCandidates?: ReadonlyArray<SituatedDeclaration>;
@@ -526,9 +526,9 @@ export const findForkOwnedTypecheckGaps = (
 // Fork copies of disabled upstream workflows. Each header pins the upstream file and the commit it
 // last matched, so a sync sees every upstream change since.
 export const MIRROR_COPIES = [
-  ".github/workflows/hyprws-ci.yml",
-  ".github/workflows/hyprws-release.yml",
-  ".github/workflows/hyprws-agent-context-budget.yml",
+  ".github/workflows/rsi-ci.yml",
+  ".github/workflows/rsi-release.yml",
+  ".github/workflows/rsi-agent-context-budget.yml",
 ] as const;
 
 // Upstream review agents rsi-agent runs as converted copies. Every source file needs a pinned
