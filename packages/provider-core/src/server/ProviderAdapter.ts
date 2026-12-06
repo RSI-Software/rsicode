@@ -585,6 +585,7 @@ export interface ProviderAdapterOpenSessionInput {
   readonly resumeFromSession?: OrchestrationV2ProviderSession;
   readonly initialNativeThreadId?: string;
   readonly initialProviderItemIdentityVersion?: 2;
+  readonly projectId?: OrchestrationV2AppThread["projectId"]; // fork-hook: upstream-fixes/open-session-project-id
 }
 
 export interface ProviderAdapterEnsureThreadInput {
@@ -594,6 +595,7 @@ export interface ProviderAdapterEnsureThreadInput {
   readonly runtimePolicy: ProviderAdapterRuntimePolicy;
   readonly providerSessionId?: ProviderSessionId;
   readonly existingProviderThread?: OrchestrationV2ProviderThread;
+  readonly projectId?: OrchestrationV2AppThread["projectId"]; // fork-hook: upstream-fixes/ensure-thread-project-id
   readonly forceNewNativeThread?: boolean;
 }
 
@@ -700,6 +702,7 @@ export interface ProviderAdapterRollbackThreadInput {
   readonly providerThread: OrchestrationV2ProviderThread;
   readonly target: ProviderAdapterRollbackTarget;
   readonly providerThreadTurns: ReadonlyArray<OrchestrationV2ProviderTurn>;
+  readonly projectId?: OrchestrationV2AppThread["projectId"]; // fork-hook: upstream-fixes/rollback-thread-project-id
 }
 
 export interface ProviderAdapterForkThreadInput {
@@ -712,6 +715,7 @@ export interface ProviderAdapterForkThreadInput {
   readonly ownerNodeId?: NodeId;
   readonly modelSelection?: ModelSelection;
   readonly runtimePolicy?: ProviderAdapterRuntimePolicy;
+  readonly projectId?: OrchestrationV2AppThread["projectId"]; // fork-hook: upstream-fixes/fork-thread-project-id
 }
 
 /** A native compaction run on a copy of a session while the session kept working. */
@@ -856,6 +860,7 @@ export interface ProviderAdapterSessionRuntime {
     readonly threadId?: ThreadId;
     readonly modelSelection?: ModelSelection;
     readonly runtimePolicy?: ProviderAdapterRuntimePolicy;
+    readonly projectId?: OrchestrationV2AppThread["projectId"]; // fork-hook: upstream-fixes/resume-thread-project-id
     /** The native session is the only copy of the thread's imported history: fail when it is gone. */
     readonly importedNativeSession?: boolean;
     /** The run this load is for, when it continues a run a server restart cut off. */
