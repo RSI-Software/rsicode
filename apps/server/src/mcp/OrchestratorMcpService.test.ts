@@ -6237,6 +6237,7 @@ describe("OrchestratorMcpService thread stop", () => {
             runId: parentRun.id,
             status: "completed",
             timedOut: true,
+            pendingRequestCount: 0, // fork-hook: upstream-fixes/thread-wait-request-count-test
           });
           const launched = (yield* readOutside(parentThreadId)).thread;
           assert.equal(launched.pendingRequestCount, 0);
