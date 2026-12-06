@@ -18,6 +18,7 @@ import {
   serverUpdateFailureText,
   type ServerUpdateState,
 } from "./state/server.ts";
+import { serverUpdateRestartLabelFork } from "./state/serverUpdateBackup.fork.ts"; // fork-hook: upstream-fixes/migration-backup-label
 import { managedMachineUpdateDenial, supportsServerUpdate } from "./updateServers.ts";
 
 export type EnvironmentTone = "good" | "danger" | "warning" | "muted";
@@ -316,7 +317,7 @@ export function environmentUpdateView(
     if (update.status === "running") {
       const title =
         update.stage === "resuming"
-          ? resolve(msg("Restarting and reconnecting…"))
+          ? serverUpdateRestartLabelFork(update, resolve(msg("Restarting and reconnecting…"))) // fork-hook: upstream-fixes/migration-backup-label
           : update.stage === "installing"
             ? resolve(msg("Installing update…"))
             : resolve(msg("Downloading update…"));
