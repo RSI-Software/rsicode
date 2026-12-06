@@ -14,7 +14,7 @@ const mergeTreeScript = NodePath.join(import.meta.dirname, "fork-merge-tree.sh")
 const budgetScript = NodePath.join(import.meta.dirname, "fork-context-budget.sh");
 // The Fork ledger step's fetch, before the first ledger step derives its flags.
 const upstreamFetch = ["git", "fetch", "--no-tags", "upstream", "main"];
-const fetches = [upstreamFetch, ["git", "fetch", "--no-tags", "origin", "hyprws"]];
+const fetches = [upstreamFetch, ["git", "fetch", "--no-tags", "origin", "rsi"]];
 
 const git = (root: string, args: ReadonlyArray<string>): string =>
   NodeChildProcess.execFileSync(
@@ -97,7 +97,7 @@ it("runs delta, stale-delete, fixup fold, merge-tree, scan, budget, body, knip, 
     };
     assert.strictEqual(run(["--body", "body.md"], root, step), 0);
     const body = NodePath.join(root, "body.md");
-    // No origin/hyprws ref in the fixture: since falls back to head^ and
+    // No origin/rsi ref in the fixture: since falls back to head^ and
     // replay-of is absent, exactly as deriveForkCiFlags defines.
     assert.deepStrictEqual(calls, [
       ...fetches,
@@ -117,7 +117,7 @@ it("runs delta, stale-delete, fixup fold, merge-tree, scan, budget, body, knip, 
         `${head}^`,
         "--no-typecheck",
       ],
-      ["bash", "scripts/fork-context-budget.sh", "origin/hyprws", head],
+      ["bash", "scripts/fork-context-budget.sh", "origin/rsi", head],
       ["vp", "run", "fork:upstream-refs", body],
       ["vp", "run", "fork:delta", "--check", "--squash-body", body],
       ["vp", "run", "knip:check"],
@@ -176,7 +176,7 @@ it("names every red step and the --only rerun, reformatting nothing", () => {
 it("skips stale-delete on a sync candidate, and budget with --sync-candidate, and scans from its base", () => {
   const { root, head: oldTip, base: oldBase } = untaggedFixture();
   try {
-    git(root, ["update-ref", "refs/remotes/origin/hyprws", oldTip]);
+    git(root, ["update-ref", "refs/remotes/origin/rsi", oldTip]);
     git(root, ["checkout", "--quiet", "--detach", oldBase]);
     NodeFS.writeFileSync(NodePath.join(root, "base.txt"), "base v2\n");
     git(root, ["commit", "--quiet", "--all", "-m", "upstream release"]);
@@ -208,7 +208,7 @@ it("skips stale-delete on a sync candidate, and budget with --sync-candidate, an
         "--since",
         base,
         "--replay-of",
-        "origin/hyprws",
+        "origin/rsi",
         "--no-typecheck",
         "--mirror-pins",
       ],
@@ -239,7 +239,7 @@ it("refuses a head-only merge-tree conflict", () => {
     git(root, ["checkout", "--quiet", "--detach", base]);
     // The trunk already conflicts on b.txt: carried, so never the head's fault.
     const trunk = commit({ "b.txt": "b fork\n" }, "trunk");
-    git(root, ["update-ref", "refs/remotes/origin/hyprws", trunk]);
+    git(root, ["update-ref", "refs/remotes/origin/rsi", trunk]);
     const runWith = (head: string): { code: number; calls: Array<string> } => {
       git(root, ["checkout", "--quiet", "--detach", head]);
       const calls: Array<string> = [];
