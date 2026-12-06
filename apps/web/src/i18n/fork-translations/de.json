@@ -204,9 +204,21 @@
   "946ade4965446f01": "Zum Verbinden mit Kollegen brauchst du vollen Zugriff auf diesen Rechner.",
   "f89e9068d31035b0": "Diese App erreicht diesen Rechner nicht oder kann seine Kollegen nicht lesen.",
   "98535236393edd3b": "Ihr Rechner hat nicht geantwortet.",
-  "1ac6b17696a9a56a": "Unter Umgebungen ausgeschaltet",
+  "d894dc65aa7ba8f7": "Die Rechner von Kolleginnen und Kollegen stehen unter der jeweiligen Person.",
+  "52a74698f6895f4f": "Kolleginnen und Kollegen öffnen",
+  "34a8a24c04647ebb": [
+    ["machine"],
+    " von diesem Gerät entfernen?\nDas vergisst hier seine Kopplung und zwischengespeicherte Threads; ",
+    ["name"],
+    " bleibt Kollege. Schalte es stattdessen aus, um es gespeichert zu lassen."
+  ],
+  "7dc683110f8604cf": [["machine"], " konnte nicht entfernt werden"],
+  "6350b3a528579678": [["label"], " konnte nicht eingeschaltet werden"],
+  "5769b9343ab0b01e": [["label"], " konnte nicht ausgeschaltet werden"],
+  "10abf83a56a63e73": "Von diesem Gerät entfernt",
   "5001ad2b628a28b9": "Online",
   "166b136fc2a2a87f": "Offline",
+  "1ba8aff404c3d47a": "Wieder hinzufügen",
   "7fade2c759adc13c": "Jetzt aktiv",
   "3553f50660917b75": ["Zuletzt aktiv ", ["time"]],
   "93192586e6f2beab": [
