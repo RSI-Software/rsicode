@@ -187,6 +187,10 @@
     "./state/usage-selection": "./src/state/usageSelection.ts",
     "./state/usage-progress": "./src/state/usageProgress.ts",
     "./state/server": "./src/state/server.ts",
+    "./state/server-update-backup": {
+      "types": "./src/state/serverUpdateBackup.fork.ts",
+      "default": "./src/state/serverUpdateBackup.fork.ts"
+    },
     "./state/outdatedServerUpdate": "./src/state/outdatedServerUpdate.ts",
     "./state/session": "./src/state/session.ts",
     "./state/wrapped": "./src/state/wrapped.ts",

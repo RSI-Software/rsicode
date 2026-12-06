@@ -150,6 +150,10 @@
       "types": "./src/env.ts",
       "import": "./src/env.ts"
     },
+    "./forkVersion": {
+      "types": "./src/forkVersion.ts",
+      "import": "./src/forkVersion.ts"
+    },
     "./httpReadiness": "./src/httpReadiness.ts",
     "./devHome": "./src/devHome.ts",
     "./devProxy": "./src/devProxy.ts",

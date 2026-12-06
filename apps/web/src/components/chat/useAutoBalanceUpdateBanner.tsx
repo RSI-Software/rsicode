@@ -26,6 +26,10 @@ import { InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 import { ComposerServerUpdateIcon } from "./ComposerServerUpdateStatus";
+import {
+  dismissCompletedServerUpdateFork,
+  summarizeServerUpdates,
+} from "./useAutoBalanceUpdateBanner.fork"; // fork-hook: distribution/auto-balance-update-import
 
 export function useAutoBalanceUpdateBanner(
   environments: readonly EnvironmentPresentation[],
@@ -86,33 +90,9 @@ export function useAutoBalanceUpdateBanner(
       machine.connected &&
       machine.remoteUpdate &&
       machine.refusal === null &&
-      machine.state.status !== "running",
+      (machine.state.status === "idle" || machine.state.status === "failed"),
   );
-  const count = running || failed || machines.length;
-  const status = running ? "running" : failed ? "failed" : "idle";
-  const title = running
-    ? gt`${plural(
-        { count },
-        {
-          one: part`Updating ${{ count }} machine`,
-          other: part`Updating ${{ count }} machines`,
-        },
-      )}`
-    : failed
-      ? gt`${plural(
-          { count },
-          {
-            one: part`Could not update ${{ count }} machine`,
-            other: part`Could not update ${{ count }} machines`,
-          },
-        )}`
-      : gt`${plural(
-          { count },
-          {
-            one: part`Update available for ${{ count }} machine`,
-            other: part`Update available for ${{ count }} machines`,
-          },
-        )}`;
+  const { status, title } = summarizeServerUpdates(machines.map((machine) => machine.state));
   return {
     id: `auto-balance-server-updates-${dismissedNotices.size}`,
     variant: failed ? "error" : "default",
@@ -199,6 +179,7 @@ export function useAutoBalanceUpdateBanner(
               dismissVersionMismatch(dismissKey);
               if (dismissKey) next.add(dismissKey);
               if (state.status === "failed") next.add(state);
+              dismissCompletedServerUpdateFork(next, state); // fork-hook: distribution/auto-balance-update-dismiss-completed
             }
             setDismissedNotices(next);
           },

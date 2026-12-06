@@ -39,6 +39,7 @@ import {
   mergeWithDefaultKeybindings,
 } from "@t3tools/shared/keybindings";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock"; // fork-hook: distribution/server-update-clock
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Deferred from "effect/Deferred";
@@ -93,6 +94,7 @@ import type { RpcSession } from "../rpc/session.ts";
 import { mSource, msg, select, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 import { bumpMcpGatewayRevision, mcpGatewayRevision } from "./mcpGatewayRevision.ts";
+import { serverUpdateBackupFork } from "./serverUpdateBackup.fork.ts"; // fork-hook: upstream-fixes/migration-backup-label
 
 import * as EnvironmentServers from "./environmentServers.ts";
 import {
@@ -296,7 +298,14 @@ export type ServerUpdateState =
       readonly targetVersion: string;
       /** The service launcher's id for an accepted update, used to find its outcome later. */
       readonly updateId?: string;
+      readonly restartStartedAt?: number; // fork-hook: distribution/server-update-restart-time
+      readonly databaseBackupBytesFork?: number; // fork-hook: upstream-fixes/migration-backup-label
     }
+  | {
+      readonly status: "completed";
+      readonly fromVersion: string;
+      readonly targetVersion: string;
+    } // fork-hook: distribution/server-update-completed
   | {
       readonly status: "failed";
       readonly stage: ServerUpdateStage;
@@ -574,6 +583,7 @@ function serverUpdateStateForProgressEvent(
     ...(event.type === "complete" && event.result.updateId !== undefined
       ? { updateId: event.result.updateId }
       : {}),
+    ...serverUpdateBackupFork(event.type === "complete" ? event.result : undefined), // fork-hook: upstream-fixes/migration-backup-label
   };
 }
 
@@ -581,6 +591,11 @@ function serverUpdateStateForServerVersion(
   state: ServerUpdateState,
   serverVersion: string | null,
 ): ServerUpdateState {
+  if (state.status === "completed") {
+    return serverVersion === null || state.targetVersion === serverVersion
+      ? state
+      : IDLE_SERVER_UPDATE_STATE;
+  } // fork-hook: distribution/server-update-completed-version
   return state.status === "idle" ||
     state.status === "running" ||
     serverVersion === null ||
@@ -589,7 +604,53 @@ function serverUpdateStateForServerVersion(
     : IDLE_SERVER_UPDATE_STATE;
 }
 
+export const serverUpdateRestartElapsedSeconds = (state: ServerUpdateState, now: number) => {
+  return state.status === "running" &&
+    state.stage === "resuming" &&
+    state.restartStartedAt !== undefined
+    ? Math.max(0, Math.floor((now - state.restartStartedAt) / 1000))
+    : null;
+}; // fork-hook: distribution/server-update-elapsed
+export const serverUpdateRestartStartedAt = (
+  previous: number | undefined,
+  phase: string,
+  now: number,
+) => previous ?? (phase === "connected" ? undefined : now); // fork-hook: distribution/server-update-first-drop
+export const publishSettledServerUpdateState = (
+  atomRegistry: AtomRegistry.AtomRegistry,
+  stateAtom: Atom.Writable<ServerUpdateState>,
+  configAtom: Atom.Atom<{ readonly environment: { readonly serverVersion: string } } | null>,
+  state: Extract<ServerUpdateState, { status: "completed" | "failed" }>,
+) => {
+  const pending = atomRegistry.get(stateAtom);
+  const version = state.status === "completed" ? state.targetVersion : state.fromVersion;
+  return Effect.gen(function* () {
+    yield* AtomRegistry.toStream(atomRegistry, configAtom).pipe(
+      Stream.filter((config) => config === null || config.environment.serverVersion === version),
+      Stream.runHead,
+      Effect.timeoutOption(Duration.seconds(5)),
+    );
+    const current = atomRegistry.get(stateAtom);
+    if (current !== pending && current.status === "running") return;
+    atomRegistry.set(stateAtom, state);
+    let settled = atomRegistry.get(configAtom)?.environment.serverVersion === version;
+    const stopConfig = atomRegistry.subscribe(configAtom, (config) => {
+      if (config === null) return;
+      if (config.environment.serverVersion === version) settled = true;
+      else if (settled) atomRegistry.set(stateAtom, IDLE_SERVER_UPDATE_STATE);
+    });
+    const stopState = atomRegistry.subscribe(stateAtom, (next) => {
+      if (next === state) return;
+      stopConfig();
+      stopState();
+    });
+  });
+}; // fork-hook: distribution/server-update-settle
+const isServerUpdateTerminalErrorFork = Schema.is(ServerUpdateTerminalError); // fork-hook: distribution/server-update-terminal-error
 function serverUpdateFailureMessage(error: unknown, resolve: M = mSource): string {
+  if (isServerUpdateTerminalErrorFork(error) && error.status === "rolled-back") {
+    return `Update rolled back: ${error.message}`;
+  } // fork-hook: distribution/server-update-rollback
   return error instanceof Error
     ? (thrownErrorMessage(error, resolve) ?? error.message)
     : resolve(msg("Server update failed."));
@@ -732,6 +793,9 @@ export interface ServerUpdateRunOptions {
   readonly currentConfig: () => ServerConfig | null;
   /** Receives each progress state; the run ends idle on success or interruption, else failed. */
   readonly setState: (state: ServerUpdateState) => Effect.Effect<void>;
+  readonly publishFork?: (
+    state: Extract<ServerUpdateState, { status: "completed" | "failed" }>,
+  ) => Effect.Effect<void>; // fork-hook: distribution/server-update-publisher
   /** Completes once the config writes queued before the update have settled. */
   readonly awaitQueuedConfigWrites: Effect.Effect<void>;
 }
@@ -743,6 +807,23 @@ export interface ServerUpdateRunOptions {
  * without atoms call it directly.
  */
 const runServerUpdate = Effect.fn("ServerUpdate.run")(function (options: ServerUpdateRunOptions) {
+  const restartFork: { running?: Extract<ServerUpdateState, { status: "running" }> } = {}; // fork-hook: distribution/server-update-attempt
+  if (options.publishFork) {
+    const { publishFork, setState } = options;
+    options = {
+      ...options,
+      setState: (state) => {
+        const started = restartFork.running?.restartStartedAt;
+        if (state.status !== "running") {
+          delete restartFork.running;
+          return state.status === "failed" ? publishFork(state) : setState(state);
+        }
+        restartFork.running =
+          started === undefined ? state : { ...state, restartStartedAt: started };
+        return setState(restartFork.running);
+      },
+    };
+  } // fork-hook: distribution/server-update-progress
   const { target, setState } = options;
   let targetVersion = target.input.targetVersion;
   let fromVersion = options.currentConfig()?.environment.serverVersion ?? targetVersion;
@@ -757,6 +838,26 @@ const runServerUpdate = Effect.fn("ServerUpdate.run")(function (options: ServerU
       targetVersion,
     });
     const environmentRegistry = yield* EnvironmentRegistry.EnvironmentRegistry;
+    if (options.publishFork) {
+      yield* environmentRegistry.stateChanges(target.environmentId).pipe(
+        Stream.filter((connection) => connection.phase !== "connected"),
+        Stream.take(1),
+        Stream.runForEach((connection) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis;
+            const state = restartFork.running;
+            if (!state) return;
+            const restartStartedAt = serverUpdateRestartStartedAt(
+              state.restartStartedAt,
+              connection.phase,
+              now,
+            );
+            if (restartStartedAt !== undefined) yield* setState({ ...state, restartStartedAt });
+          }),
+        ),
+        Effect.forkChild({ startImmediately: true }),
+      );
+    } // fork-hook: distribution/server-update-observer
     const desktopCommitStarting = yield* Deferred.make<void>();
     const desktopReconnectObserverArmed = yield* Deferred.make<void>();
     const desktopReconnected = yield* Deferred.make<void>();
@@ -920,6 +1021,7 @@ const runServerUpdate = Effect.fn("ServerUpdate.run")(function (options: ServerU
         fromVersion,
         targetVersion,
         ...(updateResult.updateId === undefined ? {} : { updateId: updateResult.updateId }),
+        ...serverUpdateBackupFork(updateResult), // fork-hook: upstream-fixes/migration-backup-label
       });
       return updateResult;
     }).pipe(Effect.mapError(localizeServerSelfUpdateError));
@@ -989,6 +1091,15 @@ const runServerUpdate = Effect.fn("ServerUpdate.run")(function (options: ServerU
     yield* validateServerUpdateReadyEvent(result, resumed);
 
     yield* setState(IDLE_SERVER_UPDATE_STATE);
+    if (options.publishFork) {
+      yield* Effect.forkDetach(
+        options.publishFork({
+          status: "completed",
+          fromVersion,
+          targetVersion: resumed.payload.environment.serverVersion,
+        }),
+      );
+    } // fork-hook: upstream-fixes/server-update-completed-publish
     return result;
   }).pipe(
     Effect.onExit((exit) => {
@@ -1214,6 +1325,13 @@ export function createServerEnvironmentAtoms<R, E>(
         target,
         currentConfig: () => atomRegistry.get(configValueAtom(target.environmentId)),
         setState: (state) => Effect.sync(() => atomRegistry.set(stateAtom, state)),
+        publishFork: (state) =>
+          publishSettledServerUpdateState(
+            atomRegistry,
+            stateAtom,
+            configValueAtom(target.environmentId),
+            state,
+          ), // fork-hook: distribution/server-update-atom-publisher
         // Only passes through the config lane: holding it for the download would stall every
         // settings save until the restart, which then fails them.
         awaitQueuedConfigWrites: configScheduler.schedule(
