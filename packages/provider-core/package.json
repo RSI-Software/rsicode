@@ -46,6 +46,10 @@
     "./server/ProviderHost": "./src/server/ProviderHost.ts",
     "./server/ProviderLatestVersions": "./src/server/ProviderLatestVersions.ts",
     "./server/randomUuid": "./src/server/randomUuid.ts",
+    "./server/RuntimeInstructions.fork": {
+      "types": "./src/server/RuntimeInstructions.fork.ts",
+      "import": "./src/server/RuntimeInstructions.fork.ts"
+    },
     "./server/runtimeInstructions": "./src/server/runtimeInstructions.ts",
     "./server/selectionTransition": "./src/server/selectionTransition.ts",
     "./server/snapshot": "./src/server/snapshot.ts",
