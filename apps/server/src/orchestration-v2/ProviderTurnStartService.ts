@@ -128,6 +128,13 @@ import * as RunExecutionService from "./RunExecutionService.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 import {
+  conversationForkNoticeFork,
+  appendConversationForkContextFork,
+  conversationForkTurnInputFork,
+  conversationForkBudgetFork,
+  conversationForkDeliveryFork,
+} from "./conversationFork.fork.ts"; // fork-hook: upstream-fixes/conversation-fork-context-import
+import {
   isRestartNoteContinuation,
   pendingRestartCancelledBackgroundWork,
   stoppedRunIdsOnProviderThread,
@@ -2767,6 +2774,12 @@ export const layer: Layer.Layer<
             !deliveredAttemptIds.has(source.activeAttemptId),
         );
         const missedRunIds = new Set(missedRuns.map((source) => source.id));
+        const forkContextFork = conversationForkNoticeFork(projection, {
+          acceptedAttempts,
+          sameNativeThread,
+          nativeThreadId: loadedProviderThread.nativeThreadRef?.nativeId,
+          commandMessageIds,
+        }); // fork-hook: upstream-fixes/conversation-fork-context
         return {
           sameNativeThread,
           handoffUsage,
@@ -2775,7 +2788,13 @@ export const layer: Layer.Layer<
           acceptedAttempts,
           missedRuns,
           missedRunIds,
+          forkContext: forkContextFork, // fork-hook: upstream-fixes/conversation-fork-context-handoff
           budget: Effect.gen(function* () {
+            const forkBudgetFork = conversationForkBudgetFork(
+              turnContext === "" ? userText : `${turnContext}\n\n${userText}`,
+              forkContextFork,
+              slashCommand,
+            ); // fork-hook: upstream-fixes/conversation-fork-context-budget-input
             // Adapters that report usage on the provider thread reset it there when they compact.
             const compactedBy =
               handoffUsage === null || measuredContext === undefined
@@ -2789,6 +2808,7 @@ export const layer: Layer.Layer<
               tokenCap,
               modelContextWindow,
               userText: turnContext === "" ? userText : `${turnContext}\n\n${userText}`,
+              ...forkBudgetFork, // fork-hook: upstream-fixes/conversation-fork-context-budget
               attachments: promptAttachments,
               providerThread: budgetProviderThread,
               nativeContextEstimate:
@@ -4010,6 +4030,7 @@ export const layer: Layer.Layer<
       // A turn recovered in a fresh native session delivers to that session instead.
       let deliveryTarget = {
         providerThread: runningProviderThread,
+        forkContext: handoffContext.forkContext, // fork-hook: upstream-fixes/conversation-fork-context-target
         budget,
         deliveredItemIds,
         retryHandoff,
@@ -4075,6 +4096,11 @@ export const layer: Layer.Layer<
           const context = [delivery.context, sideChatContext, turnContext]
             .filter((part) => part !== "")
             .join("\n\n");
+          const forkAwareContextFork = appendConversationForkContextFork(
+            context,
+            deliveryTarget.forkContext,
+            compact || slashCommand,
+          ); // fork-hook: upstream-fixes/conversation-fork-context-append
           const { restartContinuationOfRunId: _resumedRunId, ...promptedInput } = turnInput;
           const startInput = noteContinuation ? promptedInput : turnInput;
           const { resume: _resume, ...contextInput } = startInput;
@@ -4094,6 +4120,14 @@ export const layer: Layer.Layer<
           const requestText =
             turnInput.resume && prompted && ownText === "" ? RESUME_PROMPT : ownText;
           const text = slashCommand ? ownText : withInlineContext(context, requestText);
+          const forkInputFork = conversationForkTurnInputFork(
+            turnInput.message,
+            missedAttachments,
+            forkAwareContextFork === context
+              ? ownText
+              : withInlineContext(forkAwareContextFork, requestText),
+            ownText,
+          ); // fork-hook: upstream-fixes/conversation-fork-context-input
           let ranBareCommand = false;
           // A command may ignore its arguments, so anything added to the user's words (a file, a
           // joined steer, context) needs the full prompt.
@@ -4164,6 +4198,7 @@ export const layer: Layer.Layer<
                   ...(text === ownText
                     ? {}
                     : { inlineContextLength: text.length - ownText.length }),
+                  ...forkInputFork, // fork-hook: upstream-fixes/conversation-fork-context-text
                   ...(delivery.inlineHandoffs.length === 0 ? {} : { onPromptOffer }),
                   ...(bareCommand === undefined ? {} : { bareCommand }),
                 });
@@ -4340,6 +4375,7 @@ export const layer: Layer.Layer<
           effectiveHandoffs = withRecoveryHandoff(handoff);
           deliveryTarget = {
             providerThread: recoveredThread,
+            forkContext: freshContext.forkContext, // fork-hook: upstream-fixes/conversation-fork-context-recovery
             budget: freshContext.budget,
             deliveredItemIds: freshContext.deliveredItemIds,
             retryHandoff: yield* prepareRetryHandoff(freshContext),
@@ -4381,11 +4417,17 @@ export const layer: Layer.Layer<
               Effect.orElseSucceed(() => alone),
             )
           : alone;
+      const forkDeliveryFork = conversationForkDeliveryFork(
+        handoffContext.forkContext,
+        carriesPendingContext,
+        () => makeDeliverySession(session, startWithHandoffs),
+      ); // fork-hook: upstream-fixes/conversation-fork-context-delivery
       const launch = runExecution.startRootRun({
         commandId: CommandId.make(`command:effect:provider-turn.start:${run.id}`),
         appThread: projection.thread,
         providerSessionId,
         session: deliverySession,
+        ...forkDeliveryFork, // fork-hook: upstream-fixes/conversation-fork-context-session
         run: runningRun,
         rootNode: runningRootNode,
         checkpointScope,
