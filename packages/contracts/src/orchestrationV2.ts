@@ -2155,6 +2155,7 @@ export const OrchestrationV2TurnItem = Schema.Union([
     textOmitted: DedupedBodyMarker,
     attachments: Schema.optional(Schema.Array(ChatAttachment)),
     streaming: Schema.Boolean,
+    quietFork: Schema.optional(Schema.Literal(true)), // fork-hook: colleague-collab/quiet-turn
   }),
   Schema.Struct({
     ...OrchestrationV2TurnItemBaseFields,
@@ -2263,6 +2264,7 @@ export const OrchestrationV2TurnItem = Schema.Union([
     message: Schema.String,
     level: Schema.optional(OrchestrationV2SystemNoticeLevel),
     mcpSignIn: Schema.optional(OrchestrationV2McpSignIn),
+    colleagueOriginFork: Schema.optional(ColleagueThreadOriginFork), // fork-hook: colleague-collab/notice-origin
   }),
   Schema.Struct({
     ...OrchestrationV2TurnItemBaseFields,
@@ -2641,6 +2643,9 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   interactionMode: ProviderInteractionMode,
   branch: Schema.NullOr(GitRefName),
   worktreePath: Schema.NullOr(TrimmedNonEmptyString),
+  collaboratorFork: Schema.optional(Schema.Literals(["send", "approve", "frozen", "read"])), // fork-hook: colleague-collab/thread-shell-access
+  collaboratorSubjectFork: Schema.optional(Schema.String), // fork-hook: colleague-collab/thread-shell-subject
+  collaboratorViaTeamFork: Schema.optional(Schema.Boolean), // fork-hook: colleague-collab/thread-shell-via-team
   linkedPullRequest: Schema.optional(Schema.NullOr(ThreadLinkedPullRequest)),
   pullRequests: Schema.optional(Schema.Array(ThreadPullRequestLink)),
   artifacts: ThreadArtifactsFork.ThreadArtifactLinksFieldFork, // fork-hook: thread-artifacts/thread-shell-artifacts
@@ -3215,6 +3220,7 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
     text: Schema.String,
     attachments: Schema.optional(Schema.Array(ChatAttachment)),
     streaming: Schema.Boolean,
+    quietFork: Schema.optional(Schema.Literal(true)), // fork-hook: colleague-collab/quiet-turn-json
   }),
   Schema.Struct({
     ...OrchestrationV2TurnItemJsonBaseFields,
@@ -3317,6 +3323,7 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
     message: Schema.String,
     level: Schema.optional(OrchestrationV2SystemNoticeLevel),
     mcpSignIn: Schema.optional(OrchestrationV2McpSignIn),
+    colleagueOriginFork: Schema.optional(ColleagueThreadOriginFork), // fork-hook: colleague-collab/notice-origin
   }),
   Schema.Struct({
     ...OrchestrationV2TurnItemJsonBaseFields,

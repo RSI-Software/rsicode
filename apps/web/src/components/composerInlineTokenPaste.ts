@@ -18,6 +18,7 @@ import {
 
 import { restorePastedMarkdownLinks } from "~/markdown-clipboard";
 import { readThreadShell } from "~/state/entities";
+import { unkeptPersonMentionsToTextFork } from "@t3tools/shared/personMentions.fork"; // fork-hook: colleague-collab/person-mentions
 
 const threadTitle = (ref: ScopedThreadRef) => readThreadShell(ref)?.title;
 
@@ -79,6 +80,7 @@ export function importPastedComposerText(
 ): string {
   const rewrittenIds =
     fragment && fragment.records.length > 0 ? importContextFragment?.(fragment) : null;
+  pastedText = unkeptPersonMentionsToTextFork(pastedText, (id) => rewrittenIds?.has(id) === true); // fork-hook: colleague-collab/person-mentions
   if (!rewrittenIds || rewrittenIds.size === 0) return pastedText;
   const nextId = (contextId: string) => {
     const id = rewrittenIds.get(contextId);
