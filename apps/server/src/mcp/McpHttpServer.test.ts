@@ -34,6 +34,7 @@ import { HttpBody, HttpClient, HttpClientRequest, HttpRouter, HttpServer } from 
 import * as NetAddress from "effect/net/NetAddress";
 
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
+import { pullRequestAttachmentStoreTestLayer } from "../../testkit/PullRequestAttachments.fork.ts"; // fork-hook: upstream-fixes/pr-attachment-mcp
 import * as AssetSigner from "../assets/AssetSigner.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as McpOAuth from "../auth/McpOAuth.ts";
@@ -121,6 +122,7 @@ const makeLayerPullRequestsSupport = (
 ) => {
   const layerSupport = makeLayerMcpSupport(prefix);
   const layerPullRequests = PullRequestService.layer.pipe(
+    Layer.provide(pullRequestAttachmentStoreTestLayer()), // fork-hook: upstream-fixes/pr-attachment-mcp
     Layer.provide(PullRequestProviderRegistry.layer),
     Layer.provide(PullRequestFilesViewed.layer),
     Layer.provide(PullRequestReadCache.layer),
