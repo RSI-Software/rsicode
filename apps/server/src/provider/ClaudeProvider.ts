@@ -29,7 +29,7 @@ import * as SpawnWorker from "../process/SpawnWorker.ts";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import type {
   ModelInfo as ClaudeModelInfo,
-  type AgentInfo as ClaudeAgentInfo, // fork-hook: custom-agents/claude-agent-info-type
+  AgentInfo as ClaudeAgentInfo, // fork-hook: custom-agents/claude-agent-info-type
   Options as ClaudeQueryOptions,
   SlashCommand as ClaudeSlashCommand,
   SDKControlGetUsageResponse,
@@ -1033,6 +1033,7 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
       enabled: claudeSettings.enabled,
       checkedAt,
       models,
+      ...claudeAgentModelsFieldFork(models, capabilities.agents), // fork-hook: custom-agents/claude-model-agent-options
       updateRequiredModels,
       slashCommands: dedupedSlashCommands,
       skills,
@@ -1088,6 +1089,7 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
     enabled: claudeSettings.enabled,
     checkedAt,
     models,
+    ...claudeAgentModelsFieldFork(models, capabilities.agents), // fork-hook: custom-agents/claude-model-agent-options
     updateRequiredModels,
     slashCommands: dedupedSlashCommands,
     skills,

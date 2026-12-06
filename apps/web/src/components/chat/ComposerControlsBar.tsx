@@ -30,6 +30,7 @@ import {
 } from "./ComposerModelEffort";
 import type { useComposerProviderModel } from "./useComposerProviderModel";
 import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
+import { agentTriggerSuffixFork } from "./agentTriggerSuffix.fork"; // fork-hook: custom-agents/composer-agent-trigger-import
 
 /**
  * The composer footer controls: the model picker (which also holds effort, speed and
@@ -225,6 +226,7 @@ export function ComposerControlsBar(props: {
       )}
       triggerSuffix={effort.suffix}
       triggerDetail={effort.detail}
+      {...agentTriggerSuffixFork(effort.suffix, traitsInput)} // fork-hook: custom-agents/composer-agent-trigger-suffix
       triggerShortcuts={
         pickerOwnsModeShortcut ? "composer.effort composer.mode" : "composer.effort"
       }
