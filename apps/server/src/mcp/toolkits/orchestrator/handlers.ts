@@ -311,5 +311,6 @@ const handlers = {
       }),
   ),
 } satisfies McpToolAccess.Handlers<typeof OrchestratorToolkit.tools>;
+Object.assign(handlers, threadWorkHandlersFork); // fork-hook: upstream-fixes/mcp-thread-work
 
 export const layer = McpToolAccess.toLayer(OrchestratorToolkit, handlers);
