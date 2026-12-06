@@ -111,7 +111,11 @@ import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { pullRequestWatchWillWake } from "./pullRequestWatch.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
-import { detachedTurnEventsFork } from "./providerSessionDetach.fork.ts"; // fork-hook: upstream-fixes/session-detach-import
+import {
+  detachedEntryGoneFork,
+  detachReleasesLastThreadFork,
+  makeProviderSessionDetachFork,
+} from "./providerSessionDetach.fork.ts"; // fork-hook: upstream-fixes/session-detach-import
 import {
   attachThreadProjects,
   providerSessionProjectId,
@@ -456,6 +460,7 @@ interface LiveSessionEntry {
   /** Scopes of the starts and rollbacks using this session, which do not count as busy turns. */
   readonly openScopes: Set<Scope.Scope>;
 }
+export type { LiveSessionEntry }; // fork-hook: upstream-fixes/session-detach-entry-type
 
 interface IdleThreadUnload {
   readonly threadId: ThreadId;
@@ -2255,6 +2260,7 @@ export const layerWithOptions = (
                     { discard: true },
                   ).pipe(logReleaseFailure(input.providerSessionId));
                   let interrupted: ReadonlyArray<SessionSubscriber> = [];
+                  yield* detachFork.publishDeliberateReleaseTurns(input, entry); // fork-hook: upstream-fixes/deliberate-session-release
                   if (input.gracefulSubscribers === true) {
                     yield* endSubscribers(entry, afterDrain);
                   } else if (input.reason === "server_shutdown") {
@@ -3059,6 +3065,20 @@ export const layerWithOptions = (
           );
         }
       });
+      const detachFork = makeProviderSessionDetachFork({
+        sessions,
+        sessionKey,
+        sessionOpen,
+        threadAttachment,
+        threadAttachmentKey,
+        releaseRecordRetries,
+        projectionStore,
+        publishTurnEvent: publishToSubscribers,
+        writeReleasedToolCallEvents,
+        writeReleasedRuntimeRequestEvents,
+        logReleaseFailure,
+        unloadUnattachedProviderThreads,
+      }); // fork-hook: upstream-fixes/session-detach-fork
 
       const unloadIdleThread = Effect.fn("ProviderSessionManager.unloadIdleThread")(
         function* (input: {
@@ -4106,6 +4126,7 @@ export const layerWithOptions = (
                           !current.attachedThreadIds.has(threadId))
                       )
                         return;
+                      if (!current.attachedThreadIds.has(threadId)) return; // fork-hook: upstream-fixes/detached-request-gate
                       yield* providerEventIngestor
                         .ingestNormalized({
                           providerSessionId: entry.runtime.providerSessionId,
@@ -4797,88 +4818,54 @@ export const layerWithOptions = (
           function* (input) {
             const key = sessionKey(input.providerSessionId);
             const currentEntry = (yield* Ref.get(sessions)).get(key);
+            if (detachedEntryGoneFork(currentEntry)) {
+              if (input.revokeMcpCredential === true) yield* clearMcpSession(input.threadId);
+              return;
+            } // fork-hook: upstream-fixes/detach-entry-gone
+            if (detachReleasesLastThreadFork(currentEntry, input.threadId)) {
+              yield* releaseEntry({
+                providerSessionId: input.providerSessionId,
+                reason: "manual_shutdown",
+                ...(input.detail === undefined ? {} : { detail: input.detail }),
+                detachedThreadId: input.threadId,
+              });
+              return;
+            } // fork-hook: upstream-fixes/detach-last-thread-release
             let detachedProviderThreads: ReadonlyArray<OrchestrationV2ProviderThread> = [];
+            let deferNativeTeardown = false;
             if (currentEntry?.supportsMultipleProviderThreads === true) {
-              const projection = yield* Effect.option(
-                projectionStore.getThreadRecords(
-                  input.threadId,
-                  ["providerThreads", "providerTurns"],
-                  {
-                    runningProviderTurnsOnly: true,
-                    providerThreadSessionId: input.providerSessionId,
-                  },
-                ),
-              );
-              if (Option.isSome(projection)) {
-                const providerThreads = new Map(
-                  projection.value.providerThreads.map((thread) => [thread.id, thread] as const),
+              yield* Effect.gen(function* () {
+                const projection = yield* detachFork.readDetachedThread(input); // fork-hook: upstream-fixes/detach-read
+                const providerThreads = detachFork.ownedProviderThreadsBySession(
+                  projection,
+                  input.providerSessionId,
                 );
                 detachedProviderThreads = [...providerThreads.values()];
-                const { thread, providerTurns } = projection.value;
-                const deleted = thread.deletedAt !== null;
-                const activeTurns = providerTurns.filter(
-                  (turn) => turn.status === "running" && providerThreads.has(turn.providerThreadId),
+                yield* detachFork.interruptDetachedTurns(
+                  currentEntry.exposedRuntime,
+                  input.providerSessionId,
+                  input.threadId,
+                  providerThreads,
+                  projection.providerTurns,
                 );
-                if (deleted) {
-                  const { runtime } = currentEntry;
-                  // The read above holds running turns only, and the deletion already ended this one.
-                  const ended = yield* Effect.option(
-                    projectionStore.getThreadRecords(input.threadId, ["providerTurns"]),
-                  );
-                  // Turns are read in ordinal order, so each provider thread keeps its latest.
-                  const latestTurns = new Map(
-                    (Option.isSome(ended) ? ended.value.providerTurns : []).map(
-                      (turn) => [turn.providerThreadId, turn] as const,
-                    ),
-                  );
-                  for (const providerThread of detachedProviderThreads) {
-                    const turn = latestTurns.get(providerThread.id);
-                    if (
-                      turn === undefined ||
-                      turn.status === "running" ||
-                      providerThread.appThreadId !== input.threadId
-                    ) {
-                      continue;
-                    }
-                    // The deletion recorded a running turn as cancelled. A turn that ended before
-                    // it only needs stopping for the background work it left.
-                    if (
-                      turn.status === "cancelled" ||
-                      (yield* (
-                        runtime.hasPendingBackgroundWorkForThread?.(providerThread) ??
-                        runtime.hasPendingBackgroundWork ??
-                        Effect.succeed(false)
-                      ))
-                    ) {
-                      activeTurns.push(turn);
-                    }
-                  }
-                }
-                yield* Effect.forEach(
-                  activeTurns,
-                  (turn) =>
-                    currentEntry.exposedRuntime
-                      .interruptTurn({
-                        providerThread: providerThreads.get(turn.providerThreadId)!,
-                        providerTurnId: turn.id,
-                        ...(deleted ? { requestRuntimeRestart: true } : {}),
-                      })
-                      .pipe(
-                        Effect.catchCause((cause) =>
-                          Effect.logWarning(
-                            "orchestration-v2.driver-session.detach-interrupt-failed",
-                            {
-                              providerSessionId: input.providerSessionId,
-                              threadId: input.threadId,
-                              providerTurnId: turn.id,
-                              cause,
-                            },
-                          ),
-                        ),
+              }).pipe(
+                Effect.catchCause((cause) =>
+                  Effect.sync(() => {
+                    deferNativeTeardown = true;
+                  }).pipe(
+                    Effect.andThen(
+                      Effect.logWarning(
+                        "orchestration-v2.driver-session.detach-teardown-deferred",
+                        {
+                          providerSessionId: input.providerSessionId,
+                          threadId: input.threadId,
+                          cause,
+                        },
                       ),
-                  { concurrency: 1, discard: true },
-                );
-              }
+                    ),
+                  ),
+                ),
+              );
             }
             const handoff = input.handoffProviderThread;
             // Keep the source attached until it confirms release so a retry can still find it.
@@ -4909,9 +4896,12 @@ export const layerWithOptions = (
                 ? mcpGateway.value.revokeCredential(credential)
                 : Effect.void;
             };
-            const detachResult = yield* Ref.modify(sessions, (current) => {
+            const detach = Ref.modify(sessions, (current) => {
               const entry = current.get(key);
-              if (entry === undefined || !entry.attachedThreadIds.has(input.threadId)) {
+              if (
+                entry?.runtime !== currentEntry.runtime ||
+                !entry.attachedThreadIds.has(input.threadId)
+              ) {
                 return [
                   Option.none<{
                     readonly entry: LiveSessionEntry;
@@ -4973,6 +4963,9 @@ export const layerWithOptions = (
                 updated,
               ] as const;
             }).pipe(Effect.tap(revokeDetached), Effect.uninterruptible);
+            const [detachedAt, detachResult] = yield* Effect.zip(DateTime.now, detach).pipe(
+              currentEntry.requestEventPermit.withPermits(1),
+            );
             if (Option.isSome(detachResult)) {
               yield* Effect.forEach(detachResult.value.idleUnloadFibers, cancelIdleFiber, {
                 discard: true,
@@ -4986,6 +4979,13 @@ export const layerWithOptions = (
               return;
             }
             const detached = detachResult.value.entry;
+            yield* detachFork.cleanupDetachedThread({
+              providerSessionId: input.providerSessionId,
+              threadId: input.threadId,
+              detached,
+              detachedProviderThreads,
+              detachedAt,
+            }); // fork-hook: upstream-fixes/detached-thread-request-cleanup
             if (
               detached.attachedThreadIds.size === 0 &&
               !detached.supportsMultipleProviderThreads
@@ -5010,6 +5010,12 @@ export const layerWithOptions = (
                 keepWithPendingWork: handoff !== undefined,
               });
             }
+            yield* detachFork.retryDeferredThreadTeardown(deferNativeTeardown, {
+              providerSessionId: input.providerSessionId,
+              threadId: input.threadId,
+              detached,
+              handoffId: handoff?.id,
+            }); // fork-hook: upstream-fixes/detach-teardown-retry
             yield* scheduleIdleRelease(input.providerSessionId);
           },
           (effect, input) =>
