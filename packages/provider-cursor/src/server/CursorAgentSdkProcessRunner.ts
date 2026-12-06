@@ -1,4 +1,5 @@
 import type { AgentMessage, InteractionUpdate, RunResult, SteerAckOutcome } from "@cursor/sdk";
+import { stripForkHostEnvironment } from "@t3tools/provider-core/server/instanceEnvironment.fork"; // fork-hook: upstream-fixes/cursor-worker-env-import
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -174,6 +175,7 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
           ...launch.env,
           ELECTRON_RUN_AS_NODE: "1",
         };
+        stripForkHostEnvironment(env, CursorAgentSdk.CURSOR_PROVIDER); // fork-hook: upstream-fixes/cursor-worker-env
         const wrapped = yield* agentScope.wrap({
           command: launch.command,
           args: launch.args,

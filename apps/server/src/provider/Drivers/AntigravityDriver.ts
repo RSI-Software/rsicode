@@ -102,9 +102,12 @@ import {
   type ProviderInstance,
 } from "@t3tools/provider-core/server/driver";
 import {
-  mergeProviderInstanceEnvironment,
   withVendorCliInstallPath,
 } from "@t3tools/provider-core/server/instanceEnvironment";
+import {
+  maskOmittedHostEnvironmentFork,
+  mergeForkProviderInstanceEnvironment as mergeProviderInstanceEnvironment,
+} from "@t3tools/provider-core/server/instanceEnvironment.fork"; // fork-hook: upstream-fixes/provider-instance-env-import
 import { DeferringFailedCheck } from "@t3tools/provider-core/server/managedProvider";
 import { withInstanceIdentity } from "@t3tools/provider-core/server/instanceIdentity";
 import { readProviderStatusCache, resolveProviderStatusCachePath } from "../providerStatusCache.ts";
@@ -139,6 +142,7 @@ const manualAntigravityMaintenance = makeManualOnlyProviderMaintenanceCapabiliti
 // The runner extends the host env, so the key must be present as undefined to be removed.
 function antigravityPathUpdateEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const next: NodeJS.ProcessEnv = { ...env, AGY_CLI_DISABLE_AUTO_UPDATE: undefined };
+  maskOmittedHostEnvironmentFork(next); // fork-hook: upstream-fixes/agy-update-isolation
   for (const key of [...Object.keys(env), ...Object.keys(process.env)]) {
     if (key.toUpperCase() === "AGY_CLI_DISABLE_AUTO_UPDATE") next[key] = undefined;
   }
