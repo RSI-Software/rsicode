@@ -37,6 +37,18 @@ import {
   ThreadEnvMode,
   WorktreeSubmodules,
 } from "./environment.ts";
+import {
+  DEFAULT_GITHUB_CHANGE_REQUEST_OPEN_MODE,
+  DEFAULT_GITHUB_LINK_OPEN_MODE,
+  DEFAULT_GITHUB_REFERENCE_STYLE,
+  GitHubReferenceStyle,
+  GitHubChangeRequestOpenMode,
+  GitHubLinkOpenMode,
+  ignoredFilesClientSettingsFieldsFork,
+  ignoredFilesClientSettingsPatchFieldsFork,
+  threadEnvModeProjectOverrideFieldsFork,
+  threadEnvModeServerSettingsFieldsFork,
+} from "./settings.fork.ts"; // fork-hook: github-issues/settings-open-mode-import
 import { KeybindingShortcut } from "./keybindings.ts";
 import {
   CustomModelSetting,
@@ -314,6 +326,10 @@ const LegacyConfirmQuit = Schema.Boolean.pipe(
 
 const QuitConfirmationModeSetting = Schema.Union([QuitConfirmationMode, LegacyConfirmQuit]);
 
+export { GitHubLinkOpenMode, DEFAULT_GITHUB_LINK_OPEN_MODE }; // fork-hook: github-issues/settings-link-open-mode-export
+export { GitHubReferenceStyle, DEFAULT_GITHUB_REFERENCE_STYLE }; // fork-hook: github-issues/settings-reference-style-export
+export { GitHubChangeRequestOpenMode, DEFAULT_GITHUB_CHANGE_REQUEST_OPEN_MODE }; // fork-hook: github-issues/settings-change-request-open-mode-export
+
 export const FontFamilyPreference = Schema.String.check(Schema.isMaxLength(200));
 export type FontFamilyPreference = typeof FontFamilyPreference.Type;
 
@@ -533,6 +549,15 @@ export const ClientSettingsSchema = Schema.Struct({
   browserDefaultProfileId: BrowserProfileId.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_BROWSER_PROFILE_ID)),
   ),
+  githubLinkOpenMode: GitHubLinkOpenMode.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_GITHUB_LINK_OPEN_MODE)),
+  ), // fork-hook: github-issues/settings-link-open-mode-field
+  githubChangeRequestOpenMode: GitHubChangeRequestOpenMode.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_GITHUB_CHANGE_REQUEST_OPEN_MODE)),
+  ), // fork-hook: github-issues/settings-change-request-open-mode-field
+  githubReferenceStyle: GitHubReferenceStyle.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_GITHUB_REFERENCE_STYLE)),
+  ), // fork-hook: github-issues/settings-reference-style-field
 
   confirmQuit: QuitConfirmationModeSetting.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_QUIT_CONFIRMATION_MODE)),
