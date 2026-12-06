@@ -74,6 +74,7 @@ import * as TaskFolders from "../workspace/TaskFolders.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import { layerRealGit } from "../../testkit/ProviderTurnStartFixtures.ts";
+import { makeWorktrunkHookRunnerLayer } from "../../testkit/WorktrunkHookRunner.fork.ts"; // fork-hook: worktrunk-hooks/terminal-test-import
 import { withWorkspaceLease } from "../workspace/workspaceLease.ts";
 import { terminalOutputStream } from "./OutputProtocol.ts";
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
@@ -574,6 +575,7 @@ it.layer(
           ),
         ).pipe(
           Layer.provide(GitWorkflowService.layerGitOnly),
+          Layer.provide(makeWorktrunkHookRunnerLayer()), // fork-hook: worktrunk-hooks/terminal-test-layer
           Layer.provide(VcsDriverRegistry.layer.pipe(Layer.provide(VcsProjectConfig.layer))),
           Layer.provideMerge(GitVcsDriver.layer),
           Layer.provideMerge(VcsProcess.layer),
