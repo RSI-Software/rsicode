@@ -763,6 +763,10 @@
     "./turnFoldReplies": {
       "types": "./src/turnFoldReplies.ts",
       "import": "./src/turnFoldReplies.ts"
+    },
+    "./forkVersion": {
+      "types": "./src/forkVersion.ts",
+      "import": "./src/forkVersion.ts"
     }
   },
   "scripts": {
