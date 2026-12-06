@@ -1,3 +1,5 @@
+import { THREAD_ISSUE_LINKING_INSTRUCTION_FORK } from "./RuntimeInstructions.fork.ts"; // fork-hook: github-issues/runtime-instructions-import
+import { THREAD_ARTIFACT_LINKING_INSTRUCTION_FORK } from "./RuntimeInstructions.fork.ts"; // fork-hook: thread-artifacts/runtime-instructions-import
 import type { AgentFeedbackMode } from "@t3tools/contracts/settings";
 
 import type { ProviderAdapterRuntimePolicy } from "./ProviderAdapter.ts";
@@ -13,6 +15,8 @@ export const AGENT_FEEDBACK_INSTRUCTIONS = {
 export const PULL_REQUEST_LINKING_INSTRUCTIONS = `<pull_request_linking>
 If the user wants no PR links, or this thread open after merges: unlink_pull_request each PR you open, even via CLI (T3 links it), never link it; watch only if asked; to keep it open, t3_thread_organize unsettle before merging. Otherwise link each PR you create, take over, or push to: link_pull_request, full URL, every stack layer. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when your work, such as a merge, waits on checks or reviews, even after an earlier unwatch. Update and push the branch first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if told to. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, unwatch_pull_request any you watch. Use listed pull_request_* tools, ci_logs and ci_rerun, not forge CLIs, unless asked. pull_request_create links for you.
 If available, link_issue each issue you take on or file, even via CLI; skip ones you only read.
+${THREAD_ISSUE_LINKING_INSTRUCTION_FORK /* fork-hook: github-issues/runtime-instructions */}
+${THREAD_ARTIFACT_LINKING_INSTRUCTION_FORK /* fork-hook: thread-artifacts/runtime-instructions */}
 </pull_request_linking>`;
 
 /** Omit model and effort when the harness can change them without resending this text. */

@@ -80,6 +80,7 @@ export function makeSubagentChildThread(input: {
     titleRenamed: false,
     linkedPullRequest: null,
     pullRequests: [],
+    issues: [], // fork-hook: upstream-fixes/subagent-issue-links
     issues: [],
     historyOrigin: undefined,
     providerInstanceId: input.providerInstanceId,
