@@ -2154,9 +2154,11 @@ describe("ClaudeAdapterV2 approvals, permissions, settings restrictions & plan m
           ),
           { recursive: true },
         );
+        const expectedThreadIdFork = ThreadId.make("thread-claude-wake"); // fork-hook: upstream-fixes/claude-chrome-test-thread-id
         assert.deepStrictEqual((yield* opened()).env, {
           PATH: "/usr/bin",
           CLAUDE_CODE_ENABLE_CFC: "1",
+          T3CODE_THREAD_ID: expectedThreadIdFork, // fork-hook: upstream-fixes/claude-chrome-test-session-identity
         });
         assert.deepStrictEqual(sharedEnv, { PATH: "/usr/bin" });
         assert.isUndefined((yield* opened({ browserAccess: false })).env?.CLAUDE_CODE_ENABLE_CFC);
