@@ -151,7 +151,7 @@ it("excuses the removals of an exact upstream backport, and only those", () => {
 });
 
 it("does not count a declared-superseded case as a shrink, and still shrinks an undeclared one", () => {
-  // RSI-Software/t3code-hyprws#1208: the sibling declares the upstream title the fork
+  // RSI-Software/t3code-rsi#1208: the sibling declares the upstream title the fork
   // contradicts under a DIFFERENT replacement title, so the declaration must carry
   // the exemption — counting same-titled sibling cases keeps the deadlock. The
   // replacement case must exist: a bare declaration buys nothing.
@@ -220,7 +220,7 @@ it("does not count a declared-superseded case as a shrink, and still shrinks an 
   {
     // Five declarations stacked before one case: only one excusal, so
     // deleting five upstream cases still fails. Per-declaration
-    // documentation, not per-file presence (RSI-Software/t3code-hyprws#1208).
+    // documentation, not per-file presence (RSI-Software/t3code-rsi#1208).
     const { root, write, commit } = fixture();
     write(
       "apps/web/src/thing.test.ts",

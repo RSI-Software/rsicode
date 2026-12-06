@@ -1,12 +1,12 @@
 # Calls the RSI-Software org actionlint workflow: actionlint plus the ci-policy
 # drift check, on enabled workflows only (disabled upstream ones are skipped).
-name: hyprws actionlint
+name: rsi actionlint
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths: [.github/workflows/**, .github/actionlint.yaml]
   push:
-    branches: [hyprws]
+    branches: [rsi]
     paths: [.github/workflows/**, .github/actionlint.yaml]
   schedule:
     - cron: "17 19 * * 0" # Monday morning, NZ time
