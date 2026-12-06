@@ -2,11 +2,13 @@ import type { ProviderReplayTranscript } from "@t3tools/contracts/orchestrationV
 import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
+import { materializeForkReplayRuntimeInstructions } from "./ReplayRuntimeInstructions.fork.ts"; // fork-hook: github-issues/replay-runtime-instructions-import
 
 export function materializeReplayTranscriptRuntimeInstructions(
   transcript: ProviderReplayTranscript,
   runtime: { readonly driver: ProviderDriverKind; readonly model: string },
 ): ProviderReplayTranscript {
+  transcript = materializeForkReplayRuntimeInstructions(transcript); // fork-hook: github-issues/replay-runtime-instructions
   const harness =
     runtime.driver === "cursor"
       ? "Cursor"
