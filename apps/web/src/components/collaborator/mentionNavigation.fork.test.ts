@@ -3,16 +3,17 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/
 import { type CitedThreadSnapshot, loadCitedHistory } from "../chat/citationProcedure";
 import { mentionHistoryReadersFork } from "./mentionNavigation.fork";
 
-function openMention(retained: CitedThreadSnapshot, fresh = false) {
+function openMention(retained: Omit<CitedThreadSnapshot, "deferredTurnFolds">, fresh = false) {
   const registry = AtomRegistry.make();
-  const snapshot = Atom.make<CitedThreadSnapshot | null>(retained);
+  const snapshot = Atom.make<CitedThreadSnapshot | null>({ ...retained, deferredTurnFolds: 0 });
   const controller = new AbortController();
   const loadThrough = vi.fn(async () => ({ _tag: "noop" as const }));
   const outcome = loadCitedHistory({
     signal: controller.signal,
     ...mentionHistoryReadersFork(registry, snapshot, controller.signal, loadThrough, () => fresh),
   });
-  const replay = () => registry.set(snapshot, { message: "assistant", hasMoreHistory: false });
+  const replay = () =>
+    registry.set(snapshot, { message: "assistant", hasMoreHistory: false, deferredTurnFolds: 0 });
   return { outcome, replay, loadThrough };
 }
 

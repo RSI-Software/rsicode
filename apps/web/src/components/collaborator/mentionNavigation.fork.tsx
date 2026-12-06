@@ -170,7 +170,7 @@ const mentionHistory = Atom.family((request: MentionRequest) => {
         (run) => run.userMessageId === request.messageId,
       )
     ) {
-      return { message: "assistant" as const, hasMoreHistory: false };
+      return { message: "assistant" as const, hasMoreHistory: false, deferredTurnFolds: 0 };
     }
     const value = citedThreadSnapshot({
       thread,
