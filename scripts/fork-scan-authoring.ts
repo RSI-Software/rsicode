@@ -292,7 +292,7 @@ const significantLines = (text: string): ReadonlyArray<string> =>
  * The significant lines of one named case in the target-tree text: the
  * opener line through the next case opener. Structural, so a fork case
  * that kept the body of the case it replaced exempts by its own case,
- * never by whole-file line membership (RSI-Software/t3code-hyprws#1208).
+ * never by whole-file line membership (RSI-Software/t3code-rsi#1208).
  */
 const caseLines = (text: string, title: string): ReadonlySet<string> =>
   new Set(significantLines(caseSourceLines(text, title).join("\n")));
@@ -301,7 +301,7 @@ const caseLines = (text: string, title: string): ReadonlySet<string> =>
  * The target-tree lines of every case the scanned head's sibling declares
  * as superseded for one upstream path. Empty unless the sibling both
  * declares the case and carries a replacement test case — a bare
- * declaration exempts nothing (RSI-Software/t3code-hyprws#1208).
+ * declaration exempts nothing (RSI-Software/t3code-rsi#1208).
  */
 const declaredSupersededLines = (input: AuthoringGuardInput, path: string): ReadonlySet<string> => {
   const upstreamText = input.upstreamTestTexts.get(path);
@@ -311,7 +311,7 @@ const declaredSupersededLines = (input: AuthoringGuardInput, path: string): Read
   const lines = new Set<string>();
   // One excusal per documented sibling case, mirroring the additive gate:
   // five declarations stacked before one case strip one case's lines.
-  // A declaration after the last case strips nothing (RSI-Software/t3code-hyprws#1208).
+  // A declaration after the last case strips nothing (RSI-Software/t3code-rsi#1208).
   const enclosed = enclosedSupersededTitles(siblingText, path);
   const declared = new Set(
     supersededTitlesByPath(siblingText, path)
