@@ -214,6 +214,22 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.filesystemGetMetadata]: AuthFilesystemReadScope,
   [WS_METHODS.agentSessionsScan]: AuthOrchestrationReadScope,
   [WS_METHODS.agentSessionsImport]: AuthOrchestrationOperateScope,
+  [WS_METHODS.threadGroupsSubscribeFork]: AuthOrchestrationReadScope, // fork-hook: thread-ordering/thread-groups-rpc-auth
+  [WS_METHODS.threadGroupsMutateFork]: AuthOrchestrationOperateScope, // fork-hook: thread-ordering/thread-groups-rpc-auth
+  [WS_METHODS.collaboratorSubscribeMentionsFork]: AuthOrchestrationReadScope, // fork-hook: colleague-collab/mentions-rpc-auth
+  [WS_METHODS.collaboratorReadMentionFork]: AuthOrchestrationReadScope, // fork-hook: colleague-collab/mentions-rpc-auth
+  [WS_METHODS.collaboratorThreadSharesFork]: AuthOrchestrationReadScope, // fork-hook: colleague-collab/thread-shares-rpc-auth
+  [WS_METHODS.collaboratorSubscribeSharesFork]: AuthAccessReadScope, // fork-hook: colleague-collab/thread-shares-rpc-auth
+  [WS_METHODS.collaboratorSubscribeMessagesFork]: AuthOrchestrationReadScope, // fork-hook: colleague-collab/messages-rpc-auth
+  [WS_METHODS.collaboratorSubmitMessageFork]: AuthOrchestrationOperateScope, // fork-hook: colleague-collab/messages-rpc-auth
+  [WS_METHODS.collaboratorResolveMessageFork]: AuthOrchestrationOperateScope, // fork-hook: colleague-collab/messages-rpc-auth
+  [WS_METHODS.collaboratorSetJoinedFork]: AuthOrchestrationOperateScope, // fork-hook: colleague-collab/messages-rpc-auth
+  [WS_METHODS.collaboratorSetTypingFork]: AuthOrchestrationOperateScope, // fork-hook: colleague-collab/typing-rpc-auth
+  [WS_METHODS.collaboratorSubscribeTypingFork]: AuthOrchestrationReadScope, // fork-hook: colleague-collab/typing-rpc-auth
+  [WS_METHODS.collaboratorSubscribePresenceFork]: AuthOrchestrationReadScope, // fork-hook: colleague-collab/typing-rpc-auth
+  [WS_METHODS.colleagueSubscribeFork]: AuthAccessReadScope, // fork-hook: colleague-collab/colleagues-rpc-auth
+  [WS_METHODS.colleagueMyMachinesFork]: AuthAccessReadScope, // fork-hook: colleague-collab/colleagues-rpc-auth
+  [WS_METHODS.colleagueSubscribeOutboxFork]: AuthOrchestrationReadScope, // fork-hook: colleague-collab/colleagues-rpc-auth
   [WS_METHODS.assetsCreateUrl]: AuthOrchestrationReadScope,
   [WS_METHODS.assetsPersistChatAttachments]: AuthOrchestrationOperateScope,
   [WS_METHODS.attachmentsCreateUploadUrl]: AuthOrchestrationOperateScope,

@@ -10,6 +10,8 @@ import { useEnvironmentIdentities, usePrimaryEnvironmentId } from "../state/envi
 import { useDelegatedUnderParent, useProjects, useQuietThreadShells } from "../state/entities";
 import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
 import { useClientSettings } from "./useSettings";
+import { useAtomValue } from "@effect/atom-react"; // fork-hook: colleague-collab/own-checkouts
+import { colleagueEnvironmentIdsAtomFork } from "../state/colleagues.fork"; // fork-hook: colleague-collab/own-checkouts
 
 export function useSidebarProjectGroups() {
   const projects = useProjects();
@@ -42,6 +44,7 @@ export function useSidebarProjectGroups() {
       settings: groupingSettings,
       primaryEnvironmentId,
       resolveEnvironmentLabel: (environmentId) => labels.get(environmentId) ?? null,
+      colleagueEnvironmentIdsFork: useAtomValue(colleagueEnvironmentIdsAtomFork), // fork-hook: colleague-collab/own-checkouts
     },
     resolve,
   );

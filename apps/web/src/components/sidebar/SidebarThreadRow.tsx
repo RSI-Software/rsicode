@@ -140,6 +140,17 @@ import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../provi
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { InlineButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
+import { ThreadArtifactBadgeFork } from "../threadArtifacts/ThreadArtifactBadge.fork"; // fork-hook: thread-artifacts/thread-artifact-badge-import
+import { collaboratorRequestedLabelFork } from "../collaborator/collaboratorRequests.logic.fork"; // fork-hook: colleague-collab/sidebar-requests-import
+import { useThreadWithCollaboratorRequestsFork } from "../collaborator/useCollaboratorRequests.fork"; // fork-hook: colleague-collab/sidebar-requests-import
+import { useCardClusterFork } from "../collaborator/CardCluster.fork"; // fork-hook: colleague-collab/card-cluster-import
+import { ThreadHoverCardArtifactsFork } from "../threadArtifacts/ThreadArtifactBadge.fork"; // fork-hook: thread-artifacts/thread-hover-card-artifacts-import
+import {
+  ThreadHoverCardSharingFork,
+  type SharedCardFork,
+} from "../collaborator/SharedThreadCard.fork"; // fork-hook: colleague-collab/shared-card-import
+import * as hostFork from "../collaborator/HostPerson.fork"; // fork-hook: colleague-collab/host-person-import
+import { leaveRowActionFork } from "../collaborator/LeaveRowAction.fork"; // fork-hook: colleague-collab/row-leave-import
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
@@ -320,7 +331,9 @@ function SidebarThreadTooltip({
   branchMismatch,
   terminalStatus,
   terminalProcessCount,
+  sharedFork, // fork-hook: colleague-collab/shared-card-hover
 }: {
+  sharedFork?: SharedCardFork | undefined; // fork-hook: colleague-collab/shared-card-hover
   thread: SidebarThreadSummary;
   project: ProjectFaviconProject | null;
   projectIconFallbacks: ReadonlyArray<ProjectFaviconProject>;
@@ -381,6 +394,9 @@ function SidebarThreadTooltip({
             </div>
           </div>
         ) : null}
+        {/* fork-hook: colleague-collab/host-person-hover */}
+        <hostFork.ThreadHoverCardHostFork share={sharedFork} machineKind={environmentMachine} />
+        {/* fork-hook-end */}
         {environmentLabel ? (
           <div className="flex min-w-0 items-center gap-2">
             <EnvironmentMachineIcon
@@ -395,6 +411,9 @@ function SidebarThreadTooltip({
             </div>
           </div>
         ) : null}
+        {/* fork-hook: colleague-collab/shared-card-hover */}
+        <ThreadHoverCardSharingFork share={sharedFork} />
+        {/* fork-hook-end */}
         {thread.branch ? (
           <div className="flex min-w-0 items-center gap-2">
             <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
@@ -629,16 +648,20 @@ export function SortableThreadRow(
       : rowProps.thread.runtime !== null
         ? asLaunchingThread(liveThread)
         : liveThread;
+  const cardFork = useThreadWithCollaboratorRequestsFork(thread); // fork-hook: colleague-collab/sidebar-row-requests
+  const layoutFork = groupRowLayoutFork(rowProps, cardFork); // fork-hook: thread-ordering/group-compact-layout-row
+  if (cardFork !== thread || layoutFork !== rowProps.layout)
+    return (
+      <SidebarThreadRow
+        key={rowProps.variant}
+        {...rowProps}
+        layout={layoutFork}
+        thread={cardFork}
+        sortable={bag}
+      />
+    ); // fork-hook: colleague-collab/sidebar-row-requests-return
   // Keyed by variant so a card/slim switch remounts the row.
-  return (
-    <SidebarThreadRow
-      key={rowProps.variant}
-      {...rowProps}
-      layout={groupRowLayoutFork(rowProps, cardFork)} // fork-hook: thread-ordering/group-compact-layout
-      thread={cardFork}
-      sortable={bag}
-    />
-  ); // fork-hook: colleague-collab/sidebar-row-requests
+  return <SidebarThreadRow key={rowProps.variant} {...rowProps} thread={thread} sortable={bag} />;
 }
 export type SidebarSweepAction = "settle" | "unsettle" | "unsnooze";
 const dropVerbBadge: Record<SidebarDropVerb, ReactNode> = {
@@ -910,6 +933,7 @@ const NO_INTENT_PREFETCH = {
 } as const;
 
 export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowProps) {
+  const clusterFork = useCardClusterFork(props.thread.environmentId, props.thread.id); // fork-hook: colleague-collab/card-cluster
   const gt = useGT();
   const messages = useMessages();
   const {
@@ -1028,6 +1052,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     isWoke,
     isActive: props.isActive,
     isSelected,
+    ...(clusterFork.active && { isActive: true }), // fork-hook: colleague-collab/card-cluster
   });
   const runStatus = resolveThreadStatusPresentation(gt, {
     status,
@@ -1035,6 +1060,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     woke: isWoke,
     unread: isUnread,
   });
+  collaboratorRequestedLabelFork(gt, thread, runStatus); // fork-hook: colleague-collab/sidebar-requested-label
   const topStatus =
     status === "connecting" || status === "reconnecting" || status === "offline"
       ? {
@@ -1078,6 +1104,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       projectIconFallbacks={projectIconFallbacks}
       projectDisplayName={props.projectDisplayName}
       environmentLabel={props.environmentLabel}
+      {...hostFork.hoverFork(props.sharedByFork)} /* fork-hook: colleague-collab/host-machine */
       environmentMachine={props.environmentMachine}
       providerEntry={providerEntry}
       providerEntryByInstanceId={props.providerEntryByInstanceId}
@@ -1087,6 +1114,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       branchMismatch={branchMismatch}
       terminalStatus={terminalStatus}
       terminalProcessCount={terminalProcessCount}
+      sharedFork={
+        props.sharedByFork ?? props.sharingFork
+      } /* fork-hook: colleague-collab/shared-card-hover */
     />
   );
 
@@ -1493,6 +1523,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       )}
     />
   ) : null;
+  const hostPersonFork = hostFork.hostOfFork(props.sharedByFork); // fork-hook: colleague-collab/host-person-card
   const compactEnvironment =
     props.environmentLabel === null ? null : (
       <SharedTooltipTrigger
@@ -1632,6 +1663,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           </span>
         ) : null;
       case "environment":
+        if (hostPersonFork) return hostFork.hostCardFork(hostPersonFork, token, titleStretches); // fork-hook: colleague-collab/host-person-card-slot
         if (props.environmentLabel === null) return null;
         return token.form === "compact" ? (
           compactEnvironment
@@ -1672,6 +1704,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       case "issues":
         return issueBadge;
       case "agents":
+        if (clusterFork.shown) return clusterFork.render(providerIcon); // fork-hook: colleague-collab/card-cluster
         return (
           <span aria-hidden className="pointer-events-none inline-flex shrink-0 items-center gap-1">
             {providerIcon}
@@ -1698,6 +1731,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         return (
           <>
             {title}
+            {
+              groupCompactFork &&
+                clusterFork.shown &&
+                clusterFork.render(providerIcon) /* fork-hook: colleague-collab/card-cluster */
+            }
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
                 <T>Regenerating title</T>
@@ -1768,12 +1806,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           // The merged line keeps whenever any of the card's lines is kept. Outline rows always keep
           // it, so the provider icon stays under the title.
           keepLines: props.layout.keepLines.length > 0 || variant === "outline" ? ["bottom"] : [],
+          ...clusterFork.keepLines(props.layout, titleLine, true), // fork-hook: colleague-collab/card-cluster
           hasContent: (token) => nodeFor(token) !== null,
         }
       : {
           lines: props.layout,
           titleLine,
           keepLines: props.layout.keepLines,
+          ...clusterFork.keepLines(props.layout, titleLine, false), // fork-hook: colleague-collab/card-cluster
           hasContent: (token) => nodeFor(token) !== null,
         },
   );
@@ -1828,6 +1868,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   if (variant !== "card") {
     const outline = variant === "outline";
     const multiline = variant === "folder-multiline" || outline;
+    const inlineClusterFork = !multiline && clusterFork.shown && clusterFork.render(providerIcon); // fork-hook: colleague-collab/card-cluster
     const inFolder = variant === "folder" || multiline;
     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
     // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
@@ -1898,6 +1939,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     ? "sidebar-row-folder"
                     : "sidebar-row-slim"
               }
+              {...clusterFork.describedBy} /* fork-hook: colleague-collab/card-cluster */
               aria-busy={isRegeneratingTitle || undefined}
               className={cn(
                 rowSurfaceClassName,
@@ -1941,6 +1983,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {outline ? projectFavicon : null}
             {draftIndicator}
             {title}
+            {inlineClusterFork /* fork-hook: colleague-collab/card-cluster */}
             {outline ? (
               // The title keeps most of the line: a long machine name truncates first.
               <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
@@ -2123,6 +2166,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     ) : null}
                   </span>
                 )}
+                {leaveRowActionFork(thread, "slim") /* fork-hook: colleague-collab/row-leave */}
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
               </span>
             )}
@@ -2164,6 +2208,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             aria-label={accessibility.label}
             aria-current={accessibility.current}
             data-testid="sidebar-row-card"
+            {...clusterFork.describedBy} /* fork-hook: colleague-collab/card-cluster */
             aria-busy={isRegeneratingTitle || undefined}
             className={rowSurfaceClassName}
             onClick={handleClick}
@@ -2301,6 +2346,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     ) : null}
                   </span>
                 ) : null}
+                {leaveRowActionFork(thread, "card") /* fork-hook: colleague-collab/row-leave */}
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
               </span>
             )}
