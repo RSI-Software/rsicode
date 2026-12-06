@@ -73,6 +73,7 @@ const layerTest = (options: {
         restartContinuationPending: () => Effect.succeed(false),
         // Each stream keeps one event type; a type without a queue never fires.
         streamStoredEventsFrom: (input) => {
+          if (input?.throughSequence !== undefined) return Stream.empty;
           const eventType = input?.eventType;
           const queue =
             eventType === "run.updated" || eventType === "runtime-request.updated"
