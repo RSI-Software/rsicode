@@ -14,7 +14,7 @@ import {
   PullRequestUnavailableError,
 } from "./pullRequest.ts";
 
-import { EnvironmentId, NonNegativeInt, ThreadId } from "./baseSchemas.ts";
+import { EnvironmentId, ThreadId } from "./baseSchemas.ts";
 import { IssueOperationError, IssueRef, IssueSummary, IssueUnavailableError } from "./issue.ts";
 
 /** A chat chip's title and state; the server batches every chip's read into one tracker call. */
@@ -29,21 +29,6 @@ export const issueSummaryRpcFork = {
         IssueOperationError,
         EnvironmentAuthorizationError,
       ]),
-    }),
-  ] as const,
-};
-
-/** Activity readers observe edits without subscribing to turn-only revisions. */
-export const pullRequestActivityRpcFork = {
-  methodNames: {
-    pullRequestsSubscribeActivityRefreshesFork: "pullRequests.subscribeActivityRefreshesFork",
-  } as const,
-  rpcs: [
-    Rpc.make("pullRequests.subscribeActivityRefreshesFork", {
-      payload: Schema.Struct({}),
-      success: NonNegativeInt,
-      error: EnvironmentAuthorizationError,
-      stream: true,
     }),
   ] as const,
 };
@@ -366,7 +351,6 @@ export const collaboratorRpcFork = {
 /** Every fork WS RPC; the server serves them from a handler layer of their own. */
 export const wsRpcsFork = [
   ...pullRequestAttachmentRpcFork.rpcs,
-  ...pullRequestActivityRpcFork.rpcs,
   ...issueSummaryRpcFork.rpcs,
   ...threadGroupsRpcFork.rpcs,
   ...collaboratorRpcFork.rpcs,
