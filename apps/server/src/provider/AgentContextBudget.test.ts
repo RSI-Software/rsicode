@@ -101,6 +101,7 @@ import * as TaskFolders from "../workspace/TaskFolders.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
+import { pullRequestAttachmentStoreTestLayer } from "../../testkit/PullRequestAttachments.fork.ts"; // fork-hook: upstream-fixes/pr-attachment-budget
 import { buildCodexAdditionalContext } from "./CodexDeveloperInstructions.ts";
 import * as DocumentText from "./DocumentText.ts";
 import * as ModelManifest from "./ModelManifest.ts";
@@ -257,6 +258,7 @@ const layerSourceControlDrivers = Layer.mergeAll(
 const layerSourceControl = Layer.mergeAll(
   SourceControlProviderRegistry.layer,
   PullRequestProviderRegistry.layer,
+  pullRequestAttachmentStoreTestLayer(), // fork-hook: upstream-fixes/pr-attachment-budget
   IssueTrackerRegistry.layer,
   ProjectEnrichmentService.layer,
 ).pipe(Layer.provideMerge(layerSourceControlDrivers));
