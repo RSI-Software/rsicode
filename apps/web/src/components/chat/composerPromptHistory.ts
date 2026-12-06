@@ -13,6 +13,10 @@ import { restoreTrailingTokenSpace } from "@t3tools/shared/composerInlineTokens"
 import { Schema } from "effect";
 import { collectComposerPromptInlineTokens } from "../../composer-editor-mentions";
 import { PLAN_IMPLEMENTATION_PROMPT_PREFIX } from "../../proposedPlan";
+import {
+  type PersonMentionRecordFork,
+  isPersonMentionRecordFork,
+} from "@t3tools/shared/personMentions.fork"; // fork-hook: colleague-collab/person-mentions
 
 const CLAUDE_ULTRATHINK_PREFIX = "Ultrathink:\n";
 const REVIEW_COMMENT_BLOCK_PATTERN = /<review_comment\b[^>]*>[\s\S]*?<\/review_comment>/g;
@@ -31,6 +35,7 @@ type ComposerPromptHistoryMessage = Parameters<typeof resolveUserMessagePresenta
 export interface ComposerPromptHistoryMentions {
   readonly threadContexts: ReadonlyArray<ThreadContextRecord>;
   readonly environmentContexts: ReadonlyArray<EnvironmentContextRecord>;
+  readonly personMentionsFork?: ReadonlyArray<PersonMentionRecordFork>; // fork-hook: colleague-collab/person-mentions
 }
 
 const NO_MENTIONS: ComposerPromptHistoryMentions = { threadContexts: [], environmentContexts: [] };
@@ -163,12 +168,14 @@ export function recallComposerMessage(
   const records = message.context?.records ?? [];
   const threadRecords = records.filter(isThreadContextRecord);
   const environmentRecords = records.filter(isEnvironmentContextRecord);
+  const personRecordsFork = records.filter(isPersonMentionRecordFork); // fork-hook: colleague-collab/person-mentions
   const prompt = restoreTrailingTokenSpace(
     replaceComposerContextReferences(
       recallableComposerPrompt(
         message.text,
         new Set([
           ...[...threadRecords, ...environmentRecords].map((record) => record.contextId),
+          ...personRecordsFork.map((record) => record.contextId), // fork-hook: colleague-collab/person-mentions
           ...attachmentChips.keys(),
         ]),
       ),
@@ -185,6 +192,13 @@ export function recallComposerMessage(
     mentions: {
       threadContexts: threadRecords.filter((record) => referenced.has(record.contextId)),
       environmentContexts: environmentRecords.filter((record) => referenced.has(record.contextId)),
+      ...(personRecordsFork.length
+        ? {
+            personMentionsFork: personRecordsFork.filter((record) =>
+              referenced.has(record.contextId),
+            ),
+          }
+        : {}), // fork-hook: colleague-collab/person-mentions
     },
   };
 }
