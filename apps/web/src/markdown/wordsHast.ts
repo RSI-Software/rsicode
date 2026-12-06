@@ -34,6 +34,7 @@ import { rehypeChipPunctuation } from "../components/chat/markdownChipPunctuatio
 import { createHeadingIds, rehypeHeadingIds } from "../components/chat/markdownFragments";
 import { rehypeTextDirection } from "../components/chat/markdownTextDirection";
 import { setBareLinkMeasure } from "@t3tools/shared/markdownClipboard";
+import { FILE_PREVIEW_WORDS_OPTIONS_FORK } from "../components/files/filePreviewMarkdown.fork"; // fork-hook: markdown-editing/file-preview-syntax
 import {
   bareThreadLinkMatches,
   bareThreadLinkUnderscores,
@@ -2115,6 +2116,7 @@ export function wordsBlocks(markdown: string, math: boolean): WordsBlocks {
     escapeHtml: false,
     insights: false,
     extensions: {},
+    ...FILE_PREVIEW_WORDS_OPTIONS_FORK, // fork-hook: markdown-editing/file-preview-syntax
   };
   const source = markdownHtml(markdown, wordsOptions(options));
   const renders = new Map<
