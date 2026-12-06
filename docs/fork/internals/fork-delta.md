@@ -538,17 +538,6 @@ The domain retires when it is empty.
 | `apps/server/src/cli/update.ts`       | `repointLauncher` and its ownership rule are reused, not copied                                                        |
 | `**`                                  | Other shared paths                                                                                                     |
 
-## zmux-estate
-
-**Retired.** Managed zmux terminals and checkout moves are gone; upstream recreates a missing worktree on turn start and moves a thread through the branch selector.
-Its commits and their removal **fold out at the next sync**; then delete this section and the trailer value.
-
-### Rebase scan
-
-| Path | Why it matters                                  |
-| ---- | ----------------------------------------------- |
-| `**` | Retired; keep upstream's side of every conflict |
-
 ## worktrunk-hooks
 
 ### Need
