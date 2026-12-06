@@ -652,21 +652,13 @@ const make = Effect.gen(function* () {
               return yield* new ColleagueNotInvitedErrorFork();
             }
           }
-          // Replaced rows are this person's: the same subject, or a duplicate a join merges.
-          const lastSeenAt = replaced.reduce<string | null>(
-            (latest, row) =>
-              row.last_seen_at !== null && (latest === null || row.last_seen_at > latest)
-                ? row.last_seen_at
-                : latest,
-            null,
-          );
           yield* sql`
             INSERT INTO fork_colleagues
               (subject, person_id, name, environment_id, url, secret_name, saved_at,
                 grant_session_id, github_login, their_subject, last_seen_at)
             VALUES (${subject}, ${grant.person ?? null}, ${name}, ${grant.environmentId}, ${url},
               ${secretName}, ${savedAt}, ${grantSessionId}, ${githubLogin}, ${grant.subject},
-              ${lastSeenAt})
+              ${replaced[0]?.last_seen_at ?? null})
           `;
           yield* alongside;
           const merged: Array<string> = [];
@@ -1433,13 +1425,18 @@ const make = Effect.gen(function* () {
   );
   const stampLastSeen = Effect.fn("ColleaguesFork.stampLastSeen")(function* (subject: string) {
     const lastSeenAt = DateTime.formatIso(yield* DateTime.now);
-    const stamped = yield* sql`
+    const stamped = yield* sql<Pick<ColleagueRow, "environment_id">>`
       UPDATE fork_colleagues SET last_seen_at = ${lastSeenAt} WHERE subject = ${subject}
-      RETURNING subject
+      RETURNING environment_id
     `.pipe(storage({ subject }));
     if (stamped.length === 0) return;
-    // A time alone changes no team access, so only the rows publish.
-    yield* SubscriptionRef.set(ref, yield* readRows.pipe(storage({ subject })));
+    // Patches only the time, so a membership change a failed reload left unpublished stays visible.
+    const machines = new Set(stamped.map((row) => row.environment_id));
+    yield* SubscriptionRef.update(ref, (rows) =>
+      rows.map((row) =>
+        machines.has(row.environment_id) ? { ...row, last_seen_at: lastSeenAt } : row,
+      ),
+    );
   }, exclusive);
   // Other upserts also carry `connected: false`; only a connected session closing is a last seen.
   const connectedSessions = new Set<string>();

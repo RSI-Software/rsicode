@@ -149,8 +149,8 @@ interface Server {
   readonly listGate: { current: Effect.Effect<void, EnvironmentAuth.ServerAuthSessionsListError> };
   /** Revokes a session as Settings → Connections does, announcing it. */
   readonly revoke: (sessionId: string) => Effect.Effect<void>;
-  /** Announces this subject's app session, as its websocket opening or last one closing does. */
-  readonly appSession: (subject: string, connected: boolean) => Effect.Effect<void>;
+  /** Announces an app of this subject connecting, as its websocket opening does. */
+  readonly appConnects: (subject: string) => Effect.Effect<void>;
   /** Saves a display name in Settings → Sharing & access. */
   readonly goBy: (name: string) => Effect.Effect<void>;
   /** Links a GitHub login in Settings → Sharing & access; an empty one unlinks it. */
@@ -535,10 +535,10 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     revokeGate: Effect.void,
     listGate,
     revoke: (sessionId) => dropSession(sessionId),
-    appSession: (subject, connected) =>
+    appConnects: (subject) =>
       Queue.offer(sessionChanges, {
         type: "clientUpserted",
-        clientSession: { sessionId: `${subject}-app`, subject, connected } as never,
+        clientSession: { subject, connected: true } as never,
       }),
     goBy: (name) => Ref.set(displayName, name).pipe(Effect.andThen(publishSettings)),
     linkGitHub: (login) => Ref.set(githubLogin, login).pipe(Effect.andThen(publishSettings)),
@@ -985,7 +985,7 @@ it.effect("a name and GitHub login reach each side, even one missed offline", ()
 
       yield* missedBySam(host.goBy("Jo Lee"));
       network.set(sam.origin, sam);
-      yield* host.appSession("colleague:sam", true);
+      yield* host.appConnects("colleague:sam");
       yield* Queue.take(sam.heardNames);
       assert.strictEqual((yield* sam.colleagues.list)[0]?.name, "Jo Lee");
 
@@ -1462,17 +1462,8 @@ it.effect("accepting again replaces each side's grant instead of adding one", ()
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam, invite } = yield* acceptedInvite;
-      // A session written while not connected, as issuing one does, is no visit.
-      yield* host.appSession("colleague:sam", false);
-      yield* host.appSession("colleague:sam", true);
-      yield* Queue.take(sam.heardNames);
-      yield* host.appSession("colleague:sam", false);
-      const lastSeenAt = yield* host.colleagues.changes.pipe(
-        Stream.map((list) => list[0]?.lastSeenAt),
-        Stream.filter((at) => at !== undefined),
-        Stream.runHead,
-        Effect.map(Option.getOrThrow),
-      );
+      const lastSeenAt = "2026-01-02T03:04:05.000Z";
+      yield* host.sql`UPDATE fork_colleagues SET last_seen_at = ${lastSeenAt}`;
       const samGrant = yield* sam.colleagues.invite({
         environmentId: host.environmentId,
         name: "Jo",
