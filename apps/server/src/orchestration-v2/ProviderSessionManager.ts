@@ -93,7 +93,11 @@ import {
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
-import { detachedTurnEventsFork } from "./providerSessionDetach.fork.ts"; // fork-hook: upstream-fixes/session-detach-import
+import {
+  detachedEntryGoneFork,
+  detachReleasesLastThreadFork,
+  makeProviderSessionDetachFork,
+} from "./providerSessionDetach.fork.ts"; // fork-hook: upstream-fixes/session-detach-import
 import {
   attachThreadProjects,
   providerSessionProjectId,
@@ -378,6 +382,7 @@ interface LiveSessionEntry {
   /** Keyed by native thread: a fresh session leaves the replaced one to unload on its own timer. */
   readonly idleThreadUnloads: ReadonlyMap<ProviderThreadId, IdleThreadUnload>;
 }
+export type { LiveSessionEntry }; // fork-hook: upstream-fixes/session-detach-entry-type
 
 interface IdleThreadUnload {
   readonly threadId: ThreadId;
@@ -1786,6 +1791,7 @@ export const layerWithOptions = (
                       ),
                     { discard: true },
                   ).pipe(logReleaseFailure(input.providerSessionId));
+                  yield* detachFork.publishDeliberateReleaseTurns(input, entry); // fork-hook: upstream-fixes/deliberate-session-release
                   if (input.gracefulSubscribers === true) {
                     yield* endSubscribers(entry, afterDrain);
                   } else if (input.reason === "server_shutdown") {
@@ -2517,6 +2523,20 @@ export const layerWithOptions = (
           );
         }
       });
+      const detachFork = makeProviderSessionDetachFork({
+        sessions,
+        sessionKey,
+        sessionOpen,
+        threadAttachment,
+        threadAttachmentKey,
+        releaseRecordRetries,
+        projectionStore,
+        publishTurnEvent: publishToSubscribers,
+        writeReleasedToolCallEvents,
+        writeReleasedRuntimeRequestEvents,
+        logReleaseFailure,
+        unloadUnattachedProviderThreads,
+      }); // fork-hook: upstream-fixes/session-detach-fork
 
       const unloadIdleThread = Effect.fn("ProviderSessionManager.unloadIdleThread")(
         function* (input: {
@@ -3513,6 +3533,7 @@ export const layerWithOptions = (
                           !current.attachedThreadIds.has(threadId))
                       )
                         return;
+                      if (!current.attachedThreadIds.has(threadId)) return; // fork-hook: upstream-fixes/detached-request-gate
                       yield* providerEventIngestor
                         .ingestNormalized({
                           providerSessionId: entry.runtime.providerSessionId,
@@ -4014,48 +4035,64 @@ export const layerWithOptions = (
           function* (input) {
             const key = sessionKey(input.providerSessionId);
             const currentEntry = (yield* Ref.get(sessions)).get(key);
+            if (detachedEntryGoneFork(currentEntry)) {
+              if (input.revokeMcpCredential === true) yield* clearMcpSession(input.threadId);
+              return;
+            } // fork-hook: upstream-fixes/detach-entry-gone
+            if (detachReleasesLastThreadFork(currentEntry, input.threadId)) {
+              yield* releaseEntry({
+                providerSessionId: input.providerSessionId,
+                reason: "manual_shutdown",
+                ...(input.detail === undefined ? {} : { detail: input.detail }),
+                detachedThreadId: input.threadId,
+              });
+              return;
+            } // fork-hook: upstream-fixes/detach-last-thread-release
             let detachedProviderThreads: ReadonlyArray<OrchestrationV2ProviderThread> = [];
+            let deferNativeTeardown = false;
             if (currentEntry?.supportsMultipleProviderThreads === true) {
-              const projection = yield* Effect.option(
-                projectionStore.getThreadRecords(input.threadId, [
-                  "providerThreads",
-                  "providerTurns",
-                ]),
-              );
-              if (Option.isSome(projection)) {
-                const providerThreads = new Map(
-                  projection.value.providerThreads
-                    .filter((thread) => thread.providerSessionId === input.providerSessionId)
-                    .map((thread) => [thread.id, thread] as const),
+              yield* Effect.gen(function* () {
+                const projection = yield* projectionStore
+                  .getThreadRecords(input.threadId, ["providerThreads", "providerTurns"])
+                  .pipe(
+                    // A thread row that never existed has nothing to tear
+                    // down. Any other typed read failure propagates and
+                    // defers the teardown to the retry below.
+                    Effect.catchTags({
+                      ProjectionStoreThreadNotFoundError: () =>
+                        Effect.succeed({ providerThreads: [], providerTurns: [] }),
+                    }),
+                  );
+                const providerThreads = detachFork.ownedProviderThreadsBySession(
+                  projection,
+                  input.providerSessionId,
                 );
                 detachedProviderThreads = [...providerThreads.values()];
-                const activeTurns = projection.value.providerTurns.filter(
-                  (turn) => turn.status === "running" && providerThreads.has(turn.providerThreadId),
+                yield* detachFork.interruptDetachedTurns(
+                  currentEntry.exposedRuntime,
+                  input.providerSessionId,
+                  input.threadId,
+                  providerThreads,
+                  projection.providerTurns,
                 );
-                yield* Effect.forEach(
-                  activeTurns,
-                  (turn) =>
-                    currentEntry.exposedRuntime
-                      .interruptTurn({
-                        providerThread: providerThreads.get(turn.providerThreadId)!,
-                        providerTurnId: turn.id,
-                      })
-                      .pipe(
-                        Effect.catchCause((cause) =>
-                          Effect.logWarning(
-                            "orchestration-v2.driver-session.detach-interrupt-failed",
-                            {
-                              providerSessionId: input.providerSessionId,
-                              threadId: input.threadId,
-                              providerTurnId: turn.id,
-                              cause,
-                            },
-                          ),
-                        ),
+              }).pipe(
+                Effect.catchCause((cause) =>
+                  Effect.sync(() => {
+                    deferNativeTeardown = true;
+                  }).pipe(
+                    Effect.andThen(
+                      Effect.logWarning(
+                        "orchestration-v2.driver-session.detach-teardown-deferred",
+                        {
+                          providerSessionId: input.providerSessionId,
+                          threadId: input.threadId,
+                          cause,
+                        },
                       ),
-                  { concurrency: 1, discard: true },
-                );
-              }
+                    ),
+                  ),
+                ),
+              );
             }
             const handoff = input.handoffProviderThread;
             // Keep the source attached until it confirms release so a retry can still find it.
@@ -4086,9 +4123,12 @@ export const layerWithOptions = (
                 ? mcpGateway.value.revokeCredential(credential)
                 : Effect.void;
             };
-            const detachResult = yield* Ref.modify(sessions, (current) => {
+            const detach = Ref.modify(sessions, (current) => {
               const entry = current.get(key);
-              if (entry === undefined || !entry.attachedThreadIds.has(input.threadId)) {
+              if (
+                entry?.runtime !== currentEntry.runtime ||
+                !entry.attachedThreadIds.has(input.threadId)
+              ) {
                 return [
                   Option.none<{
                     readonly entry: LiveSessionEntry;
@@ -4151,6 +4191,9 @@ export const layerWithOptions = (
                 updated,
               ] as const;
             }).pipe(Effect.tap(revokeDetached), Effect.uninterruptible);
+            const [detachedAt, detachResult] = yield* Effect.zip(DateTime.now, detach).pipe(
+              currentEntry.requestEventPermit.withPermits(1),
+            );
             if (Option.isSome(detachResult)) {
               yield* Effect.forEach(detachResult.value.idleUnloadFibers, cancelIdleFiber, {
                 discard: true,
@@ -4164,6 +4207,13 @@ export const layerWithOptions = (
               return;
             }
             const detached = detachResult.value.entry;
+            yield* detachFork.cleanupDetachedThread({
+              providerSessionId: input.providerSessionId,
+              threadId: input.threadId,
+              detached,
+              detachedProviderThreads,
+              detachedAt,
+            }); // fork-hook: upstream-fixes/detached-thread-request-cleanup
             if (
               detached.attachedThreadIds.size === 0 &&
               !detached.supportsMultipleProviderThreads
@@ -4188,6 +4238,12 @@ export const layerWithOptions = (
                 keepWithPendingWork: handoff !== undefined,
               });
             }
+            yield* detachFork.retryDeferredThreadTeardown(deferNativeTeardown, {
+              providerSessionId: input.providerSessionId,
+              threadId: input.threadId,
+              detached,
+              handoffId: handoff?.id,
+            }); // fork-hook: upstream-fixes/detach-teardown-retry
             yield* scheduleIdleRelease(input.providerSessionId);
           },
           (effect, input) =>
