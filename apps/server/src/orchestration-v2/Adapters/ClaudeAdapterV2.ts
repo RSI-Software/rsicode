@@ -201,6 +201,11 @@ import {
   compileClaudeModelSelection,
   type CompiledClaudeModelSelection,
 } from "../../claudeModelOptions.ts";
+import {
+  applyClaudeAgentLaunchArg,
+  applyClaudeAgentQueryIdentity,
+  canApplyClaudeAgentSelectionLiveFork,
+} from "../../provider/ClaudeAgentOptions.fork.ts"; // fork-hook: custom-agents/claude-agent-selection-import
 import * as ServerConfig from "../../config.ts";
 import { NativeTelemetryClient } from "../../resourceTelemetry/NativeTelemetryClient.ts";
 import * as PortScanner from "../../preview/PortScanner.ts";
@@ -2521,6 +2526,7 @@ function canApplyClaudeSelectionLive(
   live: CompiledClaudeModelSelection,
   next: CompiledClaudeModelSelection,
 ): boolean {
+  if (!canApplyClaudeAgentSelectionLiveFork(live, next)) return false; // fork-hook: custom-agents/claude-agent-live-selection
   return (
     live.settings.alwaysThinkingEnabled === next.settings.alwaysThinkingEnabled &&
     (next.effort !== undefined || live.effort === undefined) &&
@@ -14776,6 +14782,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             launchArgSettings,
           );
           let compiledSelection = compileClaudeModelSelection(turnInput.modelSelection, catalog);
+          applyClaudeAgentQueryIdentity(compiledSelection, turnInput.modelSelection); // fork-hook: custom-agents/claude-agent-query-identity
           yield* awaitSelectionApply;
           // Once an update replaces the running CLI, a model other than the one
           // it started with moves to the new CLI unless background work is active.
@@ -14855,6 +14862,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               launchArgSettings,
             );
             compiledSelection = compileClaudeModelSelection(turnInput.modelSelection, catalog);
+            applyClaudeAgentQueryIdentity(compiledSelection, turnInput.modelSelection); // fork-hook: custom-agents/claude-agent-query-identity
           }
 
           // Read before closing the live process so a bad path leaves it running.
@@ -15990,6 +15998,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                     turnInput.modelSelection,
                     yield* routedCatalogFor(existing),
                   );
+            if (steerSelection !== undefined && turnInput.modelSelection !== undefined)
+              applyClaudeAgentQueryIdentity(steerSelection, turnInput.modelSelection); // fork-hook: custom-agents/claude-agent-query-identity
             const liveSteerSelection =
               steerSelection !== undefined &&
               existing.selection.queryIdentity !== steerSelection.queryIdentity &&
@@ -16475,6 +16485,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               modelSelection,
               yield* routedCatalogFor(live),
             );
+            applyClaudeAgentQueryIdentity(selection, modelSelection); // fork-hook: custom-agents/claude-agent-query-identity
             if (
               live.selection.queryIdentity === selection.queryIdentity ||
               !canApplyClaudeSelectionLive(live.selection, selection)
