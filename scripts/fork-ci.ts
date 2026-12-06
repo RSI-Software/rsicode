@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @effect-diagnostics nodeBuiltinImport:off - This pre-pull-request battery runs before an Effect runtime exists.
 
-// The local pre-pull-request battery, each check as the hyprws pull-request workflows run it so
+// The local pre-pull-request battery, each check as the rsi pull-request workflows run it so
 // local green is never greener than CI; HELP lists the steps. Builds, browser tests, and the
 // non-fork product tests run apart.
 
@@ -19,7 +19,7 @@ import { SystemGit } from "./lib/fork-git-reader.ts";
 const HELP = `Usage: vp run fork:ci [--body <file>] [--only <step>[,<step>...]] [--sync-candidate]
 
 Runs what the fork's pull-request CI jobs run, in CI's own shape. Before the
-first ledger step it fetches upstream main and origin hyprws, as the Fork
+first ledger step it fetches upstream main and origin rsi, as the Fork
 ledger step does, so a stale local ref never turns a step red or green; a
 failed fetch reds the ledger steps and names the fix.
 
@@ -34,13 +34,13 @@ failed fetch reds the ledger steps and names the fix.
                 by a replay from the upstream base in a throwaway worktree
                 (scripts/fork-fixup-fold.ts)
   merge-tree    bash scripts/fork-merge-tree.sh <head>: no path conflicts
-                against the fetched upstream/main that origin/hyprws merges
+                against the fetched upstream/main that origin/rsi merges
                 cleanly
   scan          vp run fork:scan with the ledger flags (--no-typecheck
                 included): the additive gate (scripts/lib/fork-additive-gate.ts),
                 the hook guard (scripts/lib/fork-hook-guard.ts), and the
                 authoring findings (scripts/fork-scan-authoring.ts)
-  budget        bash scripts/fork-context-budget.sh origin/hyprws <head>, the
+  budget        bash scripts/fork-context-budget.sh origin/rsi <head>, the
                 Agent context budget job on the merge CI judges; growth stays
                 red here, and only the agent-context-increase label accepts it
                 in CI; skipped with --sync-candidate, which fork:sync passes:
@@ -106,7 +106,7 @@ const STEPS: ReadonlyArray<StepDefinition> = [
   {
     // The sync folds each fixup! into the commit it names during its rebase, so
     // a fixup that only applies at the branch tip would land green here and
-    // then block the next sync (RSI-Software/t3code-hyprws#1554); the replay
+    // then block the next sync (RSI-Software/t3code-rsi#1554); the replay
     // proves the folds from the same upstream base the sync rebase starts from.
     name: "fixup-fold",
     commands: ({ flags }) => [
@@ -128,7 +128,7 @@ const STEPS: ReadonlyArray<StepDefinition> = [
     commands: ({ flags, syncCandidate }) =>
       syncCandidate
         ? null
-        : [["bash", ["scripts/fork-context-budget.sh", "origin/hyprws", flags().head]]],
+        : [["bash", ["scripts/fork-context-budget.sh", "origin/rsi", flags().head]]],
   },
   {
     name: "body",
@@ -178,7 +178,7 @@ const STEPS: ReadonlyArray<StepDefinition> = [
 // The Fork ledger step's fetch: a stale upstream/main lists upstream commits as fork commits.
 const FETCHES: ReadonlyArray<Command> = [
   ["git", ["fetch", "--no-tags", "upstream", "main"]],
-  ["git", ["fetch", "--no-tags", "origin", "hyprws"]],
+  ["git", ["fetch", "--no-tags", "origin", "rsi"]],
 ];
 
 const STEP_NAMES: ReadonlyArray<string> = STEPS.map((step) => step.name);
