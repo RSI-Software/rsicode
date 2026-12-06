@@ -1,4 +1,4 @@
-import { Menu as MenuPrimitive } from "@base-ui/react/menu";
+import { MenuFilterPrimitivesFork as MenuPrimitive } from "~/components/ui/menu"; // fork-hook: fork-meta/issue-menu-filter-import
 import type { IssueCandidatesTarget } from "@t3tools/client-runtime/state/issues";
 import type {
   EnvironmentId,
