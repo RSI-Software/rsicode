@@ -2,6 +2,7 @@
 // Fails when a committed GT catalog drifts from the source: `gt generate --check` would write a
 // different en.json, or a locale catalog's keys differ from en.json. Needs no GT credentials or network.
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import { checkForkWebCatalogs } from "./fork-i18n.ts"; // fork-hook: fork-meta/i18n-catalogs-import
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -20,10 +21,12 @@ export const checkCatalogs = Effect.fn("i18nCheck")(function* (apps: ReadonlyArr
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const root = yield* path.fromFileUrl(new URL("..", import.meta.url));
+  if (apps.includes("apps/web")) checkForkWebCatalogs(root); // fork-hook: fork-meta/i18n-catalogs-check
   let failed = false;
   let drifted = false;
 
   const check = Effect.fnUntraced(function* (app: string) {
+    if (app === "apps/web") return; // fork-hook: fork-meta/i18n-catalogs
     const cwd = path.join(root, app);
     if (!(yield* fs.exists(path.join(cwd, "node_modules/gt/bin/main.js")))) {
       failed = true;
