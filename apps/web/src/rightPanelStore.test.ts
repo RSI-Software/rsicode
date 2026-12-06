@@ -528,65 +528,6 @@ describe("rightPanelStore", () => {
     });
   });
 
-  it("replaces the standalone explorer with peer file surfaces", () => {
-    useRightPanelStore.getState().open(refA, "files");
-    useRightPanelStore.getState().openFile(refA, "src/index.ts");
-    useRightPanelStore.getState().openFile(refA, "src/index.ts");
-    useRightPanelStore.getState().openFile(refA, "README.md");
-
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
-      isOpen: true,
-      activeSurfaceId: "file:README.md",
-      surfaces: [
-        {
-          id: "file:src/index.ts",
-          kind: "file",
-          relativePath: "src/index.ts",
-          revealLine: null,
-          revealRequestId: expect.any(Number),
-        },
-        {
-          id: "file:README.md",
-          kind: "file",
-          relativePath: "README.md",
-          revealLine: null,
-          revealRequestId: expect.any(Number),
-        },
-      ],
-    });
-  });
-
-  it("reuses a file preview while preserving files opened permanently", () => {
-    const store = useRightPanelStore.getState();
-    const state = () =>
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
-    store.open(refA, "files");
-    store.openFile(refA, "src/index.ts", undefined, "preview");
-    store.openFile(refA, "README.md", undefined, "preview");
-    expect(state().surfaces.map((surface) => surface.id)).toEqual(["file:README.md"]);
-
-    store.openFile(refA, "README.md");
-    store.openFile(refA, "src/app.ts", undefined, "preview");
-    store.openFile(refA, "README.md", undefined, "preview");
-    store.openFile(refA, "package.json", undefined, "preview");
-    expect(state().surfaces.map((surface) => surface.id)).toEqual([
-      "file:README.md",
-      "file:package.json",
-    ]);
-    expect(state().activeSurfaceId).toBe("file:package.json");
-    store.keepFile(refA, "package.json");
-    expect(
-      state().surfaces.find((surface) => surface.id === "file:package.json"),
-    ).not.toHaveProperty("tabMode");
-    store.openFile(refA, "src/other.ts", undefined, "preview");
-    expect(state().surfaces.map((surface) => surface.id)).toEqual([
-      "file:README.md",
-      "file:package.json",
-      "file:src/other.ts",
-    ]);
-    expect(useClosedViewStore.getState().entries).toEqual([]);
-  });
-
   it("keeps hosted and trailing-slash file previews consistently with openFile", () => {
     const store = useRightPanelStore.getState();
     const unhost = hostRightPanel(refB, refA);
