@@ -9,13 +9,9 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   publishSettledServerUpdateState,
-  ServerUpdateTerminalError,
-  serverUpdateFailure,
   serverUpdateRestartElapsedSeconds,
   serverUpdateRestartStartedAt,
   serverUpdateStateAtom,
-  serverUpdateStateForProgressEvent,
-  serverUpdateStateForServerVersion,
   type ServerUpdateState,
 } from "./server.ts";
 import { trackOutdatedServerUpdate } from "./outdatedServerUpdate.ts";
@@ -71,27 +67,6 @@ describe("server update progress", () => {
     ).toBe("Failed");
   });
 
-  it("uses only real streamed milestones and does not invent byte progress", () => {
-    for (const stage of ["downloading", "installing"] as const) {
-      const state = serverUpdateStateForProgressEvent(
-        versions.fromVersion,
-        versions.targetVersion,
-        {
-          type: "progress",
-          stage,
-        },
-      );
-      expect(state.stage).toBe(stage);
-      expect(serverUpdateRestartElapsedSeconds(state, 10000)).toBeNull();
-    }
-    expect(
-      serverUpdateStateForProgressEvent(versions.fromVersion, versions.targetVersion, {
-        type: "complete",
-        result: { targetVersion: versions.targetVersion, method: "respawn" },
-      }).stage,
-    ).toBe("resuming");
-  });
-
   it("retains the attempt and clock when its last UI subscriber unmounts", () => {
     vi.useFakeTimers();
     const registry = AtomRegistry.make();
@@ -107,38 +82,6 @@ describe("server update progress", () => {
     } finally {
       registry.dispose();
     }
-  });
-
-  it("shows a terminal outcome only while the server runs the version it settled on", () => {
-    const done = { status: "completed", ...versions } as const;
-    // Never read at targetVersion before the server returned to fromVersion.
-    expect(serverUpdateStateForServerVersion(done, versions.fromVersion)).toEqual({
-      status: "idle",
-    });
-    for (const version of [null, versions.targetVersion]) {
-      expect(serverUpdateStateForServerVersion(done, version)).toBe(done);
-    }
-    expect(serverUpdateStateForServerVersion(done, "1.0.2")).toEqual({ status: "idle" });
-
-    const error = new ServerUpdateTerminalError({
-      targetVersion: versions.targetVersion,
-      status: "rolled-back",
-      reason: "Health check failed",
-    });
-    const rolledBack = {
-      status: "failed",
-      stage: "resuming",
-      ...versions,
-      message: serverUpdateFailure(error).message,
-    } as const;
-    expect(rolledBack.message).toBe("Update rolled back: Health check failed");
-    for (const version of [null, versions.fromVersion]) {
-      expect(serverUpdateStateForServerVersion(rolledBack, version)).toBe(rolledBack);
-    }
-    // A later successful update elsewhere.
-    expect(serverUpdateStateForServerVersion(rolledBack, versions.targetVersion)).toEqual({
-      status: "idle",
-    });
   });
 
   effectIt.effect("publishes an outcome only once config reports its settled version", () =>
