@@ -46,7 +46,10 @@ import {
   prunePinnedRuntimes,
 } from "./pinnedRuntime.ts";
 import { bootServiceProgramOf, bootServiceUnitPath } from "./bootService.ts";
+import { databaseBackupBytesFork } from "./databaseBackupBytes.fork.ts"; // fork-hook: upstream-fixes/migration-backup-label
+import { repointLaunchersFork } from "./launcherRepoint.fork.ts"; // fork-hook: upstream-fixes/launcher-repoint-import
 import { runStagedServicePreflight } from "./servicePreflight.ts";
+import type { ServicePreflightResult } from "./servicePreflight.ts"; // fork-hook: upstream-fixes/migration-backup-label
 import * as ServiceLauncherClient from "./serviceLauncherClient.ts";
 import {
   compareExactServiceVersions,
@@ -230,6 +233,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
     }
 
     return yield* Effect.gen(function* () {
+      let preflightFork: ServicePreflightResult | undefined; // fork-hook: upstream-fixes/migration-backup-label
       yield* reportProgress("downloading");
       const paths = yield* ensurePinnedRuntimeInstalled({
         baseDir: serverConfig.baseDir,
@@ -249,6 +253,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
             targetVersion,
             databasePath: serverConfig.dbPath,
             launcherProtocol,
+            onPreflightFork: (preflight) => (preflightFork = preflight), // fork-hook: upstream-fixes/migration-backup-label
           }),
       }).pipe(
         Effect.mapError((error) => {
@@ -277,6 +282,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
       if (stageOnly) {
         return { targetVersion, method: "boot-service" as const };
       }
+      const backupFork = yield* databaseBackupBytesFork(fs, serverConfig.dbPath, preflightFork); // fork-hook: upstream-fixes/migration-backup-label
       yield* reportProgress("installing");
       const updateId = yield* Effect.uninterruptible(
         launcher.requestUpdate({ targetVersion, dbPath: serverConfig.dbPath }).pipe(
@@ -296,6 +302,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
             ).pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.ignore({ log: true })),
           ),
           Effect.tap(() => onHandoffAccepted()),
+          Effect.tap(() => repointLaunchersFork(fs, path, serverConfig.baseDir, targetVersion)), // fork-hook: upstream-fixes/launcher-repoint
         ),
       );
 
@@ -304,7 +311,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
         targetVersion,
         runtimePath: paths.entryPath,
       });
-      return { targetVersion, method: "boot-service" as const, updateId };
+      return { targetVersion, method: "boot-service" as const, updateId, ...backupFork }; // fork-hook: upstream-fixes/migration-backup-label
     }).pipe(Effect.onError(() => (stageOnly ? Effect.void : Ref.set(installing, false))));
   });
 

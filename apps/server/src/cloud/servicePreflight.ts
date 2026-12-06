@@ -30,6 +30,8 @@ import {
   type ServiceUpdateRecord,
   type SupportedLauncherProtocol,
 } from "./serviceProtocol.ts";
+import { serviceMigrationPreflightFork } from "./serviceMigrationPreflight.fork.ts"; // fork-hook: upstream-fixes/migration-preflight
+import { forkLauncherProtocolReason } from "./servicePreflight.fork.ts"; // fork-hook: distribution/preflight-install-command-import
 
 // A staged runtime's cold start can take over a minute on a loaded, swapping host.
 const PREFLIGHT_TIMEOUT = Duration.minutes(3);
@@ -44,6 +46,7 @@ export type ServicePreflightResult =
       readonly version: string;
       /** The launcher protocol the server named; it accepts no other in reply. */
       readonly launcherProtocol: SupportedLauncherProtocol;
+      readonly pendingMigrationsFork?: boolean; // fork-hook: upstream-fixes/migration-preflight
     }
   | {
       readonly status: "blocked";
@@ -92,6 +95,7 @@ export function runServicePreflight(input: {
         `Check that \`t3 --version\` prints ${version} and that \`which -a t3\` lists no older t3 (such as an npm or nvm install) first, then run \`~/.local/bin/t3 service install\` (the installer's default path).`,
         "Updating the desktop app does not update this CLI, and `t3 service update` only repairs the service with whichever CLI runs it.",
       ].join(" "),
+      ...forkLauncherProtocolReason(input.launcherProtocol, SERVICE_LAUNCHER_PROTOCOL, version), // fork-hook: distribution/preflight-install-command
     };
   }
 
@@ -107,9 +111,15 @@ export function runServicePreflight(input: {
   const { reason, latest = 0 } = checkMigrationHistory(recorded);
   if (reason) return { status: "blocked", version, reason };
 
+  const ready: ServicePreflightResult = {
+    status: "ready",
+    version,
+    launcherProtocol,
+    ...serviceMigrationPreflightFork(input.databasePath),
+  }; // fork-hook: upstream-fixes/migration-preflight
   const { trial } = input;
   if (trial === undefined || latest >= BUILD_MIGRATION_HEAD) {
-    return { status: "ready", version, launcherProtocol };
+    return ready; // fork-hook: upstream-fixes/migration-preflight
   }
   const { launcherVersion, lastUpdate, liveBytes } = trial;
   const runLocally = [
@@ -162,7 +172,7 @@ export function runServicePreflight(input: {
     };
   }
 
-  return { status: "ready", version, launcherProtocol };
+  return ready; // fork-hook: upstream-fixes/migration-preflight
 }
 
 /** The version of the launcher runtime the installed service definition starts. A remote update
@@ -194,7 +204,14 @@ function decodeServicePreflightResult(
     record.launcherProtocol === launcherProtocol &&
     typeof record.version === "string"
   ) {
-    return { status: "ready", version: record.version, launcherProtocol };
+    return {
+      status: "ready",
+      version: record.version,
+      launcherProtocol,
+      ...(typeof record.pendingMigrationsFork === "boolean"
+        ? { pendingMigrationsFork: record.pendingMigrationsFork }
+        : {}),
+    }; // fork-hook: upstream-fixes/migration-backup-label
   }
   if (
     record.status === "blocked" &&
@@ -214,6 +231,7 @@ export const runStagedServicePreflight = Effect.fn("cloud.service_preflight.run_
     readonly targetVersion: string;
     readonly databasePath: string;
     readonly launcherProtocol?: SupportedLauncherProtocol;
+    readonly onPreflightFork?: (preflight: ServicePreflightResult | undefined) => void; // fork-hook: upstream-fixes/migration-backup-label
   }) {
     // Local installs bring their own launcher. Older builds may predate protocol 4,
     // but every stable release since 0.0.43 accepts 3.
@@ -258,6 +276,7 @@ export const runStagedServicePreflight = Effect.fn("cloud.service_preflight.run_
       ),
     );
     const preflight = decodeServicePreflightResult(parsed, launcherProtocol);
+    input.onPreflightFork?.(preflight); // fork-hook: upstream-fixes/migration-backup-label
     if (preflight === undefined || preflight.version !== input.targetVersion) {
       return yield* new PinnedRuntimeInstallError({
         step: "verifying the staged service preflight",
