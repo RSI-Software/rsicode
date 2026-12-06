@@ -4,10 +4,8 @@ import {
   type ProviderInstanceConfig,
   type ProviderInstanceConfigMap,
 } from "@t3tools/contracts/providerInstance";
-import {
-  mergeProviderInstanceEnvironment,
-  withVendorCliInstallPath,
-} from "@t3tools/provider-core/server/instanceEnvironment";
+import { withVendorCliInstallPath } from "@t3tools/provider-core/server/instanceEnvironment"; // fork-hook: upstream-fixes/provider-vendor-path-import
+import { mergeForkProviderInstanceEnvironment as mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment.fork"; // fork-hook: upstream-fixes/provider-instance-env-import
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
@@ -106,7 +104,7 @@ export const customBinaryPaths = Effect.fn("customBinaryPaths")(function* (
     );
     if (hasSecretPath && searchesPath(binaryPath, platform)) return null;
     const env = yield* withVendorCliInstallPath(
-      yield* mergeProviderInstanceEnvironment(environment, yield* HostProcess.Environment),
+      yield* mergeProviderInstanceEnvironment(environment, driver, yield* HostProcess.Environment), // fork-hook: upstream-fixes/provider-instance-environment
     );
     // Antigravity skips PATH entries that are not its CLI; the others start the first one.
     const until = driver === ANTIGRAVITY ? isAntigravityCli : () => true;
