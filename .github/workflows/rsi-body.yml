@@ -1,4 +1,4 @@
-name: hyprws Body
+name: rsi Body
 
 # Pull request body validation stays separate from the required source checks so
 # an edit cannot replace their conclusions or cancel an in-flight full CI run.
@@ -7,11 +7,11 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited, ready_for_review]
     branches:
-      - hyprws
+      - rsi
       - "release/**"
 
 concurrency:
-  group: hyprws-body-${{ github.event.pull_request.number }}
+  group: rsi-body-${{ github.event.pull_request.number }}
   # Body runs take about a minute, so never leave a permanent cancelled
   # conclusion on the pull request head just to stop one early.
   cancel-in-progress: false
@@ -67,11 +67,11 @@ jobs:
 
       # The squash commit takes the pull-request body as its message, so check
       # the current body fetched above for its trailer block. Both edited-trigger
-      # runs and failed-job reruns use the live body. Non-hyprws pull requests
+      # runs and failed-job reruns use the live body. Non-rsi pull requests
       # are rehearsal surfaces that do not land by squash merge.
       - name: Fork ledger (squash body)
         if: >-
           github.event_name == 'pull_request' &&
-          github.event.pull_request.base.ref == 'hyprws'
+          github.event.pull_request.base.ref == 'rsi'
         run: |
           vp run fork:delta --check --squash-body "$RUNNER_TEMP/pull-request-body.md"
