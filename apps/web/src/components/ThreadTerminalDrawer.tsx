@@ -1,6 +1,7 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
+import { resolveShortcutCommand } from "../keybindings"; // fork-hook: upstream-fixes/terminal-composer-shortcut-import
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { mSource, msg, T, useGT, useMessages, type M } from "gt-react";
 import {
@@ -1187,6 +1188,8 @@ function TerminalSessionViewport({
       function handleBeforeKey(event: KeyboardEvent): boolean {
         const currentKeybindings = readKeybindings();
         const options = { context: { ...readThreadShortcutContext(), terminalFocus: true } };
+        if (resolveShortcutCommand(event, currentKeybindings, options) === "chat.focusComposer")
+          return false; // fork-hook: upstream-fixes/thread-terminal-focus-command-set
         if (preventTerminalCloseShortcut(event, currentKeybindings)) {
           return false;
         }
@@ -1515,8 +1518,8 @@ interface ThreadTerminalDrawerProps {
 
 function FloatingTerminalToolbar({ children }: { children: ReactNode }) {
   return (
-    <div className="pointer-events-none absolute right-2 top-2 z-20">
-      <div className="pointer-events-auto inline-flex items-center overflow-hidden rounded-md border border-border/80 bg-background shadow-xs">
+    <div className="pointer-events-none absolute right-2 top-2 z-20 opacity-0 transition-opacity duration-150 group-hover/terminal-actions:opacity-100 focus-within:opacity-100 motion-reduce:transition-none">
+      <div className="pointer-events-none inline-flex items-center overflow-hidden rounded-md border border-border/80 bg-background shadow-xs group-hover/terminal-actions:pointer-events-auto focus-within:pointer-events-auto">
         {children}
       </div>
     </div>
@@ -2108,6 +2111,8 @@ export default function ThreadTerminalDrawer({
   const drawerClassName = cn(
     "relative flex min-w-0 flex-col overflow-hidden bg-background",
     isPanel ? "h-full flex-1" : "z-45 shrink-0 border-t border-foreground/17",
+    "group/terminal-actions",
+    !isPanel && "sm:focus-within:border-ring",
   );
 
   if (normalizedTerminalIds.length === 0) {
