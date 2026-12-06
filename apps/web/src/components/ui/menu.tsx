@@ -10,6 +10,12 @@ import { Spinner } from "./spinner";
 import { OpenPopupRegistration, PopupActionsProvider, usePopupActionsRef } from "./open-popups";
 import { usePortalContainer } from "./portal-container";
 
+export const MenuFilterPrimitivesFork = {
+  FilterProvider: MenuPrimitive.FilterProvider,
+  Input: MenuPrimitive.Input,
+  List: MenuPrimitive.List,
+}; // fork-hook: fork-meta/menu-filter-primitives
+
 function Menu<Payload>(props: MenuPrimitive.Root.Props<Payload>) {
   const actionsRef = usePopupActionsRef(props.actionsRef);
   return (
