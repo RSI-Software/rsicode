@@ -70,6 +70,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { createAttachmentId } from "../attachmentStore.ts";
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
+import * as WorktrunkHookRunner from "../worktrunk/WorktrunkHookRunner.ts"; // fork-hook: worktrunk-hooks/runtime-test-runner-import
 import * as ServerConfig from "../config.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
@@ -326,6 +327,7 @@ const layerProjectServiceTest = RuntimeLayer.layerProjectService.pipe(
 
 const layerGitWorkflowTest = Layer.merge(
   GitWorkflow.layerGitOnly.pipe(
+    Layer.provide(WorktrunkHookRunner.layer.pipe(Layer.provide(ProcessRunner.layer))), // fork-hook: worktrunk-hooks/runtime-test-runner
     Layer.provide(layerGitVcsDriverTest),
     Layer.provide(layerVcsDriverRegistryTest),
     Layer.provide(NodeServices.layer),
