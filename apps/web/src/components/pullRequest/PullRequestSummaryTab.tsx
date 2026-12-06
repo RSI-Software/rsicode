@@ -1171,6 +1171,14 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
                   other: "pull request",
                 },
               )}`}
+              attachment={
+                detail.capabilities.attachments === true && Option.isSome(preparedConnection)
+                  ? {
+                      httpBaseUrl: preparedConnection.value.httpBaseUrl,
+                      reference,
+                    }
+                  : undefined
+              } // fork-hook: upstream-fixes/pull-request-attachments
               saving={descriptionSaving}
               onSave={(body) => void saveBody(body)}
               onCancel={() => setBodyScope(null)}
