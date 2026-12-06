@@ -172,9 +172,9 @@ import {
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { resolveCodexLaunchArgs } from "../../provider/codexLaunchArgs.ts";
 import {
-  mergeProviderInstanceEnvironment,
   withVendorCliInstallPath,
 } from "@t3tools/provider-core/server/instanceEnvironment";
+import { mergeForkProviderInstanceEnvironment as mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment.fork"; // fork-hook: upstream-fixes/provider-instance-env-import
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -185,6 +185,10 @@ import {
   MCP_APP_RESOURCE_SCHEME,
 } from "@t3tools/shared/mcpApp";
 import { snapshotMcpApp } from "../../mcpApps/McpAppSnapshot.ts";
+import {
+  codexThreadIdentityConfig,
+  withoutProviderSessionIdentity,
+} from "@t3tools/provider-core/server/providerSessionEnvironment.fork"; // fork-hook: upstream-fixes/codex-shared-identity-import
 import {
   ProviderAdapterDriverCreateError,
   type ProviderAdapterDriverCreateInput,
@@ -1858,7 +1862,7 @@ function codexMcpServerNames(config: {
 }
 
 function codexThreadRuntimeParams(input: {
-  readonly threadId: ThreadId | null;
+  readonly threadId?: ThreadId | null; // fork-hook: upstream-fixes/codex-runtime-thread-identity
   readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
   readonly mcpServerNames?: CodexMcpServerNames;
   readonly modelSelection?: { readonly model: string };
@@ -1866,6 +1870,7 @@ function codexThreadRuntimeParams(input: {
   readonly reasoningEffort?: string | undefined;
   readonly backgroundCompaction: boolean;
   readonly lateBackgroundCompaction: boolean;
+  readonly sessionIdentity?: { readonly projectId?: string | undefined }; // fork-hook: upstream-fixes/codex-thread-project-id
 }): {
   readonly cwd?: string;
   readonly model?: string;
@@ -1904,6 +1909,10 @@ function codexThreadRuntimeParams(input: {
             omit_tools_from: ["code_mode", "deferred"],
           },
         };
+  const forkThreadIdentity = codexThreadIdentityConfig({
+    ...input.sessionIdentity,
+    threadId: input.sessionIdentity === undefined ? undefined : (input.threadId ?? undefined),
+  }); // fork-hook: upstream-fixes/codex-thread-identity
   return {
     ...(input.runtimePolicy?.cwd == null ? {} : { cwd: input.runtimePolicy.cwd }),
     ...(input.modelSelection === undefined ? {} : { model: input.modelSelection.model }),
@@ -1941,6 +1950,7 @@ function codexThreadRuntimeParams(input: {
                 ]),
             ),
           }),
+      ...forkThreadIdentity, // fork-hook: upstream-fixes/codex-thread-identity-config
       ...mcpServerConfig,
       // A partial entry for a server Codex has no definition of fails the thread, so only the
       // names its config defines are switched off.
@@ -2239,8 +2249,9 @@ export const openCodexAppServerClient: (
   const agentScope = yield* AgentScope;
   const portDiscovery = yield* PortScanner.PortDiscovery;
   const scope = yield* Scope.Scope;
+  const forkSharedEnvironment = withoutProviderSessionIdentity(input.environment); // fork-hook: upstream-fixes/codex-shared-identity
   const environment = {
-    ...codexAppServerEnvironment(input.environment),
+    ...codexAppServerEnvironment(forkSharedEnvironment), // fork-hook: upstream-fixes/codex-shared-identity-env
     ...(input.settings.homePath ? { CODEX_HOME: input.settings.homePath } : {}),
   };
   const binaryPath = input.settings.binaryPath || "codex";
@@ -9811,6 +9822,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                       modelSelection: threadInput.modelSelection,
                       runtimePolicy: threadInput.runtimePolicy,
                       reasoningEffort: codexReasoningEffort(models, threadInput.modelSelection),
+                      sessionIdentity: { projectId: threadInput.projectId }, // fork-hook: upstream-fixes/codex-start-project-id
                     }),
                     threadSource: IdAllocator.isDelegatedTaskThread(threadInput.threadId)
                       ? "subagent"
@@ -9868,9 +9880,10 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 ...codexThreadRuntimeParams({
                   backgroundCompaction: asyncCompaction,
                   lateBackgroundCompaction: supportsCompactionThreshold,
-                  threadId: appThreadId,
                   mcpSession: yield* readMcpSession(appThreadId),
                   mcpServerNames,
+                  threadId: threadInput.threadId ?? threadInput.providerThread.appThreadId, // fork-hook: upstream-fixes/codex-resume-thread-id
+                  sessionIdentity: { projectId: threadInput.projectId }, // fork-hook: upstream-fixes/codex-resume-project-id
                   ...(threadInput.modelSelection === undefined
                     ? {}
                     : {
@@ -11217,9 +11230,10 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   ...codexThreadRuntimeParams({
                     backgroundCompaction: asyncCompaction,
                     lateBackgroundCompaction: supportsCompactionThreshold,
-                    threadId: threadInput.providerThread.appThreadId,
                     mcpSession: yield* readMcpSession(threadInput.providerThread.appThreadId),
                     mcpServerNames,
+                    threadId: threadInput.providerThread.appThreadId, // fork-hook: upstream-fixes/codex-rollback-thread-identity
+                    sessionIdentity: { projectId: threadInput.projectId }, // fork-hook: upstream-fixes/codex-rollback-project-id
                   }),
                 });
               }
@@ -11274,7 +11288,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 ...codexThreadRuntimeParams({
                   backgroundCompaction: forkBackgroundCompaction,
                   lateBackgroundCompaction: supportsCompactionThreshold,
-                  threadId: threadInput.targetThreadId,
+                  threadId: threadInput.targetThreadId, // fork-hook: upstream-fixes/codex-fork-thread-id
+                  sessionIdentity: { projectId: threadInput.projectId }, // fork-hook: upstream-fixes/codex-fork-project-id
                   mcpSession,
                   mcpServerNames,
                   ...(threadInput.modelSelection === undefined
@@ -11390,3 +11405,5 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
     ),
   });
 });
+
+export { codexThreadRuntimeParams }; // fork-hook: upstream-fixes/codex-runtime-params-export
