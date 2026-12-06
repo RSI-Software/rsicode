@@ -60,7 +60,7 @@ One line per output commit: member shas, tab-separated, in stack order.
 # a comment
 9e2656daeb	4f7a0802b5	fix(fork): optional subject override
 25bf181b2a	RSI-Software/t3code-rsi#395
-3e2627b692	Fork-Domain: zmux-estate
+3e2627b692	Fork-Domain: voice-input
 ```
 
 - Coverage: **every ahead commit**, exactly once
