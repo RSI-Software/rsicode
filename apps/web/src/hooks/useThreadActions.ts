@@ -35,6 +35,7 @@ import { projectEnvironment } from "../state/projects";
 import { threadEnvironment } from "../state/threads";
 import { vcsEnvironment } from "../state/vcs";
 import { useNewThreadHandler } from "./useHandleNewThread";
+import { reorderActiveThreadFork } from "./useThreadActions.fork"; // fork-hook: thread-ordering/reset-order-key-import
 import { refreshArchivedThreadsForEnvironment } from "../lib/archivedThreadsState";
 import { releaseComposerDraftUploads } from "../lib/composerDraftUploads";
 import { announce } from "../lib/announce";
@@ -1031,6 +1032,10 @@ export function useThreadActions() {
       input: { threadId: target.threadId, orderKey },
     });
   };
+  const reorderActiveThreadOrClear = reorderActiveThreadFork({
+    reorderActiveThreadMutation,
+    unsupportedError: ThreadActiveReorderUnsupportedError,
+  }); // fork-hook: thread-ordering/reset-order-action
 
   const unsnoozeThread = async (target: ScopedThreadRef) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
@@ -1171,6 +1176,7 @@ export function useThreadActions() {
     reorderActiveThread,
     markThreadUnread,
     setThreadAutoSettle,
+    reorderActiveThreadOrClear, // fork-hook: thread-ordering/reset-order-action-export
     turnThreadIntoProject: (target: ScopedThreadRef) =>
       createProjectFromThread({
         environmentId: target.environmentId,
