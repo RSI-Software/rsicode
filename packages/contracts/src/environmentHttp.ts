@@ -61,7 +61,6 @@ import {
   ORCHESTRATION_PROTOCOL_VERSION_TEXT,
 } from "./environment.ts";
 import {
-  DpopFailureReason,
   AuthSessionId,
   ForwardCompatibleOptional,
   ThreadId,
@@ -102,6 +101,10 @@ import {
   OrchestrationV2ThreadTranscript,
 } from "./orchestrationV2.ts";
 import { Project, ProjectMutation, ProjectSnapshot } from "./project.ts";
+import {
+  ThreadGroupTitleGenerationInput,
+  ThreadGroupTitleGenerationResult,
+} from "./threadGroups.fork.ts"; // fork-hook: thread-ordering/group-title-contract-import
 import {
   PullRequestDiffInput,
   PullRequestDiffResult,
@@ -189,6 +192,7 @@ export const EnvironmentInternalErrorReason = Schema.Literals([
   "orchestration_thread_snapshot_failed",
   "orchestration_thread_bounded_snapshot_failed",
   "orchestration_thread_history_failed",
+  "thread_group_title_generation_failed",
   "internal_error",
 ]);
 export type EnvironmentInternalErrorReason = typeof EnvironmentInternalErrorReason.Type;
@@ -460,6 +464,11 @@ const EnvironmentOrchestrationThreadSnapshotErrors = [
 const EnvironmentProjectMutationErrors = [
   EnvironmentRequestInvalidError,
   EnvironmentScopeRequiredError,
+  EnvironmentInternalError,
+] as const;
+const EnvironmentThreadGroupTitleGenerationErrors = [
+  EnvironmentScopeRequiredError,
+  EnvironmentResourceNotFoundError,
   EnvironmentInternalError,
 ] as const;
 
@@ -861,6 +870,14 @@ class EnvironmentOrchestrationHttpApi extends HttpApiGroup.make("orchestration")
       query: EnvironmentOrchestrationThreadHistoryQuery,
       success: OrchestrationV2ThreadHistoryPage,
       error: EnvironmentOrchestrationThreadHistoryErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("generateThreadGroupTitle", "/api/orchestration/thread-group-title", {
+      headers: OptionalBearerHeaders,
+      payload: ThreadGroupTitleGenerationInput,
+      success: ThreadGroupTitleGenerationResult,
+      error: EnvironmentThreadGroupTitleGenerationErrors,
     }).middleware(EnvironmentAuthenticatedAuth),
   ) {}
 
