@@ -280,6 +280,7 @@ export interface EnvironmentThreadShell {
   >;
   readonly linkedPullRequest?: ThreadLinkedPullRequest | null;
   readonly branchPullRequest?: ThreadLinkedPullRequest | null;
+  readonly artifacts?: OrchestrationV2ThreadShell["artifacts"]; // fork-hook: thread-artifacts/client-shell-artifacts-field
   /** Absent from rows built before issue linking; the server sends an empty list. */
   readonly issues?: ReadonlyArray<import("@t3tools/contracts/issue").ThreadIssueLink>;
   /**
@@ -422,6 +423,7 @@ export function presentThreadShell(
       branchPullRequest && !isThreadPullRequestDismissed(pullRequests, branchPullRequest.url)
         ? branchPullRequest
         : null,
+    ...(thread.artifacts === undefined ? {} : { artifacts: thread.artifacts }), // fork-hook: thread-artifacts/client-shell-artifacts
     issues: thread.issues ?? [],
     lineage: thread.lineage,
     forkedFrom: thread.forkedFrom,
