@@ -188,7 +188,7 @@ function waitForSettledThread(
     else check(registry.get(atom));
   });
 }
-export { waitForSettledThread }; // fork-hook: colleague-collab/mention-history
+export { citedThreadSnapshot, waitForSettledThread }; // fork-hook: colleague-collab/mention-history
 
 /**
  * The citation procedure for one activation (the location key). Mounting it
