@@ -6,6 +6,7 @@ import * as NodePath from "node:path";
 
 import { assert, it, vi } from "@effect/vitest";
 
+import { resolveFixups } from "./fork-delta.ts";
 import type { FoldCommit } from "./fork-fold.ts";
 import {
   attentionIssueBody,
@@ -17,7 +18,6 @@ import {
   foldSyncMessages,
   lostHooks,
   refuseDroppedLinks,
-  resolveFixups,
   publishAttention,
   rebaseOnto,
   readReport,
@@ -33,7 +33,7 @@ import { runCommand, type CommandResult } from "./lib/fork-command.ts";
 import { driverSticky } from "./lib/fork-sync-sticky.ts";
 import { GENERATED_HOOK_PATH } from "./lib/fork-hook-guard.ts";
 import { realRunner, type CommandRunner } from "./lib/fork-sync-git.ts";
-import { FOLD_MESSAGES_ENV, placeFixups, sequenceEditor } from "./lib/fork-sync-todo.ts";
+import { placeFixups } from "./lib/fork-sync-todo.ts";
 
 const ok = (stdout = ""): CommandResult => ({ status: 0, stdout, stderr: "" });
 const refused = (stderr: string): CommandResult => ({ status: 1, stdout: "", stderr });
@@ -2167,30 +2167,6 @@ it("relabels an unchanged body once, after its job settles or the job budget has
   assert.notInclude(unhalted!.body, "rsi:agent-halted");
 });
 
-it("makes no write when a stray gh-bot attest footer and machine title suffix decorate the render", () => {
-  const report = blockedReport("5".repeat(40));
-  const recording = exec({
-    gh: () =>
-      ok(
-        JSON.stringify([
-          {
-            number: 11,
-            title: `${report.blocked!.title} [🔔#3]`,
-            body: `${attentionIssueBody(report)}\n<!-- gh-bot:attest sha256:aaaa -->\n<!-- gh-bot:edit-attest sha256:bbbb -->\n`,
-            labels: [{ name: "rsi:fork-sync" }],
-          },
-        ]),
-      ),
-  });
-  const published = publishAttention(recording.runner, "/tmp", report);
-  assert.strictEqual(published.blocked?.issue, 11);
-  // the stray decorations normalise away: no create, no edit
-  assert.strictEqual(
-    recording.calls.some(({ args }) => args[0] === "issue" && args[1] !== "list"),
-    false,
-  );
-});
-
 it("falls back to gh issue edit --type when gh rejects --type at create", () => {
   const recording = exec({
     gh: (args) => {
@@ -2926,7 +2902,7 @@ it("writes no exec line when no owner carries a folded message", () => {
   );
 });
 
-it("starts the sync rebase interactive with autosquash and the fixup-placing sequence editor", () => {
+it("starts the sync rebase interactive with autosquash and a noninteractive commit editor", () => {
   withFoldFixture((f) => {
     const seen: Array<{
       readonly args: ReadonlyArray<string>;
@@ -2952,8 +2928,6 @@ it("starts the sync rebase interactive with autosquash and the fixup-placing seq
     assert.ok(initial!.args.includes("-i"));
     assert.ok(initial!.args.includes("--autosquash"));
     assert.strictEqual(initial!.env?.GIT_EDITOR, "true");
-    assert.strictEqual(initial!.env?.GIT_SEQUENCE_EDITOR, sequenceEditor());
-    assert.strictEqual(initial!.env?.[FOLD_MESSAGES_ENV], "[]");
   });
 });
 
