@@ -80,9 +80,7 @@ import * as SynchronizedRef from "effect/SynchronizedRef";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as ServerConfig from "../config.ts";
-import {
-  withVendorCliInstallPath,
-} from "@t3tools/provider-core/server/instanceEnvironment";
+import { withVendorCliInstallPath } from "@t3tools/provider-core/server/instanceEnvironment"; // fork-hook: upstream-fixes/provider-vendor-path-import
 import { mergeForkProviderInstanceEnvironment as mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment.fork"; // fork-hook: upstream-fixes/provider-instance-env-import
 import { resolveCodexHomeLayout } from "../provider/Drivers/CodexHomeLayout.ts";
 import { makeClaudeEnvironment } from "../provider/Drivers/ClaudeHome.ts";
@@ -2050,8 +2048,12 @@ export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
     // Install folders follow the env Set up installed with (host plus instance), not the request's.
     resolved = yield* withVendorCliInstallPath(
       hasPath ? resolved : { ...Object.fromEntries(hostPath), ...resolved },
-      yield* mergeProviderInstanceEnvironment(instance.environment, hostEnvironment),
-    );
+      yield* mergeProviderInstanceEnvironment(
+        instance.environment,
+        instance.driver,
+        hostEnvironment,
+      ),
+    ); // fork-hook: upstream-fixes/provider-instance-environment
   }
 
   return {

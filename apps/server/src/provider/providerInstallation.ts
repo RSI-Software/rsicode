@@ -27,9 +27,7 @@ import { deriveProviderInstanceConfigMap } from "./ProviderInstanceRegistryHydra
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "./ProviderRegistry.ts";
 import * as VendorCliInstallation from "./VendorCliInstallation.ts";
-import {
-  withVendorCliInstallPath,
-} from "@t3tools/provider-core/server/instanceEnvironment";
+import { withVendorCliInstallPath } from "@t3tools/provider-core/server/instanceEnvironment"; // fork-hook: upstream-fixes/provider-vendor-path-import
 import { mergeForkProviderInstanceEnvironment as mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment.fork"; // fork-hook: upstream-fixes/provider-instance-env-import
 
 const ANTIGRAVITY = ProviderDriverKind.make("antigravity");
@@ -224,8 +222,8 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
       });
     // The vendor scripts install into these folders, so their verify step must look there too.
     const env = yield* withVendorCliInstallPath(
-      yield* mergeProviderInstanceEnvironment(entry?.environment),
-    );
+      yield* mergeProviderInstanceEnvironment(entry?.environment, driver),
+    ); // fork-hook: upstream-fixes/provider-instance-environment
     if (driver === CODEX) {
       const config = yield* decodeCodexSettings(entry?.config ?? {}).pipe(
         Effect.mapError(invalidConfig),
