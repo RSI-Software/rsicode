@@ -40,6 +40,7 @@ import * as VcsDriverRegistry from "./VcsDriverRegistry.ts";
 import * as VcsProcess from "./VcsProcess.ts";
 import * as ServerConfig from "../config.ts";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
+import { makeWorktrunkHookRunnerLayer } from "../../testkit/WorktrunkHookRunner.fork.ts"; // fork-hook: worktrunk-hooks/overlapping-pull-test-import
 
 const TEST_EPOCH = DateTime.makeUnsafe("1970-01-01T00:00:00.000Z");
 
@@ -948,6 +949,7 @@ describe("VcsStatusBroadcaster", () => {
         });
       const layerWorkflow = GitWorkflowService.layer.pipe(
         Layer.provide(driverLayerGated),
+        Layer.provide(makeWorktrunkHookRunnerLayer()), // fork-hook: worktrunk-hooks/overlapping-pull-test-layer
         Layer.provide(
           Layer.succeed(
             VcsDriverRegistry.VcsDriverRegistry,
