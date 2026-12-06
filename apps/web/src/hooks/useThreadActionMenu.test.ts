@@ -162,6 +162,26 @@ vi.mock("./useThreadActions", () => ({
       ]),
     ),
 }));
+vi.mock("../state/threadFork.fork", () => ({
+  // The real module loads the connection runtime, which reaches the draft store's UI.
+  threadForkCommand: "thread-fork",
+  buildLatestStableForkCommandFork: vi.fn(),
+  forkInFlight: () => false,
+  forkRefInFlightFork: () => false,
+  setForkInFlight: vi.fn(),
+  waitForChildShellFork: vi.fn(),
+  readForkSourceTitleFork: () => null,
+  readForkProviderFork: () => null,
+})); // fork-hook: thread-fork/header-test-fork-state
+vi.mock("../components/collaborator/colleagueShare.fork", () => ({
+  readColleagueShareTargetsFork: () => [],
+  collaboratorShareOfferedFork: () => false,
+  dispatchColleagueShareFork: () => false,
+  useColleagueShareTargetsWarmFork: () => undefined,
+})); // fork-hook: colleague-collab/thread-menu-test
+vi.mock("../components/collaborator/leaveThread.fork", () => ({
+  canLeaveThreadFork: () => false,
+})); // fork-hook: colleague-collab/leave-menu-test
 
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
 import { useThreadActionMenu } from "./useThreadActionMenu";
