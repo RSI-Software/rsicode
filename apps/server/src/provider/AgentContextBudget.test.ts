@@ -36,6 +36,7 @@ import * as IssueTrackerConnections from "../issue/IssueTrackerConnections.ts";
 import * as IssueTrackerRegistry from "../issue/IssueTrackerRegistry.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
+import { withDeclaredVisibilityForBudget } from "../mcp/McpToolVisibility.fork.ts"; // fork-hook: upstream-fixes/context-budget-visibility-import
 import * as McpSessionRegistryTestkit from "../mcp/McpSessionRegistry.testkit.ts";
 import * as PreviewAutomationBroker from "../mcp/PreviewAutomationBroker.ts";
 import * as MilestoneHub from "../milestones/MilestoneHub.ts";
@@ -374,6 +375,7 @@ it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
         mcpToolListJsonBytes: utf8Bytes(
           JSON.stringify(
             mcp.tools
+              .map(withDeclaredVisibilityForBudget) // fork-hook: upstream-fixes/context-budget-visibility
               // No agent in a thread is offered these, so they cost no agent any context.
               .filter(({ annotations }) => {
                 const enabledWhen = Context.getOrUndefined(annotations, McpSchema.EnabledWhen);
