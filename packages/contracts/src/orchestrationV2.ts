@@ -2750,6 +2750,10 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   pullRequests: OrchestrationV2ThreadShell.fields.pullRequests,
   branchPullRequest: OrchestrationV2ThreadShell.fields.branchPullRequest,
   issues: OrchestrationV2ThreadShell.fields.issues,
+  artifacts: OrchestrationV2ThreadShell.fields.artifacts, // fork-hook: thread-artifacts/thread-shell-patch-artifacts
+  collaboratorFork: OrchestrationV2ThreadShell.fields.collaboratorFork, // fork-hook: colleague-collab/thread-shell-patch-access
+  collaboratorSubjectFork: OrchestrationV2ThreadShell.fields.collaboratorSubjectFork, // fork-hook: colleague-collab/thread-shell-patch-subject
+  collaboratorViaTeamFork: OrchestrationV2ThreadShell.fields.collaboratorViaTeamFork, // fork-hook: colleague-collab/thread-shell-patch-via-team
   lineage: Schema.optionalKey(OrchestrationV2ThreadShell.fields.lineage),
   forkedFrom: Schema.optionalKey(OrchestrationV2ThreadShell.fields.forkedFrom),
   activeProviderThreadId: Schema.optionalKey(
