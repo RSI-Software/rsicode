@@ -74,9 +74,9 @@ it.effect("a conversation fork resets source controls and keeps source children"
     const original = (yield* threads.getThreadProjection(sourceId)).thread;
     const linkedPr = {
       projectId,
-      repository: "RSI-Software/t3code-hyprws",
+      repository: "RSI-Software/t3code-rsi",
       number: 42,
-      url: "https://github.com/RSI-Software/t3code-hyprws/pull/42",
+      url: "https://github.com/RSI-Software/t3code-rsi/pull/42",
     };
     const source: OrchestrationV2AppThread = {
       ...original,
@@ -112,7 +112,7 @@ it.effect("a conversation fork resets source controls and keeps source children"
           scope: linkedPr.repository,
           key: "43",
           projectId,
-          url: "https://github.com/RSI-Software/t3code-hyprws/issues/43",
+          url: "https://github.com/RSI-Software/t3code-rsi/issues/43",
           source: "agent",
           linkedAt: DateTime.formatIso(now),
           displayKey: "#43",

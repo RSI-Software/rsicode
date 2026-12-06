@@ -18,7 +18,7 @@ it("derives fork nightly metadata with the run and short commit sha", () => {
     {
       version: "1.2.4-hyprws-nightly.20260829.17",
       tag: "v1.2.4-hyprws-nightly.20260829.17",
-      name: "T3 Code hyprws Nightly 1.2.4-hyprws-nightly.20260829.17 (abcdef123456)",
+      name: "T3 Code rsi Nightly 1.2.4-hyprws-nightly.20260829.17 (abcdef123456)",
       shortSha: "abcdef123456",
       isPrerelease: true,
       makeLatest: false,
@@ -91,7 +91,7 @@ it.layer(NodeServices.layer)("fork release output", (it) => {
         [
           "version=1.2.4-hyprws-nightly.20260829.17",
           "tag=v1.2.4-hyprws-nightly.20260829.17",
-          "name=T3 Code hyprws Nightly 1.2.4-hyprws-nightly.20260829.17 (abcdef123456)",
+          "name=T3 Code rsi Nightly 1.2.4-hyprws-nightly.20260829.17 (abcdef123456)",
           "short_sha=abcdef123456",
           "previous_tag=v1.2.4-hyprws-nightly.20260829.16",
           "is_prerelease=true",
