@@ -328,6 +328,7 @@ export type GitHubPullRequestApiError =
   | GitHubWorkflowApprovalRefusedError
   | GitHubWorkflowApprovalHeadUnavailableError
   | GitHubWorkflowApprovalHeadChangedError
+  | GitHubAttachmentUploadError
   | SourceControlRateLimit.SourceControlRateLimitPausedError
   | GitHubViewerLoginUnavailableError;
 
@@ -851,6 +852,15 @@ export class GitHubPullRequestApi extends Context.Service<
       readonly title?: string | undefined;
       readonly body?: string | undefined;
     }) => Effect.Effect<void, GitHubPullRequestApiError>;
+
+    readonly uploadAttachment: (input: {
+      readonly cwd: string;
+      readonly repository: string;
+      readonly host: string;
+      readonly path: string;
+      readonly name: string;
+      readonly mimeType: string;
+    }) => Effect.Effect<string, GitHubPullRequestApiError>;
 
     readonly updateComment: (input: {
       readonly cwd: string;
