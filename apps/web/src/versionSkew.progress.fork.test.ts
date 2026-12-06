@@ -1,7 +1,7 @@
 import type { ServerUpdateState } from "@t3tools/client-runtime/state/server";
 import { describe, expect, it } from "vite-plus/test";
 
-import { summarizeServerUpdates } from "./components/chat/useAutoBalanceUpdateBanner";
+import { summarizeServerUpdates } from "./components/chat/useAutoBalanceUpdateBanner.fork";
 import { dismissServerUpdateFailure, isServerUpdateFailureDismissed } from "./versionSkew";
 
 describe("server update terminal notices", () => {
