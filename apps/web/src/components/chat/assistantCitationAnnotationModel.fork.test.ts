@@ -12,7 +12,7 @@ import {
   threadAnnotations,
   withDraftCitationComment,
   withoutDraftCitation,
-} from "./assistantCitationAnnotations.fork";
+} from "./assistantCitationAnnotationModel.fork";
 
 const threadRef = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("thread") };
 
