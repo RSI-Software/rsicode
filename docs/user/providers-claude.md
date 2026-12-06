@@ -59,6 +59,23 @@ When the [Claude in Chrome extension](https://code.claude.com/docs/en/chrome) is
 - Turning off **Settings → Browser → Agent browser access** only stops T3 Code from turning it on automatically. Your explicit Claude in Chrome settings still apply. Project settings cannot turn it on.
 - Claude acts on sites under your normal Claude permissions. Your permission mode and rules decide when it asks first.
 
+## Choose a Claude custom agent
+
+When Claude Code reports one or more custom agents, the model picker shows an **Agent** option under the reasoning levels.
+Choose an agent before the first message to run it as the main thread agent.
+
+For example, choosing `fable` has the same launch behavior as this command:
+
+```bash
+claude --agent fable
+```
+
+Choose `Default` to start Claude without a custom main thread agent.
+The selection is saved with the thread and restored when T3 Code resumes the provider session.
+
+Agent discovery uses the selected provider's Claude config directory and Claude Code setting sources.
+Refresh the provider status in Settings after syncing a new agent if it does not appear immediately.
+
 ## OpenRouter and local routers
 
 Create a separate Claude instance with its own config directory (e.g. `~/.claude_openrouter`, after running `/logout` if it had a cached Anthropic login) and set **Environment variables**:
