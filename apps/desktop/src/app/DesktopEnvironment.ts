@@ -39,6 +39,7 @@ export class DesktopEnvironment extends Context.Service<
     readonly processArch: string;
     readonly isPackaged: boolean;
     readonly isDevelopment: boolean;
+    readonly devToolsEnabled: boolean; // fork-hook: fork-meta/devtools-enabled
     readonly appVersion: string;
     readonly appPath: string;
     readonly resourcesPath: string;

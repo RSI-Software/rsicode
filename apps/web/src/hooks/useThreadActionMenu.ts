@@ -152,6 +152,16 @@ export function useThreadActionMenu(input: {
       isRegeneratingTitle,
       isRunning: !threadRuntimeCanArchive(thread.runtime),
       hasCompletedRun: canMarkLatestRunUnread(thread.latestRun),
+      hasManualOrder: thread.activeOrderKey != null, // fork-hook: thread-ordering/reset-order-state
+      fork: forkThreadMenuStateFork(
+        readForkProviderFork(threadRef, thread),
+        forkRefInFlightFork(threadRef), // fork-hook: thread-fork/header-in-flight
+        ...forkThreadStateTailFork(thread, now.toISOString()), // fork-hook: thread-fork/header-state
+      ), // fork-hook: thread-fork/header-menu-state
+      canShareWithCollaboratorFork: collaboratorShareOfferedFork(threadRef.environmentId), // fork-hook: colleague-collab/menu-share-state
+      colleaguesFork, // fork-hook: colleague-collab/colleague-menu-state
+      colleagueForkFork: canForkColleagueThreadFork(thread), // fork-hook: colleague-collab/fork-menu-state
+      leaveFork: canLeaveThreadFork(thread), // fork-hook: colleague-collab/leave-menu-state
       supports,
       snoozePresets,
       canShareWithGuest,
@@ -263,6 +273,14 @@ export function useThreadActionMenu(input: {
             setThreadAutoSettle(threadRef, action === "auto-settle:enabled"),
           );
           return;
+        case "fork":
+          return forkThreadDispatch(threadRef); // fork-hook: thread-fork/header-dispatch
+        case "reset-order":
+          return reportResetOrderThreadAction({
+            threadRef,
+            reorderActiveThread: reorderActiveThreadOrClear,
+            reportFailure,
+          }); // fork-hook: thread-ordering/reset-order-dispatch
         case "rename":
           onStartRename?.();
           return;
