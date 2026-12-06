@@ -511,6 +511,7 @@ export const ProjectFileFailure = Schema.Literals([
   // Only for a write that names `ifRevisions`.
   "changed_on_disk",
   "operation_failed",
+  "contents_changed", // fork-hook: upstream-fixes/stale-write-failure
 ]);
 export type ProjectFileFailure = typeof ProjectFileFailure.Type;
 
@@ -566,6 +567,7 @@ export const ProjectWriteFileInput = Schema.Struct({
   cwd: TrimmedNonEmptyString,
   relativePath: Schema.NonEmptyString.check(Schema.isMaxLength(PROJECT_FILE_PATH_MAX_LENGTH)),
   contents: Schema.String,
+  expectedRevision: Schema.optional(TrimmedNonEmptyString), // fork-hook: upstream-fixes/stale-write-revision
   // The contents are exact bytes, as a read with this encoding returns them.
   encoding: Schema.optional(Schema.Literal("base64")),
   // `fileContentRevision` of each text this write may replace. A file with any other text than these
