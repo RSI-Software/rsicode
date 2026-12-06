@@ -3121,8 +3121,19 @@ export const packWindowsServerAsar = Effect.fn("packWindowsServerAsar")(function
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  // @electron/asar matches `unpack` against absolute paths without minimatch's `dot`, so a
+  // `**/` prefix never crosses a dot folder such as TMPDIR=~/.cache/tmp; anchor at the source.
+  const root = path.normalize(input.sourceDir).split(path.sep).join("/");
+  // A backslash left after the split is part of a POSIX folder name, and minimatch reads it as an escape.
+  if (root.includes("\\")) {
+    return yield* new WindowsServerSidecarPackError({
+      asarPath: input.asarPath,
+      cause: new Error(`sidecar source path contains a backslash: ${root}`),
+    });
+  }
+  const anchor = root.replace(/[*?[\](){},]/g, "\\$&");
   // Unpack/sign only Windows PE addons; packages also carry foreign prebuilds that Authenticode cannot sign.
-  const unpackGlobs: string[] = [...WINDOWS_SERVER_ASAR_UNPACK_GLOBS];
+  const unpackGlobs = WINDOWS_SERVER_ASAR_UNPACK_GLOBS.map((glob) => `${anchor}/${glob}`);
   for (const entry of yield* fs.readDirectory(input.sourceDir, { recursive: true })) {
     if (!entry.endsWith(".node")) continue;
     const addonPath = path.join(input.sourceDir, entry);
@@ -3137,7 +3148,7 @@ export const packWindowsServerAsar = Effect.fn("packWindowsServerAsar")(function
         cause: new Error(`native addon path contains glob syntax: ${posixPath}`),
       });
     }
-    unpackGlobs.push(`**/${posixPath}`);
+    unpackGlobs.push(`${anchor}/${posixPath}`);
   }
   yield* Effect.tryPromise({
     try: () =>
