@@ -709,6 +709,8 @@ export const WS_METHODS = {
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
 
+  ...threadGroupsRpcFork.methodNames, // fork-hook: thread-ordering/thread-groups-rpc-methods
+  ...collaboratorRpcFork.methodNames, // fork-hook: colleague-collab/rpc-methods
   pullRequestsList: "pullRequests.list",
   pullRequestsListStats: "pullRequests.listStats",
   pullRequestsFilterOptions: "pullRequests.filterOptions",
@@ -2785,6 +2787,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerReportClientActivityRpc,
   WsCloudGetRelayClientStatusRpc,
   WsCloudInstallRelayClientRpc,
+  ...threadGroupsRpcFork.rpcs, // fork-hook: thread-ordering/thread-groups-rpc-group
+  ...collaboratorRpcFork.rpcs, // fork-hook: colleague-collab/rpc-group
   WsPullRequestsListRpc,
   WsPullRequestsListStatsRpc,
   WsPullRequestsFilterOptionsRpc,
