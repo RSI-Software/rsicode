@@ -177,6 +177,7 @@ export interface Preferences {
   readonly microphones?: ReadonlyArray<MicrophoneEntry>;
   readonly projectGroupingEnabled?: boolean;
   readonly projectGroupingMode?: SidebarProjectGroupingMode;
+  readonly showIgnoredFiles?: boolean; // fork-hook: workspace-files/mobile-preferences-field
   readonly toolCallVisibility?: ToolCallVisibility;
   /** Thread list card layout, stored like the web client's `sidebarRowLayout`. */
   readonly threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
@@ -285,6 +286,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     microphones?: ReadonlyArray<MicrophoneEntry>;
     projectGroupingEnabled?: boolean;
     projectGroupingMode?: SidebarProjectGroupingMode;
+    showIgnoredFiles?: boolean; // fork-hook: workspace-files/mobile-preferences-sanitize-type
     toolCallVisibility?: ToolCallVisibility;
     threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
     workingShelfEnabled?: boolean;
@@ -459,6 +461,10 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     parsed.projectGroupingMode === "separate"
   ) {
     preferences.projectGroupingMode = parsed.projectGroupingMode;
+  }
+  // fork-hook: workspace-files/mobile-preferences-sanitize-body
+  if (typeof parsed.showIgnoredFiles === "boolean") {
+    preferences.showIgnoredFiles = parsed.showIgnoredFiles;
   }
   if (isToolCallVisibility(parsed.toolCallVisibility)) {
     preferences.toolCallVisibility = parsed.toolCallVisibility;
