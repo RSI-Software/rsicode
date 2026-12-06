@@ -61,6 +61,7 @@ import {
   type ScopedProjectRef,
 } from "@t3tools/contracts";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import { buildShowArtifactsActionItemFork } from "./threadArtifacts/threadArtifactsPalette.fork"; // fork-hook: thread-artifacts/command-palette-show-artifacts-import
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
@@ -1954,6 +1955,8 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+  const showArtifactsItem = buildShowArtifactsActionItemFork(activeThread); // fork-hook: thread-artifacts/command-palette-show-artifacts
+  if (showArtifactsItem) actionItems.push(showArtifactsItem); // fork-hook: thread-artifacts/command-palette-show-artifacts-push
 
   actionItems.push({
     kind: "action",

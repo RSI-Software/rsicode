@@ -189,6 +189,8 @@ function commandThreadIds(command: OrchestrationV2Command): ReadonlyArray<Thread
     case "thread.user-input.dismiss":
     case "checkpoint.rollback":
     case "provider.switch":
+    case "thread.artifact.link": // fork-hook: thread-artifacts/scenario-thread-id-link
+    case "thread.artifact.unlink": // fork-hook: thread-artifacts/scenario-thread-id-unlink
       return [command.threadId];
     case "delegated_task.request":
     case "delegated_task.wake-policy":
