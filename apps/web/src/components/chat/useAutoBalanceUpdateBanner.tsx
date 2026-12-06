@@ -25,25 +25,10 @@ import { InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 import { ComposerServerUpdateIcon } from "./ComposerServerUpdateStatus";
-
-/** Titles the banner by its most urgent status; completed machines count only when all are. */
-export function summarizeServerUpdates(states: readonly ServerUpdateState[]) {
-  const count = (status: ServerUpdateState["status"]) =>
-    states.filter((state) => state.status === status).length;
-  const running = count("running");
-  const failed = count("failed");
-  const pending = count("idle");
-  const total = running || failed || pending || states.length;
-  const status = running ? "running" : failed ? "failed" : pending ? "idle" : "completed";
-  const prefix = running
-    ? "Updating"
-    : failed
-      ? "Could not update"
-      : pending
-        ? "Update available for"
-        : "Updated";
-  return { status, title: `${prefix} ${total} ${total === 1 ? "machine" : "machines"}` } as const;
-}
+import {
+  dismissCompletedServerUpdateFork,
+  summarizeServerUpdates,
+} from "./useAutoBalanceUpdateBanner.fork"; // fork-hook: distribution/auto-balance-update-import
 
 export function useAutoBalanceUpdateBanner(
   environments: readonly EnvironmentPresentation[],
@@ -185,7 +170,8 @@ export function useAutoBalanceUpdateBanner(
               dismissServerUpdateFailure(state);
               dismissVersionMismatch(dismissKey);
               if (dismissKey) next.add(dismissKey);
-              if (state.status === "failed" || state.status === "completed") next.add(state);
+              if (state.status === "failed") next.add(state);
+              dismissCompletedServerUpdateFork(next, state); // fork-hook: distribution/auto-balance-update-dismiss-completed
             }
             setDismissedNotices(next);
           },
