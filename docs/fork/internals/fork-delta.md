@@ -867,14 +867,14 @@ Upstream keeps cited passages marked in the transcript, with each comment readab
 
 ### Rebase scan
 
-| Path                                                                                                                                      | Why it matters                                                      |
-| ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `apps/web/src/components/chat/MessagesTimeline.tsx`                                                                                       | Overlay mount beside the selection toolbar                          |
-| `apps/web/src/components/chat/useQueuedRunEdit.ts`                                                                                        | Re-exports the queued-edit store for draft target                   |
-| `apps/web/src/lib/assistantTextSelection.ts`, `packages/shared/src/assistantCitations.ts`                                                 | Range resolution and citation format                                |
-| `apps/web/src/components/chat/AssistantCitationCommentEditor.tsx`, `apps/web/src/components/chat/AssistantCitationChip.tsx`               | Reused editor; chip attribute the numbers count                     |
-| `apps/web/src/components/chat/AssistantCitationAnnotations.fork.tsx`, `apps/web/src/components/chat/assistantCitationAnnotations.fork.ts` | Fork-only; a conflict means upstream took the path                  |
-| `apps/web/src/components/collaborator/CollaboratorChat.fork.tsx`                                                                          | `useCollaboratorCitationsFork`: others' drafts and waiting messages |
+| Path                                                                                                                                          | Why it matters                                                      |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `apps/web/src/components/chat/MessagesTimeline.tsx`                                                                                           | Overlay mount beside the selection toolbar                          |
+| `apps/web/src/components/chat/useQueuedRunEdit.ts`                                                                                            | Re-exports the queued-edit store for draft target                   |
+| `apps/web/src/lib/assistantTextSelection.ts`, `packages/shared/src/assistantCitations.ts`                                                     | Range resolution and citation format                                |
+| `apps/web/src/components/chat/AssistantCitationCommentEditor.tsx`, `apps/web/src/components/chat/AssistantCitationChip.tsx`                   | Reused editor; chip attribute the numbers count                     |
+| `apps/web/src/components/chat/AssistantCitationAnnotations.fork.tsx`, `apps/web/src/components/chat/assistantCitationAnnotationModel.fork.ts` | Fork-only; a conflict means upstream took the path                  |
+| `apps/web/src/components/collaborator/CollaboratorChat.fork.tsx`                                                                              | `useCollaboratorCitationsFork`: others' drafts and waiting messages |
 
 ## pr-watch-step
 
