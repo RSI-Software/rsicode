@@ -129,16 +129,16 @@ function shortSha(sha: string): string {
 }
 
 export function assessTrunkBase(capture: CaptureGit, worktreeRoot: string): TrunkBaseAssessment {
-  const fetch = capture(worktreeRoot, ["fetch", "origin", "hyprws"]);
+  const fetch = capture(worktreeRoot, ["fetch", "origin", "rsi"]);
   if (fetch.code !== 0) {
     return {
       kind: "skipped",
-      reason: `could not fetch origin hyprws: ${lastErrorLine(fetch.stderr) || "unknown error"}`,
+      reason: `could not fetch origin rsi: ${lastErrorLine(fetch.stderr) || "unknown error"}`,
     };
   }
-  const published = capture(worktreeRoot, ["rev-parse", "--verify", "refs/remotes/origin/hyprws"]);
+  const published = capture(worktreeRoot, ["rev-parse", "--verify", "refs/remotes/origin/rsi"]);
   if (published.code !== 0) {
-    return { kind: "skipped", reason: "origin/hyprws not found after the fetch" };
+    return { kind: "skipped", reason: "origin/rsi not found after the fetch" };
   }
   const head = capture(worktreeRoot, ["rev-parse", "HEAD"]);
   if (head.code !== 0) {
@@ -151,7 +151,7 @@ export function assessTrunkBase(capture: CaptureGit, worktreeRoot: string): Trun
       reason: `could not list remote refs containing HEAD: ${lastErrorLine(reachability.stderr) || "unknown error"}`,
     };
   }
-  const localTrunk = capture(worktreeRoot, ["rev-parse", "--verify", "refs/heads/hyprws"]);
+  const localTrunk = capture(worktreeRoot, ["rev-parse", "--verify", "refs/heads/rsi"]);
   return {
     kind: "assessed",
     contained: reachability.stdout.trim().length > 0,
@@ -163,7 +163,7 @@ export function assessTrunkBase(capture: CaptureGit, worktreeRoot: string): Trun
 
 /**
  * Refuse a worktree cut from stale trunk history before anything installs, and
- * note a drifted local `hyprws`. A failed fetch or missing ref only skips.
+ * note a drifted local `rsi`. A failed fetch or missing ref only skips.
  */
 export function checkTrunkBase(
   worktreeRoot: string,
@@ -180,8 +180,8 @@ export function checkTrunkBase(
     throw new Error(
       `this worktree's HEAD (${shortSha(assessment.headSha)}) is contained in no remote-tracking ref: ` +
         "the branch was cut from stale trunk history. " +
-        "Fix it here with 'git reset --hard origin/hyprws', or recreate it from a fresh remote base with " +
-        "'wt switch --create <branch> --base origin/hyprws', then rerun setup.",
+        "Fix it here with 'git reset --hard origin/rsi', or recreate it from a fresh remote base with " +
+        "'wt switch --create <branch> --base origin/rsi', then rerun setup.",
     );
   }
   if (
@@ -189,8 +189,8 @@ export function checkTrunkBase(
     assessment.localTrunkSha !== assessment.publishedSha
   ) {
     writeStdout(
-      `[setup-worktree] notice: local 'hyprws' (${shortSha(assessment.localTrunkSha)}) is behind or diverged from origin/hyprws (${shortSha(assessment.publishedSha)}); ` +
-        `reset it in the canonical checkout: git -C ${projectRoot} reset --hard origin/hyprws\n`,
+      `[setup-worktree] notice: local 'rsi' (${shortSha(assessment.localTrunkSha)}) is behind or diverged from origin/rsi (${shortSha(assessment.publishedSha)}); ` +
+        `reset it in the canonical checkout: git -C ${projectRoot} reset --hard origin/rsi\n`,
     );
   }
 }

@@ -258,7 +258,7 @@ it("passes a restored upstream case and still counts a fork block reusing its ti
 });
 
 it("passes a declared-superseded deletion and still fails an undeclared one", () => {
-  // RSI-Software/t3code-hyprws#1208: the sibling declares the upstream case the fork
+  // RSI-Software/t3code-rsi#1208: the sibling declares the upstream case the fork
   // contradicts, so deleting the fork's in-place rewrite from the upstream copy is
   // the documented move, not an upstream rewrite. The declaration text rides on the
   // guard input the same way the target-tree line sets do.
@@ -645,7 +645,7 @@ it("flags an unmarked insertion through the hook guard", () => {
 });
 
 it("passes a hook-guard restore the target tree already has", () => {
-  // RSI-Software/t3code-hyprws#1207 end to end: the guard input carries the
+  // RSI-Software/t3code-rsi#1207 end to end: the guard input carries the
   // target-tree lines, so a byte-identical restore stays silent while a
   // genuine insertion still fails.
   const raw = [

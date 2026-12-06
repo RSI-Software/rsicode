@@ -125,11 +125,11 @@ describe("trunk-base check", () => {
   }
 
   const baseResponses = {
-    "fetch origin hyprws": {},
-    "rev-parse --verify refs/remotes/origin/hyprws": { stdout: `${publishedSha}\n` },
+    "fetch origin rsi": {},
+    "rev-parse --verify refs/remotes/origin/rsi": { stdout: `${publishedSha}\n` },
     "rev-parse HEAD": { stdout: `${headSha}\n` },
-    "branch -r --contains": { stdout: "  origin/hyprws\n" },
-    "rev-parse --verify refs/heads/hyprws": { stdout: `${localTrunkSha}\n` },
+    "branch -r --contains": { stdout: "  origin/rsi\n" },
+    "rev-parse --verify refs/heads/rsi": { stdout: `${localTrunkSha}\n` },
   };
 
   it("accepts a HEAD contained in a remote-tracking ref", () => {
@@ -177,37 +177,37 @@ describe("trunk-base check", () => {
   it("skips when the fetch fails and carries the git error", () => {
     const assessment = assessTrunkBase(
       stubCapture({
-        "fetch origin hyprws": { code: 128, stderr: "fatal: no origin\n" },
+        "fetch origin rsi": { code: 128, stderr: "fatal: no origin\n" },
       }),
       "/worktree",
     );
 
     assert.deepStrictEqual(assessment, {
       kind: "skipped",
-      reason: "could not fetch origin hyprws: fatal: no origin",
+      reason: "could not fetch origin rsi: fatal: no origin",
     });
   });
 
-  it("skips when origin/hyprws is missing after the fetch", () => {
+  it("skips when origin/rsi is missing after the fetch", () => {
     const assessment = assessTrunkBase(
       stubCapture({
-        "fetch origin hyprws": {},
-        "rev-parse --verify refs/remotes/origin/hyprws": { code: 128 },
+        "fetch origin rsi": {},
+        "rev-parse --verify refs/remotes/origin/rsi": { code: 128 },
       }),
       "/worktree",
     );
 
     assert.deepStrictEqual(assessment, {
       kind: "skipped",
-      reason: "origin/hyprws not found after the fetch",
+      reason: "origin/rsi not found after the fetch",
     });
   });
 
-  it("reports no local trunk when the hyprws branch does not exist", () => {
+  it("reports no local trunk when the rsi branch does not exist", () => {
     const assessment = assessTrunkBase(
       stubCapture({
         ...baseResponses,
-        "rev-parse --verify refs/heads/hyprws": { code: 128 },
+        "rev-parse --verify refs/heads/rsi": { code: 128 },
       }),
       "/worktree",
     );
@@ -233,7 +233,7 @@ describe("trunk-base check", () => {
             stdout += value;
           },
         ),
-      /contained in no remote-tracking ref.*git reset --hard origin\/hyprws.*--base origin\/hyprws/u,
+      /contained in no remote-tracking ref.*git reset --hard origin\/rsi.*--base origin\/rsi/u,
     );
     assert.strictEqual(stdout, "");
   });
@@ -245,7 +245,7 @@ describe("trunk-base check", () => {
     });
     assert.match(
       stdout,
-      /notice: local 'hyprws' \(cccccccccccc\).*git -C \/canonical reset --hard origin\/hyprws/u,
+      /notice: local 'rsi' \(cccccccccccc\).*git -C \/canonical reset --hard origin\/rsi/u,
     );
   });
 
@@ -260,13 +260,13 @@ describe("trunk-base check", () => {
       /contained in no remote-tracking ref/u,
     );
 
-    git(fixture.worktree, ["reset", "--hard", "origin/hyprws"]);
+    git(fixture.worktree, ["reset", "--hard", "origin/rsi"]);
     NodeFS.writeFileSync(NodePath.join(fixture.worktree, "README.md"), "advanced\n");
     git(fixture.worktree, ["commit", "-am", "advanced"]);
-    git(fixture.worktree, ["push", "origin", "HEAD:hyprws"]);
+    git(fixture.worktree, ["push", "origin", "HEAD:rsi"]);
 
     checkTrunkBase(fixture.worktree, fixture.canonicalRoot, captureGit, write);
-    assert.match(stdout, /notice: local 'hyprws'/u);
+    assert.match(stdout, /notice: local 'rsi'/u);
   });
 
   function makeTrunkFixture(): { readonly canonicalRoot: string; readonly worktree: string } {
@@ -274,9 +274,9 @@ describe("trunk-base check", () => {
     const origin = NodePath.join(container, "origin.git");
     const canonicalRoot = NodePath.join(container, "canonical");
     const worktree = NodePath.join(container, "linked");
-    git(container, ["init", "--bare", "-b", "hyprws", origin]);
+    git(container, ["init", "--bare", "-b", "rsi", origin]);
     NodeFS.mkdirSync(canonicalRoot);
-    git(canonicalRoot, ["init", "-b", "hyprws"]);
+    git(canonicalRoot, ["init", "-b", "rsi"]);
     git(canonicalRoot, ["config", "user.email", "test@example.com"]);
     git(canonicalRoot, ["config", "user.name", "Test"]);
     git(canonicalRoot, ["remote", "add", "origin", origin]);
@@ -285,13 +285,13 @@ describe("trunk-base check", () => {
     git(canonicalRoot, ["commit", "-m", "base"]);
     NodeFS.writeFileSync(NodePath.join(canonicalRoot, "README.md"), "discarded\n");
     git(canonicalRoot, ["commit", "-am", "discarded"]);
-    git(canonicalRoot, ["push", "origin", "hyprws"]);
+    git(canonicalRoot, ["push", "origin", "rsi"]);
     git(canonicalRoot, ["worktree", "add", "-b", "linked", worktree]);
     NodeFS.mkdirSync(NodePath.join(worktree, "infra", "relay"), { recursive: true });
     git(canonicalRoot, ["reset", "--hard", "HEAD~1"]);
     NodeFS.writeFileSync(NodePath.join(canonicalRoot, "README.md"), "rewritten\n");
     git(canonicalRoot, ["commit", "-am", "rewritten"]);
-    git(canonicalRoot, ["push", "--force", "origin", "hyprws"]);
+    git(canonicalRoot, ["push", "--force", "origin", "rsi"]);
     return { canonicalRoot, worktree };
   }
 });
