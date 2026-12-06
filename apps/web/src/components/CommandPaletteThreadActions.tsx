@@ -7,8 +7,10 @@ import {
   FolderIcon,
   FolderPlusIcon,
   GitBranchIcon,
+  GitForkIcon, // fork-hook: colleague-collab/palette-fork-icon
   HashIcon,
   type LucideIcon,
+  LogOutIcon, // fork-hook: colleague-collab/palette-leave-icon
   MailOpenIcon,
   MessageSquareIcon,
   MessageSquarePlusIcon,
@@ -37,6 +39,8 @@ const ICONS: Record<string, LucideIcon> = {
   folder: FolderIcon,
   "folder-plus": FolderPlusIcon,
   "git-branch": GitBranchIcon,
+  "git-fork": GitForkIcon, // fork-hook: colleague-collab/palette-fork-icon
+  "log-out": LogOutIcon, // fork-hook: colleague-collab/palette-leave-icon
   hash: HashIcon,
   "mail-open": MailOpenIcon,
   "message-square": MessageSquareIcon,

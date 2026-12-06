@@ -28,6 +28,25 @@ import {
 } from "../components/threadActionMenu.logic";
 import { reportResetOrderThreadAction } from "./useThreadActionMenu.fork"; // fork-hook: thread-ordering/reset-order-dispatch-import
 import { titleRegenerationToast } from "../components/threadTitleRegenerationToast";
+import {
+  forkRefInFlightFork, // fork-hook: thread-fork/header-in-flight-import
+  forkThreadMenuStateFork,
+  forkThreadStateTailFork, // fork-hook: thread-fork/header-state-import
+  readForkProviderFork,
+  useThreadForkDispatchFork,
+} from "./useThreadActionMenu.fork"; // fork-hook: thread-fork/header-import
+import { openCollaboratorShareDialog } from "../components/collaborator/collaboratorShareDialogState.fork"; // fork-hook: colleague-collab/menu-dispatch-import
+import {
+  dispatchColleagueShareFork,
+  collaboratorShareOfferedFork,
+  readColleagueShareTargetsFork,
+  useColleagueShareTargetsWarmFork,
+} from "../components/collaborator/colleagueShare.fork"; // fork-hook: colleague-collab/colleague-menu-import
+import {
+  canForkColleagueThreadFork,
+  openColleagueForkDialogFork,
+} from "../components/collaborator/colleagueForkDialogState.fork"; // fork-hook: colleague-collab/fork-menu-import
+import { canLeaveThreadFork } from "../components/collaborator/leaveThread.fork"; // fork-hook: colleague-collab/leave-menu-import
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { m } from "../i18n/messages";
@@ -141,6 +160,7 @@ export function useThreadActionMenu(input: {
     };
     const isRegeneratingTitle = thread.titleRegeneration != null;
     const snoozePresets = resolveSnoozePresets(now, timestampFormat, threadRef.environmentId);
+    const colleaguesFork = readColleagueShareTargetsFork(threadRef); // fork-hook: colleague-collab/colleague-menu-state
     const items = buildThreadActionMenuItems({
       canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
       canTriage: threadTriagePermitted(threadRef.environmentId),
@@ -192,6 +212,8 @@ export function useThreadActionMenu(input: {
         );
         return;
       }
+      const colleagueShare = dispatchColleagueShareFork(threadRef, action, colleaguesFork); // fork-hook: colleague-collab/colleague-menu-dispatch
+      if (colleagueShare !== false) return colleagueShare; // fork-hook: colleague-collab/colleague-menu-dispatch
       if (action.startsWith("snooze:")) {
         const preset =
           action === "snooze:custom"
@@ -311,6 +333,10 @@ export function useThreadActionMenu(input: {
         case "share-guest":
           openGuestShareDialog(threadRef);
           return;
+        case "share-collaborator": // fork-hook: colleague-collab/menu-dispatch
+          return openCollaboratorShareDialog(threadRef); // fork-hook: colleague-collab/menu-dispatch
+        case "fork-to-my-machine": // fork-hook: colleague-collab/fork-menu-dispatch
+          return openColleagueForkDialogFork(threadRef); // fork-hook: colleague-collab/fork-menu-dispatch
         case "turn-into-project": {
           const result = await turnThreadIntoProject(threadRef);
           if (result._tag === "Success") {
