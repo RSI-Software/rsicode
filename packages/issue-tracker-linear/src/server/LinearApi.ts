@@ -41,6 +41,7 @@ import {
   type T3Team,
   type Template,
 } from "./LinearApi.graphql.ts";
+import * as LinearApiReadCache from "./LinearApiReadCache.fork.ts"; // fork-hook: upstream-fixes/linear-read-cache
 
 export type { IssueFilter } from "../../schema/linear.graphql.ts";
 export type {
@@ -121,6 +122,7 @@ export class LinearApi extends Context.Service<
       identifier: string,
       comments: number,
     ) => Effect.Effect<LinearIssueDetail | null, IssueTrackerError>;
+    readonly getIssueSummaryFork: LinearApiReadCache.GetIssueSummaryFork; // fork-hook: github-issues/linear-issue-summary
     readonly getComments: (input: {
       readonly identifier: string;
       readonly first: number;
@@ -423,6 +425,19 @@ export const make = Effect.gen(function* () {
           })),
         );
 
+  const readCache = yield* LinearApiReadCache.make(
+    {
+      viewer,
+      getIssue,
+      listIssues,
+      createIssue,
+      updateIssue,
+      createComment,
+      createReaction,
+      deleteReaction,
+    },
+    storedToken,
+  ); // fork-hook: upstream-fixes/linear-read-cache
   return LinearApi.of({
     viewer,
     listIssues,
@@ -435,6 +450,7 @@ export const make = Effect.gen(function* () {
     createReaction,
     deleteReaction,
     listReactions,
+    ...readCache, // fork-hook: upstream-fixes/linear-read-cache
   });
 });
 
