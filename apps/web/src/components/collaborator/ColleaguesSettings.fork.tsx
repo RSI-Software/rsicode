@@ -21,7 +21,6 @@ import {
   type ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
-import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { useGT, useMessages } from "gt-react";
 import { CheckIcon, CopyIcon } from "lucide-react";
@@ -30,14 +29,10 @@ import { useState } from "react";
 import { requestConfirmDialog } from "~/confirmDialog";
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipboard";
-import { useNowSecond } from "~/hooks/useNowSecond";
-import {
-  useClientSettings,
-  useEnvironmentSettings,
-  useUpdateEnvironmentSettings,
-} from "~/hooks/useSettings";
+import { useRelativeTimeState } from "~/hooks/useRelativeTimeState";
+import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "~/hooks/useSettings";
 import { authEnvironment } from "~/state/auth";
-import { type EnvironmentPresentation, useEnvironment } from "~/state/environments";
+import { useEnvironment } from "~/state/environments";
 import { useProjects, useQuietThreadShell, useServerConfigs } from "~/state/entities";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentPresentation } from "~/state/presentation";
@@ -48,9 +43,7 @@ import {
   useEnvironmentScopeDenied,
 } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { formatElapsedDurationLabel } from "~/timestampFormat";
 import { ConnectionStatusDot } from "../ConnectionStatusDot";
-import { formatAccessTimestamp } from "../settings/ConnectionsSettings.logic";
 import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME } from "../settings/itemRows";
 import { SettingsRow, SettingsSection } from "../settings/settingsLayout";
 import { useSearchableSetting } from "../settings/settingsSearch";
@@ -257,118 +250,24 @@ function SharedThreadTitle(props: {
   return <li className="truncate">{title ?? (props.settled ? gt`Untitled thread` : null)}</li>;
 }
 
-type LinkTone = "live" | "pending" | "down" | "idle";
-interface LinkStatus {
-  readonly tone: LinkTone;
-  readonly label: string;
-  readonly tooltip?: string | undefined;
-}
-const TONE_DOT: Record<LinkTone, string> = {
-  live: "bg-success",
-  pending: "bg-warning",
-  down: "bg-destructive",
-  idle: "bg-muted-foreground/30",
-};
-
-function LinkStatusItem(props: { readonly direction: string; readonly status: LinkStatus }) {
-  const { status } = props;
-  return (
-    <span className="inline-flex min-w-0 items-center gap-1.5">
-      <ConnectionStatusDot
-        {...(status.tooltip === undefined ? {} : { tooltipText: status.tooltip })}
-        dotClassName={TONE_DOT[status.tone]}
-        pingClassName={status.tone === "pending" ? "bg-warning/60" : null}
-      />
-      <span className="min-w-0 wrap-anywhere">{props.direction}</span>
-      <span className={status.tone === "down" ? "text-destructive" : "text-foreground"}>
-        {status.label}
-      </span>
-    </span>
-  );
-}
-
-/** Their app on this server: any of their sessions here connected now, else the latest. */
-function useInboundStatus(
-  sessions: ReadonlyArray<AuthClientSession> | null,
-  subject: string,
-): LinkStatus | null {
-  const gt = useGT();
-  const m = useMessages();
-  const nowMs = useNowSecond();
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  if (sessions === null) return null;
-  const theirs = sessions.filter((session) => session.subject === subject);
-  const live = theirs.find((session) => session.connected);
-  if (live !== undefined)
-    return {
-      tone: "live",
-      label: gt`Connected`,
-      tooltip:
-        live.lastConnectedAt === null
-          ? undefined
-          : gt`Connected for ${{
-              duration: formatElapsedDurationLabel(
-                DateTime.formatIso(live.lastConnectedAt),
-                nowMs,
-                m,
-              ),
-            }}`,
-    };
-  const last = theirs
-    .map((session) => session.lastConnectedAt)
-    .filter((at) => at !== null)
-    .map(DateTime.formatIso)
-    .toSorted()
-    .at(-1);
-  return {
-    tone: "idle",
-    label: gt`Not connected`,
-    tooltip:
-      last === undefined
-        ? undefined
-        : gt`Last connected at ${{ time: formatAccessTimestamp(last, timestampFormat) }}`,
-  };
-}
-
-/** Short labels as Saved environments shows them; the reason waits in the tooltip. */
-function outboundLink(
-  { entry, connection }: EnvironmentPresentation,
-  gt: ReturnType<typeof useGT>,
-): Pick<LinkStatus, "tone" | "label"> {
-  if (!entry.enabled && connection.phase !== "unsupported")
-    return { tone: "idle", label: gt({ context: "environment switched off" })`Off` };
-  switch (connection.phase) {
-    case "connected":
-      return { tone: "live", label: gt`Connected` };
-    case "connecting":
-      return { tone: "pending", label: gt`Connecting` };
-    case "reconnecting":
-      return connection.awaitingApproval === true
-        ? { tone: "pending", label: gt`Waiting for approval` }
-        : { tone: connection.error === null ? "pending" : "down", label: gt`Reconnecting` };
-    case "error":
-      return { tone: "down", label: gt`Connection failed` };
-    case "unsupported":
-      return { tone: "down", label: gt`Client not supported` };
-    case "offline":
-      return { tone: "idle", label: gt`Offline` };
-    case "available":
-      return { tone: "idle", label: gt`Not connected` };
-  }
+// A colleague's machine being off is normal, so Offline is grey; why sits in the tooltip.
+/** One machine of theirs: Online only while this app holds a live link. */
+interface MachineLink {
+  readonly online: boolean;
+  readonly tooltip: string;
 }
 
 /** Why this app does not attach the colleagues saved on `environmentId`, or null when it does. */
-function useNotAttachedReason(environmentId: EnvironmentId): LinkStatus | null {
+function useNotAttachedReason(environmentId: EnvironmentId): MachineLink | null {
   const gt = useGT();
   const reason = colleaguesNotAttachedFork({
     keeps: useAtomValue(colleagueKeepersAtomFork).get(environmentId),
     writeDenied: useEnvironmentScopeDenied(environmentId, AuthAccessWriteScope),
   });
   if (reason === null) return null;
-  if (reason === "checking") return { tone: "pending", label: gt`Checking` };
+  if (reason === "checking") return { online: false, tooltip: gt`Checking` };
   return {
-    tone: "idle",
-    label: gt`Not connected`,
+    online: false,
     tooltip:
       reason === "write-denied"
         ? gt`Connecting to colleagues needs full access to this machine.`
@@ -376,55 +275,62 @@ function useNotAttachedReason(environmentId: EnvironmentId): LinkStatus | null {
   };
 }
 
-/** This app to their server: its catalog connection once attached, else why it is not. */
-function useOutboundStatus(
+/** This app to one machine of theirs: its catalog connection once attached, else why it is not. */
+function useMachineLink(
   environmentId: EnvironmentId,
-  notAttached: LinkStatus | null,
-): LinkStatus {
+  environment: ReturnType<typeof useEnvironmentPresentation>["presentation"],
+  notAttached: MachineLink | null,
+): MachineLink {
   const gt = useGT();
   const m = useMessages();
-  const environment = useEnvironment(environmentId);
   const failures = useAtomValue(colleagueAttachFailuresAtomFork);
   if (environment === null) {
     if (failures.has(environmentId))
       return {
-        tone: "down",
-        label: gt`Connection failed`,
+        online: false,
         tooltip:
           collaboratorErrorTextFork(failures.get(environmentId), m) ??
           gt`Their machine did not answer.`,
       };
-    return notAttached ?? { tone: "pending", label: gt`Connecting` };
+    return notAttached ?? { online: false, tooltip: gt`Connecting` };
   }
   const { connection } = environment;
   return {
-    ...outboundLink(environment, gt),
+    online: environment.entry.enabled && connection.phase === "connected",
     tooltip:
       connection.phase === "unsupported"
         ? (connectionErrorText(connection, m) ?? connectionStatusText(connection, m))
         : environment.entry.enabled
           ? connectionStatusText(connection, m)
-          : undefined,
+          : gt`Off in Environments`,
   };
 }
 
-/** This app to one machine of theirs, named by its machine once they have more than one. */
 function MachineStatus(props: {
   readonly machine: ColleagueMachineFork;
-  readonly name: string;
-  readonly named: boolean;
-  readonly notAttached: LinkStatus | null;
+  readonly notAttached: MachineLink | null;
 }) {
   const gt = useGT();
-  const status = useOutboundStatus(props.machine.environmentId, props.notAttached);
   // The catalog's own label: `useEnvironment` swaps in the colleague's name for every machine.
-  const label =
-    useEnvironmentPresentation(props.machine.environmentId).presentation?.entry.target.label ??
-    hostOf(props.machine.url);
-  const direction = props.named
-    ? gt`You → ${{ name: props.name }} (${{ machine: label }})`
-    : gt`You → ${{ name: props.name }}`;
-  return <LinkStatusItem direction={direction} status={status} />;
+  const { presentation } = useEnvironmentPresentation(props.machine.environmentId);
+  const link = useMachineLink(props.machine.environmentId, presentation, props.notAttached);
+  const label = presentation?.entry.target.label ?? hostOf(props.machine.url);
+  return (
+    <li className="contents">
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <ConnectionStatusDot
+          tooltipText={link.tooltip}
+          dotClassName={link.online ? "bg-success" : "bg-muted-foreground/30"}
+        />
+        <span className="min-w-0 wrap-anywhere">{label}</span>
+      </span>
+      <span className={link.online ? "text-foreground" : undefined}>
+        {link.online
+          ? gt({ context: "colleague machine reachable" })`Online`
+          : gt({ context: "colleague machine unreachable" })`Offline`}
+      </span>
+    </li>
+  );
 }
 
 const hostOf = (url: string) => {
@@ -435,13 +341,31 @@ const hostOf = (url: string) => {
   }
 };
 
+/** Active now while an app of theirs is attached to this machine; else when one last left. */
+function PersonActivity(props: { readonly active: boolean; readonly lastSeenAt: string | null }) {
+  const gt = useGT();
+  const lastSeen = useRelativeTimeState(props.active ? null : props.lastSeenAt);
+  const label = props.active
+    ? gt`Active now`
+    : lastSeen.status === "relative"
+      ? gt`Last active ${{ time: lastSeen.label }}`
+      : null;
+  if (label === null) return null;
+  return (
+    <span className="font-normal text-muted-foreground text-xs">
+      {"· "}
+      {label}
+    </span>
+  );
+}
+
 function ColleagueRow(props: {
   readonly environmentId: EnvironmentId;
   readonly person: ColleaguePersonFork;
   readonly teamProjects: ReadonlyArray<string>;
   readonly sessions: ReadonlyArray<AuthClientSession> | null;
   readonly canRemove: boolean;
-  readonly notAttached: LinkStatus | null;
+  readonly notAttached: MachineLink | null;
   readonly reachable: boolean;
 }) {
   const gt = useGT();
@@ -453,7 +377,6 @@ function ColleagueRow(props: {
     githubLogin: person.githubLogin,
     threadIds: [...new Set(person.machines.flatMap((machine) => machine.threadIds))],
   };
-  const inbound = useInboundStatus(props.sessions, colleague.subject);
   const removeColleague = useAtomCommand(removeColleagueCommand);
   const titles = useEnvironmentQuery(
     colleague.threadIds.length === 0
@@ -495,25 +418,35 @@ function ColleagueRow(props: {
           <h3 className="flex items-center gap-2 text-sm font-medium text-foreground wrap-anywhere">
             <PersonAvatarFork name={colleague.name} githubLogin={colleague.githubLogin} size={20} />
             {colleague.name}
+            {props.reachable && props.sessions !== null ? (
+              <PersonActivity
+                active={props.sessions.some(
+                  (session) =>
+                    session.connected &&
+                    person.machines.some((machine) => machine.subject === session.subject),
+                )}
+                lastSeenAt={
+                  person.machines
+                    .flatMap((machine) => machine.lastSeenAt ?? [])
+                    .toSorted()
+                    .at(-1) ?? null
+                }
+              />
+            ) : null}
           </h3>
           {props.reachable ? (
-            <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-              {inbound === null ? null : (
-                <LinkStatusItem
-                  direction={gt`${{ name: colleague.name }} → you`}
-                  status={inbound}
-                />
-              )}
+            <ul
+              aria-label={gt`${{ name: colleague.name }}'s machines`}
+              className="grid w-fit grid-cols-[auto_auto] gap-x-4 gap-y-0.5 text-xs text-muted-foreground"
+            >
               {person.machines.map((machine) => (
                 <MachineStatus
                   key={machine.environmentId}
                   machine={machine}
-                  name={person.name}
-                  named={person.machines.length > 1}
                   notAttached={props.notAttached}
                 />
               ))}
-            </p>
+            </ul>
           ) : null}
           <div className="text-xs text-muted-foreground">
             {colleague.threadIds.length === 0 && props.teamProjects.length === 0 ? (
