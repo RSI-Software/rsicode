@@ -36,6 +36,7 @@ import {
 import { useSearchableSetting } from "./settingsSearch";
 import { PageEmptyState, PageEmptyTile, PageEmptyTiles } from "../PageEmptyState";
 import { ProjectFavicon } from "../ProjectFavicon";
+import { archivedRowControlsFork } from "../collaborator/collaboratorAccess.fork"; // fork-hook: colleague-collab/archive-read-only-import
 
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { type ReactNode, useRef, useState } from "react";
@@ -377,6 +378,7 @@ export function ArchivedThreadsPanel() {
             ))}
           </div>
         }
+        {...archivedRowControlsFork(thread)} // fork-hook: colleague-collab/archive-read-only
       />
     );
   };

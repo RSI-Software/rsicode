@@ -5,6 +5,7 @@ import {
   PairingPendingSurface,
   PairingRouteSurface,
 } from "../components/auth/PairingRouteSurface";
+import { useCollaboratorLinkLandingFork } from "../components/collaborator/CollaboratorLinkLanding.fork"; // fork-hook: colleague-collab/pair-landing-import
 
 export const Route = createFileRoute("/pair")({
   beforeLoad: async ({ context }) => {
@@ -33,6 +34,10 @@ export const Route = createFileRoute("/pair")({
 function PairRouteView() {
   const router = useRouter();
   const { authGateState } = Route.useRouteContext();
+  const collaboratorLanding = useCollaboratorLinkLandingFork(
+    authGateState?.status === "requires-auth" ? authGateState : undefined,
+  ); // fork-hook: colleague-collab/pair-landing
+  if (collaboratorLanding) return collaboratorLanding; // fork-hook: colleague-collab/pair-landing-return
 
   if (!authGateState) {
     return null;

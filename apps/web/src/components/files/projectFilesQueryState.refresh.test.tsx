@@ -92,6 +92,7 @@ vi.mock("~/state/projects", () => ({
 vi.mock("~/state/queries", () => ({
   useProjectPathSearch: vi.fn(),
 }));
+vi.mock("~/state/artifactRead.fork", () => ({ useArtifactReadSessionFork: () => ({}) })); // fork-hook: colleague-collab/artifact-read-session-test
 import { useProjectEntriesQuery, useProjectFileQuery } from "./projectFilesQueryState";
 
 const environmentId = EnvironmentId.make("environment-1");
