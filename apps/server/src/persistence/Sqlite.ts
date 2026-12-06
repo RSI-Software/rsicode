@@ -16,6 +16,7 @@ import {
   isDatabaseBusy,
   runMigrations,
 } from "./Migrations.ts";
+import { hasPendingForkSchema } from "./ForkSchema.ts"; // fork-hook: device-auth/fork-schema-pending-import
 import { missingDatabaseError } from "./databaseMigrationHead.ts";
 import { initializeV2Database } from "./initializeV2Database.ts";
 import * as ServerConfig from "../config.ts";
@@ -102,6 +103,7 @@ const makeLayerSetup = <E, R>(migrate: Effect.Effect<unknown, E, R>) =>
         yield* migrate;
       }
       yield* sql`PRAGMA temp_store = MEMORY;`;
+      if (latest >= BUILD_MIGRATION_HEAD && (yield* hasPendingForkSchema())) yield* migrate; // fork-hook: device-auth/fork-schema-pending
       // Collecting stats scans every page, and stale small-table stats cause scans after growth; use indexes by default.
       // Connections cache stats; reload after deleting them.
       const statTables = yield* sql`SELECT 1 FROM sqlite_schema WHERE name = 'sqlite_stat1'`;
