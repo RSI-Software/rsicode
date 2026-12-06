@@ -65,6 +65,7 @@ import {
   scopeProjectSettingsGroup,
 } from "./ProjectSettingsPanel.logic";
 import { useSettingsProjectGroups } from "./useSettingsProjectGroups";
+import { TeamProjectSettingsRowFork } from "../collaborator/TeamProject.fork"; // fork-hook: colleague-collab/team-project-row-import
 import { readUnloadedThreadCount } from "../../state/olderSettledShelf";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { environmentShell } from "../../state/shell";
@@ -681,6 +682,13 @@ function ProjectDetail({
                   />
                 }
               />
+              {/* fork-hook: colleague-collab/team-project-row */}
+              <TeamProjectSettingsRowFork
+                members={allMembers}
+                disabled={isOrganizing}
+                organize={organize}
+              />
+              {/* fork-hook-end */}
               <SettingsRow
                 title={gt`Archive`}
                 description={
