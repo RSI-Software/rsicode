@@ -69,6 +69,15 @@ Watching also ends on merge, close, Stop, settlement, archive, ten consecutive c
 
 **Merge stack** includes every open layer below the selected PR. **Rebase stack** rewrites remote branches bottom-up and can restart checks. It leaves your checkout alone.
 
+## GitHub links in chat
+
+GitHub issue and pull request links in chat show their full `owner/repository#number` identity.
+Hover a link to open it in the native panel, T3 Browser, or your external browser.
+
+Choose the normal-click destination under **Settings → Source Control → GitHub links**. Issues and
+pull requests support all three destinations; other repository links support T3 Browser and the
+external browser. The controls on the link stay available for one-click overrides.
+
 ## Issues
 
 Choose **Open issues** in the command palette and **Link to this thread** to track one. Remote writes require `source-control:write`. In **Settings → Source control & issues** connect:
