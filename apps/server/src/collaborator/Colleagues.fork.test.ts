@@ -1462,11 +1462,15 @@ it.effect("accepting again replaces each side's grant instead of adding one", ()
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam, invite } = yield* acceptedInvite;
+      const lastSeenAt = "2026-01-02T03:04:05.000Z";
+      yield* host.sql`UPDATE fork_colleagues SET last_seen_at = ${lastSeenAt}`;
       const samGrant = yield* sam.colleagues.invite({
         environmentId: host.environmentId,
         name: "Jo",
       });
       const hostGrant = yield* host.colleagues.save(samApp, { grant: samGrant, invite });
+      // Replacing the grant keeps when Sam was last seen.
+      assert.strictEqual((yield* host.colleagues.list)[0]?.lastSeenAt, lastSeenAt);
       // The host's save replaced the grant Sam calls with; until connect, step 1's grant holds the row.
       const refused = yield* Effect.flip(sam.colleagues.pairClient({ subject: samGrant.subject }));
       assert.strictEqual(refused._tag, "ColleagueRevokedErrorFork");
