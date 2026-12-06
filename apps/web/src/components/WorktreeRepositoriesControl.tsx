@@ -1,4 +1,4 @@
-import { Menu as MenuPrimitive } from "@base-ui/react/menu";
+import { MenuFilterPrimitivesFork as MenuPrimitive } from "./ui/menu"; // fork-hook: fork-meta/worktree-menu-filter-primitives
 import {
   resolveWorktreeRepositorySelection,
   type WorktreeRepositoryChoice,
