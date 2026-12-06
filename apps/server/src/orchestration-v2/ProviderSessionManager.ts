@@ -12,7 +12,6 @@ import {
   type OrchestrationV2RestartCancelledBackgroundWork as Work,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2Run,
-  type OrchestrationV2ProviderTurn,
   OrchestrationV2RuntimeRequest,
   type OrchestrationV2Subagent,
   ProviderDriverKind,
@@ -93,7 +92,11 @@ import {
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
-import { detachedTurnEventsFork } from "./providerSessionDetach.fork.ts"; // fork-hook: upstream-fixes/session-detach-import
+import {
+  detachedEntryGoneFork,
+  detachReleasesLastThreadFork,
+  makeProviderSessionDetachFork,
+} from "./providerSessionDetach.fork.ts"; // fork-hook: upstream-fixes/session-detach-import
 import {
   attachThreadProjects,
   providerSessionProjectId,
@@ -378,6 +381,7 @@ interface LiveSessionEntry {
   /** Keyed by native thread: a fresh session leaves the replaced one to unload on its own timer. */
   readonly idleThreadUnloads: ReadonlyMap<ProviderThreadId, IdleThreadUnload>;
 }
+export type { LiveSessionEntry }; // fork-hook: upstream-fixes/session-detach-entry-type
 
 interface IdleThreadUnload {
   readonly threadId: ThreadId;
@@ -1612,14 +1616,7 @@ export const layerWithOptions = (
           // SQL commit failures are defects; retry every cause except interruption.
           return yield* Effect.fail(exit.cause);
         });
-        return scheduleReleaseRetry(attempt);
-      };
-
-      // Shared retry owner for deferred detach/release cleanup: one fiber set,
-      // one exponential 1s→30s policy, one 1s initial delay. A failed SQL
-      // commit is a defect, so every failure but interruption is retried.
-      const scheduleReleaseRetry = <E>(attempt: Effect.Effect<void, E, never>) =>
-        attempt.pipe(
+        return attempt.pipe(
           Effect.retry({
             schedule: Schedule.exponential("1 second").pipe(
               Schedule.modifyDelay(({ duration }) =>
@@ -1630,158 +1627,6 @@ export const layerWithOptions = (
           Effect.delay("1 second"),
           FiberSet.run(releaseRecordRetries),
         );
-
-      const ownedProviderThreadsBySession = (
-        projection: {
-          readonly providerThreads: ReadonlyArray<OrchestrationV2ProviderThread>;
-        },
-        providerSessionId: ProviderSessionId,
-      ) =>
-        new Map(
-          projection.providerThreads
-            .filter((thread) => thread.providerSessionId === providerSessionId)
-            .map((thread) => [thread.id, thread] as const),
-        ); // fork-hook: upstream-fixes/detach-teardown-retry
-
-      const interruptDetachedTurns = (
-        exposedRuntime: ProviderAdapter.ProviderAdapterV2SessionRuntime,
-        providerSessionId: ProviderSessionId,
-        threadId: ThreadId,
-        providerThreads: ReadonlyMap<ProviderThreadId, OrchestrationV2ProviderThread>,
-        providerTurns: ReadonlyArray<OrchestrationV2ProviderTurn>,
-      ) =>
-        Effect.forEach(
-          providerTurns.filter(
-            (turn) => turn.status === "running" && providerThreads.has(turn.providerThreadId),
-          ),
-          (turn) =>
-            exposedRuntime
-              .interruptTurn({
-                providerThread: providerThreads.get(turn.providerThreadId)!,
-                providerTurnId: turn.id,
-              })
-              .pipe(
-                Effect.catchCause((cause) =>
-                  Effect.logWarning("orchestration-v2.driver-session.detach-interrupt-failed", {
-                    providerSessionId,
-                    threadId,
-                    providerTurnId: turn.id,
-                    cause,
-                  }),
-                ),
-              ),
-          { concurrency: 1, discard: true },
-        ); // fork-hook: upstream-fixes/detach-teardown-retry
-
-      // A detached thread whose request cleanup failed still owns its cutoff
-      // and entry snapshot: the retry retires only the stranded requests with
-      // the captured cutoff and never writes the shared session's stopped
-      // record, so replacement requests keep working meanwhile.
-      const retryDetachedRequestCleanup = (input: {
-        readonly requestCleanup: Parameters<typeof writeReleasedRuntimeRequestEvents>[0];
-        readonly providerSessionId: ProviderSessionId;
-      }) => {
-        // fork-hook: upstream-fixes/detach-cleanup-retry
-        const providerSessionId = input.providerSessionId;
-        const attempt = Effect.gen(function* () {
-          const exit = yield* Effect.exit(
-            sessionOpen.withLock(
-              providerSessionId,
-              writeReleasedRuntimeRequestEvents(input.requestCleanup).pipe(
-                input.requestCleanup.entry.requestEventPermit.withPermits(1),
-              ),
-            ),
-          );
-          if (Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)) return yield* exit;
-          yield* Effect.logWarning(
-            "orchestration-v2.driver-session.detach-request-cleanup-failed",
-            { providerSessionId, cause: exit.cause },
-          );
-          // A failed SQL commit is a defect, so every failure but interruption
-          // is retried.
-          return yield* Effect.fail(exit.cause);
-        });
-        return scheduleReleaseRetry(attempt);
-      };
-
-      // fork-hook: upstream-fixes/detach-teardown-retry
-      // A thread-record failure in shared detach skips the inline teardown. The retry re-reads
-      // under the attachment lock: an earlier replacement keeps its state, a gone runtime or
-      // thread row ends it, and a read failure propagates so the shared schedule retries.
-      const retryDetachedThreadTeardown = (input: {
-        readonly providerSessionId: ProviderSessionId;
-        readonly threadId: ThreadId;
-        readonly detached: LiveSessionEntry;
-        readonly handoffId: ProviderThreadId | undefined;
-      }) => {
-        const attempt = Effect.gen(function* () {
-          const exit = yield* Effect.exit(
-            threadAttachment.withLock(
-              threadAttachmentKey(input),
-              Effect.gen(function* () {
-                const entry = (yield* Ref.get(sessions)).get(sessionKey(input.providerSessionId));
-                if (
-                  entry?.runtime !== input.detached.runtime ||
-                  entry.attachedThreadIds.has(input.threadId)
-                ) {
-                  return;
-                }
-                const projection = yield* projectionStore
-                  .getThreadRecords(input.threadId, ["providerThreads", "providerTurns"])
-                  .pipe(
-                    // A thread row that never existed or was purged has
-                    // nothing left to tear down.
-                    Effect.catchTags({
-                      ProjectionStoreThreadNotFoundError: () =>
-                        Effect.succeed({ providerThreads: [], providerTurns: [] }),
-                    }),
-                  );
-                const providerThreads = ownedProviderThreadsBySession(
-                  projection,
-                  input.providerSessionId,
-                );
-                const candidates = [...providerThreads.values()].filter(
-                  (thread) => thread.id !== input.handoffId,
-                );
-                // Only the detached app thread's attachment is locked here.
-                const owned = new Map(
-                  candidates
-                    .filter((thread) => (thread.appThreadId ?? input.threadId) === input.threadId)
-                    .map((thread) => [thread.id, thread] as const),
-                );
-                yield* interruptDetachedTurns(
-                  entry.exposedRuntime,
-                  input.providerSessionId,
-                  input.threadId,
-                  owned,
-                  projection.providerTurns,
-                );
-                return candidates;
-              }),
-            ),
-          );
-          if (Exit.isSuccess(exit)) {
-            if (exit.value === undefined) return;
-            // The upstream helper takes each owner's lock, including this thread's.
-            yield* unloadUnattachedProviderThreads({
-              providerSessionId: input.providerSessionId,
-              threadId: input.threadId,
-              runtime: input.detached.runtime,
-              unloadThread: input.detached.exposedRuntime.unloadThread,
-              providerThreads: exit.value,
-              keepWithPendingWork: input.handoffId !== undefined,
-            });
-            return;
-          }
-          if (Cause.hasInterruptsOnly(exit.cause)) return yield* exit;
-          yield* Effect.logWarning("orchestration-v2.driver-session.detach-teardown-failed", {
-            providerSessionId: input.providerSessionId,
-            threadId: input.threadId,
-            cause: exit.cause,
-          });
-          return yield* Effect.fail(exit.cause);
-        });
-        return scheduleReleaseRetry(attempt);
       };
 
       const logReleaseFailure =
@@ -1937,42 +1782,7 @@ export const layerWithOptions = (
                       ),
                     { discard: true },
                   ).pipe(logReleaseFailure(input.providerSessionId));
-                  // fork-hook: upstream-fixes/deliberate-session-release
-                  if (input.reason === "manual_shutdown" && input.detachedThreadId === undefined) {
-                    for (const threadId of entry.attachedThreadIds) {
-                      // fork-hook: upstream-fixes/release-interrupts-fault-tolerant
-                      // A read failure must not skip the teardown below: the
-                      // runtime still closes, subscribers still learn, and
-                      // the release records still retry on their own path.
-                      yield* Effect.gen(function* () {
-                        const projection = yield* projectionStore.getThreadRecords(threadId, [
-                          "providerThreads",
-                          "providerTurns",
-                          "runs",
-                        ]);
-                        for (const event of detachedTurnEventsFork(
-                          projection,
-                          input.providerSessionId,
-                        )) {
-                          yield* publishToSubscribers(entry.eventSubscribers, {
-                            type: "event",
-                            event,
-                          });
-                        }
-                      }).pipe(
-                        Effect.catchCause((cause) =>
-                          Effect.logWarning(
-                            "orchestration-v2.provider-session-release-interrupts-failed",
-                            {
-                              providerSessionId: input.providerSessionId,
-                              threadId,
-                              cause,
-                            },
-                          ),
-                        ),
-                      );
-                    }
-                  }
+                  yield* detachFork.publishDeliberateReleaseTurns(input, entry); // fork-hook: upstream-fixes/deliberate-session-release
                   if (input.gracefulSubscribers === true) {
                     yield* endSubscribers(entry, afterDrain);
                   } else if (input.reason === "server_shutdown") {
@@ -2696,6 +2506,20 @@ export const layerWithOptions = (
           );
         }
       });
+      const detachFork = makeProviderSessionDetachFork({
+        sessions,
+        sessionKey,
+        sessionOpen,
+        threadAttachment,
+        threadAttachmentKey,
+        releaseRecordRetries,
+        projectionStore,
+        publishTurnEvent: publishToSubscribers,
+        writeReleasedToolCallEvents,
+        writeReleasedRuntimeRequestEvents,
+        logReleaseFailure,
+        unloadUnattachedProviderThreads,
+      }); // fork-hook: upstream-fixes/session-detach-fork
 
       const unloadIdleThread = Effect.fn("ProviderSessionManager.unloadIdleThread")(
         function* (input: {
@@ -4182,27 +4006,20 @@ export const layerWithOptions = (
           function* (input) {
             const key = sessionKey(input.providerSessionId);
             const currentEntry = (yield* Ref.get(sessions)).get(key);
-            if (currentEntry === undefined) {
+            if (detachedEntryGoneFork(currentEntry)) {
               if (input.revokeMcpCredential === true) yield* clearMcpSession(input.threadId);
               return;
-            }
-            // fork-hook: upstream-fixes/detach-last-thread-release
-            if (
-              currentEntry !== undefined &&
-              !currentEntry.supportsMultipleProviderThreads &&
-              currentEntry.attachedThreadIds.size === 1 &&
-              currentEntry.attachedThreadIds.has(input.threadId)
-            ) {
+            } // fork-hook: upstream-fixes/detach-entry-gone
+            if (detachReleasesLastThreadFork(currentEntry, input.threadId)) {
               yield* releaseEntry({
                 providerSessionId: input.providerSessionId,
                 reason: "manual_shutdown",
                 ...(input.detail === undefined ? {} : { detail: input.detail }),
-                detachedThreadId: input.threadId, // fork-hook: upstream-fixes/detach-last-thread-id
+                detachedThreadId: input.threadId,
               });
               return;
-            }
+            } // fork-hook: upstream-fixes/detach-last-thread-release
             let detachedProviderThreads: ReadonlyArray<OrchestrationV2ProviderThread> = [];
-            // fork-hook: upstream-fixes/detach-teardown-retry
             let deferNativeTeardown = false;
             if (currentEntry?.supportsMultipleProviderThreads === true) {
               yield* Effect.gen(function* () {
@@ -4217,12 +4034,12 @@ export const layerWithOptions = (
                         Effect.succeed({ providerThreads: [], providerTurns: [] }),
                     }),
                   );
-                const providerThreads = ownedProviderThreadsBySession(
+                const providerThreads = detachFork.ownedProviderThreadsBySession(
                   projection,
                   input.providerSessionId,
                 );
                 detachedProviderThreads = [...providerThreads.values()];
-                yield* interruptDetachedTurns(
+                yield* detachFork.interruptDetachedTurns(
                   currentEntry.exposedRuntime,
                   input.providerSessionId,
                   input.threadId,
@@ -4280,7 +4097,7 @@ export const layerWithOptions = (
             const detach = Ref.modify(sessions, (current) => {
               const entry = current.get(key);
               if (
-                entry?.runtime !== currentEntry.runtime || // fork-hook: upstream-fixes/detach-request-cutoff
+                entry?.runtime !== currentEntry.runtime ||
                 !entry.attachedThreadIds.has(input.threadId)
               ) {
                 return [
@@ -4346,7 +4163,7 @@ export const layerWithOptions = (
               ] as const;
             }).pipe(Effect.tap(revokeDetached), Effect.uninterruptible);
             const [detachedAt, detachResult] = yield* Effect.zip(DateTime.now, detach).pipe(
-              currentEntry.requestEventPermit.withPermits(1), // fork-hook: upstream-fixes/detach-request-cutoff
+              currentEntry.requestEventPermit.withPermits(1),
             );
             if (Option.isSome(detachResult)) {
               yield* Effect.forEach(detachResult.value.idleUnloadFibers, cancelIdleFiber, {
@@ -4361,48 +4178,13 @@ export const layerWithOptions = (
               return;
             }
             const detached = detachResult.value.entry;
-            // fork-hook: upstream-fixes/detached-thread-request-cleanup
-            // The runtime teardown below must not hinge on this persistence: a
-            // failed write logs and schedules a request-only retry instead.
-            yield* Effect.forEach(
+            yield* detachFork.cleanupDetachedThread({
+              providerSessionId: input.providerSessionId,
+              threadId: input.threadId,
+              detached,
               detachedProviderThreads,
-              (thread) =>
-                writeReleasedToolCallEvents(
-                  {
-                    threadId: input.threadId,
-                    providerSessionId: input.providerSessionId,
-                    providerThreadId: thread.id,
-                    driver: thread.driver,
-                    taskIds: new Set<string>(),
-                    lostTasks: [],
-                    lostItems: [],
-                  },
-                  detachedAt,
-                ),
-              { discard: true },
-            ).pipe(logReleaseFailure(input.providerSessionId)); // fork-hook: upstream-fixes/detached-tool-cleanup
-            const requestCleanup = {
-              entry: { ...detached, attachedThreadIds: new Set([input.threadId]) },
-              reason: "manual_shutdown" as const,
-              releasedAt: detachedAt,
-            };
-            yield* writeReleasedRuntimeRequestEvents(requestCleanup).pipe(
-              detached.requestEventPermit.withPermits(1),
-              Effect.catchCause((cause) =>
-                Effect.logWarning("orchestration-v2.driver-session.detach-request-cleanup-failed", {
-                  providerSessionId: input.providerSessionId,
-                  threadId: input.threadId,
-                  cause,
-                }).pipe(
-                  Effect.andThen(
-                    retryDetachedRequestCleanup({
-                      requestCleanup,
-                      providerSessionId: input.providerSessionId,
-                    }),
-                  ),
-                ),
-              ),
-            );
+              detachedAt,
+            }); // fork-hook: upstream-fixes/detached-thread-request-cleanup
             if (
               detached.attachedThreadIds.size === 0 &&
               !detached.supportsMultipleProviderThreads
@@ -4427,14 +4209,12 @@ export const layerWithOptions = (
                 keepWithPendingWork: handoff !== undefined,
               });
             }
-            if (deferNativeTeardown) {
-              yield* retryDetachedThreadTeardown({
-                providerSessionId: input.providerSessionId,
-                threadId: input.threadId,
-                detached,
-                handoffId: handoff?.id,
-              });
-            } // fork-hook: upstream-fixes/detach-teardown-retry
+            yield* detachFork.retryDeferredThreadTeardown(deferNativeTeardown, {
+              providerSessionId: input.providerSessionId,
+              threadId: input.threadId,
+              detached,
+              handoffId: handoff?.id,
+            }); // fork-hook: upstream-fixes/detach-teardown-retry
             yield* scheduleIdleRelease(input.providerSessionId);
           },
           (effect, input) =>
