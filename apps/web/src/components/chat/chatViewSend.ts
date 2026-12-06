@@ -336,6 +336,14 @@ export async function rewindToMessage(input: {
     store.addEnvironmentContexts(draftTarget, mentions.environmentContexts, {
       appendReference: false,
     });
+    store.setPersonMentionsFork(
+      draftTarget,
+      withRestored(
+        store.getComposerDraft(draftTarget)?.personMentionsFork,
+        mentions.personMentionsFork ?? [],
+        (record) => record.contextId,
+      ),
+    ); // fork-hook: colleague-collab/person-mentions
     store.addTerminalContexts(
       draftTarget,
       terminalContexts.filter((context) =>
@@ -405,6 +413,14 @@ export function restoreComposerDraft(
       (record) => record.contextId,
     ),
   );
+  store.setPersonMentionsFork(
+    draftTarget,
+    withRestored(
+      current?.personMentionsFork,
+      snapshot.personMentionsFork ?? [],
+      (record) => record.contextId,
+    ),
+  ); // fork-hook: colleague-collab/person-mentions
   return images;
 }
 

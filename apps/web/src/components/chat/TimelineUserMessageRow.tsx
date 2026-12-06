@@ -20,6 +20,10 @@ import { useEnvironment, useEnvironmentMachines } from "../../state/environments
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
+import {
+  useCollaboratorSessionFork,
+  useHostScheduledTaskIdFork,
+} from "../collaborator/collaboratorAccess.fork"; // fork-hook: colleague-collab/automations-host-import
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
 import { memo, use, useState, type ReactNode } from "react";
@@ -63,6 +67,11 @@ import {
   SnapShotAttachmentDetails,
 } from "./SnapShotAttachmentDetails";
 import { GuestMessageName, guestBubbleClassName } from "./guestMessageStyle";
+import {
+  CollaboratorReplyQuoteFork,
+  CollaboratorSentByHostFork,
+} from "../collaborator/CollaboratorMessageOutcome.fork"; // fork-hook: colleague-collab/sent-by-host-import
+import { HostMessageNameFork } from "../collaborator/CollaboratorAuthor.fork"; // fork-hook: colleague-collab/host-author-import
 import { MessageCopyButton } from "./MessageCopyButton";
 import { promptLinkFor } from "../promptLinks/copyPromptLink";
 import { PierreEntryIcon } from "./PierreEntryIcon";
@@ -443,8 +452,9 @@ export function useScheduledTaskTitle(
   environmentId: EnvironmentId,
   scheduledTaskId: ScheduledTaskId | undefined,
 ): string | undefined {
+  const hostTaskIdFork = useHostScheduledTaskIdFork(environmentId, scheduledTaskId); // fork-hook: colleague-collab/automations-host-only
   const tasksQuery = useEnvironmentQuery(
-    scheduledTaskId ? serverEnvironment.scheduledTasksLive({ environmentId, input: {} }) : null,
+    hostTaskIdFork ? serverEnvironment.scheduledTasksLive({ environmentId, input: {} }) : null, // fork-hook: colleague-collab/automations-host-only
   );
   return tasksQuery.data?.tasks.find((task) => task.id === scheduledTaskId)?.title;
 }
@@ -766,6 +776,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         <UserMessageContextReferenceChip
           reference={reference}
           record={record}
+          personRecordFork={resolvedContext.recordsById.get(reference.contextId)} // fork-hook: colleague-collab/person-mentions
           annotationImage={annotationImage}
           attachment={attachment}
           onExpandImage={(image) => {
@@ -971,6 +982,13 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
           <T>Sent by T3 Code</T>
         </p>
       ) : null}
+      {/* fork-hook: colleague-collab/host-author */}
+      <HostMessageNameFork
+        environmentId={ctx.activeThreadEnvironmentId}
+        attribution={userMessage.attribution}
+      />
+      <CollaboratorReplyQuoteFork context={row.message.context} />
+      {/* fork-hook-end */}
       {/* The row's heading already names the guest for screen readers. */}
       {userMessage.guestName !== undefined ? (
         <div aria-hidden>
@@ -1178,6 +1196,12 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         ) : null}
       </div>
       <UserMessageProjectedStatus row={row} />
+      {/* fork-hook: colleague-collab/sent-by-host */}
+      <CollaboratorSentByHostFork
+        context={row.message.context}
+        environmentId={ctx.activeThreadEnvironmentId}
+      />
+      {/* fork-hook-end */}
       {!folded || expanded ? (
         <div
           className={cn(
@@ -1238,6 +1262,8 @@ function RevertUserMessageButton({
   const ctx = use(TimelineRowCtx);
   const activity = use(TimelineRowActivityCtx);
   const gt = useGT();
+  const hostOnlyFork = useCollaboratorSessionFork(ctx.activeThreadEnvironmentId); // fork-hook: colleague-collab/rewind-host-only
+  if (hostOnlyFork) return null; // fork-hook: colleague-collab/rewind-host-only-return
 
   return (
     <SharedTooltipTrigger
