@@ -173,6 +173,7 @@ const layerRoot = Layer.mergeAll(
   ProviderRegistry.layerEmpty,
   layerEmptyProviderInstanceRegistry,
   ProviderInstallationGate.layer,
+  ...forkToolHandlerServices, // fork-hook: thread-ordering/context-budget-services
   ThreadViewers.layer,
   MilestoneHub.layer,
   WorktreeSetupTracker.layer,
