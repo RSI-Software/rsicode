@@ -117,10 +117,11 @@ const replayListedFork = Effect.fn("scenario.serverFork.replayListed")(function*
 /** Starts one server per owner name, each on its own T3 home, for the web app at `devUrl`. */
 export async function startServersFork(
   devUrl: string,
-  names: ReadonlyArray<string | { readonly name: string; readonly label: string }>,
+  owners: ReadonlyArray<{ readonly name: string; readonly label?: string }>,
 ) {
-  const started = names.map((entry) => ({
-    ...(typeof entry === "string" ? { name: entry, label: undefined } : entry),
+  const started = owners.map(({ name, label }) => ({
+    name,
+    label,
     ready: Promise.withResolvers<ColleagueServerFork>(),
   }));
   const fiber = Effect.runFork(

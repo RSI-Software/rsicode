@@ -29,10 +29,10 @@ import { useState } from "react";
 import { requestConfirmDialog } from "~/confirmDialog";
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipboard";
-import { useNowSecond } from "~/hooks/useNowSecond";
+import { useRelativeTimeState } from "~/hooks/useRelativeTimeState";
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "~/hooks/useSettings";
 import { authEnvironment } from "~/state/auth";
-import { type EnvironmentPresentation, useEnvironment } from "~/state/environments";
+import { useEnvironment } from "~/state/environments";
 import { useProjects, useQuietThreadShell, useServerConfigs } from "~/state/entities";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentPresentation } from "~/state/presentation";
@@ -43,7 +43,6 @@ import {
   useEnvironmentScopeDenied,
 } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
 import { ConnectionStatusDot } from "../ConnectionStatusDot";
 import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME } from "../settings/itemRows";
 import { SettingsRow, SettingsSection } from "../settings/settingsLayout";
@@ -71,7 +70,6 @@ import {
   colleaguePeopleFork,
 } from "./colleaguePeople.logic.fork";
 import {
-  colleagueActivityFork,
   colleagueListStatusFork,
   colleagueSectionHiddenFork,
   colleaguesNotAttachedFork,
@@ -252,27 +250,11 @@ function SharedThreadTitle(props: {
   return <li className="truncate">{title ?? (props.settled ? gt`Untitled thread` : null)}</li>;
 }
 
-// A colleague's machine being off is normal, so no tone reads as broken; the reason is in the tooltip.
-type LinkTone = "live" | "pending" | "idle";
+// A colleague's machine being off is normal, so Offline is grey; why sits in the tooltip.
 /** One machine of theirs: Online only while this app holds a live link. */
 interface MachineLink {
-  readonly tone: LinkTone;
+  readonly online: boolean;
   readonly tooltip?: string | undefined;
-}
-const TONE_DOT: Record<LinkTone, string> = {
-  live: "bg-success",
-  pending: "bg-warning",
-  idle: "bg-muted-foreground/30",
-};
-
-function machineTone({ entry, connection }: EnvironmentPresentation): LinkTone {
-  if (!entry.enabled) return "idle";
-  if (connection.phase === "connected") return "live";
-  const trying =
-    connection.phase === "connecting" ||
-    (connection.phase === "reconnecting" &&
-      (connection.awaitingApproval === true || connection.error === null));
-  return trying ? "pending" : "idle";
 }
 
 /** Why this app does not attach the colleagues saved on `environmentId`, or null when it does. */
@@ -283,9 +265,9 @@ function useNotAttachedReason(environmentId: EnvironmentId): MachineLink | null 
     writeDenied: useEnvironmentScopeDenied(environmentId, AuthAccessWriteScope),
   });
   if (reason === null) return null;
-  if (reason === "checking") return { tone: "pending", tooltip: gt`Checking` };
+  if (reason === "checking") return { online: false, tooltip: gt`Checking` };
   return {
-    tone: "idle",
+    online: false,
     tooltip:
       reason === "write-denied"
         ? gt`Connecting to colleagues needs full access to this machine.`
@@ -305,16 +287,16 @@ function useMachineLink(
   if (environment === null) {
     if (failures.has(environmentId))
       return {
-        tone: "idle",
+        online: false,
         tooltip:
           collaboratorErrorTextFork(failures.get(environmentId), m) ??
           gt`Their machine did not answer.`,
       };
-    return notAttached ?? { tone: "pending", tooltip: gt`Connecting` };
+    return notAttached ?? { online: false, tooltip: gt`Connecting` };
   }
   const { connection } = environment;
   return {
-    tone: machineTone(environment),
+    online: environment.entry.enabled && connection.phase === "connected",
     tooltip:
       connection.phase === "unsupported"
         ? (connectionErrorText(connection, m) ?? connectionStatusText(connection, m))
@@ -339,13 +321,12 @@ function MachineStatus(props: {
       <span className="inline-flex min-w-0 items-center gap-1.5">
         <ConnectionStatusDot
           {...(link.tooltip === undefined ? {} : { tooltipText: link.tooltip })}
-          dotClassName={TONE_DOT[link.tone]}
-          pingClassName={link.tone === "pending" ? "bg-warning/60" : null}
+          dotClassName={link.online ? "bg-success" : "bg-muted-foreground/30"}
         />
         <span className="min-w-0 wrap-anywhere">{label}</span>
       </span>
-      <span className={link.tone === "live" ? "text-foreground" : undefined}>
-        {link.tone === "live"
+      <span className={link.online ? "text-foreground" : undefined}>
+        {link.online
           ? gt({ context: "colleague machine reachable" })`Online`
           : gt({ context: "colleague machine unreachable" })`Offline`}
       </span>
@@ -362,21 +343,19 @@ const hostOf = (url: string) => {
 };
 
 /** Active now while an app of theirs is attached to this machine; else when one last left. */
-function PersonActivity(props: {
-  readonly sessions: ReadonlyArray<AuthClientSession>;
-  readonly subjects: ReadonlySet<string>;
-}) {
+function PersonActivity(props: { readonly active: boolean; readonly lastSeenAt: string | null }) {
   const gt = useGT();
-  const m = useMessages();
-  const nowMs = useNowSecond();
-  const activity = colleagueActivityFork(props.sessions, props.subjects);
-  if (activity === null) return null;
+  const lastSeen = useRelativeTimeState(props.active ? null : props.lastSeenAt);
+  const label = props.active
+    ? gt`Active now`
+    : lastSeen.status === "relative"
+      ? gt`Last active ${{ time: lastSeen.label }}`
+      : null;
+  if (label === null) return null;
   return (
     <span className="font-normal text-muted-foreground text-xs">
       {"· "}
-      {activity === "active"
-        ? gt`Active now`
-        : gt`Last active ${{ time: formatRelativeTimeLabel(activity.lastActiveAt, nowMs, m) }}`}
+      {label}
     </span>
   );
 }
@@ -442,8 +421,17 @@ function ColleagueRow(props: {
             {colleague.name}
             {props.reachable && props.sessions !== null ? (
               <PersonActivity
-                sessions={props.sessions}
-                subjects={new Set(person.machines.map((machine) => machine.subject))}
+                active={props.sessions.some(
+                  (session) =>
+                    session.connected &&
+                    person.machines.some((machine) => machine.subject === session.subject),
+                )}
+                lastSeenAt={
+                  person.machines
+                    .flatMap((machine) => machine.lastSeenAt ?? [])
+                    .toSorted()
+                    .at(-1) ?? null
+                }
               />
             ) : null}
           </h3>

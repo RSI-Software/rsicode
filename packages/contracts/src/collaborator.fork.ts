@@ -488,6 +488,8 @@ export const ColleagueFork = Schema.Struct({
   personId: Schema.optional(Schema.String),
   /** The subject their server holds this one under; a merge there changes it. */
   theirSubject: Schema.optional(Schema.String),
+  /** When their last app session here closed; absent until one has. */
+  lastSeenAt: Schema.optional(IsoDateTime),
 });
 export type ColleagueFork = typeof ColleagueFork.Type;
 

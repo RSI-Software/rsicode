@@ -159,6 +159,8 @@ interface ColleagueRow {
   readonly github_login: string | null;
   /** The subject their server holds this side under; null for rows saved before it was kept. */
   readonly their_subject: string | null;
+  /** When their last app session here closed; null until one has. */
+  readonly last_seen_at: string | null;
 }
 
 const toColleague = (
@@ -174,6 +176,7 @@ const toColleague = (
   ...(row.github_login === null ? {} : { githubLogin: row.github_login }),
   ...(row.person_id === null ? {} : { personId: row.person_id }),
   ...(row.their_subject === null ? {} : { theirSubject: row.their_subject }),
+  ...(row.last_seen_at === null ? {} : { lastSeenAt: IsoDateTime.make(row.last_seen_at) }),
 });
 
 const EnvironmentAnswer = Schema.Struct({ environmentId: EnvironmentId });
@@ -440,7 +443,7 @@ const make = Effect.gen(function* () {
 
   const readRows = sql<ColleagueRow>`
     SELECT subject, person_id, name, environment_id, url, secret_name, saved_at,
-      grant_session_id, github_login, their_subject
+      grant_session_id, github_login, their_subject, last_seen_at
     FROM fork_colleagues
     ORDER BY saved_at, subject
   `;
@@ -1419,17 +1422,31 @@ const make = Effect.gen(function* () {
     Stream.runForEach(() => tellOwnName()),
     Effect.forkScoped({ startImmediately: true }),
   );
+  const stampLastSeen = Effect.fn("ColleaguesFork.stampLastSeen")(function* (subject: string) {
+    const lastSeenAt = DateTime.formatIso(yield* DateTime.now);
+    yield* sql`UPDATE fork_colleagues SET last_seen_at = ${lastSeenAt} WHERE subject = ${subject}`;
+    yield* reload({ subject });
+  }, exclusive);
+  // Other upserts also carry `connected: false`; only a connected session closing is a last seen.
+  const connectedSessions = new Set<string>();
   // A removed session can lapse a colleague. This side keeps no live link to a colleague, so their
   // app connecting is the sign they are back.
   yield* sessionChanges.pipe(
-    Stream.runForEach((change) =>
-      change.type === "clientRemoved"
-        ? sweep
-        : change.clientSession.connected
-          ? // Forked, so a slow colleague never holds up the lapse check.
-            Effect.forkChild(tellOwnName(change.clientSession.subject))
-          : Effect.void,
-    ),
+    Stream.runForEach((change) => {
+      if (change.type === "clientRemoved") {
+        connectedSessions.delete(change.sessionId);
+        return sweep;
+      }
+      const { sessionId, subject, connected } = change.clientSession;
+      if (!isCollaboratorSubject(subject)) return Effect.void;
+      if (connected) {
+        connectedSessions.add(sessionId);
+        // Forked, so a slow colleague never holds up the lapse check.
+        return Effect.forkChild(tellOwnName(subject));
+      }
+      if (!connectedSessions.delete(sessionId)) return Effect.void;
+      return stampLastSeen(subject).pipe(Effect.ignore({ log: true }));
+    }),
     Effect.forkScoped({ startImmediately: true }),
   );
 

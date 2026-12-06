@@ -1,6 +1,6 @@
 // Fork-only (colleague-collab): a colleague's row says each machine is Online or Offline, and the
 // person Active now while an app of theirs is attached here, else when one last was.
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -18,9 +18,14 @@ const decodePairing = Schema.decodeEffect(
   Schema.fromJsonString(Schema.Struct({ credential: Schema.String })),
 );
 
-const labsOnFork = Effect.fn("scenario.labsOnFork")(function* (machine: ColleagueServerFork) {
+/** Labs on, and the owner named Jordon on each machine, not the host's git user.name. */
+const setUpMachineFork = Effect.fn("scenario.setUpMachineFork")(function* (
+  machine: ColleagueServerFork,
+) {
   const client = yield* rpcClient(machine.home, machine.origin);
-  yield* client["server.updateSettings"]({ patch: { linkedEnvironmentsEnabled: true } });
+  yield* client["server.updateSettings"]({
+    patch: { linkedEnvironmentsEnabled: true, displayNameFork: "Jordon" },
+  });
 });
 
 /** `from` links `to` full-access, as Settings → Environments does, and marks it mine. */
@@ -46,8 +51,8 @@ const linkFork = Effect.fn("scenario.linkFork")(function* (
 test(
   "A colleague's row says Online and Active, not Not connected",
   WEB,
-  async ({ t3, app, screen }) => {
-    await t3.project("mine");
+  async ({ t3, app, browser, screen }) => {
+    const project = await t3.project("mine");
     await t3.open("/settings/access");
     await expect(screen.getByText("Invite colleague", { exact: true }).first()).toBeVisible({
       timeout: 90_000,
@@ -64,15 +69,30 @@ test(
       if (laptop === undefined || desktop === undefined) throw new Error("A server did not start.");
       const jordon = await makeColleaguesFork({ home: T3_HOME, origin, name: "Sam" }, laptop);
       try {
+        // A live share, so the row is checked while sharing works.
+        const title = "Launch checklist";
+        const threadId = ThreadId.make(
+          (await t3.thread({ project, title, messages: ["Draft the launch checklist"] })).threadId,
+        );
+        await runPromise(
+          Effect.flatMap(rpcClient(T3_HOME, origin), (sam) =>
+            sam["colleague.shareThreadFork"]({ threadId, subject: jordon.atSharer }),
+          ).pipe(Effect.scoped),
+        );
         const link = Effect.all([
-          labsOnFork(laptop),
-          labsOnFork(desktop),
+          setUpMachineFork(laptop),
+          setUpMachineFork(desktop),
           linkFork(laptop, desktop),
           linkFork(desktop, laptop),
         ]);
         await runPromise(link.pipe(Effect.scoped));
         const desktopRow = screen.getByText(/\bdesktop\b/).first();
         await expect(desktopRow).toBeVisible({ timeout: 30_000 });
+        const sharedThreads = screen.getByRole("list", {
+          name: "Threads shared with Jordon",
+          exact: true,
+        });
+        await expect(sharedThreads).toBeVisible({ timeout: 30_000 });
         await desktopRun.stop();
         await desktopRow.scrollIntoView();
         // Before: "Jordon → you  Not connected" beside links that work.
@@ -80,12 +100,20 @@ test(
           screen.getByText(/^(Offline|Reconnecting|Connection failed)$/).first(),
         ).toBeVisible({ timeout: 30_000 });
         await app.screenshot("no-app-attached");
+        await browser.setViewport({ width: 390, height: 844 });
+        await desktopRow.scrollIntoView();
+        await app.screenshot("no-app-attached-phone");
+        await browser.setViewport({ width: 1280, height: 800 });
         await expect(screen.getByText(/Not connected/)).toHaveCount(0);
+        await expect(sharedThreads).toContainText(title);
         await runPromise(
           Effect.gen(function* () {
-            // Jordon's app attaches here with the token their machine keeps for Sam's.
-            yield* rpcClientAsFork(origin, jordon.tokenAtSharer);
+            // Jordon's app attaches here with the token their machine keeps for Sam's, and opens
+            // the shared thread.
+            const as = yield* rpcClientAsFork(origin, jordon.tokenAtSharer);
+            const opened = yield* as["orchestration.getThreadProjection"]({ threadId });
             yield* Effect.promise(async () => {
+              expect(opened.thread.title).toBe(title);
               await expect(screen.getByText(/Active now/)).toBeVisible({ timeout: 10_000 });
               await app.screenshot("active-now");
             });
@@ -95,6 +123,9 @@ test(
         await expect(screen.getByText(/laptop\s*Online/).first()).toBeVisible();
         await expect(screen.getByText(/desktop\s*Offline/).first()).toBeVisible();
         await app.screenshot("last-active");
+        await browser.setViewport({ width: 390, height: 844 });
+        await desktopRow.scrollIntoView();
+        await app.screenshot("last-active-phone");
       } finally {
         await jordon.remove();
       }

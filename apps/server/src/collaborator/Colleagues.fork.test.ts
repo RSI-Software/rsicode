@@ -149,8 +149,8 @@ interface Server {
   readonly listGate: { current: Effect.Effect<void, EnvironmentAuth.ServerAuthSessionsListError> };
   /** Revokes a session as Settings → Connections does, announcing it. */
   readonly revoke: (sessionId: string) => Effect.Effect<void>;
-  /** Announces an app of this subject connecting, as its websocket opening does. */
-  readonly appConnects: (subject: string) => Effect.Effect<void>;
+  /** Announces this subject's app session, as its websocket opening or last one closing does. */
+  readonly appSession: (subject: string, connected: boolean) => Effect.Effect<void>;
   /** Saves a display name in Settings → Sharing & access. */
   readonly goBy: (name: string) => Effect.Effect<void>;
   /** Links a GitHub login in Settings → Sharing & access; an empty one unlinks it. */
@@ -535,10 +535,10 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     revokeGate: Effect.void,
     listGate,
     revoke: (sessionId) => dropSession(sessionId),
-    appConnects: (subject) =>
+    appSession: (subject, connected) =>
       Queue.offer(sessionChanges, {
         type: "clientUpserted",
-        clientSession: { subject, connected: true } as never,
+        clientSession: { sessionId: `${subject}-app`, subject, connected } as never,
       }),
     goBy: (name) => Ref.set(displayName, name).pipe(Effect.andThen(publishSettings)),
     linkGitHub: (login) => Ref.set(githubLogin, login).pipe(Effect.andThen(publishSettings)),
@@ -985,7 +985,7 @@ it.effect("a name and GitHub login reach each side, even one missed offline", ()
 
       yield* missedBySam(host.goBy("Jo Lee"));
       network.set(sam.origin, sam);
-      yield* host.appConnects("colleague:sam");
+      yield* host.appSession("colleague:sam", true);
       yield* Queue.take(sam.heardNames);
       assert.strictEqual((yield* sam.colleagues.list)[0]?.name, "Jo Lee");
 
@@ -1007,6 +1007,27 @@ it.effect("a name and GitHub login reach each side, even one missed offline", ()
       assert.deepStrictEqual(Option.getOrThrow(learned), [
         ["colleague:jo", yield* sam.colleagues.person],
       ]);
+    }),
+  ),
+);
+
+it.effect("a colleague is last seen when an app of theirs that connected here closes", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { host, sam } = yield* acceptedInvite;
+      // A session written while not connected, as issuing one does, is no visit.
+      yield* host.appSession("colleague:sam", false);
+      yield* host.appSession("colleague:sam", true);
+      yield* Queue.take(sam.heardNames);
+      assert.isUndefined((yield* host.colleagues.list)[0]?.lastSeenAt);
+
+      yield* host.appSession("colleague:sam", false);
+      const seen = yield* host.colleagues.changes.pipe(
+        Stream.map((list) => list[0]?.lastSeenAt),
+        Stream.filter((lastSeenAt) => lastSeenAt !== undefined),
+        Stream.runHead,
+      );
+      assert.isTrue(Option.isSome(seen));
     }),
   ),
 );
