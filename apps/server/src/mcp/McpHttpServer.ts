@@ -67,6 +67,7 @@ import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpToolAccess from "./McpToolAccess.ts";
 import * as McpToolExposure from "./McpToolExposure.ts";
 import * as ToolFailures from "./ToolFailures.ts";
+import { rememberDeclaredVisibility } from "./McpToolVisibility.fork.ts"; // fork-hook: upstream-fixes/mcp-tool-visibility-import
 import * as McpWebhookTransport from "./McpWebhookTransport.ts";
 import { HTML_RENDER_TOOL_NAME } from "@t3tools/shared/htmlRender";
 import {
@@ -1608,7 +1609,12 @@ export const toolkitRegistration = <Tools extends Record<string, Tool.Any>, EX, 
       withToolResultCapture(
         withToolSpans(
           withClientInput(
-            withAdvertisedSchemas(toolkit, McpServer.registerToolkit(decodeAsAdvertised(toolkit))),
+            withToolVisibility(
+              withAdvertisedSchemas(
+                toolkit,
+                McpServer.registerToolkit(decodeAsAdvertised(toolkit)),
+              ),
+            ),
           ),
         ),
       ),
@@ -1634,13 +1640,38 @@ const servedToolkitRegistration = <Tools extends Record<string, Tool.Any>, EX, R
   handlers: McpToolAccess.HandlersLayer<Tools, EX, RX> & RequirePresentation<Tools>,
 ) => toolkitRegistration(toolkit, handlers);
 
+/** Attach declaration-owned visibility, preserving existing protocol predicates. */
+const withToolVisibility = Effect.fn("McpHttpServer.withToolVisibility")(function* <A, E, R>(
+  register: Effect.Effect<A, E, R>,
+) {
+  const server = yield* McpServer.McpServer;
+  const visibility = yield* McpToolAccess.ToolVisibility;
+  return yield* register.pipe(
+    Effect.provideService(McpServer.McpServer, {
+      ...server,
+      addTool: (options) => {
+        const existing = Context.getOrUndefined(options.annotations, McpSchema.EnabledWhen);
+        return server.addTool({
+          ...options,
+          annotations: Context.add(
+            rememberDeclaredVisibility(options.annotations, existing), // fork-hook: upstream-fixes/mcp-declared-visibility
+            McpSchema.EnabledWhen,
+            (profile) =>
+              (existing?.(profile) ?? true) && (visibility[options.tool.name]?.() ?? true),
+          ),
+        });
+      },
+    }),
+  );
+});
+
 const imageToolRegistration = <Tools extends Record<string, Tool.Any>, A, E, R, EX, RX>(
   register: Effect.Effect<A, E, R>,
   handlers: McpToolAccess.HandlersLayer<Tools, EX, RX> & RequirePresentation<Tools>,
 ) =>
-  Layer.effectDiscard(withToolAnalytics(withToolResultCapture(withToolSpans(register)))).pipe(
-    Layer.provide(McpToolAccess.HandlersLayer.layer(handlers)),
-  );
+  Layer.effectDiscard(
+    withToolAnalytics(withToolResultCapture(withToolSpans(withToolVisibility(register)))),
+  ).pipe(Layer.provide(McpToolAccess.HandlersLayer.layer(handlers))); // fork-hook: upstream-fixes/image-tool-visibility
 
 export const layerHtmlToolkit = Layer.mergeAll(
   servedToolkitRegistration(HtmlRenderToolkit, HtmlHandlers.layerRender),
