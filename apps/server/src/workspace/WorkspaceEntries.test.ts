@@ -11,11 +11,14 @@ import { ChildProcessSpawner } from "effect/process";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
+import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts"; // fork-hook: workspace-files/workspace-entries-test-registry-import
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto"; // fork-hook: workspace-files/workspace-entries-test-crypto-import
 import * as WorkspaceEntries from "./WorkspaceEntries.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
 import * as WorkspaceSearchIndex from "./WorkspaceSearchIndex.ts";
 
 const layerTest = WorkspaceEntries.layer.pipe(
+  Layer.provideMerge(VcsDriverRegistry.layer.pipe(Layer.provide(NodeCrypto.layer))), // fork-hook: workspace-files/workspace-entries-test-registry-layer
   Layer.provideMerge(WorkspacePaths.layer),
   Layer.provideMerge(VcsProcess.layer),
   Layer.provideMerge(NodeServices.layer),
