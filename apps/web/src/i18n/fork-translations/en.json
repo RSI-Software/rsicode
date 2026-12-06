@@ -194,9 +194,22 @@
   "946ade4965446f01": "Connecting to colleagues needs full access to this machine.",
   "f89e9068d31035b0": "This app cannot reach this machine or read its colleagues.",
   "98535236393edd3b": "Their machine did not answer.",
-  "1ac6b17696a9a56a": "Off in Environments",
+  "d894dc65aa7ba8f7": "Colleagues' machines live under their person.",
+  "52a74698f6895f4f": "Open Colleagues",
+  "34a8a24c04647ebb": [
+    "Remove ",
+    ["machine"],
+    " from this device?\nThis forgets its pairing and cached threads here; ",
+    ["name"],
+    " stays a colleague. Switch it off instead to keep it saved."
+  ],
+  "7dc683110f8604cf": ["Could not remove ", ["machine"]],
+  "6350b3a528579678": ["Could not switch on ", ["label"]],
+  "5769b9343ab0b01e": ["Could not switch off ", ["label"]],
+  "10abf83a56a63e73": "Removed from this device",
   "5001ad2b628a28b9": "Online",
   "166b136fc2a2a87f": "Offline",
+  "1ba8aff404c3d47a": "Add back",
   "7fade2c759adc13c": "Active now",
   "3553f50660917b75": ["Last active ", ["time"]],
   "93192586e6f2beab": [
