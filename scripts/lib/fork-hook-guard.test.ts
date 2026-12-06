@@ -78,7 +78,7 @@ it("refuses an unmarked rewrap with no exemption", () => {
 });
 
 it("passes an added line the upstream target already has", () => {
-  // RSI-Software/t3code-hyprws#1207: a revert to upstream text reads as a
+  // RSI-Software/t3code-rsi#1207: a revert to upstream text reads as a
   // fork insertion without the target-tree filter, and the named remedy
   // (wrap it in a marker) would stop the revert being a revert.
   const path = "apps/web/src/thing.ts";

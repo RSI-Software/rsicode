@@ -91,7 +91,7 @@ it("reads one pattern per code span from every domain's rebase scan", () => {
   assert.deepStrictEqual(scans.get("upstream-fixes"), ["**"]);
 });
 
-it("reads the rebase scans from the ledger (RSI-Software/t3code-hyprws#1339)", () => {
+it("reads the rebase scans from the ledger (RSI-Software/t3code-rsi#1339)", () => {
   const git = new SystemGit(import.meta.dirname);
   const markdown = git.run(["show", `HEAD:${LEDGER_PATH}`]);
   const scans = parseRebaseScans(markdown);
@@ -282,23 +282,23 @@ it("defaults the target to upstream/main and the base to the merge base", () => 
   assert.deepStrictEqual(
     parseArgs([
       "--head",
-      "origin/hyprws",
+      "origin/rsi",
       "--target",
       "v0.0.35",
       "--since",
-      "origin/hyprws",
+      "origin/rsi",
       "--replay-of",
-      "origin/hyprws",
+      "origin/rsi",
       "--no-typecheck",
       "--mirror-pins",
     ]),
     {
       base: null,
-      head: "origin/hyprws",
+      head: "origin/rsi",
       target: "v0.0.35",
       typecheck: false,
-      since: "origin/hyprws",
-      replayOf: "origin/hyprws",
+      since: "origin/rsi",
+      replayOf: "origin/rsi",
       mirrorPins: true,
     },
   );

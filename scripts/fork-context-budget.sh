@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Agent context budget gate: no value in agentContextBudget.json grows past
-# the base's. The hyprws Agent Context Budget workflow and `vp run fork:ci`
+# the base's. The rsi Agent Context Budget workflow and `vp run fork:ci`
 # both run this file. CI passes the PR's base commit and reads the checked-out
 # merge; fork:ci passes the trunk and its head, and reads their merge, as CI will.
 # ALLOW_INCREASE=true (the agent-context-increase label) accepts growth.

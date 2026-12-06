@@ -26,7 +26,7 @@ export type ForkHookReapply =
   | { readonly status: "refuse"; readonly reason: string };
 
 /** Read one hook's exact marked text out of the fork side; `null` when the marker is unreadable.
- * An overlaid tip span (RSI-Software/t3code-hyprws#1030) points at raw lines that carry no marker
+ * An overlaid tip span (RSI-Software/t3code-rsi#1030) points at raw lines that carry no marker
  * in this commit, so the marker-syntax assertion is skipped — the raw lines are what re-inserts. */
 const forkHookLines = (fork: string, hook: ParsedForkHook): ReadonlyArray<string> | null => {
   const lines = fork.split("\n");

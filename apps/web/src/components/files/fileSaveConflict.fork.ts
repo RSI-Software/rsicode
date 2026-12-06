@@ -26,7 +26,7 @@ import {
   optimisticFileAtom,
 } from "./projectFilesQueryState";
 
-// Stale-write prompt (RSI-Software/t3code-hyprws#1761). A refused save keeps
+// Stale-write prompt (RSI-Software/t3code-rsi#1761). A refused save keeps
 // the draft pending and asks once per file; the coordinator does not retry a
 // failed save on its own, so nothing is written until the user picks.
 interface FileWriteRequest {

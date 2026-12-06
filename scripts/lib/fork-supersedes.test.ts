@@ -58,7 +58,7 @@ it("resolves a declaration before its case, and none after the last opener", () 
   // The CodexAdapter shape: a declaration with a comment above it sits
   // immediately before the case it documents, with no case opener before
   // it. At-or-after resolution excuses it; a declaration after the last
-  // opener excuses nothing (RSI-Software/t3code-hyprws#1208).
+  // opener excuses nothing (RSI-Software/t3code-rsi#1208).
   const decl =
     'forkSupersedes({ upstream: "apps/server/src/provider/Layers/CodexAdapter.test.ts > maps codex model options before starting a session", reason: "the fork splits identity from launch options", commit: "afe622b5dc" });';
   const before = [
@@ -246,8 +246,8 @@ it("treats a declared contradiction as superseded and an undeclared one as a fin
 it("refuses a declaration whose upstream case body now matches the fork", () => {
   // Gap 3: the upstream case was validated on title alone, so rewriting
   // its body into agreement with the fork still read as a live
-  // divergence (RSI-Software/t3code-hyprws#1206). Fixture strings only:
-  // RSI-Software/t3code-hyprws#1204 removed the live rename instance.
+  // divergence (RSI-Software/t3code-rsi#1206). Fixture strings only:
+  // RSI-Software/t3code-rsi#1204 removed the live rename instance.
   const upstream = [
     `it("other", () => {`,
     `  expect(0).toBe(0);`,

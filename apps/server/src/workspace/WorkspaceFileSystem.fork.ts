@@ -11,7 +11,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as WorkspaceFileSystem from "./WorkspaceFileSystem.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
 
-// Stale-write guard (RSI-Software/t3code-hyprws#1761): a save that names the
+// Stale-write guard (RSI-Software/t3code-rsi#1761): a save that names the
 // disk version its draft started from is refused once the disk moved on, so an
 // open editor never silently replaces an agent's or another editor's change.
 export class WorkspaceFileChangedError extends Schema.TaggedError<WorkspaceFileChangedError>()(
