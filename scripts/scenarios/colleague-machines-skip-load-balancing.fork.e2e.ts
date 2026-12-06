@@ -15,7 +15,7 @@ test(
     const origin = app.baseUrl ?? "";
     const second = startSecondServer(origin);
     try {
-      const { servers, stop } = await startServersFork(origin, ["Alice"]);
+      const { servers, stop } = await startServersFork(origin, [{ name: "Alice" }]);
       try {
         const [alice] = servers;
         if (alice === undefined) throw new Error("Alice's server did not start.");
