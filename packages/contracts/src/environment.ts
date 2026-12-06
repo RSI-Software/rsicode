@@ -249,6 +249,13 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   issueLinkedThreads: Schema.optionalKey(Schema.Boolean),
   /** Keeps more than one account per standalone issue tracker; older servers keep one. */
   issueTrackerAccounts: Schema.optionalKey(Schema.Boolean),
+  threadGroupsFork: Schema.optionalKey(Schema.Boolean), // fork-hook: thread-ordering/environment-thread-groups-capability
+  mentionsFork: Schema.optionalKey(Schema.Boolean), // fork-hook: colleague-collab/mentions-capability
+  collaboratorsFork: Schema.optionalKey(Schema.Boolean), // fork-hook: colleague-collab/environment-capability
+  colleaguesFork: Schema.optionalKey(Schema.Boolean), // fork-hook: colleague-collab/colleagues-capability
+  collaboratorSharesFeedFork: Schema.optionalKey(Schema.Boolean), // fork-hook: colleague-collab/shares-feed-capability
+  collaboratorLeaveFork: Schema.optionalKey(Schema.Boolean), // fork-hook: colleague-collab/leave-capability
+  speechRemoteModelFork: Schema.optionalKey(Schema.Boolean), // fork-hook: voice-input/environment-capability
   /** Max count-windowed stream chunks a single WebSocket Ack releases when `?ackWindow=<n>` is set. */
   wsAckWindow: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
 });
