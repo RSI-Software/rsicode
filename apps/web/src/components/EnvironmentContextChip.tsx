@@ -5,6 +5,7 @@ import { useGT } from "gt-react";
 import { useEnvironmentLabel, useEnvironmentMachine } from "~/state/environments";
 import { ContextChip, ContextChipLabel } from "./ContextChip";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
+import { MachineAvatarFork } from "./collaborator/PersonAvatar.fork"; // fork-hook: colleague-collab/person-pictures-import
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 /**
@@ -28,6 +29,9 @@ export function EnvironmentContextChip(props: {
           aria-label={gt`Machine, ${{ label }}`}
           data-markdown-copy={props.copyMarkdown}
         >
+          {/* fork-hook: colleague-collab/person-pictures */}
+          <MachineAvatarFork environmentId={props.record.environmentId} chip />
+          {/* fork-hook-end */}
           <EnvironmentMachineIcon kind={machineKind} />
           <ContextChipLabel>{label}</ContextChipLabel>
         </ContextChip>
