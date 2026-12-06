@@ -1,7 +1,10 @@
 // Fork-only (colleague-collab): saved colleagues on a server, and the names they go by here.
 import { useAtomValue } from "@effect/atom-react";
 import { isHostCredentialRefusal } from "@t3tools/client-runtime/connection";
-import { createEnvironmentRpcSubscriptionAtomFamily } from "@t3tools/client-runtime/state/runtime";
+import {
+  createAtomCommandScheduler,
+  createEnvironmentRpcSubscriptionAtomFamily,
+} from "@t3tools/client-runtime/state/runtime";
 import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import {
   AuthAccessReadScope,
@@ -209,6 +212,51 @@ export const colleagueMachinesAtomFork = Atom.make((get) =>
   get(colleaguePeopleAtomFork).flatMap((person) => person.machines),
 ).pipe(Atom.withLabel("colleague-machines"));
 
+const REMOVED_MACHINES_KEY = "t3code:colleague-machines-removed-fork";
+const RemovedMachines = Schema.Array(EnvironmentId);
+const readRemovedMachines = (): ReadonlySet<EnvironmentId> =>
+  new Set(readLocalStorageValue(REMOVED_MACHINES_KEY, [], RemovedMachines));
+/** Colleague machines removed from this device; the colleague sync keeps them off it. */
+export const removedColleagueMachinesAtomFork = Atom.make((get) => {
+  if (typeof window !== "undefined") {
+    get.addFinalizer(
+      subscribeLocalStorageKey(REMOVED_MACHINES_KEY, () => get.setSelf(readRemovedMachines())),
+    );
+  }
+  return readRemovedMachines();
+}).pipe(Atom.keepAlive, Atom.withLabel("colleague-machines:removed"));
+
+/** Keeps a colleague machine off this device until it is added back. */
+export const setColleagueMachineRemovedFork = (environmentId: EnvironmentId, removed: boolean) =>
+  writeLocalStorageValue(
+    REMOVED_MACHINES_KEY,
+    (current) =>
+      removed
+        ? [...new Set([...current, environmentId])]
+        : current.filter((id) => id !== environmentId),
+    [],
+    RemovedMachines,
+  );
+
+/** The colleague machines this device pairs: all but those removed from it. A stable list per change, as pairing retries wait for one. */
+export const attachableColleagueMachinesAtomFork = Atom.make((get) => {
+  const removed = get(removedColleagueMachinesAtomFork);
+  return get(colleagueMachinesAtomFork).filter((machine) => !removed.has(machine.environmentId));
+}).pipe(Atom.withLabel("colleague-machines:attachable"));
+
+const removalScheduler = createAtomCommandScheduler();
+/** One catalog removal per colleague machine at a time, shared by its row and the colleague sync. */
+export const removeColleagueMachineFork: typeof environmentCatalog.remove = {
+  label: "colleague-machines:remove",
+  run: (registry, environmentId) =>
+    removalScheduler.schedule(
+      registry,
+      { mode: "singleFlight", key: (id: EnvironmentId) => id },
+      environmentId,
+      environmentCatalog.remove.run(registry, environmentId),
+    ),
+};
+
 /**
  * The name each colleague goes by, by each of their machines. It names them wherever their
  * environment shows. Kept stable while the names hold, as server configs churn.
@@ -277,11 +325,6 @@ export const colleagueMachineLabelsAtomFork = Atom.make(
   },
 ).pipe(Atom.withLabel("colleague-machine-labels"));
 
-/** Rename edits the machine's own label, never the person's name shown before it. */
-export const renameLabelFork = (environment: {
-  readonly entry: { readonly target: { readonly label: string } };
-}): { readonly label?: string } => ({ label: environment.entry.target.label });
-
 /** The catalog's environment identities, each colleague's labelled with their name and machine. */
 export const namedIdentitiesAtomFork = Atom.make((get) => {
   const identities = get(environmentSummaries.identitiesAtom);
@@ -294,13 +337,20 @@ export const namedIdentitiesAtomFork = Atom.make((get) => {
       }));
 });
 
+/** Saved colleagues' machines; each lives under its person in Colleagues. Stable while they hold. */
+const colleagueMachineIdsAtomFork = Atom.make((get): ReadonlySet<EnvironmentId> => {
+  const ids = new Set(get(colleagueNamesAtomFork).keys());
+  const previous = Option.getOrNull(get.self<ReadonlySet<EnvironmentId>>());
+  return previous !== null && sameSet(ids, previous) ? previous : ids;
+});
+
 /**
  * The environments that belong to a colleague: each one saved here, and each this app reaches with
  * a share link's session, as its server says; a pairing with the same scopes stays mine. Saved
  * ones count while offline too. Stable while they hold.
  */
 export const colleagueEnvironmentIdsAtomFork = Atom.make((get): ReadonlySet<EnvironmentId> => {
-  const ids = new Set(get(colleagueNamesAtomFork).keys());
+  const ids = new Set(get(colleagueMachineIdsAtomFork));
   for (const { environmentId } of get(environmentSummaries.identitiesAtom)) {
     if (isCollaboratorSessionFork(get(environmentSession.sessionStateValueAtom(environmentId)))) {
       ids.add(environmentId);
@@ -315,6 +365,13 @@ export const useOwnEnvironmentFork = () => {
   const colleagues = useAtomValue(colleagueEnvironmentIdsAtomFork);
   return (environment: { readonly environmentId: EnvironmentId }) =>
     !colleagues.has(environment.environmentId);
+};
+
+/** Whether Environments lists a machine: a saved colleague's lives under them; a share host stays. */
+export const useListedEnvironmentFork = () => {
+  const colleagueMachines = useAtomValue(colleagueMachineIdsAtomFork);
+  return (environment: { readonly environmentId: EnvironmentId }) =>
+    !colleagueMachines.has(environment.environmentId);
 };
 
 /** Drops colleague machines from automatic routing's candidates, in place: upstream builds a `const`. */

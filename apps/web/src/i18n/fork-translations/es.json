@@ -204,9 +204,22 @@
   "946ade4965446f01": "Conectar con colegas requiere acceso completo a esta máquina.",
   "f89e9068d31035b0": "Esta app no puede acceder a esta máquina ni leer sus colegas.",
   "98535236393edd3b": "Su equipo no respondió.",
-  "1ac6b17696a9a56a": "Apagada en Entornos",
+  "d894dc65aa7ba8f7": "Los equipos de tus colegas aparecen bajo cada persona.",
+  "52a74698f6895f4f": "Abrir Colegas",
+  "34a8a24c04647ebb": [
+    "¿Quitar ",
+    ["machine"],
+    " de este dispositivo?\nOlvida aquí su vinculación y sus hilos en caché; ",
+    ["name"],
+    " sigue siendo colega. Apágalo en su lugar para conservarlo guardado."
+  ],
+  "7dc683110f8604cf": ["No se pudo quitar ", ["machine"]],
+  "6350b3a528579678": ["No se pudo encender ", ["label"]],
+  "5769b9343ab0b01e": ["No se pudo apagar ", ["label"]],
+  "10abf83a56a63e73": "Quitado de este dispositivo",
   "5001ad2b628a28b9": "En línea",
   "166b136fc2a2a87f": "Sin conexión",
+  "1ba8aff404c3d47a": "Volver a añadir",
   "7fade2c759adc13c": "Activo ahora",
   "3553f50660917b75": ["Última actividad ", ["time"]],
   "93192586e6f2beab": [

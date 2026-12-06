@@ -66,11 +66,11 @@ import { peerLinkEnvironment, peerLinkListsAtom, usePeerLinkHosts } from "~/stat
 import { formatEnvironmentQueryError } from "~/state/query";
 import { relayEnvironmentDiscovery } from "~/state/relay";
 import { preparedConnectionsAtom, useEnvironmentsWithScope } from "~/state/session";
+import { useListedEnvironmentFork } from "~/state/colleagues.fork"; // fork-hook: colleague-collab/colleague-machines-import
 import { useAtomCommand } from "~/state/use-atom-command";
 import { accessConfig } from "../auth/ConnectAgentSurface";
 import { connectionPhaseDotClassName } from "../ConnectionStatusDot";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
-import { MachineAvatarFork } from "../collaborator/PersonAvatar.fork"; // fork-hook: colleague-collab/person-pictures-import
 import { Button } from "../ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -270,7 +270,7 @@ function useConnectMachines() {
 function useFleetGraph() {
   const gt = useGT();
   const m = useMessages();
-  const { environments } = useEnvironments();
+  const environments = useEnvironments().environments.filter(useListedEnvironmentFork()); // fork-hook: colleague-collab/colleague-machines
   const hosts = usePeerLinkHosts();
   const nowMinute = useNowMinute();
   const hostsKey = environmentIdsKey(hosts.map((host) => host.environmentId));
@@ -2196,11 +2196,6 @@ const FleetScene = memo(function FleetScene({
                   dimmed && "opacity-60",
                 )}
               >
-                {/* fork-hook: colleague-collab/person-pictures */}
-                {environment ? (
-                  <MachineAvatarFork environmentId={environment.environmentId} size={20} />
-                ) : null}
-                {/* fork-hook-end */}
                 <EnvironmentMachineIcon kind={node.machine ?? "server"} className="size-3.5" />
                 <span
                   aria-hidden
