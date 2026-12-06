@@ -7,6 +7,7 @@ import { Rolldown } from "vite-plus/pack";
 
 import { isDesktopRuntimeExternalDependency } from "../../scripts/lib/desktop-external-packages.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
+import { withDesktopPackWatchFork } from "../../scripts/lib/desktop-pack-watch.fork.ts"; // fork-hook: upstream-fixes/desktop-pack-watch-import
 
 const repoEnv = loadRepoEnv();
 const domTests = ["src/preview/PickPreload.test.ts"];
@@ -89,7 +90,8 @@ export default defineConfig({
       },
     },
   },
-  pack: [
+  pack: withDesktopPackWatchFork([
+    // fork-hook: upstream-fixes/desktop-pack-watch
     {
       format: "cjs",
       outDir: "dist-electron",
@@ -195,7 +197,7 @@ export default defineConfig({
       outExtensions: () => ({ js: ".cjs" }),
       entry: ["src/mac-permission-preload.ts"],
     },
-  ],
+  ]),
   test: {
     // The Windows lane runs workspace suites concurrently; filesystem-heavy
     // desktop integration tests can exceed Vitest's 5 second default there.
