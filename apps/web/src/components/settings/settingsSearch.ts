@@ -268,6 +268,8 @@ const SOURCE_CONTROL_HOST_TERMS = sourceControlClients.definitions
   .flatMap((definition) => [definition.label, ...(definition.searchKeywords ?? [])])
   .join(" ");
 
+import { worktrunkSearchItemsFork } from "./worktrunkSearch.fork"; // fork-hook: worktrunk-hooks/settings-search-import
+import { voiceSearchItemsFork } from "./voiceSearch.fork"; // fork-hook: voice-input/settings-search-import
 const SETTINGS_ROWS = [
   {
     id: "storage-worktree-keep-when",
@@ -1117,6 +1119,7 @@ const SETTINGS_ROWS = [
     scope: "project-defaults",
     searchTerms: [msg("default workspace mode draft local worktree")],
   },
+  ...worktrunkSearchItemsFork, // fork-hook: worktrunk-hooks/settings-search-items
   {
     id: "worktree-submodules",
     title: msg("Submodules"),

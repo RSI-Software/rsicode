@@ -55,6 +55,7 @@ import {
   turnItemUpdatedEvent,
 } from "../../testkit/PersistenceFixtures.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
+import { makeWorktrunkHookRunnerLayer } from "../../testkit/WorktrunkHookRunner.fork.ts"; // fork-hook: worktrunk-hooks/restore-safety-test-import
 import {
   checkpointCapturedEvent,
   checkpointScopeCreatedEvent,
@@ -192,6 +193,7 @@ const makeRealGitRollbackLayer = (options: {
     Layer.provide(NodeServices.layer),
   );
   const workflowLayer = GitWorkflowService.layerGitOnly.pipe(
+    Layer.provide(makeWorktrunkHookRunnerLayer()), // fork-hook: worktrunk-hooks/restore-safety-test-layer
     Layer.provide(vcsLayer),
     Layer.provide(gitDriverLayer),
     Layer.provide(NodeServices.layer),
