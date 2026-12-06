@@ -17,6 +17,7 @@ import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { ADD_TO_MACHINE_LABEL_CLASS, type EnvironmentOption } from "./BranchToolbar.logic";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { ProjectPinButton } from "./ProjectPinButton";
+import type { MachineAvatarFork } from "./collaborator/PersonAvatar.fork"; // fork-hook: colleague-collab/person-pictures-import
 import { useComposerMenuProps } from "./chat/composerEventScope";
 import {
   Select,
@@ -37,6 +38,7 @@ interface BranchToolbarEnvironmentSelectorProps {
   availableEnvironments: readonly EnvironmentOption[];
   onEnvironmentChange?: (environmentId: EnvironmentId) => void;
   onAddToMachine?: (() => void) | undefined;
+  machineAvatarFork?: typeof MachineAvatarFork; // fork-hook: colleague-collab/selector-avatar-prop
 }
 
 // Action values cannot collide with server-minted environment IDs.
@@ -52,6 +54,7 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
   availableEnvironments,
   onEnvironmentChange,
   onAddToMachine,
+  machineAvatarFork: MachineAvatar, // fork-hook: colleague-collab/selector-avatar-param
 }: BranchToolbarEnvironmentSelectorProps) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
@@ -87,6 +90,11 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
         className="inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 border border-transparent px-1.75 font-normal text-muted-foreground/70 text-sm sm:h-6 sm:text-xs"
         data-composer-context-control
       >
+        {/* fork-hook: colleague-collab/person-pictures */}
+        {MachineAvatar && activeEnvironment ? (
+          <MachineAvatar environmentId={activeEnvironment.environmentId} size={12} />
+        ) : null}
+        {/* fork-hook-end */}
         <EnvironmentMachineIcon
           kind={activeEnvironment?.machine ?? "server"}
           className="size-3 shrink-0"
@@ -133,6 +141,11 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
           </>
         }
       >
+        {/* fork-hook: colleague-collab/person-pictures */}
+        {MachineAvatar && !autoEnvironmentLabel && activeEnvironment ? (
+          <MachineAvatar environmentId={activeEnvironment.environmentId} size={12} />
+        ) : null}
+        {/* fork-hook-end */}
         {autoEnvironmentLabel ? (
           <ScaleIcon className="size-3 shrink-0" aria-hidden="true" />
         ) : (
@@ -192,6 +205,11 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
                   }
                 >
                   <span className="flex w-full min-w-0 items-center gap-1.5">
+                    {/* fork-hook: colleague-collab/person-pictures */}
+                    {MachineAvatar ? (
+                      <MachineAvatar environmentId={env.environmentId} size={12} />
+                    ) : null}
+                    {/* fork-hook-end */}
                     <EnvironmentMachineIcon kind={env.machine} className="size-3 shrink-0" />
                     <span className="min-w-0 flex-1 truncate">{env.label}</span>
                     <ProjectPinButton
