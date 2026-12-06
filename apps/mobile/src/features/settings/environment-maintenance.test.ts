@@ -3,6 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { canMaintainEnvironment, findEnvironmentUpdate } from "./environment-maintenance";
 
+vi.mock("@t3tools/shared/cliRelease", async (original) => ({
+  ...(await original<typeof import("@t3tools/shared/cliRelease")>()),
+  CLI_RELEASES_PAGE_URL: "https://github.com/pingdotgg/t3code/releases",
+})); // fork-hook: distribution/upstream-release-test-fixture
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe("environment maintenance access", () => {
