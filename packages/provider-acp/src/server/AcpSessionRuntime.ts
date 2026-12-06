@@ -20,6 +20,7 @@ import * as EffectAcpClient from "effect-acp/client";
 import * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpProtocol from "effect-acp/protocol";
+import { stripForeignHarnessIdentityEnv, stripInheritedTmuxEnv } from "@t3tools/shared/env"; // fork-hook: upstream-fixes/acp-spawn-scrub-import
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import {
   trackAgentProcess,
@@ -31,6 +32,11 @@ import {
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import { appendAcpStderrTail, sanitizeAcpStderrExcerpt } from "./stderr.ts";
+import { providerSpawnOptionsFork } from "./AcpSpawnEnvironment.fork.ts"; // fork-hook: upstream-fixes/acp-spawn-options-import
+import {
+  type ProviderSessionIdentity,
+  withSessionIdentityWhenKnown,
+} from "@t3tools/provider-core/server/providerSessionEnvironment.fork"; // fork-hook: upstream-fixes/acp-session-identity-import
 import {
   collectSessionConfigOptionValues,
   extractModelConfigId,
@@ -80,6 +86,7 @@ export interface AcpSpawnInput {
   readonly env?: NodeJS.ProcessEnv;
   readonly extendEnv?: boolean;
   readonly shell?: false;
+  readonly harnessKind?: string; // fork-hook: upstream-fixes/acp-harness-kind
 }
 
 // A provided env is the complete child environment, as in OpenCodeRuntime. Extending it would
@@ -95,6 +102,7 @@ export interface AcpAgentProcess {
 
 export interface AcpSessionRuntimeOptions {
   readonly spawn: AcpSpawnInput;
+  readonly sessionIdentity?: ProviderSessionIdentity; // fork-hook: upstream-fixes/acp-session-identity-option
   /** Uses this agent instead of starting `spawn`, such as one several sessions share. */
   readonly connect?: Effect.Effect<AcpAgentProcess, EffectAcpErrors.AcpError, Scope.Scope>;
   readonly cwd: string;
@@ -367,12 +375,21 @@ export const spawnAcpAgent = Effect.fn("AcpSessionRuntime.spawnAcpAgent")(functi
 > {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const processScope = yield* Scope.Scope;
+  const spawnEnv = {
+    ...stripForeignHarnessIdentityEnv(
+      spawnExtendsEnv(options.spawn) ? stripInheritedTmuxEnv(process.env) : {},
+      options.spawn.harnessKind,
+    ),
+    ...options.spawn.env,
+  }; // fork-hook: upstream-fixes/acp-spawn-scrub
+  const forkSpawnPolicy = providerSpawnOptionsFork(spawnEnv); // fork-hook: upstream-fixes/acp-spawn-environment
   const spawnCommand =
     spawn.shell === false
       ? { command: spawn.command, args: spawn.args, shell: false }
       : yield* resolveSpawnCommand(spawn.command, spawn.args, {
           ...(spawn.env ? { env: spawn.env } : {}),
           extendEnv: spawnExtendsEnv(spawn),
+          ...forkSpawnPolicy, // fork-hook: upstream-fixes/acp-spawn-environment
         });
   const commandLookupEnv = spawnExtendsEnv(spawn)
     ? { ...process.env, ...spawn.env }
@@ -392,12 +409,18 @@ export const spawnAcpAgent = Effect.fn("AcpSessionRuntime.spawnAcpAgent")(functi
   const scopeUnit = scopedLaunch.unit;
   const stopper = createScopeStopper(agentScope, scopeUnit);
   yield* Scope.addFinalizer(processScope, stopper.stop());
+  const forkSpawnEnv = withSessionIdentityWhenKnown(
+    spawnEnvironment === undefined ? spawnEnv : { ...spawnEnv, ...spawnEnvironment },
+    options.sessionIdentity,
+  ); // fork-hook: upstream-fixes/acp-session-identity
+  const forkChildSpawnPolicy = providerSpawnOptionsFork(forkSpawnEnv); // fork-hook: upstream-fixes/acp-spawn-environment
   const child = yield* spawner
     .spawn(
       ChildProcess.make(scopedSpawnCommand.command, scopedSpawnCommand.args, {
         ...(spawn.cwd ? { cwd: spawn.cwd } : {}),
         ...(spawn.env || scopedLaunch.env ? { env: { ...spawn.env, ...scopedLaunch.env } } : {}),
         extendEnv: spawnExtendsEnv(spawn),
+        ...forkChildSpawnPolicy, // fork-hook: upstream-fixes/acp-session-identity-env
         shell: scopedSpawnCommand.shell,
         // Without it, closing the runtime waits forever on an agent that ignores SIGTERM.
         forceKillAfter: "5 seconds",
