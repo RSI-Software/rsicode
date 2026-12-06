@@ -948,6 +948,7 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
       enabled: claudeSettings.enabled,
       checkedAt,
       models,
+      ...claudeAgentModelsFieldFork(models, capabilities.agents), // fork-hook: custom-agents/claude-model-agent-options
       updateRequiredModels,
       slashCommands: dedupedSlashCommands,
       skills,
@@ -999,6 +1000,7 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
     enabled: claudeSettings.enabled,
     checkedAt,
     models,
+    ...claudeAgentModelsFieldFork(models, capabilities.agents), // fork-hook: custom-agents/claude-model-agent-options
     updateRequiredModels,
     slashCommands: dedupedSlashCommands,
     skills,
