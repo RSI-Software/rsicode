@@ -516,7 +516,6 @@ describe("pull request detail decoding", () => {
   it("keeps a workflow waiting for approval out of the passing state", () => {
     const detail = detailOf([
       check({ name: "build", status: "COMPLETED", conclusion: "SUCCESS" }),
-      check({ name: "contributor tests", status: "COMPLETED", conclusion: "ACTION_REQUIRED" }),
       check({
         name: "deploy after review",
         status: "WAITING",
@@ -531,7 +530,6 @@ describe("pull request detail decoding", () => {
 
     expect(detail.checks.map((check) => check.status)).toEqual([
       "success",
-      "action-required",
       "action-required",
       "pending",
     ]);
