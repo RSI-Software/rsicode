@@ -21,7 +21,6 @@ export const FORK_DOMAINS = [
   "workspace-files",
   "workspaces",
   "worktrunk-hooks",
-  "zmux-estate",
 ] as const;
 
 export type ForkDomain = (typeof FORK_DOMAINS)[number];
