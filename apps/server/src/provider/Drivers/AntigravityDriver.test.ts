@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
+import { vi } from "vite-plus/test"; // fork-hook: upstream-fixes/agy-update-isolation-test-import
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
   EnvironmentId,
@@ -753,6 +754,8 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         yield* fs.writeFileString(standalonePath, "\x7fELF-fake-agy", { mode: 0o755 });
         const realStandalonePath = yield* fs.realPath(standalonePath);
 
+        vi.stubEnv("CLAUDECODE", "1"); // fork-hook: upstream-fixes/agy-update-isolation-test
+        yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllEnvs())); // fork-hook: upstream-fixes/agy-update-isolation-test
         const h = yield* makeHarness({
           environment: [{ name: "HOME", value: fakeHome }],
           installState: {
@@ -794,6 +797,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           true,
         );
         expect(maintenance.update?.env?.AGY_CLI_DISABLE_AUTO_UPDATE).toBeUndefined();
+        expect({ ...process.env, ...maintenance.update?.env }.CLAUDECODE).toBeUndefined(); // fork-hook: upstream-fixes/agy-update-isolation-test
 
         // A PATH agy at the manifest version stays current even if a newer managed build pins
         // installer state.version above the manifest.
