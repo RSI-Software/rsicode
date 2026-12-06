@@ -1048,7 +1048,10 @@ const layerMakeRoutes = Layer.mergeAll(
     SpeechSynthesisStreams.layer.pipe(
       Layer.provideMerge(
         Layer.mergeAll(
-          SpeechService.layer.pipe(Layer.provide(layerServerSettings)),
+          SpeechService.layer.pipe(
+            Layer.provide(layerServerSettings),
+            RemoteSpeechModelFork.wrapSpeechServiceFork,
+          ), // fork-hook: voice-input/speech-remote-model
           SpeechAligner.layer.pipe(Layer.provideMerge(LocalSpeechSynthesis.layer)),
           MathSpeech.layer,
         ).pipe(Layer.provide(SpeechModelStore.layer)),
