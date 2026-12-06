@@ -2,6 +2,7 @@ import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-action
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { resolveFilesystemReadAccess } from "@t3tools/client-runtime/state/filesystem";
 import { environmentSession } from "../../state/session";
+import { useAtomValue } from "@effect/atom-react"; // fork-hook: workspace-files/mobile-route-ignored-preference
 import {
   StackActions,
   useNavigation,
@@ -13,7 +14,6 @@ import { type ComponentProps, type ReactNode, useId, useMemo, useState } from "r
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { useAtomValue } from "@effect/atom-react";
 import {
   type AssetResource,
   EnvironmentId,
@@ -21,7 +21,7 @@ import {
   type ProjectReadFileResult,
   ThreadId,
 } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { AsyncResult } from "effect/reactivity"; // fork-hook: workspace-files/mobile-route-ignored-preference
 import * as Schema from "effect/Schema";
 import { videoMimeType } from "@t3tools/shared/video";
 import {
@@ -53,6 +53,7 @@ import { useFreshAssetUrl } from "../../state/assets";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { projectEnvironment } from "../../state/projects";
+import { mobilePreferencesAtom } from "../../state/preferences"; // fork-hook: workspace-files/mobile-route-ignored-preference
 import type { AssetUrlFailureReason } from "../../state/asset-url-state";
 import {
   Inspector,
@@ -509,6 +510,9 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
     props.route.params,
   );
   const hasFileInspector = fileInspector.supported && threadId !== null;
+  const preferences = useAtomValue(mobilePreferencesAtom); // fork-hook: workspace-files/mobile-route-ignored-preference
+  const showIgnoredFiles =
+    AsyncResult.isSuccess(preferences) && preferences.value.showIgnoredFiles === true; // fork-hook: workspace-files/mobile-route-ignored-preference
   const messages = useMessages();
   const fileAccessSession = useEnvironmentQuery(
     environmentId !== null ? environmentSession.sessionStateAtom(environmentId) : null,
@@ -528,6 +532,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
     environmentId,
     cwd: canReadFiles && !hasFileInspector ? cwd : null,
     searchQuery,
+    includeIgnored: showIgnoredFiles, // fork-hook: workspace-files/mobile-route-ignored-listing
   });
   const handleReturnToThread = () => {
     if (navigation.canGoBack()) {
