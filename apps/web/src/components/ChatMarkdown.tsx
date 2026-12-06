@@ -287,6 +287,7 @@ interface ChatMarkdownProps {
   className?: string;
   lineBreaks?: boolean;
   parseRawHtml?: boolean;
+  styledHtml?: boolean; // fork-hook: markdown-editing/chat-markdown-styled-html-prop
   onUseArtifactTemplate?: ((template: CodexArtifactTemplate) => void) | undefined;
   onRunShellCommand?: ((command: string) => void) | undefined;
   imageBaseDir?: string | undefined;
@@ -773,6 +774,7 @@ function useChatMarkdownState(
     renderContextReference,
     headingLevelOffset = 0,
     sourceControlMedia = false,
+    styledHtml = false, // fork-hook: markdown-editing/file-preview-math-prop
     sourceControlMediaRepository,
   }: ChatMarkdownProps,
   streamingBlocks: MarkdownStreamBlocks | null | undefined,
@@ -1378,6 +1380,7 @@ function useChatMarkdownState(
     inlineCodeFileLinkMetaByText,
     inline,
     mathEnabled,
+    ...(styledHtml && { mathEnabled: true }), // fork-hook: markdown-editing/file-preview-math
     isStreaming,
     previewMarkdownFences,
     linkTargetPreference,
