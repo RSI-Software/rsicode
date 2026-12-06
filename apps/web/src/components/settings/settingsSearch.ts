@@ -664,6 +664,7 @@ const SETTINGS_SEARCH_ITEMS = [
       ),
     ],
   },
+  ...voiceSearchItemsFork, // fork-hook: voice-input/settings-search-items
   {
     id: "voice-microphone",
     title: msg("Microphone"),
