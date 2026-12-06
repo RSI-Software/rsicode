@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import {
   CommandId,
@@ -32,6 +33,10 @@ interface Calls {
   readonly createHooks: Array<WorktrunkHookRunner.WorktrunkCreateHooksInput>;
 }
 
+const layerTest = Layer.merge(WorktreeSetupTracker.layer, IdAllocator.layer).pipe(
+  Layer.provide(NodeCrypto.layerSecureRandom),
+);
+
 const integrationLayers = (options: {
   readonly createHooks: WorktrunkHookRunner.WorktrunkHookResult;
   readonly calls: Calls;
@@ -44,14 +49,14 @@ const integrationLayers = (options: {
           return options.createHooks;
         }),
     }),
-    WorktreeSetupTracker.layer,
-    IdAllocator.layer,
+    layerTest,
   );
 
 /** Runs the post-create step for a launch already tracking its checkout stage. */
 const integrate = (
   strategy: { readonly type: string; readonly worktrunk?: boolean },
   projectCommands: TaskFolders.ProjectCommands = "permitted",
+  checkoutWarning?: string,
 ) =>
   Effect.gen(function* () {
     const tracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
@@ -62,7 +67,12 @@ const integrate = (
       stages: ["fetch", "checkout", "setup-script", "agent"],
       fiber: null,
     });
-    yield* tracker.stageStatus(threadId, "checkout", "done");
+    yield* tracker.stageStatus(
+      threadId,
+      "checkout",
+      checkoutWarning ? "warning" : "done",
+      checkoutWarning,
+    );
     const run = yield* makeThreadWorktreeIntegrationsFork;
     yield* run({ threadId, projectCwd, worktreePath, strategy, projectCommands });
     const snapshot = yield* tracker.get(threadId);
@@ -87,12 +97,13 @@ describe("thread launch worktree integrations (fork)", () => {
     );
   });
 
-  it.effect("records a hook failure as a checkout warning", () => {
+  it.effect("adds a hook failure without hiding a skipped repository warning", () => {
     const calls: Calls = { createHooks: [] };
-    return integrate({ type: "worktree", worktrunk: true }).pipe(
+    const warning = "Could not check out tools. Continued without it.";
+    return integrate({ type: "worktree", worktrunk: true }, "permitted", warning).pipe(
       Effect.map((checkout) => {
         assert.strictEqual(checkout?.status, "warning");
-        assert.strictEqual(checkout?.detail, "Worktrunk pre-start hook failed: exit 1");
+        assert.strictEqual(checkout?.detail, `${warning} Worktrunk pre-start hook failed: exit 1`);
       }),
       Effect.provide(
         integrationLayers({
@@ -133,7 +144,7 @@ describe("thread launch worktree integrations (fork)", () => {
         assert.strictEqual(checkout?.status, "warning");
         assert.strictEqual(checkout?.detail, "Worktrunk hooks unavailable on this server");
       }),
-      Effect.provide(Layer.merge(WorktreeSetupTracker.layer, IdAllocator.layer)),
+      Effect.provide(layerTest),
     ),
   );
 });
@@ -166,7 +177,7 @@ const persistedLayers = (options: Parameters<typeof integrationLayers>[0]) => {
       Layer.provide(ServerSettings.layerTest()),
       Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory))),
     ),
-  );
+  ).pipe(Layer.provide(NodeCrypto.layerSecureRandom));
 };
 
 /** Creates the thread, runs the Worktrunk post-create step, and reads back its stored notices. */
