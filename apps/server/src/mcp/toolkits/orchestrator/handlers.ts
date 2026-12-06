@@ -13,6 +13,8 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as ToolFailures from "../../ToolFailures.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
+import { threadWorkHandlersFork } from "./threadWork.fork.ts"; // fork-hook: upstream-fixes/mcp-thread-work
+import { placeLaunchedThreadsFork, prepareLaunchGroupFork } from "../threadGroups/handlers.fork.ts"; // fork-hook: thread-ordering/mcp-launch-group-import
 
 // A linked machine with Thread groups on answers with groups; this machine's setting still decides.
 const groupsHidden = Effect.map(
@@ -170,7 +172,8 @@ const handlers = {
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-      return yield* service.createThreads(scope, input);
+      const joinGroup = yield* prepareLaunchGroupFork(scope.thread?.threadId, input.group); // fork-hook: thread-ordering/mcp-launch-group
+      return yield* service.createThreads(scope, input).pipe(placeLaunchedThreadsFork(joinGroup)); // fork-hook: thread-ordering/mcp-launch-group
     }),
   ),
   t3_thread_list: McpToolAccess.afterForwarding(
