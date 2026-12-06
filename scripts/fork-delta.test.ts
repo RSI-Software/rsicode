@@ -185,11 +185,11 @@ it("reads trailers a stack comment and co-author paragraph sit below (134a11855d
   const [commit] = parseForkLog(
     record(
       "888888888",
-      "feat(zmux-estate): checkout moves",
-      'Fork-Domain: zmux-estate\nFork-Tier: core\n\n<!-- gh-bot:stack {"v":1,"parent":609,"root":"rsi"} -->\n\nCo-authored-by: donjor <38745786+donjor@users.noreply.github.com>\n',
+      "feat(voice-input): dictation",
+      'Fork-Domain: voice-input\nFork-Tier: core\n\n<!-- gh-bot:stack {"v":1,"parent":609,"root":"rsi"} -->\n\nCo-authored-by: donjor <38745786+donjor@users.noreply.github.com>\n',
     ),
   );
-  assert.strictEqual(commit?.domain, "zmux-estate");
+  assert.strictEqual(commit?.domain, "voice-input");
   assert.strictEqual(commit?.tier, "core");
 });
 
@@ -245,7 +245,7 @@ const squashBody = [
   "",
   "@donjor",
   "",
-  "Fork-Domain: zmux-estate",
+  "Fork-Domain: voice-input",
   "Fork-Tier: core",
   "",
   '<!-- gh-bot:attest {"v":2,"ts":"2026-08-23T09:41:33Z"} -->',
@@ -253,10 +253,10 @@ const squashBody = [
 ].join("\n");
 
 it("reads the trailer block a squash commit inherits from a pull-request body", () => {
-  assert.strictEqual(squashTrailers(squashBody), "Fork-Domain: zmux-estate\nFork-Tier: core");
+  assert.strictEqual(squashTrailers(squashBody), "Fork-Domain: voice-input\nFork-Tier: core");
   const commit = parseSquashBody("pull-request body", squashBody);
   assert.deepStrictEqual(collectFindings([commit]), []);
-  assert.strictEqual(commit.domain, "zmux-estate");
+  assert.strictEqual(commit.domain, "voice-input");
   assert.strictEqual(commit.tier, "core");
 });
 
@@ -398,7 +398,7 @@ it("dedupes a domain's files across commits and counts distinct files in the tot
   const commits = [
     { sha: shaA, short: "aaaaaaa", subject: "feat: one", domain: "fork-meta", tier: "qol" },
     { sha: shaB, short: "bbbbbbb", subject: "feat: two", domain: "fork-meta", tier: "core" },
-    { sha: shaC, short: "ccccccc", subject: "feat: three", domain: "zmux-estate", tier: "core" },
+    { sha: shaC, short: "ccccccc", subject: "feat: three", domain: "voice-input", tier: "core" },
   ];
   const statsBySha = new Map([
     [shaA, { files: ["shared.ts", "a.ts"], added: 5, deleted: 1 }],
@@ -418,7 +418,7 @@ it("dedupes a domain's files across commits and counts distinct files in the tot
   // shared.ts appears in both of fork-meta's commits but its Files cell counts it once.
   assert.deepStrictEqual(inventory.domains, [
     { domain: "fork-meta", commits: 2, added: 7, deleted: 1, files: 3, overlaps: 1 },
-    { domain: "zmux-estate", commits: 1, added: 1, deleted: 1, files: 2, overlaps: 1 },
+    { domain: "voice-input", commits: 1, added: 1, deleted: 1, files: 2, overlaps: 1 },
   ]);
   // The Total Files cell is the distinct count (4), not the per-domain sum (5).
   assert.strictEqual(inventory.distinctFiles, 4);
