@@ -36,6 +36,7 @@ import { type EnvironmentPresentation, useEnvironmentProviders } from "../../sta
 import { currentClientMetadata } from "../../connection/platform";
 import { readProject, readProjects, subscribeProjects, useProjects } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
+import { useOwnCandidatesFork } from "../../state/colleagues.fork"; // fork-hook: colleague-collab/own-machines-import
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { DraftSessionState } from "../../composerDraftStore";
 import { loadBalancingSendWarning } from "./composerSend.logic";
@@ -173,6 +174,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
         })
         .map((candidate) => candidate.environmentId)
     : [];
+  useOwnCandidatesFork(loadBalancingCandidates); // fork-hook: colleague-collab/own-machines
   const loadBalancing = useLoadBalancedEnvironment(
     needsLoadBalancing ? loadBalancingCandidates : [],
     loadBalancingSettings.loadBalancingWeights,
