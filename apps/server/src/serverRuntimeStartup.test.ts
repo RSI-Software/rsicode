@@ -33,6 +33,7 @@ import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ProviderTurnStartServiceTestkit from "../testkit/ProviderTurnStartFixtures.ts";
+import * as WorktrunkHookRunner from "./worktrunk/WorktrunkHookRunner.ts"; // fork-hook: worktrunk-hooks/auto-pull-startup-test-import
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
@@ -782,6 +783,8 @@ it.effect("automatic pull only updates enabled, behind, clean default-branch che
         git,
         layerStubVcsDriverRegistry,
         FileSystem.layerNoop({ realPath: Effect.succeed }),
+        Path.layer, // fork-hook: worktrunk-hooks/auto-pull-startup-path-layer
+        Layer.mock(WorktrunkHookRunner.WorktrunkHookRunner)({}), // fork-hook: worktrunk-hooks/auto-pull-startup-test-layer
       ]),
     );
     const project = (workspaceRoot: string) => ({
