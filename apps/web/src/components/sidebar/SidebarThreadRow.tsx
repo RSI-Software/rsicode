@@ -180,6 +180,7 @@ import {
   type SidebarRowLine,
   type SidebarRowToken,
 } from "./sidebarRowLayout";
+import { COMPACT_GROUP_ROW_LAYOUT_FORK, groupRowLayoutFork } from "./SidebarThreadRow.fork"; // fork-hook: thread-ordering/group-compact-layout-import
 import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useOwnerWindow } from "~/lib/ownerWindow";
@@ -730,7 +731,15 @@ export function SortableThreadRow(
         ? asLaunchingThread(liveThread)
         : liveThread;
   // Keyed by variant so a card/slim switch remounts the row.
-  return <SidebarThreadRow key={rowProps.variant} {...rowProps} thread={thread} sortable={bag} />;
+  return (
+    <SidebarThreadRow
+      key={rowProps.variant}
+      {...rowProps}
+      layout={groupRowLayoutFork(rowProps, cardFork)} // fork-hook: thread-ordering/group-compact-layout
+      thread={cardFork}
+      sortable={bag}
+    />
+  ); // fork-hook: colleague-collab/sidebar-row-requests
 }
 export type SidebarSweepAction = "settle" | "unsettle" | "unsnooze";
 const dropVerbBadge: Record<SidebarDropVerb, ReactNode> = {
@@ -940,6 +949,11 @@ export function ThreadTopStatusLabel(props: {
 }
 
 type SidebarThreadRowProps = {
+  grouped?: boolean | undefined; // fork-hook: thread-ordering/group-member-prop
+  groupParent?: boolean | undefined; // fork-hook: thread-ordering/group-parent-prop
+  groupCompact?: boolean | undefined; // fork-hook: thread-ordering/group-compact-prop
+  sharedByFork?: SharedCardFork | undefined; // fork-hook: colleague-collab/shared-card-prop
+  sharingFork?: SharedCardFork | undefined; // fork-hook: colleague-collab/shared-card-prop
   thread: SidebarThreadSummary;
   // "folder" is a one-line row inside a boring sidebar project folder;
   // "folder-multiline" adds the card's top and bottom line items under it.
@@ -1259,6 +1273,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       isActive: props.isActive,
       isSelected,
     });
+  const groupCompactFork = props.layout === COMPACT_GROUP_ROW_LAYOUT_FORK; // fork-hook: thread-ordering/group-compact-layout
   const isWokeStatus = topStatus?.icon === "woke";
 
   const branchMismatch = resolveLocalCheckoutBranchMismatch({
@@ -2385,6 +2400,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       className={cn(
         "list-none py-0.5 [content-visibility:auto]",
         isCaptainCard && "relative isolate pb-3",
+        props.grouped && "ml-2 border-l border-sidebar-border/70 pl-1.5", // fork-hook: thread-ordering/group-member-rail
+        props.groupParent && "-mt-px rounded-lg rounded-tl-none bg-sidebar-row-hover/60", // fork-hook: thread-ordering/group-parent-surface
         sortable?.isDragging && "relative z-20",
         props.dragInGroup && "ps-5",
       )}

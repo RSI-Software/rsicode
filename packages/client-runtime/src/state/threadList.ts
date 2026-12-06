@@ -227,6 +227,12 @@ export interface PartitionThreadListInput<T extends PartitionableThread> {
   readonly isWorking?: ((thread: T) => boolean) | undefined;
   readonly inboxReturnAt?: ((thread: T) => number | undefined) | undefined;
   readonly sortSettled?: ((threads: readonly T[]) => readonly T[]) | undefined;
+  readonly adjustSectionsFork?: (sections: {
+    active: T[];
+    working: T[];
+    pinned: T[];
+    snoozed: T[];
+  }) => void; // fork-hook: thread-ordering/adjust-sections-input
   readonly sortSections?: ThreadListSectionSorters<T> | undefined;
   readonly overrideThread?:
     | ((
@@ -319,6 +325,7 @@ export function partitionThreadList<T extends PartitionableThread>(
     pushToSection(ownSection, thread, pinned, active, working, snoozed, settled);
   }
 
+  input.adjustSectionsFork?.({ active, working, pinned, snoozed }); // fork-hook: thread-ordering/adjust-sections
   placePinnedGroups(pinned, active);
   const pinnedThreads = adjacentGroupMembers(
     input.sortSections?.pinned(pinned) ?? sortPinnedThreadsByOrderKey(pinned),
