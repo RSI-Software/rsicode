@@ -46,6 +46,7 @@ import { themeCommand } from "./cli/theme.ts";
 import { traceCommand } from "./cli/trace.ts";
 import { triageCommand } from "./cli/triage.ts";
 import { connectCommand, statusCommand, upCommand } from "./cli/up.ts";
+import { pullRequestWatchStepCommand } from "./cli/prWatch.fork.ts"; // fork-hook: pr-watch-step/command-import
 
 const layerCliRuntime = Layer.mergeAll(
   NodeServices.layer,
@@ -126,6 +127,7 @@ export const makeCli = ({ cloudEnabled = hasCloudPublicConfig } = {}) =>
       doctorCommand,
       policyCommand,
       triageCommand,
+      pullRequestWatchStepCommand, // fork-hook: pr-watch-step/command
       cloudEnabled ? connectCommand : connectUnavailableCommand,
     ]),
   );
