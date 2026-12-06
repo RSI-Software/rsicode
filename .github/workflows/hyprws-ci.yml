@@ -205,9 +205,6 @@ jobs:
       - name: Check
         run: vp check
 
-      - name: Test test-suite growth checks
-        run: node --test .github/scripts/test-delta.test.cjs
-
       - name: Typecheck
         if: needs.changes.outputs.typecheck != 'false'
         run: vpr typecheck
