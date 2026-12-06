@@ -2902,7 +2902,7 @@ it("writes no exec line when no owner carries a folded message", () => {
   );
 });
 
-it("starts the sync rebase interactive with autosquash and the fixup-placing sequence editor", () => {
+it("starts the sync rebase interactive with autosquash and a noninteractive commit editor", () => {
   withFoldFixture((f) => {
     const seen: Array<{
       readonly args: ReadonlyArray<string>;

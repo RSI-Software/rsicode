@@ -101,7 +101,8 @@ export const rebaseConfig = (rerere: boolean): ReadonlyArray<string> => [
 /** A rebase is mid-way while `rebase-merge` exists under the checkout's git dir. */
 export const rebaseInProgress = (git: (args: ReadonlyArray<string>) => CommandResult): boolean => {
   const path = git(["rev-parse", "--path-format=absolute", "--git-path", "rebase-merge"]);
-  return path.status === 0 && NodeFS.existsSync(path.stdout.trim());
+  if (path.status !== 0) throw new Error(`git rev-parse --git-path failed: ${path.stderr.trim()}`);
+  return NodeFS.existsSync(path.stdout.trim());
 };
 
 export interface RebaseDrive {
