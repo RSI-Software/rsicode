@@ -57,9 +57,11 @@ import { LocalEnvironmentSetting } from "./LocalEnvironmentSetting";
 import { useSearchableSetting, useSettingsSubsection } from "./settingsSearch";
 import { ConnectDeviceApprovalSettings } from "./ConnectDeviceApprovalSettings";
 import {
+  ColleagueMachinesLinkFork,
   ColleaguesSettingsFork,
   NoColleagueHomeNoticeFork,
 } from "../collaborator/ColleaguesSettings.fork"; // fork-hook: colleague-collab/colleagues-section-import
+import { useListedEnvironmentFork } from "~/state/colleagues.fork"; // fork-hook: colleague-collab/colleague-machines-import
 import { EnvironmentsMap } from "./EnvironmentsMap";
 import { LinkedEnvironmentsSettings } from "./LinkedEnvironmentsSettings";
 import { type AddEnvironmentPrefill, addEnvironmentPrefillAtom } from "~/state/linkedThreadView";
@@ -341,8 +343,9 @@ function ConnectionsSettingsContent({
   const savedEnvironments = environments.filter(
     (environment) => environment.entry.target._tag !== "PrimaryConnectionTarget",
   );
-  const listedEnvironments = environments.filter(
-    (environment) => !isDesktopLocalConnectionTarget(environment.entry.target),
+  const myEnvironments = savedEnvironments.filter(useListedEnvironmentFork()); // fork-hook: colleague-collab/colleague-machines
+  const listedEnvironments = myEnvironments.filter(
+    (environment) => !isDesktopLocalConnectionTarget(environment.entry.target), // fork-hook: colleague-collab/colleague-machines-listed
   );
   const hasPinnedListedEnvironments = listedEnvironments.some((environment) => environment.pinned);
   const savedUpdateStates = useAtomValue(
@@ -1733,10 +1736,13 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             })}
             <CloudRemoteEnvironmentRows
               primaryEnvironmentId={primaryEnvironmentId}
-              savedEnvironments={savedEnvironments}
+              savedEnvironments={myEnvironments} // fork-hook: colleague-collab/colleague-machines
             />
           </>
         )}
+        {/* fork-hook: colleague-collab/colleague-machines */}
+        <ColleagueMachinesLinkFork />
+        {/* fork-hook-end */}
       </SettingsSection>
       {hasCloudPublicConfig() ? (
         <RemoveT3ConnectEnvironmentDialog
