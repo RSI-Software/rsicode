@@ -12,6 +12,8 @@ import type * as EnvironmentRegistry from "../connection/registry.ts";
 import type * as RelayEnvironmentDiscovery from "../relay/discovery.ts";
 import { createAtomCommandScheduler, createRuntimeCommand } from "./runtime.ts";
 import { serverUpdateFailure, serverUpdateStateAtom, type ServerUpdateStage } from "./server.ts";
+import { trackOutdatedServerUpdate } from "./outdatedServerUpdate.fork.ts"; // fork-hook: upstream-fixes/server-update-completed-state-import
+export { trackOutdatedServerUpdate } from "./outdatedServerUpdate.fork.ts"; // fork-hook: upstream-fixes/server-update-completed-state-export
 
 export interface OutdatedServerUpdateTarget {
   readonly environmentId: EnvironmentId;
