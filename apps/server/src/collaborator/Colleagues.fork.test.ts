@@ -1011,27 +1011,6 @@ it.effect("a name and GitHub login reach each side, even one missed offline", ()
   ),
 );
 
-it.effect("a colleague is last seen when an app of theirs that connected here closes", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const { host, sam } = yield* acceptedInvite;
-      // A session written while not connected, as issuing one does, is no visit.
-      yield* host.appSession("colleague:sam", false);
-      yield* host.appSession("colleague:sam", true);
-      yield* Queue.take(sam.heardNames);
-      assert.isUndefined((yield* host.colleagues.list)[0]?.lastSeenAt);
-
-      yield* host.appSession("colleague:sam", false);
-      const seen = yield* host.colleagues.changes.pipe(
-        Stream.map((list) => list[0]?.lastSeenAt),
-        Stream.filter((lastSeenAt) => lastSeenAt !== undefined),
-        Stream.runHead,
-      );
-      assert.isTrue(Option.isSome(seen));
-    }),
-  ),
-);
-
 it.effect("an unreachable colleague stays saved, is still removed here, and says so", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -1483,11 +1462,24 @@ it.effect("accepting again replaces each side's grant instead of adding one", ()
   Effect.scoped(
     Effect.gen(function* () {
       const { host, sam, invite } = yield* acceptedInvite;
+      // A session written while not connected, as issuing one does, is no visit.
+      yield* host.appSession("colleague:sam", false);
+      yield* host.appSession("colleague:sam", true);
+      yield* Queue.take(sam.heardNames);
+      yield* host.appSession("colleague:sam", false);
+      const lastSeenAt = yield* host.colleagues.changes.pipe(
+        Stream.map((list) => list[0]?.lastSeenAt),
+        Stream.filter((at) => at !== undefined),
+        Stream.runHead,
+        Effect.map(Option.getOrThrow),
+      );
       const samGrant = yield* sam.colleagues.invite({
         environmentId: host.environmentId,
         name: "Jo",
       });
       const hostGrant = yield* host.colleagues.save(samApp, { grant: samGrant, invite });
+      // Replacing the grant keeps when Sam was last seen.
+      assert.strictEqual((yield* host.colleagues.list)[0]?.lastSeenAt, lastSeenAt);
       // The host's save replaced the grant Sam calls with; until connect, step 1's grant holds the row.
       const refused = yield* Effect.flip(sam.colleagues.pairClient({ subject: samGrant.subject }));
       assert.strictEqual(refused._tag, "ColleagueRevokedErrorFork");

@@ -628,11 +628,11 @@ const make = Effect.gen(function* () {
           yield* sql`DELETE FROM fork_colleague_removed_machines
             WHERE environment_id = ${grant.environmentId}`;
           const replaced = yield* sql<
-            Pick<ColleagueRow, "subject" | "secret_name" | "grant_session_id">
+            Pick<ColleagueRow, "subject" | "secret_name" | "grant_session_id" | "last_seen_at">
           >`
             DELETE FROM fork_colleagues
             WHERE environment_id = ${grant.environmentId}
-            RETURNING subject, secret_name, grant_session_id
+            RETURNING subject, secret_name, grant_session_id, last_seen_at
           `;
           if (join !== undefined) {
             // Read in this write transaction, which any Revoke (app, CLI, or a drop) commits before
@@ -652,12 +652,21 @@ const make = Effect.gen(function* () {
               return yield* new ColleagueNotInvitedErrorFork();
             }
           }
+          // Replaced rows are this person's: the same subject, or a duplicate a join merges.
+          const lastSeenAt = replaced.reduce<string | null>(
+            (latest, row) =>
+              row.last_seen_at !== null && (latest === null || row.last_seen_at > latest)
+                ? row.last_seen_at
+                : latest,
+            null,
+          );
           yield* sql`
             INSERT INTO fork_colleagues
               (subject, person_id, name, environment_id, url, secret_name, saved_at,
-                grant_session_id, github_login, their_subject)
+                grant_session_id, github_login, their_subject, last_seen_at)
             VALUES (${subject}, ${grant.person ?? null}, ${name}, ${grant.environmentId}, ${url},
-              ${secretName}, ${savedAt}, ${grantSessionId}, ${githubLogin}, ${grant.subject})
+              ${secretName}, ${savedAt}, ${grantSessionId}, ${githubLogin}, ${grant.subject},
+              ${lastSeenAt})
           `;
           yield* alongside;
           const merged: Array<string> = [];
@@ -1424,8 +1433,13 @@ const make = Effect.gen(function* () {
   );
   const stampLastSeen = Effect.fn("ColleaguesFork.stampLastSeen")(function* (subject: string) {
     const lastSeenAt = DateTime.formatIso(yield* DateTime.now);
-    yield* sql`UPDATE fork_colleagues SET last_seen_at = ${lastSeenAt} WHERE subject = ${subject}`;
-    yield* reload({ subject });
+    const stamped = yield* sql`
+      UPDATE fork_colleagues SET last_seen_at = ${lastSeenAt} WHERE subject = ${subject}
+      RETURNING subject
+    `.pipe(storage({ subject }));
+    if (stamped.length === 0) return;
+    // A time alone changes no team access, so only the rows publish.
+    yield* SubscriptionRef.set(ref, yield* readRows.pipe(storage({ subject })));
   }, exclusive);
   // Other upserts also carry `connected: false`; only a connected session closing is a last seen.
   const connectedSessions = new Set<string>();

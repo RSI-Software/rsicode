@@ -2,8 +2,11 @@
 // person Active now while an app of theirs is attached here, else when one last was.
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect } from "e2e";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 
 import { T3_HOME } from "../e2e.config.ts";
 import {
@@ -27,6 +30,23 @@ const setUpMachineFork = Effect.fn("scenario.setUpMachineFork")(function* (
     patch: { linkedEnvironmentsEnabled: true, displayNameFork: "Jordon" },
   });
 });
+
+/** Sam's stored last seen for Jordon, once it is later than `after`. */
+const lastSeenAfterFork = (origin: string, after: string) =>
+  Effect.flatMap(rpcClient(T3_HOME, origin), (sam) =>
+    sam["colleague.subscribeFork"]({}).pipe(
+      Stream.map((colleagues) =>
+        colleagues.reduce((latest, { lastSeenAt }) => {
+          const at = lastSeenAt ?? "";
+          return at > latest ? at : latest;
+        }, ""),
+      ),
+      Stream.filter((latest) => latest > after),
+      Stream.runHead,
+      Effect.map(Option.getOrThrow),
+      Effect.timeout(Duration.seconds(10)),
+    ),
+  ).pipe(Effect.scoped);
 
 /** `from` links `to` full-access, as Settings → Environments does, and marks it mine. */
 const linkFork = Effect.fn("scenario.linkFork")(function* (
@@ -106,6 +126,8 @@ test(
         await browser.setViewport({ width: 1280, height: 800 });
         await expect(screen.getByText(/Not connected/)).toHaveCount(0);
         await expect(sharedThreads).toContainText(title);
+        // The invite's own socket already stamped one; the close below must store a later one.
+        const firstSeen = await runPromise(lastSeenAfterFork(origin, ""));
         await runPromise(
           Effect.gen(function* () {
             // Jordon's app attaches here with the token their machine keeps for Sam's, and opens
@@ -119,6 +141,8 @@ test(
             });
           }).pipe(Effect.scoped),
         );
+        // Times out unless the second close stored a later time than the first.
+        await runPromise(lastSeenAfterFork(origin, firstSeen));
         await expect(screen.getByText(/Last active just now/)).toBeVisible({ timeout: 10_000 });
         await expect(screen.getByText(/laptop\s*Online/).first()).toBeVisible();
         await expect(screen.getByText(/desktop\s*Offline/).first()).toBeVisible();

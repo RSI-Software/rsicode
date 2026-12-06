@@ -254,7 +254,7 @@ function SharedThreadTitle(props: {
 /** One machine of theirs: Online only while this app holds a live link. */
 interface MachineLink {
   readonly online: boolean;
-  readonly tooltip?: string | undefined;
+  readonly tooltip: string;
 }
 
 /** Why this app does not attach the colleagues saved on `environmentId`, or null when it does. */
@@ -278,11 +278,11 @@ function useNotAttachedReason(environmentId: EnvironmentId): MachineLink | null 
 /** This app to one machine of theirs: its catalog connection once attached, else why it is not. */
 function useMachineLink(
   environmentId: EnvironmentId,
+  environment: ReturnType<typeof useEnvironmentPresentation>["presentation"],
   notAttached: MachineLink | null,
 ): MachineLink {
   const gt = useGT();
   const m = useMessages();
-  const environment = useEnvironment(environmentId);
   const failures = useAtomValue(colleagueAttachFailuresAtomFork);
   if (environment === null) {
     if (failures.has(environmentId))
@@ -311,16 +311,15 @@ function MachineStatus(props: {
   readonly notAttached: MachineLink | null;
 }) {
   const gt = useGT();
-  const link = useMachineLink(props.machine.environmentId, props.notAttached);
   // The catalog's own label: `useEnvironment` swaps in the colleague's name for every machine.
-  const label =
-    useEnvironmentPresentation(props.machine.environmentId).presentation?.entry.target.label ??
-    hostOf(props.machine.url);
+  const { presentation } = useEnvironmentPresentation(props.machine.environmentId);
+  const link = useMachineLink(props.machine.environmentId, presentation, props.notAttached);
+  const label = presentation?.entry.target.label ?? hostOf(props.machine.url);
   return (
     <li className="contents">
       <span className="inline-flex min-w-0 items-center gap-1.5">
         <ConnectionStatusDot
-          {...(link.tooltip === undefined ? {} : { tooltipText: link.tooltip })}
+          tooltipText={link.tooltip}
           dotClassName={link.online ? "bg-success" : "bg-muted-foreground/30"}
         />
         <span className="min-w-0 wrap-anywhere">{label}</span>
