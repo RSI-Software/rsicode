@@ -5,6 +5,15 @@ import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../i18n/messages";
 
+import { resetOrderMenuItems } from "./threadActionMenu.logic.fork"; // fork-hook: thread-ordering/reset-order-items-import
+import type { ForkableThreadProviderState } from "./threadActionMenu.logic.fork"; // fork-hook: thread-fork/menu-state-type-import
+import { forkThreadMenuItems } from "./threadActionMenu.logic.fork"; // fork-hook: thread-fork/menu-items-import
+import { collaboratorShareMenuItems } from "./threadActionMenu.logic.fork"; // fork-hook: colleague-collab/menu-items-import
+import { colleagueForkMenuItemsFork } from "./threadActionMenu.logic.fork"; // fork-hook: colleague-collab/fork-menu-items-import
+import { leaveMenuItemsFork } from "./threadActionMenu.logic.fork"; // fork-hook: colleague-collab/leave-menu-items-import
+import type { ColleagueShareMenuIdFork } from "./threadActionMenu.logic.fork"; // fork-hook: colleague-collab/colleague-menu-id-import
+import type { ColleagueShareTargetFork } from "./collaborator/colleagueShare.logic.fork"; // fork-hook: colleague-collab/colleague-menu-state-import
+
 export type ThreadActionMenuId =
   | SidebarThreadGroupContextMenuId // fork-hook: thread-ordering/group-menu-id
   | "find"
@@ -14,6 +23,12 @@ export type ThreadActionMenuId =
   | "project-settings"
   | "pin"
   | "unpin"
+  | "reset-order" // fork-hook: thread-ordering/reset-order-id
+  | "fork" // fork-hook: thread-fork/menu-id
+  | "share-collaborator" // fork-hook: colleague-collab/menu-id
+  | "fork-to-my-machine" // fork-hook: colleague-collab/fork-menu-id
+  | "leave-thread" // fork-hook: colleague-collab/leave-menu-id
+  | ColleagueShareMenuIdFork // fork-hook: colleague-collab/colleague-menu-id
   | "settle"
   | "unsettle"
   | "auto-settle"
@@ -111,6 +126,12 @@ export interface ThreadActionMenuState {
     readonly isActive: boolean;
   } | null;
   readonly isPinned: boolean;
+  readonly hasManualOrder?: boolean; // fork-hook: thread-ordering/reset-order-state
+  readonly fork?: ForkableThreadProviderState | null; // fork-hook: thread-fork/menu-state
+  readonly canShareWithCollaboratorFork?: boolean; // fork-hook: colleague-collab/menu-share-state
+  readonly colleaguesFork?: ReadonlyArray<ColleagueShareTargetFork>; // fork-hook: colleague-collab/colleague-menu-state
+  readonly colleagueForkFork?: boolean; // fork-hook: colleague-collab/fork-menu-state
+  readonly leaveFork?: boolean; // fork-hook: colleague-collab/leave-menu-state
   readonly isSettled: boolean;
   readonly autoSettleEnabled: boolean;
   readonly isSnoozed: boolean;
@@ -150,6 +171,8 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
     "copy-branch",
     "copy-thread",
     "copy-thread-id",
+    "fork-to-my-machine", // fork-hook: colleague-collab/fork-menu-no-operate
+    "leave-thread", // fork-hook: colleague-collab/leave-menu-no-operate
   ].includes(action);
 }
 
@@ -197,6 +220,10 @@ export function buildThreadActionMenuItems(
             : { id: "pin" as const, label: resolve(msg("Pin thread")), icon: "pin" },
         ]
       : []),
+    ...resetOrderMenuItems(state), // fork-hook: thread-ordering/reset-order-items
+    ...forkThreadMenuItems(state), // fork-hook: thread-fork/menu-items
+    ...colleagueForkMenuItemsFork(state, resolve), // fork-hook: colleague-collab/fork-menu-items
+    ...leaveMenuItemsFork(state, resolve), // fork-hook: colleague-collab/leave-menu-items
     ...(state.supports.settlement
       ? [
           state.isSettled
@@ -278,6 +305,7 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
+    ...collaboratorShareMenuItems(state, resolve), // fork-hook: colleague-collab/menu-items
     ...(state.projectFilter
       ? [
           {

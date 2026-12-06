@@ -13,6 +13,7 @@ import {
   type AuthEnvironmentScope,
   mcpClientScopes,
 } from "./auth.ts";
+import { COLLABORATOR_SHARE_SCOPES } from "./collaborator.fork.ts"; // fork-hook: colleague-collab/rpc-share-scopes-import
 import { PeerLinkLinkPairingInput } from "./peerLink.ts";
 import { ORCHESTRATION_V2_WS_METHODS } from "./orchestrationV2.ts";
 import { WS_METHODS } from "./rpc.ts";
@@ -113,6 +114,30 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.threadHandoffAdopt]: AuthOrchestrationOperateScope,
   // Send stores and sends a report from a thread's turn: the bar of running that thread.
   [WS_METHODS.agentFeedbackAnswerRequest]: AuthOrchestrationOperateScope,
+
+  [WS_METHODS.threadGroupsMutateFork]: AuthOrchestrationOperateScope, // fork-hook: thread-ordering/thread-groups-rpc-client-guard
+  [WS_METHODS.collaboratorReadMentionFork]: AuthOrchestrationReadScope, // fork-hook: colleague-collab/mentions-client-guard
+  [WS_METHODS.collaboratorShareThreadFork]: AuthAccessWriteScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.collaboratorUnshareThreadFork]: AuthAccessWriteScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.collaboratorSetAccessFork]: AuthAccessWriteScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.collaboratorSubmitMessageFork]: AuthOrchestrationOperateScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.collaboratorResolveMessageFork]: AuthOrchestrationOperateScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.collaboratorSetJoinedFork]: AuthOrchestrationOperateScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.collaboratorSetTypingFork]: AuthOrchestrationOperateScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.colleagueInviteFork]: AuthAccessWriteScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.colleagueInviteLinkFork]: AuthAccessWriteScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.colleagueSaveFork]: AuthOrchestrationOperateScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.colleagueConnectFork]: AuthAccessWriteScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.colleagueRemoveFork]: AuthAccessWriteScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.colleagueMarkMineFork]: AuthAccessWriteScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.colleaguePairClientFork]: AuthAccessWriteScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.colleagueShareThreadFork]: AuthAccessWriteScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.colleagueQueueMessageFork]: AuthOrchestrationOperateScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.colleagueUnqueueMessageFork]: AuthOrchestrationOperateScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.colleagueClaimMessageFork]: AuthOrchestrationOperateScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.colleagueForkThreadFork]: AuthOrchestrationOperateScope, // fork-hook: colleague-collab/rpc-client-guard
+  [WS_METHODS.pullRequestsCreateAttachmentUploadUrl]: AuthOrchestrationOperateScope, // fork-hook: upstream-fixes/pr-attachment-rpc-client-guard
+  [WS_METHODS.pullRequestsUploadAttachment]: AuthOrchestrationOperateScope, // fork-hook: upstream-fixes/pr-attachment-rpc-client-guard
 } as const;
 export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
 
@@ -149,6 +174,11 @@ export function clientRpcRequiredScopes(
   if (method === WS_METHODS.serverCheckSecretSource) {
     return [AuthSettingsWriteScope, AuthProvidersManageScope];
   }
+  if (method === WS_METHODS.collaboratorShareThreadFork) return COLLABORATOR_SHARE_SCOPES; // fork-hook: colleague-collab/rpc-share-scopes
+  if (method === WS_METHODS.collaboratorSetAccessFork) return COLLABORATOR_SHARE_SCOPES; // fork-hook: colleague-collab/rpc-share-scopes
+  if (method === WS_METHODS.colleagueInviteFork) return COLLABORATOR_SHARE_SCOPES; // fork-hook: colleague-collab/rpc-share-scopes
+  if (method === WS_METHODS.colleagueInviteLinkFork) return COLLABORATOR_SHARE_SCOPES; // fork-hook: colleague-collab/rpc-share-scopes
+  if (method === WS_METHODS.colleagueShareThreadFork) return COLLABORATOR_SHARE_SCOPES; // fork-hook: colleague-collab/rpc-share-scopes
   return Object.hasOwn(CLIENT_GUARDED_RPC_SCOPES, method)
     ? [CLIENT_GUARDED_RPC_SCOPES[method as ClientGuardedRpcTag]]
     : [];
