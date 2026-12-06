@@ -57,6 +57,7 @@ import {
 } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { ProjectScript, type ProjectMutation } from "./project.ts";
+import { withTeamProjectScopesFork } from "./teamProject.fork.ts"; // fork-hook: colleague-collab/team-project-scopes-import
 import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "./providerPolicy.ts";
 import { BrowserProfile, BrowserProfileId, DEFAULT_BROWSER_PROFILE_ID } from "./browserProfile.ts";
 import {
@@ -1599,6 +1600,8 @@ export const ServerSettings = Schema.Struct({
   hideTaggedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Beta: guest links for this machine's threads. Off refuses new links and pauses existing ones. */
   guestSharingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  displayNameFork: Schema.optionalKey(TrimmedString.check(Schema.isMaxLength(64))), // fork-hook: colleague-collab/display-name
+  githubLoginFork: Schema.optionalKey(TrimmedString.check(Schema.isMaxLength(39))), // fork-hook: colleague-collab/github-login
   /**
    * Beta: links to the user's other machines, both ways. Off refuses new links, calls over links
    * and tasks on another machine; tasks already running there finish.
@@ -2306,6 +2309,8 @@ export const ServerSettingsPatch = Schema.Struct({
   hiddenThreadTags: Schema.optionalKey(Schema.Array(Schema.String)),
   hideTaggedThreads: Schema.optionalKey(Schema.Boolean),
   guestSharingEnabled: Schema.optionalKey(Schema.Boolean),
+  displayNameFork: Schema.optionalKey(TrimmedString.check(Schema.isMaxLength(64))), // fork-hook: colleague-collab/display-name
+  githubLoginFork: Schema.optionalKey(TrimmedString.check(Schema.isMaxLength(39))), // fork-hook: colleague-collab/github-login
   linkedEnvironmentsEnabled: Schema.optionalKey(Schema.Boolean),
   threadGroupsEnabled: Schema.optionalKey(Schema.Boolean),
   workflowsEnabled: Schema.optionalKey(Schema.Boolean),
@@ -2463,6 +2468,8 @@ export function requiredScopesForServerSettingsPatch(
 export function requiredScopesForProjectMutation(
   mutation: ProjectMutation,
 ): ReadonlyArray<AuthEnvironmentScope> {
+  if (mutation.type === "project.update" && mutation.teamFork !== undefined)
+    return withTeamProjectScopesFork(mutation, requiredScopesForProjectMutation); // fork-hook: colleague-collab/team-project-scopes
   if (mutation.type === "project.delete" || mutation.scripts === undefined) {
     return [AuthOrchestrationOperateScope];
   }

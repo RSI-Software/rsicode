@@ -57,6 +57,7 @@ import {
   searchSlashCommandItems,
   slashCommandItemsForPromptPosition,
 } from "./composerSlashCommandSearch";
+import { usePersonMentionItemsFork } from "../collaborator/personMentions.fork"; // fork-hook: colleague-collab/person-mentions
 
 const COMPOSER_PULL_REQUEST_LIST_LIMIT = 99;
 const COMPOSER_PULL_REQUEST_RESULT_LIMIT = 12;
@@ -126,6 +127,11 @@ export function useComposerMenuItems({
   const settledPullRequestTextQuery =
     pullRequestTextQuery === debouncedPullRequestTextQuery ? pullRequestTextQuery : null;
   const isPathTrigger = composerTriggerKind === "path";
+  const personItemsFork = usePersonMentionItemsFork(
+    environmentId,
+    activeThreadId,
+    isPathTrigger && questionAttachmentTarget === null ? pathTriggerQuery : null,
+  ); // fork-hook: colleague-collab/person-mentions
   const environmentThreadShells = useVisibleThreadShells(isPathTrigger);
   const projects = useProjects();
   // Mounts older settled threads matching the mention, here and on linked machines, which shells
@@ -214,6 +220,7 @@ export function useComposerMenuItems({
     if (!composerTrigger) return [];
     if (composerTrigger.kind === "path") {
       return [
+        ...personItemsFork, // fork-hook: colleague-collab/person-mentions
         ...matchComposerThreadItems(
           {
             shells: environmentThreadShells,
