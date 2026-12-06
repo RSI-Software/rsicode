@@ -20,6 +20,7 @@ import {
 } from "./linkedThreadSurface";
 import type { ThreadPanelPresentation } from "./rightPanelLayout";
 import type { ChatFileAttachment } from "./types";
+import { retainFileExplorerFork } from "./rightPanelFileExplorer.fork"; // fork-hook: upstream-fixes/retain-file-explorer-import
 
 const RIGHT_PANEL_KINDS = [
   "diff",
@@ -1267,6 +1268,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             const withoutStandaloneExplorer = current.surfaces.filter(
               (surface) => surface.kind !== "files",
             );
+            retainFileExplorerFork(current.surfaces, withoutStandaloneExplorer); // fork-hook: upstream-fixes/retain-file-explorer
             const surfaceId = `file:${relativePath}` as const;
             const existing = withoutStandaloneExplorer.find(
               (surface): surface is FileSurface =>
