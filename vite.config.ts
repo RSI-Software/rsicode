@@ -15,6 +15,7 @@ const TEST_EXCLUDE = [
   "**/dist/**",
   "**/dist-electron/**",
   "**/.{idea,git,cache,output,temp}/**",
+  ...FORK_TEST_EXCLUDE, // fork-hook: distribution/test-exclude
 ];
 
 // Directories whose tests belong to a package's own test config. desktop also
