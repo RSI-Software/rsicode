@@ -783,6 +783,10 @@
     "./forkAppLinks.fork": {
       "types": "./src/forkAppLinks.fork.ts",
       "import": "./src/forkAppLinks.fork.ts"
+    },
+    "./legacyDataCopy.fork": {
+      "types": "./src/legacyDataCopy.fork.ts",
+      "import": "./src/legacyDataCopy.fork.ts"
     }
   },
   "scripts": {
