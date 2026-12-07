@@ -1,0 +1,16 @@
+# Fetched media, and glass.js (Canvas UI's shader): scripts/fetch-media.mjs restores them from media.json.
+/assets/fx/glass.js
+/.media/
+/assets/audio/music/
+/assets/audio/web/
+/assets/monitor/*.mp3
+/assets/monitor/*.wav
+/assets/audio/sfx/*
+!/assets/audio/sfx/confirm-01-kenney.wav
+!/assets/audio/sfx/ui-click-01-kenney.wav
+!/assets/audio/sfx/riser-02-rsi.wav
+!/assets/audio/sfx/land.mp3
+# Render output
+/.hyperframes/
+/renders/
+*.mp4

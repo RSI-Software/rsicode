@@ -1,0 +1,135 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "VT323";
+      src: url("assets/fonts/vt323.woff2") format("woff2");
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #000;
+      overflow: hidden;
+    }
+    #tcs-gl,
+    #tcs-flat,
+    #tcs-image,
+    #tcs-video {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1920px;
+      height: 1080px;
+    }
+    #tcs-image,
+    #tcs-video {
+      object-fit: var(--fit, cover);
+      background: #000;
+    }
+    #tcs-vars {
+      display: none;
+    }
+  </style>
+  <div
+    id="root"
+    data-composition-id="tc-ls"
+    data-width="1920"
+    data-height="1080"
+    data-duration="3.0"
+    data-composition-variables='[
+      {"id":"command","type":"string","label":"Command typed on the tube","default":"share --with maya"},
+      {"id":"camera","type":"enum","label":"Camera","default":"straight","options":[{"value":"straight","label":"Straight-on (follows hero-intro)"},{"value":"three-quarter","label":"3/4"}]},
+      {"id":"picture","type":"string","label":"Picture after Enter (PNG/JPG)","default":"assets/pictures/close.png"},
+      {"id":"pictureVideo","type":"string","label":"Picture video (MP4; overrides Picture)","default":""},
+      {"id":"fit","type":"enum","label":"Fit to 16:9","default":"cover","options":[{"value":"cover","label":"Crop"},{"value":"contain","label":"Letterbox"}]}
+    ]'
+  >
+    <canvas id="tcs-gl" width="3840" height="2160"></canvas>
+    <div id="tcs-flat">
+      <img id="tcs-image" class="clip" data-start="0" data-duration="3.0" data-var-src="picture" src="assets/pictures/close.png" alt="" />
+      <video id="tcs-video" class="clip" data-start="0" data-duration="3.0" data-var-src="pictureVideo" muted playsinline></video>
+    </div>
+    <span id="tcs-vars"><span id="tcs-command" data-var-text="command">share --with maya</span><span id="tcs-camera" data-var-text="camera">straight</span></span>
+    <!-- One tick per reveal in TICKS (scene seconds = TYPE_AT + tick). -->
+    <audio id="tcs-key-1" class="clip" src="assets/monitor/key-tick.wav" data-start="0.25" data-duration="0.12" data-volume="0.55" data-track-index="2"></audio>
+    <audio id="tcs-key-2" class="clip" src="assets/monitor/key-tick.wav" data-start="0.36" data-duration="0.12" data-volume="0.5" data-track-index="2"></audio>
+    <audio id="tcs-key-3" class="clip" src="assets/monitor/key-tick.wav" data-start="0.49" data-duration="0.12" data-volume="0.55" data-track-index="2"></audio>
+    <audio id="tcs-key-4" class="clip" src="assets/monitor/key-tick.wav" data-start="0.59" data-duration="0.12" data-volume="0.5" data-track-index="2"></audio>
+    <audio id="tcs-key-5" class="clip" src="assets/monitor/key-tick.wav" data-start="0.72" data-duration="0.12" data-volume="0.55" data-track-index="2"></audio>
+    <audio id="tcs-key-6" class="clip" src="assets/monitor/key-tick.wav" data-start="0.82" data-duration="0.12" data-volume="0.5" data-track-index="2"></audio>
+    <audio id="tcs-key-7" class="clip" src="assets/monitor/key-tick.wav" data-start="0.95" data-duration="0.12" data-volume="0.55" data-track-index="2"></audio>
+    <audio id="tcs-key-8" class="clip" src="assets/monitor/key-tick.wav" data-start="1.05" data-duration="0.12" data-volume="0.5" data-track-index="2"></audio>
+    <audio id="tcs-enter" class="clip" src="assets/monitor/tube-input.mp3" data-start="1.44" data-duration="0.3" data-volume="0.85" data-track-index="3"></audio>
+  </div>
+  <script src="assets/monitor/monitor.min.js"></script>
+  <script>
+    (() => {
+      // Timing, seconds from the scene's start (host data-duration 3.4).
+      const LENGTH = 3.0;
+      const TYPE_AT = 0.25; // first reveal; TICKS are offsets from here and match the tcs-key-* audio starts
+      const TICKS = [0, 0.11, 0.24, 0.34, 0.47, 0.57, 0.7, 0.8];
+      const ENTER = 1.5; // Enter: tube-input, the tube cuts to the picture
+      const PUSH_AT = 1.3; // camera leaves the start shot
+      const FLAT_FROM = 1.7;
+      const FLAT_AT = 2.8; // camera lands on the glass; flat picture from here
+      const FADE = [2.75, 0.25];
+      const CLOCK = 8; // hero-intro's length: the tube's roll keeps one clock across that cut
+      const GLARE = 0; // as hero-intro, so the cut from it holds
+      const { glass, fillDistance, terminal } = RsiMonitor;
+      const face = [0, glass[1], 0.287];
+      const FOV_END = 8;
+      // straight: hero-intro's last shot (keep in step with its HANDOFF). three-quarter: a lit 3/4 close shot.
+      const START = {
+        straight: { yaw: 0, pitch: 2, distance: 1.55, target: [0, glass[1], 0.15], fov: 30 },
+        "three-quarter": { yaw: -30, pitch: 9, distance: 1.75, target: [0, glass[1] - 0.02, 0.08], fov: 30 },
+      };
+
+      const vars = window.__hfVariablesByComp?.["tc-ls"] ?? {};
+      const command = String(vars.command ?? document.getElementById("tcs-command").textContent ?? "").trim();
+      const start = START[String(vars.camera ?? document.getElementById("tcs-camera").textContent).trim()] ?? START.straight;
+      const SHOTS = [
+        { t: 0, ...start },
+        { t: PUSH_AT, ...start },
+        { t: 2.25, yaw: start.yaw * 0.25, pitch: start.pitch * 0.4, distance: 1.3, target: [0, glass[1], 0.2], fov: 20 },
+        { t: FLAT_AT, yaw: 0, pitch: 0, distance: fillDistance(FOV_END), target: face, fov: FOV_END },
+      ];
+      const line = "> " + command;
+      const shown = (t) => {
+        let n = 0;
+        TICKS.forEach((tick, i) => {
+          if (t >= TYPE_AT + tick) n = Math.round((command.length * (i + 1)) / TICKS.length);
+        });
+        return 2 + n;
+      };
+
+      const video = document.getElementById("tcs-video");
+      const useVideo = Boolean(video.getAttribute("src"));
+      document.getElementById(useVideo ? "tcs-image" : "tcs-video").style.opacity = 0;
+      RsiMonitor.mount({
+        canvas: document.getElementById("tcs-gl"),
+        model: "assets/monitor/rsi-computer.glb",
+        picture: useVideo ? "#tcs-video" : "#tcs-image",
+        key: "tc-ls",
+        length: LENGTH,
+        clock: CLOCK,
+        flat: [
+          [FLAT_FROM, 0],
+          [FLAT_AT, 1],
+        ],
+        shots: SHOTS,
+        glare: GLARE,
+        ready: document.fonts.load("92px VT323"),
+        paint: (context, t) => {
+          if (t >= ENTER) return false;
+          const since = t - (TYPE_AT + TICKS.at(-1));
+          terminal(context, [line], { typed: shown(t), cursor: since < 0.2 || since % 1.0 < 0.55 });
+          return true;
+        },
+      });
+
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#tcs-flat", { opacity: 0 }, { opacity: 1, duration: FADE[1], ease: "power1.inOut" }, FADE[0]);
+      tl.set({}, {}, LENGTH);
+      window.__timelines["tc-ls"] = tl;
+    })();
+  </script>
+</template>
