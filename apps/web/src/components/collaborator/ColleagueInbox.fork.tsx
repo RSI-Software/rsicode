@@ -55,7 +55,11 @@ export function useColleagueInboxFork() {
     browsing?.key ??
     ((stored === "shared" || stored === "all") && sharedAvailable ? stored : "mine");
   const teamProjectKeys = teamProjectKeysFork(projects);
-  const listsDraft = inboxListsDraftFork(view, teamProjectKeys);
+  const listsDraft = inboxListsDraftFork(
+    view,
+    teamProjectKeys,
+    inboxProjectKeysFork(browsing === null ? NO_MACHINES : browsed, null, projects),
+  );
   return { colleagues, browsing, browsed, view, sharedAvailable, teamProjectKeys, listsDraft };
 }
 
@@ -102,28 +106,29 @@ const useInboxListsFork = <T extends InboxSidebarThreadFork>({
   );
 };
 
-/** The sidebar search's scope, narrowed in All to what All lists. */
+/** The sidebar search's project scope in All, narrowed to what All lists; spread over upstream's. */
 export function useInboxSearchScopeFork<T extends InboxSidebarThreadFork>(
   inbox: Pick<ColleagueInboxFork, "view" | "teamProjectKeys">,
   threads: readonly T[],
-  scope: ThreadSearchScope,
+  projectScoped: boolean,
 ): ThreadSearchScope {
   const lists = useInboxListsFork<T>(inbox);
   const projects = useProjects();
   const listed = inbox.view === "all" && lists ? threads.filter(lists) : [];
-  return inboxSearchScopeFork(scope, inbox.view, projects, listed);
+  return inboxSearchScopeFork(projectScoped, inbox.view, projects, listed);
 }
 
-/** The sidebar's project scope as the inbox view narrows it, so drafts and Settled follow it. */
+/** The sidebar's project scope as the inbox view narrows it, so Settled follows it; spread over upstream's. */
 export const useInboxProjectKeysFork = (
   inbox: { readonly browsing: unknown; readonly browsed: ReadonlySet<EnvironmentId> },
   scopedProjectKeys: ReadonlySet<string> | null,
-) =>
-  inboxProjectKeysFork(
+): { scopedProjectKeys?: ReadonlySet<string> | null } => ({
+  scopedProjectKeys: inboxProjectKeysFork(
     inbox.browsing === null ? NO_MACHINES : inbox.browsed,
     scopedProjectKeys,
     useProjects(),
-  );
+  ),
+});
 
 /**
  * The Settled shelf's scopes: none in Shared, Team projects in All, so it pages and counts no
