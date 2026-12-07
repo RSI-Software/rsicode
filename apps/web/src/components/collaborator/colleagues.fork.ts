@@ -28,8 +28,14 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
   attachableColleagueMachinesAtomFork,
   colleagueMachinesAtomFork,
+  LAST_COLLEAGUES_KEY,
+  LAST_COLLEAGUES_PREFIX,
+  LastColleagues,
+  startupColleagues,
   removeColleagueMachineFork,
   removedColleagueMachinesAtomFork,
+  repairedShareHostsAtomFork,
+  setColleagueEnvironmentsFork,
   colleagueAttachFailuresAtomFork,
   colleagueKeepersAtomFork,
   colleaguePeopleAtomFork,
@@ -270,42 +276,6 @@ const attachColleagues = createColleagueAttacherFork<ColleagueMachineFork>(
   },
 );
 
-// The device's last colleague list, so an app closed during a removal still forgets them.
-const LastColleagues = Schema.Array(
-  Schema.Struct({
-    environmentId: EnvironmentId,
-    name: Schema.String,
-    subject: Schema.optional(Schema.String),
-    server: Schema.optional(EnvironmentId),
-  }),
-);
-const LAST_COLLEAGUES_PREFIX = "t3code:colleagues-fork:";
-const LAST_COLLEAGUES_KEY = `${LAST_COLLEAGUES_PREFIX}mine`;
-const readLastColleagues = (key: string) => {
-  try {
-    return getLocalStorageItem(key, LastColleagues) ?? [];
-  } catch {
-    return [];
-  }
-};
-// Read as this window starts, before its catalog loads: its first colleague list can arrive after
-// another window has already cleaned up and rewritten the stored one. Lists stored per machine of
-// mine, before lists joined, name that machine in their key.
-const startupColleagues = (() => {
-  try {
-    return Object.keys(localStorage)
-      .filter((key) => key.startsWith(LAST_COLLEAGUES_PREFIX))
-      .flatMap((key) => {
-        const server =
-          key === LAST_COLLEAGUES_KEY
-            ? undefined
-            : EnvironmentId.make(key.slice(LAST_COLLEAGUES_PREFIX.length));
-        return readLastColleagues(key).map((colleague) => ({ server, ...colleague }));
-      });
-  } catch {
-    return [];
-  }
-})();
 // One for the window's life: a remount after an outage keeps its last list.
 let windowReconciler: ReturnType<typeof createColleagueReconcilerFork> | null = null;
 const windowColleagueReconciler = () =>
@@ -378,6 +348,10 @@ function AttachColleagues() {
       return false;
     }
     setAttachFailure(colleague.environmentId, null);
+    setColleagueEnvironmentsFork((current) => ({
+      ...current,
+      [colleague.environmentId]: colleague.name,
+    }));
     return true;
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pairs the external environment catalog with saved colleagues: adds new ones, forgets removed ones.
@@ -405,6 +379,17 @@ function AttachColleagues() {
           [server, new Set(colleagues.map((colleague) => colleague.environmentId))] as const,
       ),
     ]);
+    // Each colleague machine in the catalog is theirs from now on, whatever later lists say.
+    setColleagueEnvironmentsFork((current) => ({
+      ...current,
+      ...Object.fromEntries(
+        people.flatMap((person) =>
+          person.machines
+            .filter((machine) => known.has(machine.environmentId))
+            .map((machine) => [machine.environmentId, person.name]),
+        ),
+      ),
+    }));
     void attachColleagues({ colleagues: machines, known, refused, retry, attach });
     // Removed from this device: dropped here, so a pairing that lands after Remove goes too.
     for (const { environmentId } of allMachines) {
@@ -572,6 +557,20 @@ function CopyColleagues() {
  */
 export function ColleaguesAttachSyncFork() {
   const keepers = useAtomValue(colleagueKeepersAtomFork);
+  const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
+  const repaired = useAtomValue(repairedShareHostsAtomFork);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an environment gone from the catalog, or a share host re-paired with full access, drops its kind: it is mine.
+  useEffect(() => {
+    if (!catalog.isReady) return;
+    setColleagueEnvironmentsFork((current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(([key, kind]) => {
+          const id = EnvironmentId.make(key);
+          return catalog.entries.has(id) && !(kind === null && repaired.includes(id));
+        }),
+      ),
+    );
+  }, [catalog, repaired]);
   return createElement(
     Fragment,
     null,
