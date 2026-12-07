@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>nz.rsi.rsicode</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>RSI Code</name>
+  <summary>Desktop GUI for coding agents</summary>
+  <developer id="nz.rsi">
+    <name>RSI Software</name>
+  </developer>
+  <description>
+    <p>An unofficial fork based on the T3 Code source code.</p>
+  </description>
+  <launchable type="desktop-id">rsicode.desktop</launchable>
+  <icon type="stock">rsicode</icon>
+  <provides>
+    <binary>rsicode</binary>
+  </provides>
+  <categories>
+    <category>Development</category>
+  </categories>
+  <url type="homepage">https://github.com/RSI-Software/t3code-rsi</url>
+  <url type="vcs-browser">https://github.com/RSI-Software/t3code-rsi</url>
+</component>

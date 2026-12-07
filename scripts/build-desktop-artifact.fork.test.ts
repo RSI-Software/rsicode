@@ -33,27 +33,57 @@ it.layer(NodeServices.layer)((it) => {
     }),
   );
 
-  it.effect("names the fork in the Linux launcher and keeps the app identity", () =>
+  it.effect("packages Linux releases under the RSI Code identity", () =>
     Effect.gen(function* () {
-      const linuxEntry = (version: string) =>
-        createBuildConfig("linux", "AppImage", version, false, false, undefined, undefined).pipe(
-          Effect.map((config) => ({
-            appId: config.appId,
-            productName: config.productName,
-            entry: (config.linux as { desktop: { entry: Record<string, string> } }).desktop.entry,
-          })),
-        );
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const config = (version: string) =>
+        createBuildConfig("linux", "AppImage", version, false, false, undefined, undefined);
 
-      const stable = yield* linuxEntry("0.0.43-hyprws.5");
-      assert.deepStrictEqual(stable, {
-        appId: "com.t3tools.t3code",
-        productName: "T3 Code (Beta)",
-        entry: { StartupWMClass: "com.t3tools.T3Code", Name: "T3 Code (rsi)" },
+      const stable = yield* config("0.0.43-hyprws.5");
+      assert.equal(stable.productName, "RSI Code");
+      assert.deepStrictEqual(stable.appImage, { artifactName: "rsicode-${arch}.${ext}" });
+      assert.nestedPropertyVal(stable, "linux.desktop.entry.Name", "RSI Code");
+
+      const nightly = yield* config("0.0.43-hyprws-nightly.20260927.743");
+      assert.include(nightly, {
+        appId: "nz.rsi.rsicode",
+        productName: "RSI Code Nightly",
+        artifactName: "rsicode-${version}-${arch}.${ext}",
       });
+      assert.deepStrictEqual(nightly.appImage, {
+        artifactName: "rsicode-nightly-${arch}.${ext}",
+      });
+      assert.deepNestedInclude(nightly, {
+        "linux.executableName": "rsicode",
+        "linux.maintainer": "RSI Software",
+        "linux.protocols": [{ name: "RSI Code", schemes: ["rsicode"] }],
+        "linux.desktop.entry": {
+          Name: "RSI Code Nightly",
+          StartupWMClass: "nz.rsi.rsicode",
+        },
+        "extraMetadata.name": "rsicode",
+        "extraMetadata.author": "RSI Software",
+        "extraMetadata.homepage": "https://github.com/RSI-Software/t3code-rsi",
+      });
+      assert.include(
+        (nightly.extraMetadata as { description: string }).description,
+        "An unofficial fork based on the T3 Code source code",
+      );
 
-      const nightly = yield* linuxEntry("0.0.43-hyprws-nightly.20260927.743");
-      assert.equal(nightly.entry.Name, "T3 Code (rsi Nightly)");
-      assert.equal(nightly.productName, "T3 Code (Nightly)");
+      const repoRoot = path.join(import.meta.dirname, "..");
+      const metainfo = path.join(
+        repoRoot,
+        "apps/desktop/resources/linux/nz.rsi.rsicode.metainfo.xml",
+      );
+      assert.deepNestedPropertyVal(nightly, "deb.fpm", [
+        `${metainfo}=/usr/share/metainfo/nz.rsi.rsicode.metainfo.xml`,
+        `${path.join(repoRoot, "LICENSE")}=/usr/share/doc/rsicode/copyright`,
+      ]);
+      const xml = yield* fs.readFileString(metainfo);
+      assert.include(xml, "<name>RSI Code</name>");
+      assert.include(xml, "<name>RSI Software</name>");
+      assert.include(xml, "An unofficial fork based on the T3 Code source code");
     }),
   );
 
