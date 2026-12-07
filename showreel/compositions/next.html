@@ -1,0 +1,193 @@
+<template>
+  <style>
+    @font-face { font-family: "Onest Variable"; src: url("assets/fonts/onest.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+    @font-face { font-family: "VT323"; src: url("assets/fonts/vt323.woff2") format("woff2"); font-display: block; }
+    #root { position: absolute; inset: 0; overflow: hidden; }
+
+    #root { background: #020403; font-family: "VT323", monospace; color: #4bb868; }
+    .glow { text-shadow: 0 0 10px rgba(75,184,104,.55), 0 0 34px rgba(75,184,104,.3); }
+    .lbl { position: absolute; top: 150px; font-size: 60px; letter-spacing: .06em; opacity: .78; }
+    .acc { color: var(--accent); opacity: 1; text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 70%, transparent), 0 0 38px color-mix(in srgb, var(--accent) 35%, transparent); }
+    .rule { position: absolute; left: 170px; right: 170px; top: 232px; height: 3px; opacity: .55;
+      background: linear-gradient(90deg, #4bb868 0%, #4bb868 55%, var(--accent) 100%); box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 40%, transparent); }
+    .pool { position: absolute; inset: 0;
+      background: radial-gradient(ellipse 52% 40% at 42% 48%, rgba(75,184,104,.13), transparent 70%),
+        radial-gradient(ellipse 30% 70% at -4% 55%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+        radial-gradient(ellipse 30% 70% at 104% 45%, rgba(169,200,255,.16), transparent 70%); }
+    .field { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: .9;
+      -webkit-mask-image: radial-gradient(ellipse 46% 46% at 50% 50%, transparent 55%, #000 100%);
+      mask-image: radial-gradient(ellipse 46% 46% at 50% 50%, transparent 55%, #000 100%); }
+    .ch { display: none; }
+    .tline { color: #6fe08c; }
+    .cur { display: inline-block; width: 0.5em; height: 0.82em; background: #8fe0a8; vertical-align: -0.06em; margin-left: 0.08em;
+      box-shadow: 0 0 18px rgba(143,224,168,.7), 0 0 40px color-mix(in srgb, var(--accent) 30%, transparent); }
+    #root { --accent: #ffaedb; }
+    .nx-card { position: absolute; opacity: 0; left: 170px; right: 170px; top: 330px; font-size: 150px; line-height: 1.0; }
+    #nx-tag { position: absolute; left: 170px; top: 760px; font-size: 76px; letter-spacing: .08em; padding: 4px 26px 0; background: #4bb868; color: #020403; opacity: 0; transform-origin: 0 50%; }
+  </style>
+  <div id="root" data-composition-id="next" data-width="1920" data-height="1080">
+    <canvas id="next-glass" content="drawable" width="1920" height="1080"></canvas>
+    <div class="pool"></div>
+    <canvas class="field" id="next-field" width="1920" height="1080"></canvas>
+    <div class="lbl glow" style="left:170px">~/fork/next</div>
+    <div class="lbl acc" id="nx-count" style="right:170px">1/4</div>
+    <div class="rule"></div>
+    <div class="nx-card tline glow" id="nx-c0">&gt; <span class="ch" id="nx-c0-0">S</span><span class="ch" id="nx-c0-1">e</span><span class="ch" id="nx-c0-2">e</span><span class="ch" id="nx-c0-3">&#32;</span><span class="ch" id="nx-c0-4">w</span><span class="ch" id="nx-c0-5">h</span><span class="ch" id="nx-c0-6">o</span><span class="ch" id="nx-c0-7">&#32;</span><span class="ch" id="nx-c0-8">n</span><span class="ch" id="nx-c0-9">e</span><span class="ch" id="nx-c0-10">e</span><span class="ch" id="nx-c0-11">d</span><span class="ch" id="nx-c0-12">s</span><span class="ch" id="nx-c0-13">&#32;</span><span class="ch" id="nx-c0-14">t</span><span class="ch" id="nx-c0-15">o</span><span class="ch" id="nx-c0-16">&#32;</span><span class="ch" id="nx-c0-17">r</span><span class="ch" id="nx-c0-18">e</span><span class="ch" id="nx-c0-19">p</span><span class="ch" id="nx-c0-20">l</span><span class="ch" id="nx-c0-21">y</span><i class="cur" id="nx-cur0"></i></div>
+    <div class="nx-card tline glow" id="nx-c1">&gt; <span class="ch" id="nx-c1-0">K</span><span class="ch" id="nx-c1-1">n</span><span class="ch" id="nx-c1-2">o</span><span class="ch" id="nx-c1-3">w</span><span class="ch" id="nx-c1-4">&#32;</span><span class="ch" id="nx-c1-5">w</span><span class="ch" id="nx-c1-6">h</span><span class="ch" id="nx-c1-7">e</span><span class="ch" id="nx-c1-8">n</span><span class="ch" id="nx-c1-9">&#32;</span><span class="ch" id="nx-c1-10">c</span><span class="ch" id="nx-c1-11">o</span><span class="ch" id="nx-c1-12">l</span><span class="ch" id="nx-c1-13">l</span><span class="ch" id="nx-c1-14">e</span><span class="ch" id="nx-c1-15">a</span><span class="ch" id="nx-c1-16">g</span><span class="ch" id="nx-c1-17">u</span><span class="ch" id="nx-c1-18">e</span><span class="ch" id="nx-c1-19">s</span><span class="ch" id="nx-c1-20">&#32;</span><span class="ch" id="nx-c1-21">s</span><span class="ch" id="nx-c1-22">e</span><span class="ch" id="nx-c1-23">e</span><span class="ch" id="nx-c1-24">&#32;</span><span class="ch" id="nx-c1-25">y</span><span class="ch" id="nx-c1-26">o</span><span class="ch" id="nx-c1-27">u</span><span class="ch" id="nx-c1-28">r</span><span class="ch" id="nx-c1-29">&#32;</span><span class="ch" id="nx-c1-30">d</span><span class="ch" id="nx-c1-31">r</span><span class="ch" id="nx-c1-32">a</span><span class="ch" id="nx-c1-33">f</span><span class="ch" id="nx-c1-34">t</span><i class="cur" id="nx-cur1"></i></div>
+    <div class="nx-card tline glow" id="nx-c2">&gt; <span class="ch" id="nx-c2-0">G</span><span class="ch" id="nx-c2-1">r</span><span class="ch" id="nx-c2-2">o</span><span class="ch" id="nx-c2-3">u</span><span class="ch" id="nx-c2-4">p</span><span class="ch" id="nx-c2-5">&#32;</span><span class="ch" id="nx-c2-6">p</span><span class="ch" id="nx-c2-7">a</span><span class="ch" id="nx-c2-8">r</span><span class="ch" id="nx-c2-9">e</span><span class="ch" id="nx-c2-10">n</span><span class="ch" id="nx-c2-11">t</span><span class="ch" id="nx-c2-12">s</span><span class="ch" id="nx-c2-13">&#32;</span><span class="ch" id="nx-c2-14">w</span><span class="ch" id="nx-c2-15">a</span><span class="ch" id="nx-c2-16">k</span><span class="ch" id="nx-c2-17">e</span><span class="ch" id="nx-c2-18">&#32;</span><span class="ch" id="nx-c2-19">w</span><span class="ch" id="nx-c2-20">h</span><span class="ch" id="nx-c2-21">e</span><span class="ch" id="nx-c2-22">n</span><span class="ch" id="nx-c2-23">&#32;</span><span class="ch" id="nx-c2-24">w</span><span class="ch" id="nx-c2-25">o</span><span class="ch" id="nx-c2-26">r</span><span class="ch" id="nx-c2-27">k</span><span class="ch" id="nx-c2-28">&#32;</span><span class="ch" id="nx-c2-29">f</span><span class="ch" id="nx-c2-30">i</span><span class="ch" id="nx-c2-31">n</span><span class="ch" id="nx-c2-32">i</span><span class="ch" id="nx-c2-33">s</span><span class="ch" id="nx-c2-34">h</span><span class="ch" id="nx-c2-35">e</span><span class="ch" id="nx-c2-36">s</span><i class="cur" id="nx-cur2"></i></div>
+    <div class="nx-card tline glow" id="nx-c3">&gt; <span class="ch" id="nx-c3-0">O</span><span class="ch" id="nx-c3-1">n</span><span class="ch" id="nx-c3-2">e</span><span class="ch" id="nx-c3-3">&#32;</span><span class="ch" id="nx-c3-4">c</span><span class="ch" id="nx-c3-5">o</span><span class="ch" id="nx-c3-6">l</span><span class="ch" id="nx-c3-7">l</span><span class="ch" id="nx-c3-8">e</span><span class="ch" id="nx-c3-9">a</span><span class="ch" id="nx-c3-10">g</span><span class="ch" id="nx-c3-11">u</span><span class="ch" id="nx-c3-12">e</span><span class="ch" id="nx-c3-13">,</span><span class="ch" id="nx-c3-14">&#32;</span><span class="ch" id="nx-c3-15">e</span><span class="ch" id="nx-c3-16">v</span><span class="ch" id="nx-c3-17">e</span><span class="ch" id="nx-c3-18">r</span><span class="ch" id="nx-c3-19">y</span><span class="ch" id="nx-c3-20">&#32;</span><span class="ch" id="nx-c3-21">m</span><span class="ch" id="nx-c3-22">a</span><span class="ch" id="nx-c3-23">c</span><span class="ch" id="nx-c3-24">h</span><span class="ch" id="nx-c3-25">i</span><span class="ch" id="nx-c3-26">n</span><span class="ch" id="nx-c3-27">e</span><span class="ch" id="nx-c3-28">.</span><i class="cur" id="nx-cur3"></i></div>
+    <div id="nx-tag">JUST SHIPPED</div>
+  </div>
+  <script src="assets/fx/glass.js"></script>
+  <script>
+    (() => {
+    { const f = document.getElementById("next-field").getContext("2d"); f.fillStyle = "#4bb868";
+      for (let y = 0; y < 1080; y += 14) for (let x = 0; x < 1920; x += 14) { f.globalAlpha = (Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1) * 0.16; f.fillRect(x, y, 2, 2); } }
+    RsiGlass.wrap({ root: document.getElementById("next-glass").closest("[data-composition-id=next]"), strength: 0.35, hits: [[0,1,0.3]], accent: "#ffaedb" });
+    const tl = gsap.timeline({ paused: true });
+    tl.set("#nx-count", { textContent: "1/4" }, 0);
+    tl.set("#nx-c0", { opacity: 1 }, 0);
+    tl.set("#nx-c0-0", { display: "inline" }, 0.06);
+    tl.set("#nx-c0-1", { display: "inline" }, 0.082);
+    tl.set("#nx-c0-2", { display: "inline" }, 0.104);
+    tl.set("#nx-c0-3", { display: "inline" }, 0.126);
+    tl.set("#nx-c0-4", { display: "inline" }, 0.148);
+    tl.set("#nx-c0-5", { display: "inline" }, 0.17);
+    tl.set("#nx-c0-6", { display: "inline" }, 0.192);
+    tl.set("#nx-c0-7", { display: "inline" }, 0.214);
+    tl.set("#nx-c0-8", { display: "inline" }, 0.236);
+    tl.set("#nx-c0-9", { display: "inline" }, 0.258);
+    tl.set("#nx-c0-10", { display: "inline" }, 0.28);
+    tl.set("#nx-c0-11", { display: "inline" }, 0.302);
+    tl.set("#nx-c0-12", { display: "inline" }, 0.324);
+    tl.set("#nx-c0-13", { display: "inline" }, 0.346);
+    tl.set("#nx-c0-14", { display: "inline" }, 0.368);
+    tl.set("#nx-c0-15", { display: "inline" }, 0.39);
+    tl.set("#nx-c0-16", { display: "inline" }, 0.412);
+    tl.set("#nx-c0-17", { display: "inline" }, 0.434);
+    tl.set("#nx-c0-18", { display: "inline" }, 0.456);
+    tl.set("#nx-c0-19", { display: "inline" }, 0.478);
+    tl.set("#nx-c0-20", { display: "inline" }, 0.5);
+    tl.set("#nx-c0-21", { display: "inline" }, 0.522);
+    tl.set("#nx-cur0", { opacity: 0 }, 1);
+    tl.set("#nx-cur0", { opacity: 1 }, 1.25);
+    tl.set("#nx-c0", { opacity: 0 }, 1.94);
+    tl.set("#nx-count", { textContent: "2/4" }, 2);
+    tl.set("#nx-c1", { opacity: 1 }, 2);
+    tl.set("#nx-c1-0", { display: "inline" }, 2.06);
+    tl.set("#nx-c1-1", { display: "inline" }, 2.076);
+    tl.set("#nx-c1-2", { display: "inline" }, 2.091);
+    tl.set("#nx-c1-3", { display: "inline" }, 2.107);
+    tl.set("#nx-c1-4", { display: "inline" }, 2.123);
+    tl.set("#nx-c1-5", { display: "inline" }, 2.139);
+    tl.set("#nx-c1-6", { display: "inline" }, 2.154);
+    tl.set("#nx-c1-7", { display: "inline" }, 2.17);
+    tl.set("#nx-c1-8", { display: "inline" }, 2.186);
+    tl.set("#nx-c1-9", { display: "inline" }, 2.201);
+    tl.set("#nx-c1-10", { display: "inline" }, 2.217);
+    tl.set("#nx-c1-11", { display: "inline" }, 2.233);
+    tl.set("#nx-c1-12", { display: "inline" }, 2.249);
+    tl.set("#nx-c1-13", { display: "inline" }, 2.264);
+    tl.set("#nx-c1-14", { display: "inline" }, 2.28);
+    tl.set("#nx-c1-15", { display: "inline" }, 2.296);
+    tl.set("#nx-c1-16", { display: "inline" }, 2.311);
+    tl.set("#nx-c1-17", { display: "inline" }, 2.327);
+    tl.set("#nx-c1-18", { display: "inline" }, 2.343);
+    tl.set("#nx-c1-19", { display: "inline" }, 2.359);
+    tl.set("#nx-c1-20", { display: "inline" }, 2.374);
+    tl.set("#nx-c1-21", { display: "inline" }, 2.39);
+    tl.set("#nx-c1-22", { display: "inline" }, 2.406);
+    tl.set("#nx-c1-23", { display: "inline" }, 2.421);
+    tl.set("#nx-c1-24", { display: "inline" }, 2.437);
+    tl.set("#nx-c1-25", { display: "inline" }, 2.453);
+    tl.set("#nx-c1-26", { display: "inline" }, 2.469);
+    tl.set("#nx-c1-27", { display: "inline" }, 2.484);
+    tl.set("#nx-c1-28", { display: "inline" }, 2.5);
+    tl.set("#nx-c1-29", { display: "inline" }, 2.516);
+    tl.set("#nx-c1-30", { display: "inline" }, 2.531);
+    tl.set("#nx-c1-31", { display: "inline" }, 2.547);
+    tl.set("#nx-c1-32", { display: "inline" }, 2.563);
+    tl.set("#nx-c1-33", { display: "inline" }, 2.579);
+    tl.set("#nx-c1-34", { display: "inline" }, 2.594);
+    tl.set("#nx-cur1", { opacity: 0 }, 3);
+    tl.set("#nx-cur1", { opacity: 1 }, 3.25);
+    tl.set("#nx-c1", { opacity: 0 }, 3.94);
+    tl.set("#nx-count", { textContent: "3/4" }, 4);
+    tl.set("#nx-c2", { opacity: 1 }, 4);
+    tl.set("#nx-c2-0", { display: "inline" }, 4.06);
+    tl.set("#nx-c2-1", { display: "inline" }, 4.075);
+    tl.set("#nx-c2-2", { display: "inline" }, 4.09);
+    tl.set("#nx-c2-3", { display: "inline" }, 4.105);
+    tl.set("#nx-c2-4", { display: "inline" }, 4.119);
+    tl.set("#nx-c2-5", { display: "inline" }, 4.134);
+    tl.set("#nx-c2-6", { display: "inline" }, 4.149);
+    tl.set("#nx-c2-7", { display: "inline" }, 4.164);
+    tl.set("#nx-c2-8", { display: "inline" }, 4.179);
+    tl.set("#nx-c2-9", { display: "inline" }, 4.194);
+    tl.set("#nx-c2-10", { display: "inline" }, 4.209);
+    tl.set("#nx-c2-11", { display: "inline" }, 4.224);
+    tl.set("#nx-c2-12", { display: "inline" }, 4.238);
+    tl.set("#nx-c2-13", { display: "inline" }, 4.253);
+    tl.set("#nx-c2-14", { display: "inline" }, 4.268);
+    tl.set("#nx-c2-15", { display: "inline" }, 4.283);
+    tl.set("#nx-c2-16", { display: "inline" }, 4.298);
+    tl.set("#nx-c2-17", { display: "inline" }, 4.313);
+    tl.set("#nx-c2-18", { display: "inline" }, 4.328);
+    tl.set("#nx-c2-19", { display: "inline" }, 4.342);
+    tl.set("#nx-c2-20", { display: "inline" }, 4.357);
+    tl.set("#nx-c2-21", { display: "inline" }, 4.372);
+    tl.set("#nx-c2-22", { display: "inline" }, 4.387);
+    tl.set("#nx-c2-23", { display: "inline" }, 4.402);
+    tl.set("#nx-c2-24", { display: "inline" }, 4.417);
+    tl.set("#nx-c2-25", { display: "inline" }, 4.432);
+    tl.set("#nx-c2-26", { display: "inline" }, 4.446);
+    tl.set("#nx-c2-27", { display: "inline" }, 4.461);
+    tl.set("#nx-c2-28", { display: "inline" }, 4.476);
+    tl.set("#nx-c2-29", { display: "inline" }, 4.491);
+    tl.set("#nx-c2-30", { display: "inline" }, 4.506);
+    tl.set("#nx-c2-31", { display: "inline" }, 4.521);
+    tl.set("#nx-c2-32", { display: "inline" }, 4.536);
+    tl.set("#nx-c2-33", { display: "inline" }, 4.551);
+    tl.set("#nx-c2-34", { display: "inline" }, 4.565);
+    tl.set("#nx-c2-35", { display: "inline" }, 4.58);
+    tl.set("#nx-c2-36", { display: "inline" }, 4.595);
+    tl.set("#nx-cur2", { opacity: 0 }, 5);
+    tl.set("#nx-cur2", { opacity: 1 }, 5.25);
+    tl.set("#nx-c2", { opacity: 0 }, 5.94);
+    tl.set("#nx-count", { textContent: "4/4" }, 6);
+    tl.set("#nx-c3", { opacity: 1 }, 6);
+    tl.set("#nx-c3-0", { display: "inline" }, 6.06);
+    tl.set("#nx-c3-1", { display: "inline" }, 6.079);
+    tl.set("#nx-c3-2", { display: "inline" }, 6.098);
+    tl.set("#nx-c3-3", { display: "inline" }, 6.117);
+    tl.set("#nx-c3-4", { display: "inline" }, 6.136);
+    tl.set("#nx-c3-5", { display: "inline" }, 6.155);
+    tl.set("#nx-c3-6", { display: "inline" }, 6.174);
+    tl.set("#nx-c3-7", { display: "inline" }, 6.193);
+    tl.set("#nx-c3-8", { display: "inline" }, 6.212);
+    tl.set("#nx-c3-9", { display: "inline" }, 6.231);
+    tl.set("#nx-c3-10", { display: "inline" }, 6.25);
+    tl.set("#nx-c3-11", { display: "inline" }, 6.269);
+    tl.set("#nx-c3-12", { display: "inline" }, 6.288);
+    tl.set("#nx-c3-13", { display: "inline" }, 6.307);
+    tl.set("#nx-c3-14", { display: "inline" }, 6.326);
+    tl.set("#nx-c3-15", { display: "inline" }, 6.344);
+    tl.set("#nx-c3-16", { display: "inline" }, 6.363);
+    tl.set("#nx-c3-17", { display: "inline" }, 6.382);
+    tl.set("#nx-c3-18", { display: "inline" }, 6.401);
+    tl.set("#nx-c3-19", { display: "inline" }, 6.42);
+    tl.set("#nx-c3-20", { display: "inline" }, 6.439);
+    tl.set("#nx-c3-21", { display: "inline" }, 6.458);
+    tl.set("#nx-c3-22", { display: "inline" }, 6.477);
+    tl.set("#nx-c3-23", { display: "inline" }, 6.496);
+    tl.set("#nx-c3-24", { display: "inline" }, 6.515);
+    tl.set("#nx-c3-25", { display: "inline" }, 6.534);
+    tl.set("#nx-c3-26", { display: "inline" }, 6.553);
+    tl.set("#nx-c3-27", { display: "inline" }, 6.572);
+    tl.set("#nx-c3-28", { display: "inline" }, 6.591);
+    tl.fromTo("#nx-tag", { opacity: 0, scale: 1.35 }, { opacity: 1, scale: 1, duration: 0.18, ease: "back.out(2)" }, 6.9);
+    tl.set({}, {}, 8);
+    window.__timelines["next"] = tl;
+    })();
+  </script>
+</template>
