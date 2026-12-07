@@ -375,6 +375,10 @@ scripts/
 └── build-desktop-artifact.ts         update feed from GITHUB_REPOSITORY
 apps/desktop/src/updates/
 └── updateChannels.fork.ts            nightly tag to the hyprws-nightly channel
+assets/rsi/{prod,nightly}/            RSI Code desktop and web icons
+scripts/lib/brand-assets.fork.ts      icon paths over upstream's T3 mark
+apps/web/src/components/
+└── RsiCodeLogo.fork.tsx              monitor glyph and "RSI" in the wordmark
 ```
 
 Stable tags are **`vX.Y.Z-rsi.N`**; nightlies stay **`vX.Y.Z-hyprws-nightly.YYYYMMDD.N`**.
@@ -397,6 +401,8 @@ Retired with the fork, or when upstream publishes builds the fork can ship uncha
 | `apps/web/src/versionSkew.ts`, `apps/server/src/cloud/servicePreflight.ts`, `apps/server/src/cli/install.ts`, `packages/shared/src/cliRelease.ts`, `packages/shared/src/cliRelease.test.ts`, `packages/ssh/src/tunnel.ts`, `packages/ssh/src/tunnel.test.ts`                                                                                                                           | Shared server and orchestration seams              |
 | `apps/desktop/src/updates/DesktopUpdates.fork.test.ts`, `apps/desktop/src/updates/DesktopUpdates.ts`, `apps/desktop/src/updates/updatesTestHarness.ts`                                                                                                                                                                                                                                 | Shared desktop and Electron seams                  |
 | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/install.sh`, `scripts/resolve-nightly-release.ts`, `scripts/build-desktop-artifact.ts`, `scripts/build-desktop-artifact.test.ts`, `scripts/update-release-package-versions.ts`, `package.json`, `docs/fork/internals/scripts.md`, `README.md`, `docs/README.md`, `docs/user/install.md`, `docs/user/updating.md` | Shared tooling, workflows, and docs                |
+| `scripts/lib/brand-assets.fork.ts`, `apps/web/src/components/RsiCodeLogo.fork.tsx`, `assets/rsi/**`                                                                                                                                                                                                                                                                                    | Fork-only; a conflict means upstream took the path |
+| `scripts/lib/brand-assets.ts`, `scripts/export-brand-icons.ts`, `apps/web/src/components/T3Wordmark.tsx`, `apps/web/src/components/sidebar/SidebarChrome.tsx`, `apps/web/src/components/ui/standalone-page.tsx`                                                                                                                                                                        | Brand icon and wordmark hooks                      |
 | `apps/server/src/cloud/pinnedRuntime.test.ts`                                                                                                                                                                                                                                                                                                                                          | Authenticated release test fixture                 |
 
 ## workspace-files
