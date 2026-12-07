@@ -61,7 +61,7 @@ it.layer(NodeServices.layer)((it) => {
           StartupWMClass: "nz.rsi.rsicode",
         },
         "extraMetadata.author": "RSI Software",
-        "extraMetadata.homepage": "https://github.com/RSI-Software/t3code-rsi",
+        "extraMetadata.homepage": "https://github.com/RSI-Software/rsicode",
       });
     }),
   );
@@ -98,7 +98,7 @@ it.effect("publishes fork nightlies to the rsi-nightly update channel", () =>
       resolveGitHubPublishConfig(channel).pipe(
         Effect.provide(
           ConfigProvider.layer(
-            ConfigProvider.fromEnv({ env: { GITHUB_REPOSITORY: "RSI-Software/t3code-rsi" } }),
+            ConfigProvider.fromEnv({ env: { GITHUB_REPOSITORY: "RSI-Software/rsicode" } }),
           ),
         ),
       );
@@ -106,13 +106,13 @@ it.effect("publishes fork nightlies to the rsi-nightly update channel", () =>
     assert.deepStrictEqual(yield* publishConfig("latest"), {
       provider: "github",
       owner: "RSI-Software",
-      repo: "t3code-rsi",
+      repo: "rsicode",
       releaseType: "release",
     });
     assert.deepStrictEqual(yield* publishConfig("nightly"), {
       provider: "github",
       owner: "RSI-Software",
-      repo: "t3code-rsi",
+      repo: "rsicode",
       releaseType: "prerelease",
       channel: "rsi-nightly",
     });
