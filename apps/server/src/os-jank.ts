@@ -1,4 +1,6 @@
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { FORK_HOME_DIR_NAME } from "@t3tools/shared/legacyDataCopy.fork"; // fork-hook: distribution/fork-home
+import { usesForkServerHome } from "./legacyHome.fork.ts"; // fork-hook: distribution/fork-home
 import {
   buildEnvironmentCaptureCommand,
   extractEnvironmentValues,
@@ -302,7 +304,8 @@ export const expandHomePath = Effect.fn(function* (input: string) {
 export const resolveBaseDir = Effect.fn(function* (raw: string | undefined) {
   const { join, resolve } = yield* Path.Path;
   if (!raw || raw.trim().length === 0) {
-    return join(yield* HostProcess.HomeDirectory, ".t3");
+    const defaultHome = usesForkServerHome() ? FORK_HOME_DIR_NAME : ".t3"; // fork-hook: distribution/fork-home
+    return join(yield* HostProcess.HomeDirectory, defaultHome); // fork-hook: distribution/fork-home
   }
   return resolve(yield* expandHomePath(raw.trim()));
 });
