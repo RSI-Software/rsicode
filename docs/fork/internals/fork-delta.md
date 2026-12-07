@@ -92,30 +92,29 @@ A domain is **a reason the fork exists**, not a feature area; each section state
 
 ## multi-window
 
-**Retired.** The desktop app has **one window**, as upstream.
-Two shims keep old saved data working:
-
-- `keybindings.fork.ts` **drops old window keys**
-- `draftBucketMigration.fork.ts` **folds old drafts**
-
-Its commits and their removal **fold out at the next sync**; delete the shims a release later, then this section and the trailer value.
+**Retired.** The desktop app has **one window**, as upstream; its saved-data shims moved to `distribution`.
+Only **old commit trailers** keep it and `workspaces`: the next fold moves the shims' hunks into `distribution` commits.
+Then delete both sections and both trailer values.
 
 ### Rebase scan
 
-| Path | Why it matters                                  |
-| ---- | ----------------------------------------------- |
-| `**` | Retired; keep upstream's side of every conflict |
+| Path                                 | Why it matters                                  |
+| ------------------------------------ | ----------------------------------------------- |
+| `apps/server/src/keybindings.ts`     | Shim hooks; keep them                           |
+| `apps/web/src/composerDraftStore.ts` | Shim hooks; keep them                           |
+| `**`                                 | Retired; keep upstream's side of every conflict |
 
 ## workspaces
 
 **Retired.** The per-window project chooser is gone; the sidebar uses upstream's multi-project scope.
-Its commits and their removal **fold out at the next sync**; then delete this section and the trailer value.
+It leaves with [multi-window](#multi-window).
 
 ### Rebase scan
 
-| Path | Why it matters                                  |
-| ---- | ----------------------------------------------- |
-| `**` | Retired; keep upstream's side of every conflict |
+| Path                             | Why it matters                                  |
+| -------------------------------- | ----------------------------------------------- |
+| `apps/server/src/keybindings.ts` | Shim hooks; keep them                           |
+| `**`                             | Retired; keep upstream's side of every conflict |
 
 ## browser-bookmarks
 
@@ -388,7 +387,10 @@ apps/desktop/src/app/
 └── DesktopLegacyData.fork.ts         copies the Electron profile pre-ready
 apps/server/src/
 ├── cliIdentity.fork.ts               rsicode command, service, archives
-└── legacyHome.fork.ts                copies ~/.t3 into ~/.rsicode
+├── legacyHome.fork.ts                copies ~/.t3 into ~/.rsicode
+└── keybindings.fork.ts               drops retired window commands
+apps/web/src/
+└── draftBucketMigration.fork.ts      folds per-window drafts
 scripts/
 ├── build-desktop-artifact.fork.ts    RSI Code Linux packaging
 └── linux-after-pack.fork.ts          own updater cache folder
@@ -408,6 +410,7 @@ Builds ship **without T3 Connect**, so the MCP wizard hands apps the **environme
 ### Retirement condition
 
 Retired with the fork, or when upstream publishes builds the fork can ship unchanged.
+The **saved-data shims**, `keybindings.fork.ts` and `draftBucketMigration.fork.ts`, go **a release after** the fold that drops `multi-window`.
 
 ### Rebase scan
 
@@ -420,6 +423,8 @@ Retired with the fork, or when upstream publishes builds the fork can ship uncha
 | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/install.sh`, `scripts/resolve-nightly-release.ts`, `scripts/build-desktop-artifact.ts`, `scripts/build-desktop-artifact.test.ts`, `scripts/update-release-package-versions.ts`, `package.json`, `docs/fork/internals/scripts.md`, `README.md`, `docs/README.md`, `docs/user/install.md`, `docs/user/updating.md` | Shared tooling, workflows, and docs                |
 | `scripts/lib/brand-assets.fork.ts`, `apps/web/src/components/RsiCodeLogo.fork.tsx`, `assets/rsi/**`                                                                                                                                                                                                                                                                                    | Fork-only; a conflict means upstream took the path |
 | `scripts/lib/brand-assets.ts`, `scripts/export-brand-icons.ts`, `apps/web/src/components/T3Wordmark.tsx`, `apps/web/src/components/sidebar/SidebarChrome.tsx`, `apps/web/src/components/ui/standalone-page.tsx`                                                                                                                                                                        | Brand icon and wordmark hooks                      |
+| `apps/server/src/keybindings.fork.ts`, `apps/web/src/draftBucketMigration.fork.ts`                                                                                                                                                                                                                                                                                                     | Fork-only; a conflict means upstream took the path |
+| `apps/server/src/keybindings.ts`, `apps/web/src/composerDraftStore.ts`                                                                                                                                                                                                                                                                                                                 | Saved-data shim hooks                              |
 | `apps/server/src/cloud/pinnedRuntime.test.ts`                                                                                                                                                                                                                                                                                                                                          | Authenticated release test fixture                 |
 
 ## workspace-files

@@ -108,7 +108,7 @@ import { UnifiedSettings } from "@t3tools/contracts/settings";
 
 const isElementContextDetails = Schema.is(ElementContextDetails);
 import { ReviewCommentContextSchema, type ReviewCommentContext } from "./reviewCommentContext";
-import { migrateDraftBucketsInBrowser } from "./draftBucketMigration.fork"; // fork-hook: multi-window/draft-bucket-migration-import
+import { migrateDraftBucketsInBrowser } from "./draftBucketMigration.fork"; // fork-hook: distribution/draft-bucket-migration-import
 import {
   PersonMentionRecordFork,
   isPersonMentionRecordFork,
@@ -250,7 +250,7 @@ const composerPersistStorage: PersistStorage<ComposerPersistState> = {
   setItem: (name, value) => composerDebouncedStorage.setItem(name, value),
   removeItem: (name) => composerDebouncedStorage.removeItem(name),
 };
-migrateDraftBucketsInBrowser(COMPOSER_DRAFT_STORAGE_KEY); // fork-hook: multi-window/draft-bucket-migration
+migrateDraftBucketsInBrowser(COMPOSER_DRAFT_STORAGE_KEY); // fork-hook: distribution/draft-bucket-migration
 
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("beforeunload", () => {
