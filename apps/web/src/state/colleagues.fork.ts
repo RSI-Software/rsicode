@@ -36,6 +36,7 @@ import {
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
 import {
+  getLocalStorageItem,
   readLocalStorageValue,
   subscribeLocalStorageKey,
   writeLocalStorageValue,
@@ -385,11 +386,82 @@ export const useListedEnvironmentFork = () => {
     !colleagueMachines.has(environment.environmentId);
 };
 
-/** Drops colleague machines from automatic routing's candidates, in place: upstream builds a `const`. */
+// The device's last colleague list, so an app closed during a removal still forgets them.
+export const LastColleagues = Schema.Array(
+  Schema.Struct({
+    environmentId: EnvironmentId,
+    name: Schema.String,
+    subject: Schema.optional(Schema.String),
+    server: Schema.optional(EnvironmentId),
+  }),
+);
+export const LAST_COLLEAGUES_PREFIX = "t3code:colleagues-fork:";
+export const LAST_COLLEAGUES_KEY = `${LAST_COLLEAGUES_PREFIX}mine`;
+const readLastColleagues = (key: string) => {
+  try {
+    return getLocalStorageItem(key, LastColleagues) ?? [];
+  } catch {
+    return [];
+  }
+};
+// Read as this window starts, before its catalog loads: its first colleague list can arrive after
+// another window has already cleaned up and rewritten the stored one. Lists stored per machine of
+// mine, before lists joined, name that machine in their key.
+export const startupColleagues = (() => {
+  try {
+    return Object.keys(localStorage)
+      .filter((key) => key.startsWith(LAST_COLLEAGUES_PREFIX))
+      .flatMap((key) => {
+        const server =
+          key === LAST_COLLEAGUES_KEY
+            ? undefined
+            : EnvironmentId.make(key.slice(LAST_COLLEAGUES_PREFIX.length));
+        return readLastColleagues(key).map((colleague) => ({ server, ...colleague }));
+      });
+  } catch {
+    return [];
+  }
+})();
+
+/**
+ * Whether every machine of mine that lists colleagues has answered once, with a list or an error;
+ * until then none is known.
+ */
+const colleagueListsReadyAtomFork = Atom.make((get) => {
+  const lists = get(myColleagueListsAtomFork);
+  return (
+    get(environmentCatalog.catalogValueAtom).isReady &&
+    [...get(colleagueReadersAtomFork)].every(
+      ([server, reader]) =>
+        reader === "no" ||
+        lists.some((list) => list.server === server) ||
+        (reader === "yes" && AsyncResult.isFailure(get(colleaguesAtom(server)))),
+    )
+  );
+}).pipe(Atom.withLabel("colleague-lists:ready"));
+
+/**
+ * Drops colleague machines from automatic routing's candidates, in place: upstream builds a `const`.
+ * Empties them until my colleague lists load; the draft keeps its machine meanwhile. A machine
+ * this device last stored as a colleague's stays dropped until the machine of mine listing it
+ * answers, so one down at startup unlocks none.
+ */
 export const useOwnCandidatesFork = (candidates: EnvironmentId[]) => {
   const own = useOwnEnvironmentFork();
+  const colleaguesReady = useAtomValue(colleagueListsReadyAtomFork);
+  const lists = useAtomValue(myColleagueListsAtomFork);
+  if (!colleaguesReady) {
+    candidates.splice(0);
+    return;
+  }
+  const unanswered = new Set(
+    startupColleagues
+      .filter(({ server }) => server !== undefined && !lists.some((list) => list.server === server))
+      .map((colleague) => colleague.environmentId),
+  );
   for (let index = candidates.length - 1; index >= 0; index--) {
     const environmentId = candidates[index];
-    if (environmentId !== undefined && !own({ environmentId })) candidates.splice(index, 1);
+    if (environmentId !== undefined && (!own({ environmentId }) || unanswered.has(environmentId)))
+      candidates.splice(index, 1);
   }
 };
