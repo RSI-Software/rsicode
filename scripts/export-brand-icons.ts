@@ -745,6 +745,7 @@ export const exportBrandIcons = Effect.fn("exportBrandIcons")(function* (checkOn
     generated.set(override.targetRelativePath, sourceContents);
   }
 
+  for (const p of generated.keys()) if (p.startsWith("assets/rsi/")) generated.delete(p); // fork-hook: distribution/brand-asset-export-skip
   if (checkOnly) {
     const stale = yield* Effect.filter(
       [...generated.entries()],
