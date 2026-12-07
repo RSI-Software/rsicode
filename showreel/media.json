@@ -1,0 +1,18 @@
+{
+  "rsiRef": "da8578ea22672603ad8b08871dc3a1dc158f20b1",
+  "files": {
+    "assets/fx/glass.js": { "template": "assets/fx/glass.template.js", "sha256": "b44e3d2ac228a58ec0e078d0d7c166b096d40eef006bb673ef3fcf76db3915fc" },
+    "assets/audio/music/music-vaporwave.mp3": { "rsi": "apps/rsi-website/public/sounds/music-vaporwave.mp3", "sha256": "86c729818f4e9ac4a84e97d6723864ffc5ba4cb4c24a166888f2ef534e8d8374" },
+    "assets/audio/music/terminal-synthwave.mp3": { "sound": "terminal-synthwave", "sha256": "6db2472bc825016c255c43c6bc6d0ab9a52ae75cba1d278f569949b22e620d2b" },
+    "assets/audio/sfx/typing.mp3": { "sound": "typing", "sha256": "58f674b93797c868792269459ad3beea9874e633729e7a6c49a4ecb62130e8eb" },
+    "assets/audio/sfx/impact-bass-2.mp3": { "sound": "impact-bass-2", "sha256": "3fee156e8a2dda843c3824f5b6efbd5f0327bde7fea377be4573740352a6a44e" },
+    "assets/audio/sfx/whoosh-soft.wav": { "sound": "whoosh-soft", "ffmpeg": "aresample=48000,atrim=start_sample=105600:end_sample=163200,asetpts=N/SR/TB,volume=10.5dB,afade=t=in:d=0.1,afade=t=out:st=1.05:d=0.15", "sha256": "e38ac9637bb2ae88f1b2ab08f4107ef9dee3aeb75dd95ef9a386a7bbc1cbcfbc" },
+    "assets/audio/web/tile-hover.mp3": { "rsi": "apps/rsi-website/public/sounds/tile-hover.mp3", "sha256": "fe3bcfb2d90da517a7770779cf49afa6e1c02e899b3ae1a904ce7f811a840fd3" },
+    "assets/monitor/tube-input.mp3": { "rsi": "apps/rsi-website/public/sounds/tube-input.mp3", "sha256": "54852ffed95d44cca455afaf1e741bca5ff70f8b4124dd8154dae4643f095152" },
+    "assets/monitor/lamp-sputter.mp3": { "rsi": "apps/rsi-website/public/sounds/lamp-sputter.mp3", "sha256": "99f19883c399e69f652b2fc1cea41bb18d4033d5a28b2708cb839f03f9199b72" },
+    "assets/monitor/lamp-thunk.mp3": { "rsi": "apps/rsi-website/public/sounds/lamp-thunk.mp3", "sha256": "6ebb97a6f2a754fb9d8dd1e8142fc2ce69a3f5d8c65ca5944789523b2b29583d" },
+    "assets/monitor/tube-on.mp3": { "rsi": "apps/rsi-website/public/sounds/tube-on-kyles.mp3", "sha256": "1d2436b672ce51d17266c605afdd2973beac134a46eaa327a9fc77bfb70b1366" },
+    "assets/monitor/tube-off.mp3": { "rsi": "apps/rsi-website/public/sounds/tube-off-kyles.mp3", "sha256": "43b9c05ee32b1257a7a2d141d6a135dc81424566e6579bd2a4ce7a4523785ee1" },
+    "assets/monitor/key-tick.wav": { "sound": "key-press", "ffmpeg": "atrim=start_sample=3261:end_sample=8855,asetpts=N/SR/TB,volume=6.2dB,afade=t=in:d=0.005", "sha256": "3e3063f9d503d141a4e8cb1d2d0002e1b7d8f4816fb4c8126cbeb2900e0f2764" }
+  }
+}

@@ -1,0 +1,81 @@
+<template>
+  <style>
+    @font-face { font-family: "Onest Variable"; src: url("assets/fonts/onest.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+    @font-face { font-family: "VT323"; src: url("assets/fonts/vt323.woff2") format("woff2"); font-display: block; }
+    #root { position: absolute; inset: 0; overflow: hidden; }
+
+    #root { background: #020403; font-family: "VT323", monospace; color: #4bb868; }
+    .glow { text-shadow: 0 0 10px rgba(75,184,104,.55), 0 0 34px rgba(75,184,104,.3); }
+    .lbl { position: absolute; top: 150px; font-size: 60px; letter-spacing: .06em; opacity: .78; }
+    .acc { color: var(--accent); opacity: 1; text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 70%, transparent), 0 0 38px color-mix(in srgb, var(--accent) 35%, transparent); }
+    .rule { position: absolute; left: 170px; right: 170px; top: 232px; height: 3px; opacity: .55;
+      background: linear-gradient(90deg, #4bb868 0%, #4bb868 55%, var(--accent) 100%); box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 40%, transparent); }
+    .pool { position: absolute; inset: 0;
+      background: radial-gradient(ellipse 52% 40% at 42% 48%, rgba(75,184,104,.13), transparent 70%),
+        radial-gradient(ellipse 30% 70% at -4% 55%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+        radial-gradient(ellipse 30% 70% at 104% 45%, rgba(169,200,255,.16), transparent 70%); }
+    .field { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: .9;
+      -webkit-mask-image: radial-gradient(ellipse 46% 46% at 50% 50%, transparent 55%, #000 100%);
+      mask-image: radial-gradient(ellipse 46% 46% at 50% 50%, transparent 55%, #000 100%); }
+    .ch { display: none; }
+    .tline { color: #6fe08c; }
+    .cur { display: inline-block; width: 0.5em; height: 0.82em; background: #8fe0a8; vertical-align: -0.06em; margin-left: 0.08em;
+      box-shadow: 0 0 18px rgba(143,224,168,.7), 0 0 40px color-mix(in srgb, var(--accent) 30%, transparent); }
+    #root { --accent: #ffaedb; }
+    #ov-cmd { position: absolute; left: 170px; top: 290px; font-size: 110px; line-height: 1; white-space: nowrap; }
+    .col { position: absolute; top: 430px; width: 390px; opacity: 0; }
+    .hd { display: inline-block; font-size: 76px; line-height: 1; padding: 6px 12px 0; margin-left: -12px; margin-bottom: 18px; color: #6fe08c; }
+    .it { font-size: 58px; line-height: 70px; white-space: nowrap; opacity: 0; }
+  </style>
+  <div id="root" data-composition-id="overview" data-width="1920" data-height="1080">
+    <canvas id="overview-glass" content="drawable" width="1920" height="1080"></canvas>
+    <div class="pool"></div>
+    <canvas class="field" id="overview-field" width="1920" height="1080"></canvas>
+    <div class="lbl glow" style="left:170px">~/fork</div>
+    <div class="lbl acc" style="right:170px">4 chapters</div>
+    <div class="rule"></div>
+    <div id="ov-cmd" class="tline glow">&gt; ls ~/fork</div>
+    <div class="col" id="ov-c0" style="left:140px"><div class="hd glow">colleagues/</div><div class="it glow" id="ov-c0-0">share threads</div><div class="it glow" id="ov-c0-1">presence</div><div class="it glow" id="ov-c0-2">live drafts</div><div class="it glow" id="ov-c0-3">guest messages</div><div class="it glow" id="ov-c0-4">mentions</div><div class="it glow" id="ov-c0-5">team board</div></div>
+    <div class="col" id="ov-c1" style="left:550px"><div class="hd glow">tools/</div><div class="it glow" id="ov-c1-0">thread groups</div><div class="it glow" id="ov-c1-1">fork a thread</div><div class="it glow" id="ov-c1-2">cite sources</div><div class="it glow" id="ov-c1-3">rich markdown</div><div class="it glow" id="ov-c1-4">live artifacts</div><div class="it glow" id="ov-c1-5">custom agents</div></div>
+    <div class="col" id="ov-c2" style="left:960px"><div class="hd glow">sync/</div><div class="it glow" id="ov-c2-0">since August</div><div class="it glow" id="ov-c2-1">replay on tags</div><div class="it glow" id="ov-c2-2">stock app works</div></div>
+    <div class="col" id="ov-c3" style="left:1370px"><div class="hd glow">next/</div><div class="it glow" id="ov-c3-0">needs reply</div><div class="it glow" id="ov-c3-1">draft seen</div><div class="it glow" id="ov-c3-2">group wake-up</div><div class="it glow" id="ov-c3-3">every machine</div></div>
+  </div>
+  <script src="assets/fx/glass.js"></script>
+  <script>
+    (() => {
+    { const f = document.getElementById("overview-field").getContext("2d"); f.fillStyle = "#4bb868";
+      for (let y = 0; y < 1080; y += 14) for (let x = 0; x < 1920; x += 14) { f.globalAlpha = (Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1) * 0.16; f.fillRect(x, y, 2, 2); } }
+    RsiGlass.wrap({ root: document.getElementById("overview-glass").closest("[data-composition-id=overview]"), strength: 0.3, hits: [], accent: "#ffaedb" });
+    const tl = gsap.timeline({ paused: true });
+    tl.set("#ov-c0", { opacity: 1 }, 0.06);
+    tl.set("#ov-c0-0", { opacity: 1 }, 0.18);
+    tl.set("#ov-c0-1", { opacity: 1 }, 0.24);
+    tl.set("#ov-c0-2", { opacity: 1 }, 0.3);
+    tl.set("#ov-c0-3", { opacity: 1 }, 0.36);
+    tl.set("#ov-c0-4", { opacity: 1 }, 0.42);
+    tl.set("#ov-c0-5", { opacity: 1 }, 0.48);
+    tl.set("#ov-c1", { opacity: 1 }, 0.81);
+    tl.set("#ov-c1-0", { opacity: 1 }, 0.93);
+    tl.set("#ov-c1-1", { opacity: 1 }, 0.99);
+    tl.set("#ov-c1-2", { opacity: 1 }, 1.05);
+    tl.set("#ov-c1-3", { opacity: 1 }, 1.11);
+    tl.set("#ov-c1-4", { opacity: 1 }, 1.17);
+    tl.set("#ov-c1-5", { opacity: 1 }, 1.23);
+    tl.to("#ov-c1", { opacity: 0.28, duration: 0.25, ease: "power2.out" }, 5.25);
+    tl.set("#ov-c2", { opacity: 1 }, 1.56);
+    tl.set("#ov-c2-0", { opacity: 1 }, 1.68);
+    tl.set("#ov-c2-1", { opacity: 1 }, 1.74);
+    tl.set("#ov-c2-2", { opacity: 1 }, 1.8);
+    tl.to("#ov-c2", { opacity: 0.28, duration: 0.25, ease: "power2.out" }, 5.25);
+    tl.set("#ov-c3", { opacity: 1 }, 2.31);
+    tl.set("#ov-c3-0", { opacity: 1 }, 2.43);
+    tl.set("#ov-c3-1", { opacity: 1 }, 2.49);
+    tl.set("#ov-c3-2", { opacity: 1 }, 2.55);
+    tl.set("#ov-c3-3", { opacity: 1 }, 2.61);
+    tl.to("#ov-c3", { opacity: 0.28, duration: 0.25, ease: "power2.out" }, 5.25);
+    tl.set("#ov-c0 .hd", { backgroundColor: "#4bb868", color: "#020403", textShadow: "none" }, 5.25);
+    tl.set({}, {}, 6);
+    window.__timelines["overview"] = tl;
+    })();
+  </script>
+</template>
