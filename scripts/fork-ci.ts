@@ -106,7 +106,7 @@ const STEPS: ReadonlyArray<StepDefinition> = [
   {
     // The sync folds each fixup! into the commit it names during its rebase, so
     // a fixup that only applies at the branch tip would land green here and
-    // then block the next sync (RSI-Software/t3code-rsi#1554); the replay
+    // then block the next sync (RSI-Software/rsicode#1554); the replay
     // proves the folds from the same upstream base the sync rebase starts from.
     name: "fixup-fold",
     commands: ({ flags }) => [

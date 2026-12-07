@@ -1,6 +1,6 @@
 # Fork development
 
-> Fork-wide development discipline for `RSI-Software/t3code-rsi`.
+> Fork-wide development discipline for `RSI-Software/rsicode`.
 
 [Fork delta](./fork-delta.md) owns each domain's **need, shape, and retirement**.
 `AGENTS.md` owns the **no-post rule, trailers, and rebase-only topology**.
@@ -46,14 +46,14 @@ Nothing opens a browser; agents **place windows through `rsi hypr`**.
 
 ## Repository model
 
-| Remote     | Repository                | Purpose                       |
-| ---------- | ------------------------- | ----------------------------- |
-| `upstream` | `pingdotgg/t3code`        | Canonical history, fetch only |
-| `origin`   | `RSI-Software/t3code-rsi` | Fork branches, published      |
+| Remote     | Repository             | Purpose                       |
+| ---------- | ---------------------- | ----------------------------- |
+| `upstream` | `pingdotgg/t3code`     | Canonical history, fetch only |
+| `origin`   | `RSI-Software/rsicode` | Fork branches, published      |
 
 Local `main` **mirrors `upstream/main`**, pushed fast-forward only.
 With `upstream` present, `gh` refuses or targets `pingdotgg/t3code`; install **pins its default to the fork** (`scripts/fork-gh-default.ts`).
-T3 Code's pull requests follow that default; if install skipped it, run **`gh repo set-default RSI-Software/t3code-rsi` once per checkout**.
+T3 Code's pull requests follow that default; if install skipped it, run **`gh repo set-default RSI-Software/rsicode` once per checkout**.
 `rsi` is the **single trunk**: every domain in one rebased stack.
 **Domains are not branches**: a commit declares one with `Fork-Domain`.
 
@@ -114,7 +114,7 @@ A **live cross-repo reference posts** on somebody else's issue.
 
 - Inline upstream item: a **code span**
 - Pasted upstream survey: **one fenced block**
-- Fork item: **full** `RSI-Software/t3code-rsi#108`
+- Fork item: **full** `RSI-Software/rsicode#108`
 - Bare `#108`: a **finding**; it resolves upstream
 
 Run **`vp run fork:upstream-refs <file>` before publishing**, or `vp run fork:ci --body <file>`, which runs it; [Scripts](./scripts.md#upstream-reference-guard) owns its coverage.
