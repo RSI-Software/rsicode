@@ -27,6 +27,7 @@ import { readBootstrapEnvelope } from "../bootstrap.ts";
 import { resolveServiceLauncherMode } from "../cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "../config.ts";
 import { expandHomePath, resolveBaseDir } from "../os-jank.ts";
+import { copyLegacyServerHome } from "../legacyHome.fork.ts"; // fork-hook: distribution/legacy-home-copy
 import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntimeState.ts";
 import { isServerOwnershipHeld } from "../serverOwnership.ts";
 import { resolveHostCliCommand } from "./invocation.ts";
@@ -371,6 +372,8 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   }
   const serverTracePath = env.traceFile ?? derivedPaths.serverTracePath;
   if (options?.prepareDirectories !== false) {
+    const copyInput = { baseDir, baseDirIsExplicit: Option.isSome(explicitBaseDir) }; // fork-hook: distribution/legacy-home-copy
+    if (devUrl === undefined) yield* copyLegacyServerHome(copyInput); // fork-hook: distribution/legacy-home-copy
     yield* fs.makeDirectory(cwd, { recursive: true });
     yield* ServerConfig.ensureServerDirectories(derivedPaths);
     yield* fs.makeDirectory(path.dirname(serverTracePath), { recursive: true });
