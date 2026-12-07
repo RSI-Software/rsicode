@@ -26,6 +26,8 @@ import {
 } from "./DesktopLinuxUrlHandler.ts";
 import { resolveDesktopBaseDir } from "./DesktopStatePaths.ts";
 import * as ElectronProtocol from "../electron/ElectronProtocol.ts";
+import { forkLinuxDesktopEntry } from "./DesktopIdentity.fork.ts"; // fork-hook: distribution/linux-desktop-entry-import
+import { desktopOsLinkScheme, forkProtocolClientLayer } from "./DesktopLinkScheme.fork.ts"; // fork-hook: distribution/os-link-scheme-import
 
 export interface DesktopPreReadyCommandLineReader {
   readonly hasSwitch: (switchName: string) => boolean;
@@ -177,11 +179,13 @@ export const make = Effect.gen(function* () {
       platform === "linux" ? resolveEarlyLinuxElectronOptionsFromProcess(homeDirectory) : null;
 
     const x11UrlLaunch =
-      linux !== null && isX11UrlLaunch(ElectronProtocol.getDesktopScheme(linux.isDevelopment));
+      linux !== null &&
+      isX11UrlLaunch(desktopOsLinkScheme(linux.isDevelopment, Electron.app.getVersion())); // fork-hook: distribution/os-link-scheme
 
     if (linux !== null) {
       restoreAccessibilityBridgeAfterReady();
       if (x11UrlLaunch) completeX11StartupOnFirstShow();
+      Object.assign(linux, forkLinuxDesktopEntry(Electron.app.getVersion(), linux.isDevelopment)); // fork-hook: distribution/linux-desktop-entry
       if (linux.passwordStore !== null && linuxPasswordStoreCommandLine === null) {
         Electron.app.commandLine.appendSwitch("password-store", linux.passwordStore);
       }
@@ -224,6 +228,7 @@ export const make = Effect.gen(function* () {
 // loses the single-instance lock builds this too, so it must not write files the running app uses.
 export const layer = Layer.mergeAll(
   ElectronProtocol.layerSchemePrivileges,
+  forkProtocolClientLayer(), // fork-hook: distribution/os-link-scheme-protocol-client
   Layer.effect(DesktopPreReadyElectronOptions, make),
 );
 
@@ -357,7 +362,7 @@ export const configureAfterSingleInstanceLock = Effect.fn(
               appVersion: Electron.app.getVersion(),
             }).displayName,
             execTarget,
-            scheme: ElectronProtocol.getDesktopScheme(linux.isDevelopment),
+            scheme: desktopOsLinkScheme(linux.isDevelopment, Electron.app.getVersion()), // fork-hook: distribution/os-link-scheme
             ...(iconPath === undefined ? {} : { iconPath }),
           }),
         );
