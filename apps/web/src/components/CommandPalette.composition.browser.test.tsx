@@ -62,6 +62,11 @@ vi.mock("@effect/atom-react", async (original) => ({
   useAtomValue: (atom: unknown) =>
     atom === primaryServerKeybindingsAtom ? DEFAULT_RESOLVED_KEYBINDINGS : [],
 }));
+vi.mock(import("../state/colleagues.fork"), async (original) => ({
+  ...(await original()),
+  useMineFork: () => () => true,
+  useColleagueEnvironmentsFork: vi.fn().mockReturnValue(new Map<EnvironmentId, string | null>()), // fork-hook: colleague-collab/own-add-targets
+})); // fork-hook: colleague-collab/own-add-targets
 vi.mock("../hooks/useTheme", () => ({
   useRenderedAppearance: () => "light",
   useTheme: () => ({ theme: "t3-chat", resolvedTheme: "light", appearanceMode: "light" }),

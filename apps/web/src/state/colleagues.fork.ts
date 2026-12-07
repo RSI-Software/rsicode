@@ -10,6 +10,7 @@ import {
   AuthAccessReadScope,
   AuthAccessWriteScope,
   type AuthEnvironmentScope,
+  type AuthSessionState,
   COLLABORATOR_SHARE_SCOPES,
   EnvironmentId,
   isCollaboratorSessionFork,
@@ -386,6 +387,8 @@ export const colleagueEnvironmentsAtomFork = Atom.make(
   },
 ).pipe(Atom.withLabel("colleague-environments"));
 
+export const useColleagueEnvironmentsFork = () => useAtomValue(colleagueEnvironmentsAtomFork);
+
 // A former share host re-paired with full access: its stored null goes, so it stays mine offline.
 export const repairedShareHostsAtomFork = Atom.make((get) => {
   const stored = get(storedColleagueEnvironmentsAtom);
@@ -399,14 +402,14 @@ export const repairedShareHostsAtomFork = Atom.make((get) => {
 
 /** Whether an environment is mine; `current` stays in, so a colleague's open thread still shows. */
 export const useMineFork = (current?: EnvironmentId) => {
-  const colleagues = useAtomValue(colleagueEnvironmentsAtomFork);
+  const colleagues = useColleagueEnvironmentsFork();
   return (environment: { readonly environmentId: EnvironmentId }) =>
     !colleagues.has(environment.environmentId) || environment.environmentId === current;
 };
 
 /** Whether Environments lists a machine: mine, or a share host, which has no person to sit under. */
 export const useListedEnvironmentFork = () => {
-  const colleagues = useAtomValue(colleagueEnvironmentsAtomFork);
+  const colleagues = useColleagueEnvironmentsFork();
   return (environment: { readonly environmentId: EnvironmentId }) =>
     (colleagues.get(environment.environmentId) ?? null) === null;
 };
