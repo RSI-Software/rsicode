@@ -157,7 +157,7 @@ it("a Closes reference paragraph and co-author below the block do not hide it (4
   const body = [
     trailerBlock,
     "",
-    "Closes RSI-Software/t3code-rsi#920",
+    "Closes RSI-Software/rsicode#920",
     "",
     "Co-authored-by: donjor <38745786+donjor@users.noreply.github.com>",
   ].join("\n");

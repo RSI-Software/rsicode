@@ -2,7 +2,7 @@
 
 ## Fork direction
 
-This checkout is `RSI-Software/t3code-rsi`.
+This checkout is `RSI-Software/rsicode`.
 Fork rules override upstream guidance below; keep those upstream sections unchanged.
 [Fork development](docs/fork/internals/fork-development.md) and [Fork delta](docs/fork/internals/fork-delta.md) own the detailed procedures and domain boundaries.
 

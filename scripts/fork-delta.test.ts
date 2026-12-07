@@ -158,7 +158,7 @@ it("validates Fork-Domain and Fork-Upstreamable values", () => {
   );
 });
 
-it("accepts the multi-window and workspaces domains (RSI-Software/t3code-rsi#1339)", () => {
+it("accepts the multi-window and workspaces domains (RSI-Software/rsicode#1339)", () => {
   const commitments = collectFindings(
     parseForkLog(
       record("hhhhhhhhh", "feat: x", "Fork-Domain: multi-window\nFork-Tier: core\n") +

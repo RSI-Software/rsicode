@@ -52,7 +52,7 @@ Options:
 
 Plan: one line per output commit, tab-separated member shas in stack order.
 A last field that is not a sha overrides the first member's subject.
-A RSI-Software/t3code-rsi#N field attaches that PR link to the line's
+A RSI-Software/rsicode#N field attaches that PR link to the line's
 commit, even a single member, which then renders as a fold.
 A "Fork-Domain: <domain>" field sets the line's domain, even for a single
 member, which then renders as a fold; a line mixing domains needs one.
@@ -303,9 +303,9 @@ export const withoutSquashes = (prose: string): string =>
     })
     .join("\n\n");
 
-const FORK_REPO = "RSI-Software/t3code-rsi";
-/** The fork as messages cite it; commits landed before the rename name `t3code-hyprws`. */
-const CITED_FORK_REPO = "RSI-Software/t3code-(?:rsi|hyprws)";
+const FORK_REPO = "RSI-Software/rsicode";
+/** The fork as messages cite it; commits landed before the renames name `t3code-rsi` or `t3code-hyprws`. */
+const CITED_FORK_REPO = "RSI-Software/(?:rsicode|t3code-(?:rsi|hyprws))";
 const FORK_PULL_URL = new RegExp(`https://github\\.com/${CITED_FORK_REPO}/pull/(\\d+)`, "g");
 /** A plan field naming a fork pull request to attach to the line's commit. */
 const PLAN_LINK = new RegExp(`^${CITED_FORK_REPO}#\\d+$`);
@@ -314,7 +314,7 @@ const PLAN_DOMAIN = /^Fork-Domain:\s*(.*)$/is;
 /**
  * A PR ref on a `Squashes:` member line: the full fork ref, or the bare `(#N)`
  * squash marker a member subject carries — the only form folds before
- * RSI-Software/t3code-rsi#1404 wrote.
+ * RSI-Software/rsicode#1404 wrote.
  */
 const MEMBER_LINE_REF = new RegExp(`${CITED_FORK_REPO}#(\\d+)|\\(#(\\d+)\\)`, "g");
 /** GitHub squash-merge appends ` (#N)` to a landed pull request's subject. */
@@ -323,7 +323,7 @@ const SQUASH_MARKER = /\(#(\d+)\)\s*$/;
 const SQUASH_MEMBER_LINE = /^- [0-9a-f]{7,40}\b/;
 
 /**
- * The fork pull requests a commit cites, as full `RSI-Software/t3code-rsi#N` refs in first-seen
+ * The fork pull requests a commit cites, as full `RSI-Software/rsicode#N` refs in first-seen
  * order: its subject's squash marker, fork pull URLs, and earlier `Squashes:` refs, full or bare
  * `(#N)`. A bare `#N` in a body is usually an issue, and another repo's ref backlinks upstream.
  */
