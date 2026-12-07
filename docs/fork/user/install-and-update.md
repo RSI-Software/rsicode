@@ -1,25 +1,39 @@
-# Install and update the rsi build
+# Install and update RSI Code
 
-The rsi build ships its own server releases; install and update it from this repository, not `t3.codes`.
+RSI Code is the rsi build; install and update it from this repository, not `t3.codes`.
 It supports **Linux x64 only**.
 
 ## Install the server
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/RSI-Software/t3code-rsi/rsi/scripts/install.sh | sh
-t3 service install
+curl -fsSL https://raw.githubusercontent.com/RSI-Software/t3code-rsi/rsi/scripts/install.sh | T3CODE_CHANNEL=nightly sh
+rsicode service install
 ```
 
-This installs `t3` and runs it as a [background service](../../user/background-service.md).
-It **replaces an upstream `t3`**; running both is unsupported.
+This installs `rsicode` and runs it as a [background service](../../user/background-service.md).
+It runs **beside stock T3 Code**, with its own command, service, links and folders.
+
+## Your data
+
+On first start, RSI Code **copies** your T3 Code data **once**:
+
+| From                  | To                  |
+| --------------------- | ------------------- |
+| `~/.t3`               | `~/.rsicode`        |
+| `~/.config/t3code-v2` | `~/.config/rsicode` |
+
+- It **never changes** T3 Code's folders
+- A **large database** makes the first start slow
+- It is a **separate environment** from T3 Code
 
 ## Desktop app
 
-Download `T3-Code-Nightly-x86_64.AppImage` from [Releases](https://github.com/RSI-Software/t3code-rsi/releases), make it executable, and run it.
+Download `rsicode-nightly-x86_64.AppImage` from [Releases](https://github.com/RSI-Software/t3code-rsi/releases), make it executable, and run it.
 
 ## Update
 
-Update as [Updating T3 Code](../../user/updating.md) describes; `t3 update` reads this repository's releases.
+Update as [Updating T3 Code](../../user/updating.md) describes, with `rsicode update`; it reads this repository's releases.
+Builds from **before RSI Code can't update** to it; install it once as above.
 
 ## Switch channel
 
@@ -29,7 +43,7 @@ Update as [Updating T3 Code](../../user/updating.md) describes; `t3 update` read
 Move a server to stable with the command below; nightly is `--channel nightly`.
 
 ```bash
-t3 update --channel stable --allow-downgrade
+rsicode update --channel stable --allow-downgrade
 ```
 
 A **database change** only the newer release supports **blocks the move**.
