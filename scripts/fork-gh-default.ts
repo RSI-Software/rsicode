@@ -7,8 +7,8 @@
  */
 import * as NodeChildProcess from "node:child_process";
 
-// Clones made before the rename keep the old URL, which GitHub redirects.
-const FORK_REPOSITORY = /[:/]RSI-Software\/t3code-(?:rsi|hyprws)(?:\.git)?\/?$/iu;
+// Clones made before the renames keep the old URL, which GitHub redirects.
+const FORK_REPOSITORY = /[:/]RSI-Software\/(?:rsicode|t3code-(?:rsi|hyprws))(?:\.git)?\/?$/iu;
 
 function git(cwd: string, args: readonly string[]): string | undefined {
   const result = NodeChildProcess.spawnSync("git", [...args], {

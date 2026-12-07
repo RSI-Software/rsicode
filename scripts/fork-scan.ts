@@ -45,7 +45,7 @@ export const LIVE_SCAN_TARGET = "upstream/main";
 // The default scan target is a moving remote-tracking ref, not a pin: a bare
 // run watches live upstream while CI's blocking gate pins --target to the
 // merge base. A failure against the live ref is deferred rebase-time debt,
-// never a defect on this head (RSI-Software/t3code-rsi#1129).
+// never a defect on this head (RSI-Software/rsicode#1129).
 
 export interface ScanOptions {
   // null resolves to the merge base of head and target: the upstream commit the
@@ -267,7 +267,7 @@ export interface ScanInput extends ScanRange {
   // Additive-gate findings, computed by the runner from the scan's own range so
   // unit tests can pass them in directly without a git checkout.
   readonly additive?: ReadonlyArray<AdditiveFinding>;
-  // forkSupersedes findings (RSI-Software/t3code-rsi#716), likewise injectable:
+  // forkSupersedes findings (RSI-Software/rsicode#716), likewise injectable:
   // declaration refusals plus undeclared-contradiction findings.
   readonly supersedes?: ReadonlyArray<string>;
   readonly retireCandidates?: ReadonlyArray<SituatedDeclaration>;
