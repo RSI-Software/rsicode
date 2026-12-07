@@ -21,6 +21,8 @@ import {
   replacedVersionedAppImagePath,
 } from "./DesktopLinuxUrlHandler.ts";
 import * as ElectronProtocol from "../electron/ElectronProtocol.ts";
+import { forkLinuxDesktopEntry } from "./DesktopIdentity.fork.ts"; // fork-hook: distribution/linux-desktop-entry-import
+import { desktopOsLinkScheme, forkProtocolClientLayer } from "./DesktopLinkScheme.fork.ts"; // fork-hook: distribution/os-link-scheme-import
 
 export interface DesktopPreReadyCommandLineReader {
   readonly hasSwitch: (switchName: string) => boolean;
@@ -77,8 +79,8 @@ export const make = Effect.gen(function* () {
         : null;
     const linux =
       platform === "linux" ? resolveEarlyLinuxElectronOptionsFromProcess(homeDirectory) : null;
-
     if (linux !== null) {
+      Object.assign(linux, forkLinuxDesktopEntry(Electron.app.getVersion(), linux.isDevelopment)); // fork-hook: distribution/linux-desktop-entry
       DesktopEarlyElectronStartup.restoreEarlyLinuxDeviceScaleFactor({
         env: process.env,
         homeDirectory,
@@ -172,7 +174,7 @@ export const make = Effect.gen(function* () {
               appVersion: Electron.app.getVersion(),
             }).displayName,
             execTarget,
-            scheme: ElectronProtocol.getDesktopScheme(linux.isDevelopment),
+            scheme: desktopOsLinkScheme(linux.isDevelopment, Electron.app.getVersion()), // fork-hook: distribution/os-link-scheme
             ...(iconPath === undefined ? {} : { iconPath }),
           }),
           "utf8",
@@ -215,5 +217,6 @@ export const make = Effect.gen(function* () {
 // Complete scheme privileges and switches before later layers can observe app readiness.
 export const layer = Layer.mergeAll(
   ElectronProtocol.layerSchemePrivileges,
+  forkProtocolClientLayer(), // fork-hook: distribution/os-link-scheme-protocol-client
   Layer.effect(DesktopPreReadyElectronOptions, make),
 );
