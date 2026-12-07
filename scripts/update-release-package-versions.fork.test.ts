@@ -50,7 +50,7 @@ it.layer(ScriptTestLayer)("update-release-package-versions", (it) => {
   it.effect("accepts stable and nightly fork release versions", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      for (const version of ["1.2.3-hyprws.4", "1.2.4-hyprws-nightly.20260829.17"]) {
+      for (const version of ["1.2.3-hyprws.4", "1.2.4-rsi-nightly.20260829.17"]) {
         const baseDir = yield* fs.makeTempDirectoryScoped({
           prefix: "update-fork-release-package-versions-",
         });
