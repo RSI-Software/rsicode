@@ -91,7 +91,7 @@ it("reads one pattern per code span from every domain's rebase scan", () => {
   assert.deepStrictEqual(scans.get("upstream-fixes"), ["**"]);
 });
 
-it("reads the rebase scans from the ledger (RSI-Software/t3code-rsi#1339)", () => {
+it("reads the rebase scans from the ledger (RSI-Software/rsicode#1339)", () => {
   const git = new SystemGit(import.meta.dirname);
   const markdown = git.run(["show", `HEAD:${LEDGER_PATH}`]);
   const scans = parseRebaseScans(markdown);

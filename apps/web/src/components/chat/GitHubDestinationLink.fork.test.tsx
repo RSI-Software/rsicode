@@ -17,14 +17,14 @@ import { LINEAR_TRACKER, linearLenderFork } from "./issueLinkTarget.fork";
 
 describe("GitHub link destinations", () => {
   it.each([
-    ["https://github.com/RSI-Software/t3code-rsi", "repository", null],
-    ["https://github.com/RSI-Software/t3code-rsi/issues/167#issuecomment-1", "issue", 167],
-    ["https://github.com/RSI-Software/t3code-rsi/pull/42/files", "pull-request", 42],
+    ["https://github.com/RSI-Software/rsicode", "repository", null],
+    ["https://github.com/RSI-Software/rsicode/issues/167#issuecomment-1", "issue", 167],
+    ["https://github.com/RSI-Software/rsicode/pull/42/files", "pull-request", 42],
   ] as const)("parses %s", (href, kind, number) => {
     expect(parseGitHubLinkTarget(href)).toMatchObject({
       href,
       kind,
-      repository: "RSI-Software/t3code-rsi",
+      repository: "RSI-Software/rsicode",
       number,
     });
   });
