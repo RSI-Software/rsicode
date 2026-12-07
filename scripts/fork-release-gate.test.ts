@@ -28,7 +28,7 @@ it("closes the gate for a green sha that is no longer the trunk tip", () => {
 
 it("opens a stable cut of an older sha only when a fork nightly tag shows it landed", () => {
   const old = { releaseSha: sha("abc"), trunkTip: sha("def"), ciConclusion: "success" };
-  const landed = "v1.2.3-hyprws-nightly.20261109.8";
+  const landed = "v1.2.3-rsi-nightly.20261109.8";
   assert.strictEqual(decideReleaseGate({ ...old, landedNightly: landed }).proceed, true);
   assert.strictEqual(decideReleaseGate({ ...old, landedNightly: null }).proceed, false);
   assert.strictEqual(

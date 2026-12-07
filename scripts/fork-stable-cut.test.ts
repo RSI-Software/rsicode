@@ -9,9 +9,9 @@ const base: StableCutInput = {
     { tag: "v1.2.3", sha: "s123" },
   ],
   nightlies: [
-    { tag: "v1.2.3-hyprws-nightly.20261109.7", sha: "f7", baseSha: "s123" },
-    { tag: "v1.2.3-hyprws-nightly.20261109.8", sha: "f8", baseSha: "s123" },
-    { tag: "v1.2.4-hyprws-nightly.20261110.9", sha: "f9", baseSha: "n124" },
+    { tag: "v1.2.3-rsi-nightly.20261109.7", sha: "f7", baseSha: "s123" },
+    { tag: "v1.2.3-rsi-nightly.20261109.8", sha: "f8", baseSha: "s123" },
+    { tag: "v1.2.4-rsi-nightly.20261110.9", sha: "f9", baseSha: "n124" },
   ],
   recut: null,
 };
@@ -21,7 +21,7 @@ it("cuts the newest upstream stable once, from the newest fork nightly on its ex
     cut: true,
     tag: "v1.2.3-rsi.1",
     sha: "f8",
-    reason: "v1.2.3-rsi.1 from v1.2.3-hyprws-nightly.20261109.8",
+    reason: "v1.2.3-rsi.1 from v1.2.3-rsi-nightly.20261109.8",
   });
   assert.isFalse(decideStableCut({ ...base, tags: [...base.tags, "v1.2.3-hyprws.1"] }).cut);
   assert.isFalse(decideStableCut({ ...base, nightlies: base.nightlies.slice(2) }).cut);

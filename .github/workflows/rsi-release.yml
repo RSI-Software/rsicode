@@ -7,7 +7,7 @@ name: rsi Release
 # commit `rsi CI` just finished checking, once that CI run completes (a
 # workflow_run trigger, not the push itself, so the gate's CI lookup always
 # finds a completed run instead of racing it). Scheduled fallbacks and
-# nightly manual dispatches publish v<next>-hyprws-nightly.<date>.<run> from
+# nightly manual dispatches publish v<next>-rsi-nightly.<date>.<run> from
 # rsi.
 # Upstream release.yml stays disabled on the fork; this copy keeps its build shape,
 # setup, and action versions. The pin names the upstream commit it last matched;
@@ -89,7 +89,7 @@ jobs:
             exit 0
           fi
           head_sha=$(git ls-remote "$REMOTE" refs/heads/rsi | cut -f1)
-          if git ls-remote --tags "$REMOTE" | grep -E "^${head_sha}\s+refs/tags/v.*-hyprws-nightly\." ; then
+          if git ls-remote --tags "$REMOTE" | grep -E "^${head_sha}\s+refs/tags/v.*-rsi-nightly\." ; then
             echo "rsi $head_sha already has a nightly. Skipping."
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
           else
@@ -194,7 +194,7 @@ jobs:
             const releaseSha = process.env.RELEASE_SHA;
             const landedNightly =
               process.env.RELEASE_CHANNEL === 'stable'
-                ? execSync(`git tag --points-at ${releaseSha} --list 'v*-hyprws-nightly.*'`, { encoding: 'utf8' })
+                ? execSync(`git tag --points-at ${releaseSha} --list 'v*-rsi-nightly.*'`, { encoding: 'utf8' })
                     .split('\n')[0]
                     .trim()
                 : '';
@@ -530,7 +530,7 @@ jobs:
                 | select(
                     .isPrerelease == true and
                     .isDraft == false and
-                    (.tagName | test("^.*-hyprws-nightly\\..*$"))
+                    (.tagName | test("^.*-rsi-nightly\\..*$"))
                   )
                 | .tagName
               ' <<< "$releases" \
