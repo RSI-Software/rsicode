@@ -1,3 +1,4 @@
+import { appName, cliName } from "./cliIdentity.fork.ts"; // fork-hook: distribution/root-cli-identity-import
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -71,7 +72,7 @@ const connectUnavailableCommand = Command.make("connect", {
   Command.withHandler(() =>
     Effect.fail(
       new CliError.ShowHelp({
-        commandPath: ["t3", "connect"],
+        commandPath: [cliName, "connect"], // fork-hook: distribution/root-cli-help-1
         errors: [new ConnectPublicConfigMissingError({ cause: connectPublicConfigMissingMessage })],
       }),
     ),
@@ -80,8 +81,8 @@ const connectUnavailableCommand = Command.make("connect", {
 
 const helpCommand = Command.make("help").pipe(
   Command.withDescription("Show command help."),
-  Command.withHandler(() =>
-    Effect.fail(new CliError.ShowHelp({ commandPath: ["t3"], errors: [] })),
+  Command.withHandler /* fork-hook: distribution/cli-help */(
+    () => Effect.fail(new CliError.ShowHelp({ commandPath: [cliName], errors: [] })), // fork-hook: distribution/root-cli-help-2
   ),
 );
 
@@ -388,9 +389,9 @@ async function buildCli({
     }),
   );
 
-  return Command.make("t3", { ...sharedServerCommandFlags }).pipe(
+  return Command.make(cliName /* fork-hook: distribution/cli */, sharedServerCommandFlags).pipe(
     Command.withDescription(
-      "Run T3 Code in this terminal and open it in your browser. To use it from your other devices, run `t3 up`.",
+      `Run ${appName} in this terminal and open it in your browser. To use it from your other devices, run \`${cliName} up\`.`, // fork-hook: distribution/root-cli-description
     ),
     Command.withHandler((flags) =>
       Effect.promise(() => import("./cli/serverCommand.ts")).pipe(
