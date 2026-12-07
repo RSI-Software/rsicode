@@ -61,6 +61,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { FORK_NIGHTLY_RELEASE_LABEL } from "@t3tools/shared/forkVersion"; // fork-hook: distribution/publish-channel-import
 import { applyForkDesktopIdentity, stageForkPixelIcons } from "./build-desktop-artifact.fork.ts"; // fork-hook: distribution/desktop-identity-import
 
 const LINUX_ICON_SIZES = [16, 22, 24, 32, 48, 64, 128, 256, 512] as const;
@@ -2784,11 +2785,8 @@ export const resolveGitHubPublishConfig = Effect.fn("resolveGitHubPublishConfig"
     owner,
     repo,
     releaseType: updateChannel === "nightly" ? "prerelease" : "release",
-    // electron-updater derives the update-file name from the release tag's
-    // first semver prerelease identifier, so the nightly channel file must be
-    // named after the fork tag identifier `hyprws-nightly`. Keep in sync with
-    // apps/desktop/src/updates/updateChannels.fork.ts (RSI-Software/t3code-hyprws#762).
-    ...(updateChannel === "nightly" ? { channel: "hyprws-nightly" as const } : {}),
+    ...(updateChannel === "nightly" ? { channel: "nightly" as const } : {}),
+    ...(updateChannel === "nightly" ? { channel: FORK_NIGHTLY_RELEASE_LABEL } : {}), // fork-hook: distribution/publish-channel
   };
 });
 
