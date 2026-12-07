@@ -1,4 +1,5 @@
 import * as Option from "effect/Option";
+import { FORK_HOME_DIR_NAME } from "@t3tools/shared/legacyDataCopy.fork"; // fork-hook: distribution/fork-home
 
 export type JoinPath = (first: string, ...segments: string[]) => string;
 
@@ -14,10 +15,11 @@ export function resolveDesktopBaseDir(input: {
   readonly homeDirectory: string;
   readonly joinPath: JoinPath;
   readonly t3Home: Option.Option<string>;
+  readonly forkHome?: boolean; // fork-hook: distribution/fork-home
 }): string {
-  return Option.getOrElse(normalizeConfiguredBaseDir(input.t3Home), () =>
-    input.joinPath(input.homeDirectory, ".t3"),
-  );
+  const defaultHome = input.forkHome ? FORK_HOME_DIR_NAME : ".t3"; // fork-hook: distribution/fork-home
+  const fallback = () => input.joinPath(input.homeDirectory, defaultHome); // fork-hook: distribution/fork-home
+  return Option.getOrElse(normalizeConfiguredBaseDir(input.t3Home), fallback); // fork-hook: distribution/fork-home
 }
 
 export function resolveDesktopStateDir(input: {
