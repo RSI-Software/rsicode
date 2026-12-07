@@ -10,7 +10,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
-const FORK_HOMEPAGE = "https://github.com/RSI-Software/t3code-rsi";
+const FORK_HOMEPAGE = "https://github.com/RSI-Software/rsicode";
 
 export function applyForkDesktopIdentity(
   config: Record<string, unknown>,
