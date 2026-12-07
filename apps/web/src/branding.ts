@@ -10,12 +10,7 @@ function readInjectedDesktopAppBranding(): DesktopAppBranding | null {
   if (typeof window === "undefined") {
     return null;
   }
-  const forkWebBranding = forkWebAppBranding(); // fork-hook: distribution/web-branding
-  if (forkWebBranding) {
-    return forkWebBranding;
-  } // fork-hook: distribution/web-branding-return
-
-  return window.desktopBridge?.getAppBranding() ?? null;
+  return window.desktopBridge?.getAppBranding() ?? forkWebAppBranding(); // fork-hook: distribution/web-branding
 }
 
 const injectedDesktopAppBranding = readInjectedDesktopAppBranding();

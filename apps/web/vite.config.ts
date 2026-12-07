@@ -415,7 +415,7 @@ export default defineConfig(({ command, mode }) => {
     assetsInclude: ["**/*.wasm"],
     plugins: [
       bootstrapTitlePlugin(),
-      forkBootstrapTitlePlugin(configuredHostedAppChannel), // fork-hook: distribution/web-title
+      forkBootstrapTitlePlugin(configuredAppVersion), // fork-hook: distribution/web-title
       devCompressionPlugin(),
       chunkCycleGuardPlugin(),
       dropUnreferencedAssetsPlugin(),

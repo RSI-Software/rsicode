@@ -1,4 +1,4 @@
-import { FORK_MACHINE_NAME } from "./forkIdentity.ts";
+import { FORK_MACHINE_NAME, forkIdentityApplies } from "./forkIdentity.ts";
 
 /**
  * RSI Code's OS link scheme, so stock T3 Code keeps `t3code:` (RSI-1858).
@@ -9,10 +9,9 @@ const UPSTREAM_LINK_SCHEME = "t3code";
 const FORK_LINK_PREFIX = new RegExp(`^${FORK_LINK_SCHEME}:`, "i");
 const UPSTREAM_LINK_PREFIX = new RegExp(`^${UPSTREAM_LINK_SCHEME}:`, "i");
 
-export const hasForkLinkScheme = (value: string): boolean => FORK_LINK_PREFIX.test(value);
 /** The `t3code:` form of an `rsicode:` link; `undefined` for anything else. */
 export const forkUpstreamAppLink = (value: string | undefined): string | undefined =>
-  value !== undefined && hasForkLinkScheme(value) ? toUpstreamAppLink(value) : undefined;
+  value !== undefined && FORK_LINK_PREFIX.test(value) ? toUpstreamAppLink(value) : undefined;
 
 export const toUpstreamAppLink = (value: string): string =>
   value.replace(FORK_LINK_PREFIX, `${UPSTREAM_LINK_SCHEME}:`);
@@ -30,8 +29,11 @@ export function viaUpstreamAppLink(
 }
 
 /** Points a link RSI Code asks the OS to open back at itself; dev and web links pass through. */
-export function retargetForkAppLink(url: URL): void {
-  if (url.protocol === `${UPSTREAM_LINK_SCHEME}:`) url.protocol = `${FORK_LINK_SCHEME}:`;
+export function retargetForkAppLink(url: URL, version: string): void {
+  if (url.protocol === `${UPSTREAM_LINK_SCHEME}:` && forkIdentityApplies(version)) {
+    url.protocol = `${FORK_LINK_SCHEME}:`;
+  }
 }
 
-export const forkReplacesLinkScheme = (scheme: string): boolean => scheme === UPSTREAM_LINK_SCHEME;
+export const appLinkSchemeForVersion = (version: string): string =>
+  forkIdentityApplies(version) ? FORK_LINK_SCHEME : UPSTREAM_LINK_SCHEME;

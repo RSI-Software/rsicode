@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { parseUrl } from "./url.ts";
-import { hasForkLinkScheme, toUpstreamAppLink } from "./forkAppLinks.fork.ts"; // fork-hook: distribution/rsicode-links-import
+import { toUpstreamAppLink } from "./forkAppLinks.fork.ts"; // fork-hook: distribution/rsicode-links-import
 
 const PAIRING_TOKEN_PARAM = "token";
 const HOSTED_PAIRING_HOST_PARAM = "host";
@@ -196,10 +196,7 @@ export const buildPairingAppLink = (pairingUrl: string): string =>
 
 /** Reads the pairing URL from a `t3code://pair` link on any app channel scheme. */
 export const readPairingAppLink = (value: string): string | null => {
-  if (hasForkLinkScheme(value)) {
-    return readPairingAppLink(toUpstreamAppLink(value));
-  } // fork-hook: distribution/rsicode-pairing-link
-  const url = parseUrl(value);
+  const url = parseUrl(toUpstreamAppLink(value)); // fork-hook: distribution/rsicode-link-read
   if (!url) return null;
   if (!APP_LINK_PROTOCOL.test(url.protocol) || url.host !== "pair") return null;
   if (url.pathname !== "" && url.pathname !== "/") return null;

@@ -11,7 +11,7 @@ import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as DesktopAssets from "./DesktopAssets.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopUserData from "./DesktopUserData.ts";
-import { FORK_ABOUT_PANEL_OPTIONS, forkElectronAppName } from "./DesktopIdentity.fork.ts"; // fork-hook: distribution/desktop-identity-import
+import { forkAboutPanelOptions, forkDesktopAppName } from "./DesktopIdentity.fork.ts"; // fork-hook: distribution/desktop-identity-import
 
 const COMMIT_HASH_PATTERN = /^[0-9a-f]{7,40}$/i;
 const COMMIT_HASH_DISPLAY_LENGTH = 12;
@@ -93,18 +93,12 @@ export const make = Effect.gen(function* () {
   const configure = Effect.gen(function* () {
     const commitHash = yield* resolveAboutCommitHash;
     // Electron strips spaces but keeps parentheses in its User-Agent token, breaking Turnstile in preview sessions.
-    yield* electronApp.setName(
-      `${environment.branding.baseName} ${environment.branding.stageLabel}`,
-    );
-    const forkAppName = forkElectronAppName(environment); // fork-hook: distribution/electron-app-name
-    if (forkAppName !== undefined) {
-      yield* electronApp.setName(forkAppName);
-    } // fork-hook: distribution/electron-app-name-set
+    yield* electronApp.setName(forkDesktopAppName(environment)); // fork-hook: distribution/electron-app-name
     yield* electronApp.setAboutPanelOptions({
       applicationName: environment.displayName,
       applicationVersion: environment.appVersion,
       version: Option.getOrElse(commitHash, () => "unknown"),
-      ...FORK_ABOUT_PANEL_OPTIONS, // fork-hook: distribution/about-panel
+      ...forkAboutPanelOptions(environment), // fork-hook: distribution/about-panel
     });
 
     if (environment.platform === "win32") {

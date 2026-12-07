@@ -10,7 +10,9 @@ import { isForkServiceVersion } from "./forkVersion.ts";
  * carries. Source runs, dev builds and upstream tests keep T3 Code's names, so upstream cases
  * pass unchanged and fork siblings test the fork names with a fork version.
  */
-export const forkIdentityApplies = (version: string): boolean => isForkServiceVersion(version);
+export const forkIdentityApplies = (version: string): boolean =>
+  isForkServiceVersion(version) &&
+  /^\d+\.\d+\.\d+-rsi(?:\.\d+(?:\+|$)|-nightly\.\d{8}\.\d+(?:\+|$))/.test(version);
 
 /** Shown to people. */
 export const FORK_APP_NAME = "RSI Code";
@@ -21,3 +23,5 @@ export const FORK_APP_ID = "nz.rsi.rsicode";
 export const FORK_PUBLISHER = "RSI Software";
 export const FORK_ATTRIBUTION = "An unofficial fork based on the T3 Code source code";
 
+export const forkAppDisplayName = (stageLabel: string): string =>
+  stageLabel === "Nightly" ? `${FORK_APP_NAME} Nightly` : FORK_APP_NAME;

@@ -1,11 +1,9 @@
 import { isLoopbackHost } from "./preview.ts";
-import { hasForkLinkScheme, viaUpstreamAppLink } from "./forkAppLinks.fork.ts"; // fork-hook: distribution/rsicode-links-import
+import { forkUpstreamAppLink, viaUpstreamAppLink } from "./forkAppLinks.fork.ts"; // fork-hook: distribution/rsicode-links-import
 
 export function providerAuthReturnUrl(value: string | undefined): string | undefined {
   if (!value) return undefined;
-  if (hasForkLinkScheme(value)) {
-    return viaUpstreamAppLink(value, providerAuthReturnUrl);
-  } // fork-hook: distribution/rsicode-return-url
+  if (forkUpstreamAppLink(value)) return viaUpstreamAppLink(value, providerAuthReturnUrl); // fork-hook: distribution/rsicode-return-url
   try {
     const url = new URL(value);
     const desktop = ["t3code:", "t3code-dev:"].includes(url.protocol) && url.host === "app";

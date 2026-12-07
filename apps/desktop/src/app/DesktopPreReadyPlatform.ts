@@ -21,8 +21,8 @@ import {
   replacedVersionedAppImagePath,
 } from "./DesktopLinuxUrlHandler.ts";
 import * as ElectronProtocol from "../electron/ElectronProtocol.ts";
-import { forkOsLinkSchemes, forkProtocolClientLayer } from "./DesktopLinkScheme.fork.ts"; // fork-hook: distribution/os-link-scheme-import
-const forkOsLinks = forkOsLinkSchemes(ElectronProtocol); // fork-hook: distribution/os-link-scheme-module
+import { forkLinuxDesktopEntry } from "./DesktopIdentity.fork.ts"; // fork-hook: distribution/linux-desktop-entry-import
+import { desktopOsLinkScheme, forkProtocolClientLayer } from "./DesktopLinkScheme.fork.ts"; // fork-hook: distribution/os-link-scheme-import
 
 export interface DesktopPreReadyCommandLineReader {
   readonly hasSwitch: (switchName: string) => boolean;
@@ -73,15 +73,14 @@ export const make = Effect.gen(function* () {
   const homeDirectory = yield* HostProcess.HomeDirectory;
   const linuxDesktopEntryConfig = yield* LinuxDesktopEntryConfig;
   return yield* Effect.sync((): DesktopPreReadyElectronOptions["Service"] => {
-    const ElectronProtocol = forkOsLinks(); // fork-hook: distribution/os-link-scheme
     const linuxPasswordStoreCommandLine =
       platform === "linux"
         ? readCommandLineSwitchValue(Electron.app.commandLine, "password-store")
         : null;
     const linux =
       platform === "linux" ? resolveEarlyLinuxElectronOptionsFromProcess(homeDirectory) : null;
-
     if (linux !== null) {
+      Object.assign(linux, forkLinuxDesktopEntry(Electron.app.getVersion(), linux.isDevelopment)); // fork-hook: distribution/linux-desktop-entry
       DesktopEarlyElectronStartup.restoreEarlyLinuxDeviceScaleFactor({
         env: process.env,
         homeDirectory,
@@ -175,7 +174,7 @@ export const make = Effect.gen(function* () {
               appVersion: Electron.app.getVersion(),
             }).displayName,
             execTarget,
-            scheme: ElectronProtocol.getDesktopScheme(linux.isDevelopment),
+            scheme: desktopOsLinkScheme(linux.isDevelopment, Electron.app.getVersion()), // fork-hook: distribution/os-link-scheme
             ...(iconPath === undefined ? {} : { iconPath }),
           }),
           "utf8",

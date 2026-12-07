@@ -2,12 +2,8 @@ import { DEFAULT_HOSTED_APP_URL } from "./connectAuth.ts";
 import { trimMessageText } from "./model.ts";
 import { parseUrl } from "./url.ts";
 import { linearRepoLabelFork } from "./promptLinks.fork.ts"; // fork-hook: github-issues/linear-repo-label
-import {
-  FORK_LINK_SCHEME,
-  forkReplacesLinkScheme,
-  hasForkLinkScheme,
-  toUpstreamAppLink,
-} from "./forkAppLinks.fork.ts"; // fork-hook: distribution/rsicode-links-import
+
+import { toUpstreamAppLink } from "./forkAppLinks.fork.ts"; // fork-hook: distribution/rsicode-links-import
 
 export const PROMPT_LINK_MAX_PROMPT_LENGTH = 8_000;
 
@@ -248,10 +244,7 @@ export function promptLinkAppPath(
   value: string,
   hostedAppUrl: string = DEFAULT_HOSTED_APP_URL,
 ): string | null {
-  if (hasForkLinkScheme(value)) {
-    return promptLinkAppPath(toUpstreamAppLink(value), hostedAppUrl);
-  } // fork-hook: distribution/rsicode-prompt-link
-  const url = parseUrl(value);
+  const url = parseUrl(toUpstreamAppLink(value)); // fork-hook: distribution/rsicode-link-read
   if (!url) return null;
   if (APP_SCHEME.test(url.protocol)) {
     if (url.host === "new" && (url.pathname === "" || url.pathname === "/")) {
@@ -272,9 +265,6 @@ export function promptLinkAppPath(
 }
 
 export function promptLinkDeepLink(appPath: string, scheme = "t3code"): string {
-  if (forkReplacesLinkScheme(scheme)) {
-    return promptLinkDeepLink(appPath, FORK_LINK_SCHEME);
-  } // fork-hook: distribution/rsicode-prompt-deep-link
   const url = new URL(appPath, "https://app.invalid");
   const host = url.pathname === "/new" ? "new" : `threads${url.pathname}`;
   return `${scheme}://${host}${url.search}`;

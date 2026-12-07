@@ -2,7 +2,7 @@ import { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { oauthCallbackUrl } from "./oauthCallback.ts";
 import { providerAuthReturnUrl } from "./providerAuthReturnUrl.ts";
-import { hasForkLinkScheme, retargetForkAppLink, toUpstreamAppLink } from "./forkAppLinks.fork.ts"; // fork-hook: distribution/rsicode-links-import
+import { toUpstreamAppLink } from "./forkAppLinks.fork.ts"; // fork-hook: distribution/rsicode-links-import
 
 export const CodexAuthHandoff = Schema.Struct({
   authorizationUrl: Schema.String.check(Schema.isMaxLength(16_384)),
@@ -67,17 +67,13 @@ export function codexCallbackUrl(value: string, redirectUri: string, state: stri
 
 export function codexAuthHandoffUrl(input: CodexAuthHandoff, development = false) {
   const url = new URL(`${development ? "t3code-dev" : "t3code"}://auth/codex`);
-  retargetForkAppLink(url); // fork-hook: distribution/rsicode-codex-handoff
   url.searchParams.set("request", encodeHandoff(input));
   return url.toString();
 }
 
 export function readCodexAuthHandoff(value: string, development: boolean) {
-  if (hasForkLinkScheme(value)) {
-    return readCodexAuthHandoff(toUpstreamAppLink(value), development);
-  } // fork-hook: distribution/rsicode-codex-handoff-read
   try {
-    const url = new URL(value);
+    const url = new URL(toUpstreamAppLink(value)); // fork-hook: distribution/rsicode-link-read
     if (
       value.length > 32_768 ||
       url.protocol !== (development ? "t3code-dev:" : "t3code:") ||

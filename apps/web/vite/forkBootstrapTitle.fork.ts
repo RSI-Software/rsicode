@@ -1,19 +1,24 @@
-import { forkAppDisplayName } from "@t3tools/shared/forkAppName.fork";
+import {
+  FORK_APP_NAME,
+  forkAppDisplayName,
+  forkIdentityApplies,
+} from "@t3tools/shared/forkIdentity";
 import type { Plugin } from "vite-plus";
 
-import { resolveWebAppStageLabel } from "../src/branding.logic";
-
-/** Runs after `bootstrapTitlePlugin` and restamps index.html's title as RSI Code. */
-export function forkBootstrapTitlePlugin(hostedAppChannel: string | undefined): Plugin {
-  let development = false;
+export function forkBootstrapTitlePlugin(version: string): Plugin {
   return {
     name: "rsicode:bootstrap-title",
-    configResolved(config) {
-      development = !config.isProduction;
-    },
+    apply: "build",
     transformIndexHtml(html) {
-      const title = forkAppDisplayName(resolveWebAppStageLabel({ hostedAppChannel, development }));
-      return html.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`);
+      if (!forkIdentityApplies(version)) return html;
+      const title = forkAppDisplayName(version.includes("-rsi-nightly.") ? "Nightly" : "Beta");
+      return html
+        .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
+        .replace(
+          'aria-label="T3 Code splash screen"',
+          `aria-label="${FORK_APP_NAME} splash screen"`,
+        )
+        .replace('alt="T3 Code"', `alt="${FORK_APP_NAME}"`);
     },
   };
 }
