@@ -624,6 +624,9 @@ it("toggles a Mermaid attachment between diagram and source through the lazy pre
       file={file}
     />,
   );
+  await expect
+    .element(screen.getByRole("button", { name: "Expand diagram" }), { timeout: 10_000 })
+    .toBeVisible(); // fork-hook: upstream-fixes/mermaid-render-ready
   await vi.waitFor(() =>
     expect(screen.container.querySelector("[data-markdown-mermaid] svg path")).not.toBeNull(),
   );
