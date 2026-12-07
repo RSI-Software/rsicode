@@ -73,7 +73,7 @@ const runInstaller = async (input: { uname: string; env?: Record<string, string>
 describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("fork installer", () => {
   it("resolves the stable from the fork's latest release", async () => {
     const { stderr, urls } = await runInstaller({ uname: "Linux x86_64" });
-    expect(stderr).toContain("Installing T3 Code 0.1.14-rsi.1\n");
+    expect(stderr).toContain("Installing RSI Code 0.1.14-rsi.1\n");
     expect(urls).toEqual([
       "https://github.com/RSI-Software/t3code-rsi/releases/latest",
       "https://github.com/RSI-Software/t3code-rsi/releases/download/v0.1.14-rsi.1/SHA256SUMS",
@@ -85,14 +85,14 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("fork installer
       uname: "Linux x86_64",
       env: { T3CODE_CHANNEL: "nightly" },
     });
-    expect(stderr).toContain("Installing T3 Code 0.1.14-hyprws-nightly.20261205.1600\n");
+    expect(stderr).toContain("Installing RSI Code 0.1.14-hyprws-nightly.20261205.1600\n");
   });
 
   it.each(["Darwin arm64", "Linux aarch64"])("refuses %s in one line", async (uname) => {
     const { status, stderr, urls } = await runInstaller({ uname });
     expect(status).toBe(1);
     expect(stderr.trim().split("\n").at(-1)).toBe(
-      `t3 install: RSI-Software/t3code-rsi ships Linux x64 builds only, not ${uname}`,
+      `rsicode install: RSI-Software/t3code-rsi ships Linux x64 builds only, not ${uname}`,
     );
     expect(urls).toEqual([""]);
   });
