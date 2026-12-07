@@ -14,7 +14,7 @@ describe("cliRelease (fork)", () => {
       "rsicode-0.1.14-rsi.2-linux-x64.tar.gz",
     );
     expect(cliArchiveFileName("0.1.14-rsi.2", "win32-arm64")).toBe(
-      "rsicode-0.1.14-rsi.2-win32-arm64.zip",
+      "t3-0.1.14-rsi.2-win32-arm64.zip",
     );
   });
 

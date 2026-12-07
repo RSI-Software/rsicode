@@ -1,4 +1,3 @@
-import { FORK_MACHINE_NAME } from "@t3tools/shared/forkIdentity"; // fork-hook: distribution/boot-service-launcher-identity-import
 // @effect-diagnostics nodeBuiltinImport:off
 // @effect-diagnostics globalTimers:off
 // The launcher must survive unloadable server versions; use Node built-ins without Effect.
@@ -206,7 +205,7 @@ async function serviceUnitFromEnvironment(
   if (unitName.endsWith(".xml")) {
     const localAppData = env.LOCALAPPDATA?.trim();
     if (!localAppData) return undefined;
-    const path = NodePath.win32.join(localAppData, FORK_MACHINE_NAME, unitName); // fork-hook: distribution/boot-service-launcher-task-dir
+    const path = NodePath.win32.join(localAppData, "t3code", unitName);
     const taskName = serviceTaskName(env.USERDOMAIN ?? "", env.USERNAME ?? "");
     return { path, reload: () => registerServiceTask(path, taskName) };
   }
@@ -890,8 +889,7 @@ async function terminateChild(
 }
 
 /** Task Scheduler names are machine-wide, so each Windows account runs its own task. */
-export const serviceTaskName = (domain: string, userName: string) =>
-  `${FORK_MACHINE_NAME}-${domain}-${userName}`; // fork-hook: distribution/boot-service-task-name
+export const serviceTaskName = (domain: string, userName: string) => `t3code-${domain}-${userName}`;
 
 export const serviceLauncherLockPath = (baseDir: string) =>
   NodePath.join(baseDir, "runtime", SERVICE_LAUNCHER_LOCK_FILE);

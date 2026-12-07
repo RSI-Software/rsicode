@@ -1,14 +1,14 @@
-import { FORK_MACHINE_NAME } from "@t3tools/shared/forkIdentity";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
+import { serverCliIdentity } from "../cliIdentity.fork.ts";
 import { pinnedRuntimePaths } from "./pinnedRuntime.ts";
 
 /**
- * Directories an install script may have put the `rsicode` launcher in: its
+ * Directories an install script may have put the CLI launcher in: its
  * `T3CODE_INSTALL_BIN_DIR` override, every PATH entry, and its `~/.local/bin`
  * default. The service's PATH is not the user's shell PATH, so the default is
  * checked even when PATH omits it.
@@ -23,14 +23,14 @@ const launcherCandidates = Effect.gen(function* () {
   ].filter((entry): entry is string => entry !== undefined && entry.trim().length > 0);
   return [
     ...new Set(
-      directories.map((directory) => path.join(path.resolve(directory), FORK_MACHINE_NAME)),
+      directories.map((directory) => path.join(path.resolve(directory), serverCliIdentity.command)),
     ),
   ];
 });
 
 /**
  * Points every `install.sh` launcher this home owns at the runtime a client update just handed
- * the service launcher, as `rsicode update` does. A launcher for another home, a plain copy, or a
+ * the service launcher, as CLI update does. A launcher for another home, a plain copy, or a
  * failed write is left alone: the server update must not fail over the PATH convenience link.
  */
 const repointLaunchers = Effect.fn("cloud.server_self_update.repoint_launchers")(function* (
@@ -53,7 +53,7 @@ const repointLaunchers = Effect.fn("cloud.server_self_update.repoint_launchers")
       targetEntryPath: entryPath,
     }).pipe(
       Effect.catch((error) =>
-        Effect.logWarning("Could not repoint a rsicode launcher.", {
+        Effect.logWarning("Could not repoint a CLI launcher.", {
           candidate,
           reason: error.reason,
         }).pipe(Effect.as(Option.none<string>())),
@@ -62,7 +62,7 @@ const repointLaunchers = Effect.fn("cloud.server_self_update.repoint_launchers")
     if (Option.isSome(result)) repointed.push(result.value);
   }
   if (repointed.length > 0) {
-    yield* Effect.logInfo("Repointed rsicode launchers to the updated runtime.", {
+    yield* Effect.logInfo("Repointed CLI launchers to the updated runtime.", {
       launchers: repointed,
       targetVersion,
     });
@@ -79,7 +79,7 @@ export const repointLaunchersFork = (
   repointLaunchers(baseDir, targetVersion).pipe(
     // The launcher has already accepted the update, so nothing here may fail it.
     Effect.catchCause((cause) =>
-      Effect.logWarning("Could not repoint rsicode launchers.", { cause }).pipe(Effect.as([])),
+      Effect.logWarning("Could not repoint CLI launchers.", { cause }).pipe(Effect.as([])),
     ),
     Effect.provideService(FileSystem.FileSystem, fs),
     Effect.provideService(Path.Path, path),

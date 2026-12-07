@@ -1,5 +1,4 @@
-import { forkLauncherNames as forkNames } from "@t3tools/shared/cliLauncherName.fork"; // fork-hook: distribution/desktop-cli-command-launcher-names-import
-import { FORK_APP_NAME, FORK_MACHINE_NAME } from "@t3tools/shared/forkIdentity"; // fork-hook: distribution/desktop-cli-command-identity-import
+import { forkCliIdentity } from "@t3tools/shared/cliLauncherName.fork"; // fork-hook: distribution/desktop-cli-command-identity-import
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- FileSystem.access has no execute check.
 import * as NodeFSP from "node:fs/promises";
 
@@ -88,6 +87,7 @@ export const make = Effect.gen(function* () {
   const env = yield* HostProcess.Environment;
   const path = environment.path;
   const windows = environment.platform === "win32";
+  const { command, appName } = forkCliIdentity(environment.appVersion, environment.platform); // fork-hook: distribution/desktop-cli-command-identity
   const launcher = DesktopCliShim.launcherPath(environment);
   const binDirectory = path.dirname(launcher);
   const ownedPathMarker = path.join(environment.stateDir, "cli-command-path-entry");
@@ -176,7 +176,7 @@ export const make = Effect.gen(function* () {
 
   const firstOnPath = Effect.gen(function* () {
     for (const directory of pathEntries(env.PATH, ":")) {
-      const candidate = path.join(directory, FORK_MACHINE_NAME); // fork-hook: distribution/desktop-cli-path-1
+      const candidate = path.join(directory, command); // fork-hook: distribution/desktop-cli-path-1
       if (yield* isExecutableFile(candidate)) return Option.some(candidate);
     }
     return Option.none<string>();
@@ -205,7 +205,7 @@ export const make = Effect.gen(function* () {
         : Option.none<string>();
     }
     for (const directory of knownLocations(environment.homeDirectory, environment.platform)) {
-      const link = path.join(directory, FORK_MACHINE_NAME); // fork-hook: distribution/desktop-cli-path-2
+      const link = path.join(directory, command); // fork-hook: distribution/desktop-cli-path-2
       if (yield* isOurLink(link)) return Option.some(link);
     }
     return Option.none<string>();
@@ -297,14 +297,14 @@ export const make = Effect.gen(function* () {
   );
 
   const install: DesktopCliCommand["Service"]["install"] = Effect.gen(function* () {
-    if (!environment.isPackaged)
-      return yield* fail(`The ${FORK_MACHINE_NAME} command needs an installed app.`); // fork-hook: distribution/desktop-cli-packaged
+    if (/* fork-hook: distribution/desktop-cli-packaged */ !environment.isPackaged)
+      return yield* fail(`The ${command} command needs an installed app.`); // fork-hook: distribution/desktop-cli-packaged
     yield* ensureLauncher;
     if (windows) {
       // PATH would split the folder at the `;`, leaving two wrong entries behind.
       if (binDirectory.includes(";")) {
         return yield* fail(
-          `${FORK_APP_NAME} cannot put ${binDirectory} on PATH because it has a ";". Run ${launcher} directly.`, // fork-hook: distribution/desktop-cli-path-error
+          `T3 Code cannot put ${binDirectory} on PATH because it has a ";". Run ${launcher} directly.`,
         );
       }
       const entries = pathEntries(yield* readUserPath, ";");
@@ -337,7 +337,7 @@ export const make = Effect.gen(function* () {
       if (!present || (!(yield* exists(ownedPathMarker)) && (yield* exists(pendingPathMarker)))) {
         yield* fs
           .writeFileString(ownedPathMarker, `${binDirectory}\n`)
-          .pipe(Effect.mapError(() => fail("Changed PATH but could not record it."))); // fork-hook: distribution/desktop-cli-record-added
+          .pipe(Effect.mapError(() => fail("Added t3 to your PATH but could not record it.")));
         yield* fs.remove(pendingPathMarker).pipe(Effect.ignore);
       }
       return yield* state;
@@ -352,7 +352,7 @@ export const make = Effect.gen(function* () {
     // Our own link into another T3 home runs first too; it is the one this install updates.
     if (Option.isSome(shadowedBy) && shadowedBy.value !== replaced) {
       return yield* fail(
-        `Another ${FORK_MACHINE_NAME} at ${shadowedBy.value} runs first in a new terminal. Remove it, or run the launcher directly at ${launcher}.`, // fork-hook: distribution/desktop-cli-shadowed-1
+        `Another ${command} at ${shadowedBy.value} runs first in a new terminal. Remove it, or run the launcher directly at ${launcher}.`, // fork-hook: distribution/desktop-cli-shadowed-1
       );
     }
     // An old link of ours is updated where it is, so a t3 that works now keeps working. It is
@@ -363,7 +363,7 @@ export const make = Effect.gen(function* () {
       ...candidates.filter((candidate) => onPath.includes(candidate)),
       ...candidates.filter((candidate) => !onPath.includes(candidate)),
     ])) {
-      const link = path.join(directory, FORK_MACHINE_NAME); // fork-hook: distribution/desktop-cli-path-3
+      const link = path.join(directory, command); // fork-hook: distribution/desktop-cli-path-3
       const created = (yield* exists(directory))
         ? yield* writableDirectory(directory)
         : yield* fs.makeDirectory(directory, { recursive: true }).pipe(
@@ -396,7 +396,7 @@ export const make = Effect.gen(function* () {
       return yield* state;
     }
     return yield* fail(
-      `Another ${FORK_MACHINE_NAME} command is already in ~/.local/bin and ~/bin, or neither is writable. Run the launcher directly at ${launcher}.`, // fork-hook: distribution/desktop-cli-occupied
+      `Another ${command} command is already in ~/.local/bin and ~/bin, or neither is writable. Run the launcher directly at ${launcher}.`, // fork-hook: distribution/desktop-cli-occupied
     );
   }).pipe(Effect.withSpan("desktop.cliCommand.install"));
 
@@ -414,7 +414,7 @@ export const make = Effect.gen(function* () {
       return yield* state;
     }
     for (const directory of knownLocations(environment.homeDirectory, environment.platform)) {
-      const link = path.join(directory, FORK_MACHINE_NAME); // fork-hook: distribution/desktop-cli-path-4
+      const link = path.join(directory, command); // fork-hook: distribution/desktop-cli-path-4
       if (yield* isOurLink(link)) {
         yield* fs.remove(link).pipe(Effect.mapError(() => fail(`Could not remove ${link}.`)));
       }
@@ -427,25 +427,23 @@ export const make = Effect.gen(function* () {
   const addToPath: DesktopCliCommand["Service"]["addToPath"] = Effect.gen(function* () {
     const installed = yield* installedAt;
     if (Option.isNone(installed) || !(yield* leadsHere(installed.value))) {
-      return yield* fail(`Install the ${FORK_MACHINE_NAME} command first.`); // fork-hook: distribution/desktop-cli-install-first
+      return yield* fail(`Install the ${command} command first.`); // fork-hook: distribution/desktop-cli-install-first
     }
     const setup = startupLine(installed.value);
-    if (setup === undefined)
-      return yield* fail(`${FORK_APP_NAME} cannot add ${FORK_MACHINE_NAME} to this shell's PATH.`); // fork-hook: distribution/desktop-cli-unsupported-shell
+    if (/* fork-hook: distribution/desktop-cli-shell */ setup === undefined)
+      return yield* fail(`${appName} cannot add ${command} to this shell's PATH.`); // fork-hook: distribution/desktop-cli-unsupported-shell
     const shadowedBy = yield* foreignFirstOnPath;
     if (Option.isSome(shadowedBy)) {
       return yield* fail(
-        `Another ${FORK_MACHINE_NAME} at ${shadowedBy.value} runs first; ${FORK_APP_NAME} leaves it in place.`, // fork-hook: distribution/desktop-cli-shadowed-2
+        `Another ${command} at ${shadowedBy.value} runs first; ${appName} leaves it in place.`, // fork-hook: distribution/desktop-cli-shadowed-2
       );
     }
     if (!(yield* folderOnPath(installed.value)) && !(yield* hasLine(setup))) {
       yield* fs.makeDirectory(path.dirname(setup.path), { recursive: true }).pipe(
         Effect.andThen(
-          fs.writeFileString(setup.path, `\n# Added by ${FORK_APP_NAME}\n${setup.line}\n`, {
-            flag: "a",
-          }), // fork-hook: distribution/desktop-cli-shell-marker
+          fs.writeFileString(setup.path, `\n# Added by ${appName}\n${setup.line}\n`, { flag: "a" }), // fork-hook: distribution/desktop-cli-shell-marker
         ),
-        Effect.mapError(() => fail(`Could not add ${FORK_MACHINE_NAME} to ${setup.file}.`)), // fork-hook: distribution/desktop-cli-add-error
+        Effect.mapError(() => fail(`Could not add ${command} to ${setup.file}.`)), // fork-hook: distribution/desktop-cli-add-error
       );
     }
     return yield* state;
@@ -464,15 +462,18 @@ export const make = Effect.gen(function* () {
       if (existing !== undefined) {
         const target = yield* fs.readLink(existing).pipe(Effect.option);
         if (Option.getOrUndefined(target) !== launcher) {
-          return yield* logInfo(`left another ${FORK_APP_NAME} app's CLI in place`, {
+          const message = `left another ${appName} app's ${command} command in place`; // fork-hook: distribution/desktop-cli-other-app
+          return yield* logInfo(message /* fork-hook: distribution/cli-log */, {
             existing,
-          }); // fork-hook: distribution/desktop-cli-other-app
+          });
         }
       }
       // A t3 that is not ours in these folders, even off PATH, means the user has one already. On
       // Windows the app never writes there, so any t3 there is someone else's.
       for (const directory of userCandidates(environment.homeDirectory)) {
-        for (const name of forkNames(windows) /* fork-hook: distribution/desk-names */) {
+        for (const name of windows /* fork-hook: distribution/cli-identity */
+          ? ["t3.cmd", "t3.exe"] /* fork-hook: distribution/cli-identity */
+          : [command] /* fork-hook: distribution/desk-names */) {
           const other = path.join(directory, name);
           const present =
             (yield* exists(other)) || Option.isSome(yield* fs.readLink(other).pipe(Effect.option));

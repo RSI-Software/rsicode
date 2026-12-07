@@ -274,10 +274,6 @@ function applyScriptPlaceholders(
     // A replacer function keeps `$$` and other `$` patterns in the value literal.
     result = result.replaceAll(`@@${token}@@`, () => value);
   }
-  const forkResult = forkSshArchiveTemplate(result); // fork-hook: distribution/ssh-archive-name
-  if (forkResult !== undefined) {
-    return forkResult;
-  } // fork-hook: distribution/ssh-archive-template
   return result;
 }
 
@@ -1211,8 +1207,9 @@ export function buildRemoteT3RunnerScript(input?: RemoteT3RunnerOptions): string
     /\/v$/u,
     "",
   );
+  const script = forkSshArchiveTemplate(REMOTE_RUNNER_SCRIPT, archiveVersion); // fork-hook: distribution/ssh-archive-template
   return stripTrailingNewlines(
-    applyScriptPlaceholders(REMOTE_RUNNER_SCRIPT, {
+    applyScriptPlaceholders(/* fork-hook: distribution/ssh-archive */ script, {
       T3_NODE_SCRIPT_PATH: shellSingleQuote(nodeScriptPath),
       T3_ARCHIVE_VERSION: shellSingleQuote(archiveVersion),
       T3_RELEASE_BASE_URL: shellSingleQuote(releaseBaseUrl),

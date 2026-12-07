@@ -1,5 +1,4 @@
-import { forkLauncherName } from "@t3tools/shared/cliLauncherName.fork"; // fork-hook: distribution/desktop-cli-launcher-name-import
-import { FORK_APP_NAME, FORK_MACHINE_NAME } from "@t3tools/shared/forkIdentity"; // fork-hook: distribution/desktop-cli-shim-identity-import
+import { forkCliIdentity } from "@t3tools/shared/cliLauncherName.fork"; // fork-hook: distribution/desktop-cli-launcher-name-import
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -12,7 +11,7 @@ import { makeComponentLogger } from "./DesktopObservability.ts";
 // AppImage mounts change each run; the launcher must mount the image itself.
 const { logInfo, logWarning } = makeComponentLogger("desktop-cli-shim");
 
-export const MARKER = `Written by ${FORK_APP_NAME}: runs the desktop app's bundled ${FORK_MACHINE_NAME} CLI.`; // fork-hook: distribution/desktop-cli-marker
+export const MARKER = "Written by T3 Code: runs the desktop app's bundled t3 CLI.";
 
 const SERVER_ENTRY = "apps/server/dist/bin.mjs";
 
@@ -21,7 +20,7 @@ const shellWord = (value: string) => `'${value.replaceAll("'", `'"'"'`)}'`;
 const cmdText = (value: string) => value.replaceAll("%", "%%");
 const cmdWord = (value: string) => `"${cmdText(value)}"`;
 
-const MOVED = `${FORK_APP_NAME} has moved or been removed. Open the app once to update this command.`; // fork-hook: distribution/desktop-cli-app-moved
+const MOVED = "T3 Code has moved or been removed. Open the app once to update this command.";
 
 export type CliShimTarget =
   | { readonly kind: "appimage"; readonly appImage: string; readonly executableName: string }
@@ -166,7 +165,9 @@ export const launcherPath = (environment: DesktopEnvironment.DesktopEnvironment[
   environment.path.join(
     environment.baseDir,
     "bin",
-    forkLauncherName(environment.platform === "win32"), // fork-hook: distribution/desktop-cli-shim
+    environment.platform === "win32" // fork-hook: distribution/cli-identity
+      ? "t3.cmd" // fork-hook: distribution/cli-identity
+      : forkCliIdentity(environment.appVersion, environment.platform).command, // fork-hook: distribution/desktop-cli-shim
   );
 
 export const install = Effect.gen(function* () {

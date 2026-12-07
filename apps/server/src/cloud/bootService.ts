@@ -1,4 +1,4 @@
-import { FORK_APP_ID, FORK_APP_NAME, FORK_MACHINE_NAME } from "@t3tools/shared/forkIdentity"; // fork-hook: distribution/boot-service-identity-import
+import { serverCliIdentity } from "../cliIdentity.fork.ts"; // fork-hook: distribution/boot-service-identity-import
 import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Config from "effect/Config";
@@ -59,17 +59,17 @@ export {
   serviceUnitProgramOf as bootServiceProgramOf,
 } from "./serviceProtocol.ts";
 
-const BOOT_SERVICE_NAME = FORK_MACHINE_NAME; // fork-hook: distribution/boot-service-name
+const BOOT_SERVICE_NAME = serverCliIdentity.serviceName; // fork-hook: distribution/boot-service-name
 export const BOOT_SERVICE_UNIT_FILE = `${BOOT_SERVICE_NAME}.service`;
 // `.service` suffix keeps the label distinct from the desktop app's bundle id
 // (com.t3tools.t3code), so launchd and TCC records never collide.
-export const BOOT_SERVICE_LAUNCHD_LABEL = `${FORK_APP_ID}.service`; // fork-hook: distribution/boot-service-launchd
+export const BOOT_SERVICE_LAUNCHD_LABEL = "com.t3tools.t3code.service";
 export const BOOT_SERVICE_PLIST_FILE = `${BOOT_SERVICE_LAUNCHD_LABEL}.plist`;
 export const BOOT_SERVICE_LOG_FILE = "boot-service.log";
 /** `schtasks /Query /HRESULT` exits with this when the task is not registered. */
 const WINDOWS_TASK_NOT_FOUND = 0x80070002;
 /** Task Scheduler keeps its own copy; this one lets status and repair read the task back. */
-const BOOT_SERVICE_TASK_FILE = `${BOOT_SERVICE_NAME}-task.xml`;
+const BOOT_SERVICE_TASK_FILE = "t3code-task.xml"; // fork-hook: distribution/stock-task-file
 
 /** systemd expands `%` specifiers, including in unquoted append-log paths. */
 function escapeSystemdSpecifiers(value: string): string {
@@ -109,7 +109,7 @@ export function renderBootServiceUnit(plan: BootServicePlan): string {
   // The user manager has no reliable network-online target; server networking retries itself.
   return [
     "[Unit]",
-    `Description=${FORK_APP_NAME} server`, // fork-hook: distribution/boot-service-systemd-description
+    `Description=${serverCliIdentity.appName} server`, // fork-hook: distribution/boot-service-systemd-description
     "StartLimitIntervalSec=300",
     "StartLimitBurst=5",
     "",
@@ -233,7 +233,7 @@ export function renderBootServiceTask(
   return [
     `<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">`,
     `  <RegistrationInfo>`,
-    `    <Description>${FORK_APP_NAME} server</Description>`, // fork-hook: distribution/boot-service-task-description
+    `    <Description>T3 Code server</Description>`,
     `  </RegistrationInfo>`,
     `  <Triggers>`,
     `    <LogonTrigger>`,
@@ -312,7 +312,7 @@ const defaultSystemdUnitDir = (path: Path.Path, homeDir: string, xdgConfigHome: 
   );
 
 const scheduledTaskPath = (path: Path.Path, localAppData: string) =>
-  path.join(localAppData, BOOT_SERVICE_NAME, BOOT_SERVICE_TASK_FILE); // fork-hook: distribution/boot-service-task-dir
+  path.join(localAppData, "t3code", BOOT_SERVICE_TASK_FILE);
 
 const launchdPlistPath = (path: Path.Path, homeDir: string) =>
   path.join(homeDir, "Library", "LaunchAgents", BOOT_SERVICE_PLIST_FILE);
@@ -673,8 +673,8 @@ type BootServiceProblem = typeof BootServiceProblem.Type;
 export function formatBootServiceProblem(
   problem: BootServiceProblem,
   commands: { readonly install: string; readonly restart: string } = {
-    install: "t3 service install",
-    restart: "t3 service restart",
+    install: `${serverCliIdentity.command} service install`, // fork-hook: distribution/service-install-hint
+    restart: `${serverCliIdentity.command} service restart`, // fork-hook: distribution/service-restart-hint
   },
 ): string {
   switch (problem) {

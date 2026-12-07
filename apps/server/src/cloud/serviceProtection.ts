@@ -1,4 +1,4 @@
-import { FORK_MACHINE_NAME } from "@t3tools/shared/forkIdentity"; // fork-hook: distribution/boot-service-protection-identity-import
+import { serverCliIdentity } from "../cliIdentity.fork.ts"; // fork-hook: distribution/boot-service-protection-identity-import
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -11,7 +11,7 @@ import * as ProcessRunner from "../processRunner.ts";
 import { BOOT_SERVICE_UNIT_FILE } from "./bootService.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
 
-const PROTECT_DROP_IN = `90-${FORK_MACHINE_NAME}-protect.conf`; // fork-hook: distribution/boot-service-protection-dropin
+const PROTECT_DROP_IN = `90-${serverCliIdentity.serviceName}-protect.conf`; // fork-hook: distribution/boot-service-protection-dropin
 const SYSTEM_UNIT_DIR = "/etc/systemd/system";
 export const REMOTE_ACCESS_UNITS = ["tailscaled.service", "ssh.service", "sshd.service"];
 

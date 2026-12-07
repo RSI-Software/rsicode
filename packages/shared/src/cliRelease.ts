@@ -42,9 +42,7 @@ export function cliArchiveTarCommand(
 
 export function cliArchiveFileName(version: string, platformKey: CliArchivePlatformKey): string {
   const forkFileName = forkCliArchiveFileName(version, platformKey); // fork-hook: distribution/cli-archive-name
-  if (forkFileName !== undefined) {
-    return forkFileName;
-  } // fork-hook: distribution/cli-archive-return
+  if (forkFileName !== undefined) return forkFileName; // fork-hook: distribution/cli-archive-return
   return `t3-${version}-${platformKey}.${platformKey.startsWith("win32") ? "zip" : "tar.gz"}`;
 }
 

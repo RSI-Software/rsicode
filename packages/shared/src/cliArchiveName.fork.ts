@@ -1,17 +1,9 @@
-import { FORK_MACHINE_NAME } from "./forkIdentity.ts";
-import { isForkServiceVersion } from "./forkVersion.ts";
-
-function forkCliArchiveStem(version: string, platformKey: string): string | undefined {
-  return isForkServiceVersion(version)
-    ? `${FORK_MACHINE_NAME}-${version}-${platformKey}`
-    : undefined;
-}
+import { FORK_MACHINE_NAME, forkIdentityApplies } from "./forkIdentity.ts";
 
 export function forkCliArchiveFileName(version: string, platformKey: string): string | undefined {
-  const stem = forkCliArchiveStem(version, platformKey);
-  return stem === undefined
-    ? undefined
-    : `${stem}.${platformKey.startsWith("win32") ? "zip" : "tar.gz"}`;
+  return platformKey.startsWith("linux-") && forkIdentityApplies(version)
+    ? `${FORK_MACHINE_NAME}-${version}-${platformKey}.tar.gz`
+    : undefined;
 }
 
 export function findLegacyCliArchive(checksums: ReadonlyMap<string, string>, fileName: string) {

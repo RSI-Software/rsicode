@@ -25,7 +25,7 @@ import {
   parseChecksums,
 } from "@t3tools/shared/cliRelease";
 
-import { prependForkPosixLaunchers } from "./pinnedRuntimeLauncher.fork.ts"; // fork-hook: distribution/find-rsicode-launcher-import
+import { cliName } from "../cliIdentity.fork.ts"; // fork-hook: distribution/find-rsicode-launcher-import
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as HttpObservability from "@t3tools/shared/httpObservability";
 
@@ -495,9 +495,7 @@ const publishedArchive = Effect.fn("cloud.pinned_runtime.published_archive")(fun
         );
   const checksums = parseChecksums(new TextDecoder().decode(checksumsBytes));
   const forkLegacy = findLegacyCliArchive(checksums, fileName); // fork-hook: distribution/legacy-cli-archive
-  if (forkLegacy !== undefined) {
-    return { ...forkLegacy, releaseAssets };
-  } // fork-hook: distribution/legacy-cli-archive-return
+  if (forkLegacy !== undefined) return { ...forkLegacy, releaseAssets }; // fork-hook: distribution/legacy-cli-archive-return
   const expected = checksums.get(fileName);
   if (expected === undefined) {
     return yield* new PinnedRuntimeInstallError({
@@ -784,9 +782,9 @@ export const findPosixLauncher = Effect.fn("cloud.pinned_runtime.find_posix_laun
     }
     const realPath = (file: string) =>
       fs.realPath(file).pipe(Effect.orElseSucceed(() => undefined));
-    const forkLauncherTarget = yield* readPosixLauncherTarget(input.launchedAs); // fork-hook: distribution/explicit-posix-launcher-target
-    if (forkLauncherTarget && isVersionExecutable(path, input.versionsDir, forkLauncherTarget)) {
-      return input.launchedAs;
+    if (cliName !== "t3") /* fork-hook: distribution/cli-identity */ {
+      const target = yield* readPosixLauncherTarget(input.launchedAs); // fork-hook: distribution/explicit-posix-launcher-target
+      if (target && isVersionExecutable(path, input.versionsDir, target)) return input.launchedAs; // fork-hook: distribution/explicit-posix-launcher-return
     } // fork-hook: distribution/explicit-posix-launcher-return
     const executable = yield* realPath(input.launchedAs);
     const realVersionsDir = yield* realPath(input.versionsDir);
@@ -806,16 +804,15 @@ export const findPosixLauncher = Effect.fn("cloud.pinned_runtime.find_posix_laun
       // PATH first, resolved like the shell does: it decides which t3 the user runs. An empty
       // entry of a nonempty PATH is the working directory; an empty PATH searches nothing.
       ...(searchPath.length === 0 ? [] : searchPath.split(":")).map((directory) =>
-        path.resolve(cwd, directory || ".", "t3"),
+        path.resolve(cwd, directory || ".", cliName /* fork-hook: distribution/cli-path */),
       ),
       path.join(
         environment["T3CODE_INSTALL_BIN_DIR"] ||
           path.join(yield* HostProcess.HomeDirectory, ".local", "bin"),
-        "t3",
+        cliName, // fork-hook: distribution/find-rsicode-launcher
       ),
       ...recorded.split(/\r?\n/),
     ].filter((candidate) => path.isAbsolute(candidate));
-    prependForkPosixLaunchers(path, candidates); // fork-hook: distribution/find-rsicode-launcher
     for (const candidate of candidates) {
       // The script itself, so an alias that links to it keeps working.
       const script = yield* realPath(candidate);
