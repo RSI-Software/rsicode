@@ -66,6 +66,27 @@ it.layer(NodeServices.layer)((it) => {
     }),
   );
 
+  it.effect("packages Windows releases under the RSI Code names without Linux packaging", () =>
+    Effect.gen(function* () {
+      const config = yield* createBuildConfig(
+        "win",
+        "nsis",
+        "0.1.15-rsi-nightly.20261208.1",
+        false,
+        false,
+        undefined,
+        undefined,
+      );
+      assert.include(config, {
+        appId: "nz.rsi.rsicode",
+        productName: "RSI Code Nightly",
+        artifactName: "rsicode-${version}-${arch}.${ext}",
+      });
+      assert.notInclude(String(config.afterPack), "linux-after-pack");
+      assert.notProperty(config, "linux");
+    }),
+  );
+
   // Agent sandboxes set TMPDIR=~/.cache/tmp; asar's unpack match skips dot folders.
   it.effect("unpacks Windows natives from a stage under a dot folder", () =>
     Effect.scoped(

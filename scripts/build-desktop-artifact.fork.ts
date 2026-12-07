@@ -25,19 +25,21 @@ export function applyForkDesktopIdentity(
 
   const nightly = updateChannel === "nightly";
   const productName = nightly ? `${FORK_APP_NAME} Nightly` : FORK_APP_NAME;
-  const linux = config.linux as { desktop: { entry: Record<string, string> } };
 
   config.appId = FORK_APP_ID;
   config.productName = productName;
   config.artifactName = FORK_MACHINE_NAME + "-${version}-${arch}.${ext}";
   // `name` stays upstream's `t3code`: the Linux keyring entry is named after it, so copied
   // saved-environment secrets stay readable.
-  config.afterPack = `${import.meta.dirname}/linux-after-pack.fork.ts`;
   config.extraMetadata = {
     description: `Desktop GUI for coding agents. ${FORK_ATTRIBUTION}.`,
     homepage: FORK_HOMEPAGE,
     author: FORK_PUBLISHER,
   };
+  // Windows takes only the names above; everything below is Linux packaging.
+  const linux = config.linux as { desktop: { entry: Record<string, string> } } | undefined;
+  if (linux === undefined) return;
+  config.afterPack = `${import.meta.dirname}/linux-after-pack.fork.ts`;
   config.linux = {
     ...linux,
     // Fork releases attach only AppImages. Keep unattached packages out of the update feed.

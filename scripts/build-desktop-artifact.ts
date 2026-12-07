@@ -3056,6 +3056,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       };
     }
     buildConfig.win = winConfig;
+    applyForkDesktopIdentity(buildConfig, { target, version, updateChannel }); // fork-hook: distribution/desktop-identity-win
   }
 
   return buildConfig;
@@ -4301,7 +4302,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   if (options.platform === "win") {
     yield* validateWindowsPackagedPayload({
       stageDistDir,
-      appExecutableName: `${resolveDesktopProductName(appVersion)}.exe`,
+      appExecutableName: `${String(stagePackageJson.build.productName)}.exe`, // fork-hook: distribution/desktop-identity-win-exe
       targetArch: options.arch,
       appVersion,
       expectWslRuntime: bundlesWslRuntime({
