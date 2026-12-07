@@ -224,7 +224,7 @@ export function buildSidebarProjectSnapshots(
     resolveEnvironmentLabel: (environmentId: EnvironmentId) => string | null;
     isDesktopLocalEnvironment?: (environmentId: EnvironmentId) => boolean;
     isWslEnvironment?: (environmentId: EnvironmentId) => boolean;
-    colleagueEnvironmentIdsFork?: ReadonlySet<EnvironmentId>; // fork-hook: colleague-collab/own-checkouts
+    colleagueEnvironmentIdsFork?: Pick<ReadonlySet<EnvironmentId>, "has">; // fork-hook: colleague-collab/own-checkouts
   },
   resolve: MessageResolver = mSource,
 ): SidebarProjectSnapshot[] {
