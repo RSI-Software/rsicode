@@ -70,6 +70,10 @@ vi.mock("../../lib/worktrunkConfig.fork", () => ({
   readWorktrunkConfig: async () => false,
   peekWorktrunkConfig: () => false,
 })); // fork-hook: worktrunk-hooks/wt-toml-default
+vi.mock(import("../../state/colleagues.fork"), async (original) => ({
+  ...(await original()),
+  useOwnCandidatesFork: () => {},
+})); // fork-hook: colleague-collab/own-machines
 
 vi.mock(import("../../state/vcs"), async (original) => {
   const { vcsEnvironment } = await original();

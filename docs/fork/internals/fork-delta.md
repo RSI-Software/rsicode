@@ -758,6 +758,8 @@ The server **validates each mentioned person** against the thread's shares befor
 The hook in `packages/shared/src/composerContextReferences.ts` **keeps the record out of provider text**; the agent reads the name.
 A **stock client** shows the record as an **unknown chip**.
 The Load balancing and Pull request sharing lists, the composer's machine picker and Add to machine targets, and automatic draft routing **skip colleague machines** (`useOwnEnvironmentFork`), even ones I also hold a regular pairing to. The composer keeps the thread's current machine, so a draft on a colleague's can move off it.
+Automatic routing also **waits for my colleague lists** (`useOwnCandidatesFork`): until each machine of mine answers, with a list or an error, a colleague machine is unknown, never own.
+It **skips the wait** for a machine of mine that fails its first connect; colleagues this device stored last session stay out until the machine listing them answers.
 
 ### Retirement condition
 
