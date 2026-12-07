@@ -85,7 +85,7 @@ it("points a fork version's launcher recovery at the fork installer", () => {
   });
   const reason = result.status === "blocked" ? result.reason : "";
   expect(reason).toContain(
-    `curl -fsSL https://raw.githubusercontent.com/RSI-Software/t3code-rsi/rsi/scripts/install.sh | T3CODE_VERSION=${version} sh`,
+    `curl -fsSL https://raw.githubusercontent.com/RSI-Software/rsicode/rsi/scripts/install.sh | T3CODE_VERSION=${version} sh`,
   );
   expect(reason).toContain("~/.local/bin/rsicode service install");
   expect(reason).toContain("rsicode --version");

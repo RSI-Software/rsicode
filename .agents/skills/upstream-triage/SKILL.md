@@ -1,6 +1,6 @@
 ---
 name: upstream-triage
-description: Read upstream pingdotgg/t3code from the t3code-rsi fork without posting to it, in two modes. Triage one symptom felt in the fork build into one upstream citation, one classification of merged, merged but untagged, pending pull request, draft, issue only, or unknown, and one fork action, handing every upstream-facing sentence to the human as a saved suggestion. Or survey one fork domain into a dated report that sorts every upstream item into one state and one kind and maps it to one fork follow-up, writing nothing to GitHub. Use when a fork build misbehaves, before filing a fork bug issue, when choosing between a fork fix and a rebase, when re-checking an upstream-watch issue, when asking what upstream is doing in a fork domain, or when an agent is about to write anything aimed at upstream.
+description: Read upstream pingdotgg/t3code from the rsicode fork without posting to it, in two modes. Triage one symptom felt in the fork build into one upstream citation, one classification of merged, merged but untagged, pending pull request, draft, issue only, or unknown, and one fork action, handing every upstream-facing sentence to the human as a saved suggestion. Or survey one fork domain into a dated report that sorts every upstream item into one state and one kind and maps it to one fork follow-up, writing nothing to GitHub. Use when a fork build misbehaves, before filing a fork bug issue, when choosing between a fork fix and a rebase, when re-checking an upstream-watch issue, when asking what upstream is doing in a fork domain, or when an agent is about to write anything aimed at upstream.
 ---
 
 # Upstream triage
@@ -141,7 +141,7 @@ File through the **`linear` skill**, as the user, in team `RSI`:
 2. Match: **update its body**; never file a replacement
 3. No match: **`save_issue`**, state **Triage**
 
-Labels per the `linear` skill: Type **`Bug`**, repo **`RSI-Software/t3code-rsi`**.
+Labels per the `linear` skill: Type **`Bug`**, repo **`RSI-Software/rsicode`**.
 Priority **High only when it blocks work**.
 
 An `upstream-watch` issue is one whose body says **`Fork action: watch`**; Linear has no such label.

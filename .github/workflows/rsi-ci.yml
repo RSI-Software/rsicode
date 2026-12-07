@@ -1,6 +1,6 @@
 name: rsi CI
 
-# Fork-only CI for RSI-Software/t3code-rsi. Upstream's ci.yml targets
+# Fork-only CI for RSI-Software/rsicode. Upstream's ci.yml targets
 # Blacksmith runners the fork does not have, so it stays disabled on the fork
 # (docs/fork/operations/fork-sync.md). Jobs run on GitHub-hosted runners, which are
 # free for a public repository. The pin names the upstream ci.yml commit these steps
