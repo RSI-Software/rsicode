@@ -30,8 +30,9 @@ import {
 } from "@t3tools/client-runtime/chatgpt-accounts";
 import { isProviderSignInActive, providerNames } from "@t3tools/client-runtime/provider-sign-in";
 import { providerVersionState } from "@t3tools/client-runtime/provider-update";
-import { codexAuthHandoffUrl } from "@t3tools/shared/codexAuthHandoff";
+import { forkCodexAuthHandoffUrl as codexAuthHandoffUrl } from "./CodexSetupLinks.fork"; // fork-hook: distribution/rsicode-codex-handoff-import
 import { providerAuthReturnUrl } from "@t3tools/shared/providerAuthReturnUrl";
+import { retargetForkAppLink } from "@t3tools/shared/forkAppLinks.fork"; // fork-hook: distribution/rsicode-links-import
 import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { T, useGT, useMessages } from "gt-react";
@@ -418,6 +419,7 @@ function ManagedCodexSetup({
     setTransferFailed(false);
     setRequestedMethodId(methodId);
     const returnUrl = new URL(window.location.href);
+    retargetForkAppLink(returnUrl, import.meta.env.DEV ? "" : import.meta.env.APP_VERSION); // fork-hook: distribution/rsicode-return-url-web
     if (returnUrl.pathname === "/welcome") returnUrl.hash = `agents:${environmentId}`;
     if (returnUrl.pathname === "/settings/providers")
       returnUrl.searchParams.set("instanceId", instanceId);

@@ -1,3 +1,4 @@
+import { forkCliIdentity } from "@t3tools/shared/cliLauncherName.fork"; // fork-hook: distribution/desktop-cli-launcher-name-import
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -164,7 +165,9 @@ export const launcherPath = (environment: DesktopEnvironment.DesktopEnvironment[
   environment.path.join(
     environment.baseDir,
     "bin",
-    environment.platform === "win32" ? "t3.cmd" : "t3",
+    environment.platform === "win32" // fork-hook: distribution/cli-identity
+      ? "t3.cmd" // fork-hook: distribution/cli-identity
+      : forkCliIdentity(environment.appVersion, environment.platform).command, // fork-hook: distribution/desktop-cli-shim
   );
 
 export const install = Effect.gen(function* () {
