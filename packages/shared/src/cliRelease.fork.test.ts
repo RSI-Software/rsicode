@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  cliArchiveFileName,
   cliReleaseChannelOf,
   cliReleaseDownloadBaseUrl,
   cliReleaseIndexPageUrl,
@@ -8,6 +9,15 @@ import {
 } from "./cliRelease.ts";
 
 describe("cliRelease (fork)", () => {
+  it("names fork release archives by platform and format", () => {
+    expect(cliArchiveFileName("0.1.14-rsi.2", "linux-x64")).toBe(
+      "rsicode-0.1.14-rsi.2-linux-x64.tar.gz",
+    );
+    expect(cliArchiveFileName("0.1.14-rsi.2", "win32-arm64")).toBe(
+      "t3-0.1.14-rsi.2-win32-arm64.zip",
+    );
+  });
+
   it("resolves download URLs under the fork's tagged release, honoring a mirror", () => {
     expect(cliReleaseDownloadBaseUrl("0.0.43-hyprws.3")).toBe(
       "https://github.com/RSI-Software/t3code-rsi/releases/download/v0.0.43-hyprws.3",
