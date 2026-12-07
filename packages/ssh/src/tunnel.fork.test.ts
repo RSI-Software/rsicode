@@ -8,7 +8,7 @@ import { assert, describe, it } from "@effect/vitest";
 
 import { buildRemoteLaunchScript, buildRemoteT3RunnerScript } from "./tunnel.ts";
 
-const ARCHIVE = { archiveVersion: "1.2.3-preview.20260911.4" } as const;
+const ARCHIVE = { archiveVersion: "1.2.3-rsi-nightly.20261208.1" } as const;
 const NODE_SCRIPT = {
   nodeScriptPath: "/Users/julius/Development/Work/codething-mvp/apps/server/dist/bin.mjs",
 } as const;
@@ -66,7 +66,7 @@ describe("ssh tunnel scripts (fork)", () => {
   it("installs and runs the fork release archive without Node, npm, or npx", () => {
     const script = buildRemoteT3RunnerScript(ARCHIVE);
 
-    assert.include(script, "T3_ARCHIVE_VERSION='1.2.3-preview.20260911.4'");
+    assert.include(script, "T3_ARCHIVE_VERSION='1.2.3-rsi-nightly.20261208.1'");
     assert.include(script, "T3_NODE_SCRIPT_PATH=''");
     assert.include(
       script,
@@ -74,6 +74,8 @@ describe("ssh tunnel scripts (fork)", () => {
     );
     assert.include(script, 'T3_RUNTIME_DIR="$HOME/.t3/runtime/versions/$T3_ARCHIVE_VERSION"');
     assert.include(script, 'T3_ARCHIVE="t3-$T3_ARCHIVE_VERSION-$T3_PLATFORM_KEY.tar.gz"');
+    assert.include(script, 'fork_archive="rsicode-$T3_ARCHIVE_VERSION-$T3_PLATFORM_KEY.tar.gz"');
+    assert.include(script, '"$T3_SYSTEM_COMMAND v$T3_ARCHIVE_VERSION"');
     assert.include(script, "SHA256SUMS");
     assert.include(script, 'exec "$T3_RUNTIME_DIR/t3" "$@"');
     assert.notInclude(script, "npx");
