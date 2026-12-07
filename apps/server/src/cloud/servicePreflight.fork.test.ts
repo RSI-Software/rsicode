@@ -87,5 +87,7 @@ it("points a fork version's launcher recovery at the fork installer", () => {
   expect(reason).toContain(
     `curl -fsSL https://raw.githubusercontent.com/RSI-Software/t3code-rsi/rsi/scripts/install.sh | T3CODE_VERSION=${version} sh`,
   );
+  expect(reason).toContain("~/.local/bin/rsicode service install");
+  expect(reason).toContain("rsicode --version");
   expect(reason).not.toContain("t3.codes");
 });

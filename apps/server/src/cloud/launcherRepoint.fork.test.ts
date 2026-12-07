@@ -30,7 +30,7 @@ const makeHome = Effect.fn("test.make_launcher_home")(function* () {
   yield* fs.makeDirectory(path.join(versionsDir, "1.0.0"), { recursive: true });
   yield* fs.makeDirectory(binDir, { recursive: true });
   yield* fs.writeFileString(path.join(versionsDir, "1.0.0", "t3"), "#!/bin/sh\n");
-  const launcher = path.join(binDir, "t3");
+  const launcher = path.join(binDir, "rsicode");
   const target = (version: string) => path.join(versionsDir, version, "t3");
   return { fs, path, root, baseDir, binDir, launcher, target };
 });
@@ -152,13 +152,19 @@ it.layer(Layer.mergeAll(NodeServices.layer, ManagedPolicy.layerTest()))(
         const home = yield* makeHome();
         const defaultBin = home.path.join(home.root, ".local", "bin");
         yield* home.fs.makeDirectory(defaultBin, { recursive: true });
-        yield* home.fs.symlink(home.target("1.0.0"), home.path.join(defaultBin, "t3"));
+        yield* home.fs.writeFileString(
+          home.path.join(defaultBin, "rsicode"),
+          posixLauncherScript(home.target("1.0.0")),
+        );
+        const stock = home.path.join(defaultBin, "t3");
+        yield* home.fs.symlink(home.target("1.0.0"), stock);
         expect(yield* repoint(home, { HOME: home.root, PATH: "/nonexistent" })).toEqual([
-          home.path.join(defaultBin, "t3"),
+          home.path.join(defaultBin, "rsicode"),
         ]);
-        expect(yield* home.fs.readFileString(home.path.join(defaultBin, "t3"))).toBe(
+        expect(yield* home.fs.readFileString(home.path.join(defaultBin, "rsicode"))).toBe(
           posixLauncherScript(home.target("1.1.0")),
         );
+        expect(yield* home.fs.readLink(stock)).toBe(home.target("1.0.0"));
       }),
     );
 
@@ -176,10 +182,12 @@ it.layer(Layer.mergeAll(NodeServices.layer, ManagedPolicy.layerTest()))(
         yield* home.fs.symlink(foreignTarget, home.launcher);
         const copyDir = home.path.join(home.root, "copy");
         yield* home.fs.makeDirectory(copyDir);
-        yield* home.fs.writeFileString(home.path.join(copyDir, "t3"), "#!/bin/sh\n");
+        yield* home.fs.writeFileString(home.path.join(copyDir, "rsicode"), "#!/bin/sh\n");
         expect(yield* repoint(home, { PATH: `${home.binDir}:${copyDir}` })).toEqual([]);
         expect(yield* home.fs.readLink(home.launcher)).toBe(foreignTarget);
-        expect(yield* home.fs.readFileString(home.path.join(copyDir, "t3"))).toBe("#!/bin/sh\n");
+        expect(yield* home.fs.readFileString(home.path.join(copyDir, "rsicode"))).toBe(
+          "#!/bin/sh\n",
+        );
       }),
     );
 

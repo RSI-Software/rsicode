@@ -1,3 +1,4 @@
+import { findLegacyCliArchive } from "@t3tools/shared/cliArchiveName.fork"; // fork-hook: distribution/legacy-cli-archive-import
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
@@ -24,6 +25,7 @@ import {
   parseChecksums,
 } from "@t3tools/shared/cliRelease";
 
+import { prependForkPosixLaunchers } from "./pinnedRuntimeLauncher.fork.ts"; // fork-hook: distribution/find-rsicode-launcher-import
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as HttpObservability from "@t3tools/shared/httpObservability";
 
@@ -492,6 +494,10 @@ const publishedArchive = Effect.fn("cloud.pinned_runtime.published_archive")(fun
           ),
         );
   const checksums = parseChecksums(new TextDecoder().decode(checksumsBytes));
+  const forkLegacy = findLegacyCliArchive(checksums, fileName); // fork-hook: distribution/legacy-cli-archive
+  if (forkLegacy !== undefined) {
+    return { ...forkLegacy, releaseAssets };
+  } // fork-hook: distribution/legacy-cli-archive-return
   const expected = checksums.get(fileName);
   if (expected === undefined) {
     return yield* new PinnedRuntimeInstallError({
@@ -778,6 +784,10 @@ export const findPosixLauncher = Effect.fn("cloud.pinned_runtime.find_posix_laun
     }
     const realPath = (file: string) =>
       fs.realPath(file).pipe(Effect.orElseSucceed(() => undefined));
+    const forkLauncherTarget = yield* readPosixLauncherTarget(input.launchedAs); // fork-hook: distribution/explicit-posix-launcher-target
+    if (forkLauncherTarget && isVersionExecutable(path, input.versionsDir, forkLauncherTarget)) {
+      return input.launchedAs;
+    } // fork-hook: distribution/explicit-posix-launcher-return
     const executable = yield* realPath(input.launchedAs);
     const realVersionsDir = yield* realPath(input.versionsDir);
     if (
@@ -805,6 +815,7 @@ export const findPosixLauncher = Effect.fn("cloud.pinned_runtime.find_posix_laun
       ),
       ...recorded.split(/\r?\n/),
     ].filter((candidate) => path.isAbsolute(candidate));
+    prependForkPosixLaunchers(path, candidates); // fork-hook: distribution/find-rsicode-launcher
     for (const candidate of candidates) {
       // The script itself, so an alias that links to it keeps working.
       const script = yield* realPath(candidate);

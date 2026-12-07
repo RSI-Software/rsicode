@@ -1,3 +1,4 @@
+import { forkSshArchiveTemplate } from "./tunnelArchive.fork.ts"; // fork-hook: distribution/ssh-archive-name-import
 import {
   DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
   DESKTOP_UPDATE_IN_PROGRESS_TTL_MS,
@@ -273,6 +274,10 @@ function applyScriptPlaceholders(
     // A replacer function keeps `$$` and other `$` patterns in the value literal.
     result = result.replaceAll(`@@${token}@@`, () => value);
   }
+  const forkResult = forkSshArchiveTemplate(result); // fork-hook: distribution/ssh-archive-name
+  if (forkResult !== undefined) {
+    return forkResult;
+  } // fork-hook: distribution/ssh-archive-template
   return result;
 }
 

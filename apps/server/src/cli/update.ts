@@ -1,3 +1,5 @@
+import { appendRecordedForkWindowsShim, prependForkWindowsShims } from "./updateLauncher.fork.ts"; // fork-hook: distribution/update-launcher-import
+import { FORK_MACHINE_NAME } from "@t3tools/shared/forkIdentity"; // fork-hook: distribution/update-cli-identity-import
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   CLI_RELEASE_BASE_URL_ENV,
@@ -98,7 +100,7 @@ const buildAuthenticatedUpdateCommand = (input: {
   readonly allowDowngrade?: boolean;
   readonly assumeYes?: boolean;
 }): string => {
-  const parts = ["t3", "update"];
+  const parts = [FORK_MACHINE_NAME, "update"]; // fork-hook: distribution/update-retry-command
   if (input.requestedVersion !== undefined) {
     parts.push(input.requestedVersion);
   } else if (input.channel !== undefined) {
@@ -285,11 +287,13 @@ export const findWindowsShim = Effect.fn("cli.update.find_windows_shim")(functio
       shimPath: path.join(directory, "t3.cmd"),
       parseTarget: windowsShimTarget,
     }));
+  prependForkWindowsShims(path, candidates); // fork-hook: distribution/find-rsicode-windows-shim
   if (versionsDir !== undefined) {
     const recorded = yield* fs
       .readFileString(path.join(path.dirname(versionsDir), "launchers"))
       .pipe(Effect.orElseSucceed(() => ""));
     for (const shimPath of recorded.split(/\r?\n/)) {
+      appendRecordedForkWindowsShim(path, candidates, shimPath, generatedWindowsShimTarget); // fork-hook: distribution/find-recorded-rsicode-windows-shim
       if (path.isAbsolute(shimPath) && path.basename(shimPath).toLowerCase() === "t3.cmd") {
         candidates.push({ shimPath, parseTarget: generatedWindowsShimTarget });
       }
@@ -398,7 +402,10 @@ const belongsToBootService = Effect.fn("cli.update.belongs_to_boot_service")(fun
   const runner = yield* ProcessRunner.ProcessRunner;
   if (platform === "linux") {
     const cgroup = yield* fs.readFileString(`/proc/${pid}/cgroup`).pipe(Effect.option);
-    return Option.isSome(cgroup) && cgroup.value.includes("/t3code.service");
+    return (
+      Option.isSome(cgroup) &&
+      cgroup.value.split("/").some((part) => part.trimEnd() === BootService.BOOT_SERVICE_UNIT_FILE)
+    ); // fork-hook: distribution/update-check-service-cgroup
   }
   if (platform === "darwin") {
     const parent = yield* runner
@@ -711,7 +718,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
 
   progress.success(`Installed T3 Code ${targetVersion}`);
   if (Option.isSome(repointed)) {
-    yield* Console.log("  Run t3 to get started.\n");
+    yield* Console.log(`  Run ${FORK_MACHINE_NAME} to get started.\n`); // fork-hook: distribution/update-get-started
   } else {
     // Command Prompt and PowerShell share no quoted form, so Windows keeps the bare path.
     const entry =

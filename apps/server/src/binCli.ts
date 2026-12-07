@@ -1,3 +1,4 @@
+import { FORK_APP_NAME, FORK_MACHINE_NAME as CLI } from "@t3tools/shared/forkIdentity"; // fork-hook: distribution/root-cli-identity-import
 import { doctorCommand } from "./cli/doctor.ts";
 import { policyCommand } from "./cli/policy.ts";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
@@ -63,7 +64,7 @@ const connectUnavailableCommand = Command.make("connect", {
   Command.withHandler(() =>
     Effect.fail(
       new CliError.ShowHelp({
-        commandPath: ["t3", "connect"],
+        commandPath: [CLI, "connect"], // fork-hook: distribution/root-cli-help-1
         errors: [new ConnectPublicConfigMissingError({ cause: connectPublicConfigMissingMessage })],
       }),
     ),
@@ -71,16 +72,16 @@ const connectUnavailableCommand = Command.make("connect", {
 );
 
 export const makeCli = ({ cloudEnabled = hasCloudPublicConfig } = {}) =>
-  Command.make("t3", { ...sharedServerCommandFlags }).pipe(
+  Command.make(CLI /* fork-hook: distribution/root-cli */, { ...sharedServerCommandFlags }).pipe(
     Command.withDescription(
-      "Run T3 Code in this terminal and open it in your browser. To use it from your other devices, run `t3 up`.",
+      `Run ${FORK_APP_NAME} in this terminal and open it in your browser. To use it from your other devices, run \`${CLI} up\`.`, // fork-hook: distribution/root-cli-description
     ),
     Command.withHandler(runDefaultServerCommand),
     Command.withSubcommands([
       Command.make("help").pipe(
         Command.withDescription("Show command help."),
-        Command.withHandler(() =>
-          Effect.fail(new CliError.ShowHelp({ commandPath: ["t3"], errors: [] })),
+        Command.withHandler(
+          () => Effect.fail(new CliError.ShowHelp({ commandPath: [CLI], errors: [] })), // fork-hook: distribution/root-cli-help-2
         ),
       ),
       acpMcpBridgeCommand,

@@ -1,3 +1,4 @@
+import { FORK_MACHINE_NAME } from "@t3tools/shared/forkIdentity"; // fork-hook: distribution/feedback-cli-identity-import
 import { AgentFeedbackKind, AgentFeedbackTrace } from "@t3tools/contracts";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import * as Effect from "effect/Effect";
@@ -240,6 +241,6 @@ export const resolveT3ToolName = (name: string, toolNames: ReadonlyArray<string>
  */
 export const resolveFeedbackSubject = (value: string, toolNames: ReadonlyArray<string>) => {
   const subject = value.trim();
-  if (T3_CLI_COMMANDS.includes(subject)) return subject;
+  if (T3_CLI_COMMANDS.includes(subject.replace(FORK_MACHINE_NAME, "t3"))) return subject; // fork-hook: distribution/feedback-cli-subject
   return resolveT3ToolName(subject, toolNames) ?? "general";
 };
