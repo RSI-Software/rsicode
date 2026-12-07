@@ -37,7 +37,7 @@ the change. Upload evidence to GitHub and embed or link it here. Never commit PR
 
 ## Fork trailers
 
-<!-- RSI-Software/t3code-rsi only. Delete this section on an upstream PR.
+<!-- RSI-Software/rsicode only. Delete this section on an upstream PR.
 
      This body becomes the squash commit's message, so it must END with the
      trailer block; git only reads trailers from the final paragraph. The
@@ -51,7 +51,7 @@ the change. Upload evidence to GitHub and embed or link it here. Never commit PR
      Valid Fork-Tier values: core, qol, bugfix.
      Fork-Upstreamable values: yes, no. Required when Fork-Tier is bugfix.
 
-     Write a fork issue in full: `Closes RSI-Software/t3code-rsi#N`.
+     Write a fork issue in full: `Closes RSI-Software/rsicode#N`.
      A bare `#N` counts as a live upstream reference and fails rsi Body;
      `vp run fork:upstream-refs <file>` runs the same check on a draft body.
 
