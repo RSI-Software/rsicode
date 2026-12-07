@@ -6,13 +6,15 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-// Newest first, as the releases API lists them; a nightly outranks every stable here.
-const RELEASES = `[
-  { "tag_name": "v0.1.14-hyprws-nightly.20261205.1600" },
-  { "tag_name": "v0.1.14-rsi.1" },
-  { "tag_name": "v0.1.13-hyprws.1" }
-]
-`;
+// The releases API does not list by version: .7 comes before .11, as it did live.
+const RELEASES = JSON.stringify([
+  { tag_name: "v0.1.15-rsi-nightly.20261207.7" },
+  { tag_name: "v0.1.15-rsi-nightly.20261207.11" },
+  { tag_name: "v0.1.15-rsi-nightly.20261207.8" },
+  { tag_name: "v0.1.14-hyprws-nightly.20261205.1600" },
+  { tag_name: "v0.1.14-rsi.1" },
+  { tag_name: "v0.1.13-hyprws.1" },
+]);
 
 // Serves the fixtures for the latest-release page and the releases API and 404s everything
 // else, so the installer stops right after announcing the version it resolved.
@@ -85,7 +87,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("fork installer
       uname: "Linux x86_64",
       env: { T3CODE_CHANNEL: "nightly" },
     });
-    expect(stderr).toContain("Installing RSI Code 0.1.14-hyprws-nightly.20261205.1600\n");
+    expect(stderr).toContain("Installing RSI Code 0.1.15-rsi-nightly.20261207.11\n");
   });
 
   it.each(["Darwin arm64", "Linux aarch64"])("refuses %s in one line", async (uname) => {
