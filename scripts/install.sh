@@ -188,8 +188,8 @@ channel="${T3CODE_CHANNEL:-stable}"
 version="${T3CODE_VERSION:-}"
 if [ -z "$version" ]; then
   case "$channel" in
-    stable) tag_pattern='v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*-[a-z][a-z]*\.[0-9][0-9]*\)' ;;  # fork-hook: distribution/install-stable
-    nightly | preview) tag_pattern="v\([0-9][^\"]*-${channel}\.[0-9]*\.[0-9]*\)" ;;
+    stable) tag_pattern='v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*-rsi\.[0-9][0-9]*\)' ;;  # fork-hook: distribution/install-stable
+    nightly | preview) tag_pattern="v\([0-9][^\"]*-rsi-${channel}\.[0-9]*\.[0-9]*\)" ;;  # fork-hook: distribution/install-nightly
     *) fail "T3CODE_CHANNEL must be stable, nightly, or preview" ;;
   esac
   tmp_index="$(mktemp)"

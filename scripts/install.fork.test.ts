@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vite-plus/test";
 
 // Newest first, as the releases API lists them; a nightly outranks every stable here.
 const RELEASES = `[
+  { "tag_name": "v0.1.15-rsi-nightly.20261208.1" },
   { "tag_name": "v0.1.14-hyprws-nightly.20261205.1600" },
   { "tag_name": "v0.1.14-rsi.1" },
   { "tag_name": "v0.1.13-hyprws.1" }
@@ -85,7 +86,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("fork installer
       uname: "Linux x86_64",
       env: { T3CODE_CHANNEL: "nightly" },
     });
-    expect(stderr).toContain("Installing RSI Code 0.1.14-hyprws-nightly.20261205.1600\n");
+    expect(stderr).toContain("Installing RSI Code 0.1.15-rsi-nightly.20261208.1\n");
   });
 
   it.each(["Darwin arm64", "Linux aarch64"])("refuses %s in one line", async (uname) => {
