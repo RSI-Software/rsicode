@@ -335,9 +335,11 @@
     ["url"],
     "에 연결할 수 없습니다. 이 컴퓨터의 앱이나 Tailscale HTTPS 같은 https 경로를 사용하세요."
   ],
+  "1e7bdb17a4e705c5": "T3 Code 소스 코드를 기반으로 한 비공식 포크입니다.",
   "b46d5fcf3d7449af": "rsicode를 설치할 수 없습니다",
   "a87cc289ce0caee6": "rsicode를 제거할 수 없습니다",
   "a1cefd77f61ef0a3": "rsicode를 PATH에 추가할 수 없습니다",
+  "b77988583af713c0": "rsicode 명령",
   "66514d6aa1ac043f": [
     "새 터미널에서는 ",
     ["path"],

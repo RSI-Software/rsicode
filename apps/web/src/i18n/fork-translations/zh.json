@@ -326,9 +326,11 @@
     ["url"],
     "。请使用这台电脑上的应用，或 Tailscale HTTPS 等 https 路由。"
   ],
+  "1e7bdb17a4e705c5": "基于 T3 Code 源代码的非官方分支。",
   "b46d5fcf3d7449af": "无法安装 rsicode",
   "a87cc289ce0caee6": "无法移除 rsicode",
   "a1cefd77f61ef0a3": "无法将 rsicode 添加到 PATH",
+  "b77988583af713c0": "rsicode 命令",
   "66514d6aa1ac043f": [
     "在新终端中，位于 ",
     ["path"],

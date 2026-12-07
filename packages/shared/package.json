@@ -779,6 +779,10 @@
     "./forkIdentity": {
       "types": "./src/forkIdentity.ts",
       "import": "./src/forkIdentity.ts"
+    },
+    "./forkAppLinks.fork": {
+      "types": "./src/forkAppLinks.fork.ts",
+      "import": "./src/forkAppLinks.fork.ts"
     }
   },
   "scripts": {

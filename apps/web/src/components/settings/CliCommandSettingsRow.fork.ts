@@ -10,6 +10,9 @@ const FORK_FAILURE_TITLES = {
   addToPath: msg("Could not add rsicode to PATH"),
 } as const;
 
+export const FORK_CLI_COMMAND_TITLE =
+  APP_BASE_NAME === FORK_APP_NAME ? msg("rsicode command") : undefined;
+
 export const forkCliFailureTitle = (action: keyof typeof FORK_FAILURE_TITLES) =>
   APP_BASE_NAME === FORK_APP_NAME ? FORK_FAILURE_TITLES[action] : undefined;
 

@@ -2,6 +2,7 @@ import { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { oauthCallbackUrl } from "./oauthCallback.ts";
 import { providerAuthReturnUrl } from "./providerAuthReturnUrl.ts";
+import { toUpstreamAppLink } from "./forkAppLinks.fork.ts"; // fork-hook: distribution/rsicode-links-import
 
 export const CodexAuthHandoff = Schema.Struct({
   authorizationUrl: Schema.String.check(Schema.isMaxLength(16_384)),
@@ -72,7 +73,7 @@ export function codexAuthHandoffUrl(input: CodexAuthHandoff, development = false
 
 export function readCodexAuthHandoff(value: string, development: boolean) {
   try {
-    const url = new URL(value);
+    const url = new URL(toUpstreamAppLink(value)); // fork-hook: distribution/rsicode-link-read
     if (
       value.length > 32_768 ||
       url.protocol !== (development ? "t3code-dev:" : "t3code:") ||

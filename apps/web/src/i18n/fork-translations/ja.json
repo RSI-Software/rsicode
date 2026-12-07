@@ -341,9 +341,11 @@
     ["url"],
     " に接続できません。このコンピューター上のアプリか、Tailscale HTTPS などの https ルートを使ってください。"
   ],
+  "1e7bdb17a4e705c5": "T3 Code のソースコードをもとにした非公式フォークです。",
   "b46d5fcf3d7449af": "rsicode をインストールできませんでした",
   "a87cc289ce0caee6": "rsicode を削除できませんでした",
   "a1cefd77f61ef0a3": "rsicode を PATH に追加できませんでした",
+  "b77988583af713c0": "rsicode コマンド",
   "66514d6aa1ac043f": [
     "新しいターミナルでは ",
     ["path"],

@@ -344,9 +344,11 @@
     ["url"],
     ". Use an app on this computer, or an https route such as Tailscale HTTPS."
   ],
+  "1e7bdb17a4e705c5": "An unofficial fork based on the T3 Code source code.",
   "b46d5fcf3d7449af": "Could not install rsicode",
   "a87cc289ce0caee6": "Could not remove rsicode",
   "a1cefd77f61ef0a3": "Could not add rsicode to PATH",
+  "b77988583af713c0": "rsicode command",
   "66514d6aa1ac043f": [
     "Another rsicode at ",
     ["path"],
