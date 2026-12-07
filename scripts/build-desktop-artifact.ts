@@ -61,7 +61,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { forkDesktopEntryName, forkLinuxTargets } from "./build-desktop-artifact.fork.ts"; // fork-hook: distribution/desktop-entry-name-import
+import { applyForkDesktopIdentity, stageForkPixelIcons } from "./build-desktop-artifact.fork.ts"; // fork-hook: distribution/desktop-identity-import
 
 const LINUX_ICON_SIZES = [16, 22, 24, 32, 48, 64, 128, 256, 512] as const;
 const DESKTOP_APP_ID = "com.t3tools.t3code";
@@ -2634,6 +2634,7 @@ const stageLinuxIcons = Effect.fn("build-desktop-artifact.stageLinuxIcons")(func
       verbose,
     );
   }
+  yield* stageForkPixelIcons(sourcePng, iconsDir); // fork-hook: distribution/linux-pixel-icons
 });
 
 export function stageLinuxIconSize(
@@ -2997,7 +2998,6 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         entry: {
           // Match Electron's WM_CLASS from setDesktopName so docks use this launcher.
           StartupWMClass: "com.t3tools.T3Code",
-          Name: forkDesktopEntryName(resolveDesktopUpdateChannel(version)), // fork-hook: distribution/desktop-entry-name
         },
       },
     };
@@ -3008,7 +3008,6 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
           updateChannel === "nightly" ? "T3-Code-Nightly-${arch}.${ext}" : "T3-Code-${arch}.${ext}",
       };
     }
-    (buildConfig.linux as { target: string[] }).target = forkLinuxTargets(target, version); // fork-hook: distribution/linux-targets
     buildConfig.deb = {
       // FPM runs outside the staged app directory, so source paths must be absolute.
       fpm: [
@@ -3030,6 +3029,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         "xdg-utils",
       ],
     };
+    applyForkDesktopIdentity(buildConfig, { target, version, updateChannel }); // fork-hook: distribution/desktop-identity
   }
 
   if (platform === "win") {

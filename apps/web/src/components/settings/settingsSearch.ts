@@ -1,6 +1,7 @@
 import { HOSTED_APP_CHANNEL } from "~/branding";
 import { isElectron } from "~/env";
 import { colleaguesSearchItemsFork } from "./settingsSearch.fork"; // fork-hook: colleague-collab/settings-search-import
+import { FORK_CLI_COMMAND_TITLE } from "./CliCommandSettingsRow.fork"; // fork-hook: distribution/cli-command-title
 import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/utils";
 import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@t3tools/contracts";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -1063,7 +1064,7 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "cli-command",
-    title: msg("t3 command"),
+    title: FORK_CLI_COMMAND_TITLE ?? msg("t3 command"), // fork-hook: distribution/cli-command-title
     to: "/settings/about",
     searchTerms: [msg("cli terminal shell path install command line")],
     desktopOnly: true,
