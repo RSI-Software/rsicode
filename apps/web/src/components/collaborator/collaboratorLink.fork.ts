@@ -26,6 +26,7 @@ import { requestConfirmDialog } from "../../confirmDialog";
 import { connectPairing } from "../../connection/onboarding";
 import { resolvePrimaryEnvironmentHttpUrl } from "../../environments/primary";
 import * as PrimaryEnvironmentHttpLayer from "../../environments/primary/httpLayer";
+import { setColleagueEnvironmentsFork } from "../../state/colleagues.fork";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -106,6 +107,10 @@ export function useCollaboratorLinkPairingFork() {
       return true;
     }
     paired.add(pairingUrl);
+    setColleagueEnvironmentsFork((current) => ({
+      ...current,
+      [result.value]: current[result.value] ?? null,
+    }));
     if (invite && sharerName) void saveColleague(result.value, invite, sharerName);
     if (!threadId) return true;
     toastManager.add({
@@ -121,14 +126,29 @@ export function useCollaboratorLinkPairingFork() {
   };
 }
 
-/** Takes a collaborator link typed or pasted where a backend address goes; false for anything else. */
+// Links mid-pairing: pressing Add on the pasted link must not spend its one-time code again.
+const pastedLinksPairing = new Set<string>();
+
+/**
+ * Takes a collaborator link typed or pasted where a backend address goes; false for anything else,
+ * which the upstream pairing takes. `submit` takes only a whole link, so a partial one still gets
+ * upstream's validation error.
+ */
 export function usePastedCollaboratorLinkFork() {
   const pair = useCollaboratorLinkPairingFork();
-  return (value: string, setValue: (value: string) => void, onDone: () => void) => {
+  const take = (value: string, setValue: (value: string) => void, onDone: () => void) => {
     const input = collaboratorLinkInputFork(value);
     if (input.kind === "other") return false;
     setValue(value);
-    if (input.kind === "whole") void pair(input.link).then(onDone);
+    if (input.kind === "whole" && !pastedLinksPairing.has(input.link)) {
+      pastedLinksPairing.add(input.link);
+      void pair(input.link)
+        .finally(() => pastedLinksPairing.delete(input.link))
+        .then(onDone);
+    }
     return true;
   };
+  const submit = (value: string, onDone: () => void) =>
+    collaboratorLinkInputFork(value).kind === "whole" && take(value, () => {}, onDone);
+  return Object.assign(take, { submit });
 }
