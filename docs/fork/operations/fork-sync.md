@@ -1,6 +1,6 @@
 # Fork sync
 
-> Runbook for `RSI-Software/t3code-rsi`. Using T3 Code? See [docs/user](../user/).
+> Runbook for `RSI-Software/rsicode`. Using T3 Code? See [docs/user](../user/).
 
 The `rsi upstream sync` workflow is the **normal operator**; a maintainer steps in only to **unblock a run** or **cut a release**.
 This runbook owns the **driver, its report, and the land run**.
@@ -290,8 +290,8 @@ On a branch that changes a package manifest, **regenerate the lockfile before pu
 ## Reading a bot run
 
 ```bash
-gh run list --workflow rsi-upstream-sync.yml --limit 1 -R RSI-Software/t3code-rsi
-gh run view <run-id> [--log-failed] -R RSI-Software/t3code-rsi
+gh run list --workflow rsi-upstream-sync.yml --limit 1 -R RSI-Software/rsicode
+gh run view <run-id> [--log-failed] -R RSI-Software/rsicode
 ```
 
 The **Sync job summary** carries the rendered report; **conflict tables** live in the attention issue.
@@ -321,10 +321,10 @@ The one exception, `upstream-ci-hosted.yml`, lives only on `contrib/ci-base`: it
 A sync can add an upstream workflow, which **arrives enabled**: disable it, or adapt it as an `rsi-*.yml` copy.
 
 ```bash
-gh repo edit RSI-Software/t3code-rsi \
+gh repo edit RSI-Software/rsicode \
   --enable-squash-merge --enable-rebase-merge=false --enable-merge-commit=false \
   --delete-branch-on-merge
-gh api -X PATCH repos/RSI-Software/t3code-rsi \
+gh api -X PATCH repos/RSI-Software/rsicode \
   -f squash_merge_commit_title=COMMIT_OR_PR_TITLE \
   -f squash_merge_commit_message=COMMIT_MESSAGES
 ```
