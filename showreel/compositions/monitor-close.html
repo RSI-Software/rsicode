@@ -1,0 +1,90 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #000;
+      overflow: hidden;
+    }
+    #mc-gl,
+    #mc-flat,
+    #mc-image,
+    #mc-video {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1920px;
+      height: 1080px;
+    }
+    #mc-image,
+    #mc-video {
+      object-fit: var(--fit, cover);
+      background: #000;
+    }
+  </style>
+  <div
+    id="root"
+    data-composition-id="monitor-close"
+    data-width="1920"
+    data-height="1080"
+    data-duration="3.6"
+    data-composition-variables='[
+      {"id":"picture","type":"string","label":"Picture (PNG/JPG)","default":"assets/pictures/close.png"},
+      {"id":"pictureVideo","type":"string","label":"Picture video (MP4; overrides Picture)","default":""},
+      {"id":"fit","type":"enum","label":"Fit to 16:9","default":"cover","options":[{"value":"cover","label":"Crop"},{"value":"contain","label":"Letterbox"}]}
+    ]'
+  >
+    <canvas id="mc-gl" width="3840" height="2160"></canvas>
+    <!-- The flat frame the scene starts on, and the tube's picture: the same element. -->
+    <div id="mc-flat">
+      <img id="mc-image" class="clip" data-start="0" data-duration="3.6" data-var-src="picture" src="assets/pictures/close.png" alt="" />
+      <video id="mc-video" class="clip" data-start="0" data-duration="3.6" data-var-src="pictureVideo" muted playsinline></video>
+    </div>
+    <audio id="mc-tube-off" class="clip" src="assets/monitor/tube-off.mp3" data-start="2.19" data-duration="1.4" data-volume="0.75" data-fade-out="0.4" data-track-index="2"></audio>
+  </div>
+  <script src="assets/monitor/monitor.min.js"></script>
+  <script>
+    (() => {
+      // Timing, seconds from the scene's start. The scene length is the host's data-duration (3.6).
+      const LENGTH = 3.6;
+      const FADE = [0.05, 0.25]; // flat picture crossfades away to the glass: start, length
+      const FLAT_UNTIL = 0.3; // CRT character starts returning...
+      const FLAT_GONE = 1.9; // ...and is back in full
+      const OFF = 2.3; // tube switches off: squeeze, line, dot, afterglow; tube-off.mp3 peaks 0.15 s in
+      const DARK = [2.85, 0.6]; // the room fades to black: start, length
+      const { glass, fillDistance } = RsiMonitor;
+      const face = [0, glass[1], 0.287];
+      const FOV_START = 8;
+      const SHOTS = [
+        { t: 0, yaw: 0, pitch: 0, distance: fillDistance(FOV_START), target: face, fov: FOV_START },
+        { t: 0.25, yaw: 0, pitch: 0, distance: fillDistance(FOV_START), target: face, fov: FOV_START },
+        { t: 1.3, yaw: -9, pitch: 4, distance: 1.45, target: [0, 0.49, 0.18], fov: 22 },
+        { t: 2.25, yaw: -33, pitch: 12, distance: 2.45, target: [0, 0.42, 0.02], fov: 30 },
+        { t: LENGTH, yaw: -37, pitch: 13, distance: 2.6, target: [0, 0.41, 0], fov: 30 },
+      ];
+
+      const video = document.getElementById("mc-video");
+      const useVideo = Boolean(video.getAttribute("src"));
+      document.getElementById(useVideo ? "mc-image" : "mc-video").style.opacity = 0;
+      RsiMonitor.mount({
+        canvas: document.getElementById("mc-gl"),
+        model: "assets/monitor/rsi-computer.glb",
+        picture: useVideo ? "#mc-video" : "#mc-image",
+        key: "monitor-close",
+        length: LENGTH,
+        off: OFF,
+        flat: [
+          [FLAT_UNTIL, 1],
+          [FLAT_GONE, 0],
+        ],
+        shots: SHOTS,
+      });
+
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#mc-flat", { opacity: 1 }, { opacity: 0, duration: FADE[1], ease: "power1.inOut" }, FADE[0]);
+      tl.fromTo("#mc-gl", { opacity: 1 }, { opacity: 0, duration: DARK[1], ease: "power1.in" }, DARK[0]);
+      tl.set({}, {}, LENGTH);
+      window.__timelines["monitor-close"] = tl;
+    })();
+  </script>
+</template>
