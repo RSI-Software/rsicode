@@ -300,6 +300,7 @@ Upstream ships rich Markdown editing with safe frontmatter and MDX boundaries, o
 
 It owns the **fork sections** of `README.md`, `AGENTS.md`, and `docs/README.md`, plus this document, [Fork development](./fork-development.md), and [Fork sync](../operations/fork-sync.md).
 It owns `scripts/fork-*.ts`; each **hand-run one gets** a `fork:*` alias.
+It owns `showreel/`, the README's **showreel video** as a self-contained HyperFrames project, outside the workspace.
 It owns the [`fork-sync`](../../../.agents/skills/fork-sync/SKILL.md) skill and the `rsi-upstream-sync.yml`, `rsi-sync-resolution.yml`, `rsi-actionlint.yml`, and `rsi-pr-title.yml` workflows.
 The PR template's trailer block **points to `FORK_DOMAINS`** for the domain list.
 It owns the **fork catalogs** in `apps/web/src/i18n/fork-translations`; `vp run fork:i18n --write` regenerates them, and upstream catalogs **stay untouched**.

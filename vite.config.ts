@@ -224,6 +224,7 @@ export default defineConfig({
       "apps/mobile-nitro/Modules/T3Highlights/lexer/Vendor/**",
       "apps/mobile-nitro/Modules/T3Highlights/lexer/generated/**",
       "*.icon/**",
+      "showreel/**", // fork-hook: fork-meta/showreel-fmt-ignore
     ],
     sortPackageJson: {},
     overrides: [
@@ -237,6 +238,7 @@ export default defineConfig({
   },
   lint: {
     ignorePatterns: [
+      "showreel/**", // fork-hook: fork-meta/showreel-lint-ignore
       ".repos",
       ".repos/**",
       "infra/task-cache/vendor/**",
