@@ -27,33 +27,42 @@ it.layer(NodeServices.layer)((it) => {
           Effect.map((config) => (config.linux as { target: string[] }).target),
         );
 
-      assert.deepStrictEqual(yield* linuxTargets("0.1.0-hyprws.1"), ["AppImage"]);
-      assert.deepStrictEqual(yield* linuxTargets("0.1.0-hyprws-nightly.20261016.1"), ["AppImage"]);
+      assert.deepStrictEqual(yield* linuxTargets("0.1.15-rsi.1"), ["AppImage"]);
+      assert.deepStrictEqual(yield* linuxTargets("0.1.15-rsi-nightly.20261208.1"), ["AppImage"]);
       assert.deepStrictEqual(yield* linuxTargets("0.1.0"), ["AppImage", "deb"]);
     }),
   );
 
-  it.effect("names the fork in the Linux launcher and keeps the app identity", () =>
+  it.effect("packages Linux releases under the RSI Code identity", () =>
     Effect.gen(function* () {
-      const linuxEntry = (version: string) =>
-        createBuildConfig("linux", "AppImage", version, false, false, undefined, undefined).pipe(
-          Effect.map((config) => ({
-            appId: config.appId,
-            productName: config.productName,
-            entry: (config.linux as { desktop: { entry: Record<string, string> } }).desktop.entry,
-          })),
-        );
+      const config = (version: string) =>
+        createBuildConfig("linux", "AppImage", version, false, false, undefined, undefined);
 
-      const stable = yield* linuxEntry("0.0.43-hyprws.5");
-      assert.deepStrictEqual(stable, {
-        appId: "com.t3tools.t3code",
-        productName: "T3 Code (Beta)",
-        entry: { StartupWMClass: "com.t3tools.T3Code", Name: "T3 Code (rsi)" },
+      const stable = yield* config("0.1.15-rsi.1");
+      assert.equal(stable.productName, "RSI Code");
+      assert.deepStrictEqual(stable.appImage, { artifactName: "rsicode-${arch}.${ext}" });
+      assert.nestedPropertyVal(stable, "linux.desktop.entry.Name", "RSI Code");
+
+      const nightly = yield* config("0.1.15-rsi-nightly.20261208.1");
+      assert.include(nightly, {
+        appId: "nz.rsi.rsicode",
+        productName: "RSI Code Nightly",
+        artifactName: "rsicode-${version}-${arch}.${ext}",
       });
-
-      const nightly = yield* linuxEntry("0.0.43-hyprws-nightly.20260927.743");
-      assert.equal(nightly.entry.Name, "T3 Code (rsi Nightly)");
-      assert.equal(nightly.productName, "T3 Code (Nightly)");
+      assert.deepStrictEqual(nightly.appImage, {
+        artifactName: "rsicode-nightly-${arch}.${ext}",
+      });
+      assert.deepNestedInclude(nightly, {
+        "linux.executableName": "rsicode",
+        "linux.maintainer": "RSI Software",
+        "linux.protocols": [{ name: "RSI Code", schemes: ["rsicode"] }],
+        "linux.desktop.entry": {
+          Name: "RSI Code Nightly",
+          StartupWMClass: "nz.rsi.rsicode",
+        },
+        "extraMetadata.author": "RSI Software",
+        "extraMetadata.homepage": "https://github.com/RSI-Software/t3code-rsi",
+      });
     }),
   );
 
