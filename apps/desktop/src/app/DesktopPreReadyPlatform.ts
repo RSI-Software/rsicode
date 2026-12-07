@@ -21,6 +21,8 @@ import {
   replacedVersionedAppImagePath,
 } from "./DesktopLinuxUrlHandler.ts";
 import * as ElectronProtocol from "../electron/ElectronProtocol.ts";
+import { forkOsLinkSchemes, forkProtocolClientLayer } from "./DesktopLinkScheme.fork.ts"; // fork-hook: distribution/os-link-scheme-import
+const forkOsLinks = forkOsLinkSchemes(ElectronProtocol); // fork-hook: distribution/os-link-scheme-module
 
 export interface DesktopPreReadyCommandLineReader {
   readonly hasSwitch: (switchName: string) => boolean;
@@ -71,6 +73,7 @@ export const make = Effect.gen(function* () {
   const homeDirectory = yield* HostProcess.HomeDirectory;
   const linuxDesktopEntryConfig = yield* LinuxDesktopEntryConfig;
   return yield* Effect.sync((): DesktopPreReadyElectronOptions["Service"] => {
+    const ElectronProtocol = forkOsLinks(); // fork-hook: distribution/os-link-scheme
     const linuxPasswordStoreCommandLine =
       platform === "linux"
         ? readCommandLineSwitchValue(Electron.app.commandLine, "password-store")
@@ -215,5 +218,6 @@ export const make = Effect.gen(function* () {
 // Complete scheme privileges and switches before later layers can observe app readiness.
 export const layer = Layer.mergeAll(
   ElectronProtocol.layerSchemePrivileges,
+  forkProtocolClientLayer(), // fork-hook: distribution/os-link-scheme-protocol-client
   Layer.effect(DesktopPreReadyElectronOptions, make),
 );

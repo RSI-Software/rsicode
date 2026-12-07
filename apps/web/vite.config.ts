@@ -21,6 +21,7 @@ import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses
 import { tailwindPlugins } from "./vite/tailwind";
 import { warmBundledDevPlugin } from "./vite/warmBundledDev";
 import { formatAppDisplayName, resolveWebAppStageLabel } from "./src/branding.logic";
+import { forkBootstrapTitlePlugin } from "./vite/forkBootstrapTitle.fork"; // fork-hook: distribution/web-title-import
 
 const repoEnv = loadRepoEnv();
 Object.assign(process.env, repoEnv);
@@ -414,6 +415,7 @@ export default defineConfig(({ command, mode }) => {
     assetsInclude: ["**/*.wasm"],
     plugins: [
       bootstrapTitlePlugin(),
+      forkBootstrapTitlePlugin(configuredHostedAppChannel), // fork-hook: distribution/web-title
       devCompressionPlugin(),
       chunkCycleGuardPlugin(),
       dropUnreferencedAssetsPlugin(),

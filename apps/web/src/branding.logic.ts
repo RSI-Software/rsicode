@@ -1,9 +1,14 @@
+import { forkAppDisplayName, isForkAppName } from "@t3tools/shared/forkAppName.fork"; // fork-hook: distribution/app-display-name-import
+
 const NIGHTLY_SERVER_VERSION_PATTERN = /^[^-+]+-(?:nightly|preview)\.\d{8}\.\d+$/;
 
 export function formatAppDisplayName(input: {
   readonly baseName: string;
   readonly stageLabel: string;
 }): string {
+  if (isForkAppName(input.baseName)) {
+    return forkAppDisplayName(input.stageLabel);
+  } // fork-hook: distribution/app-display-name
   if (input.stageLabel.trim().toLowerCase() === "latest") {
     return input.baseName;
   }

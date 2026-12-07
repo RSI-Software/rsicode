@@ -4,11 +4,16 @@ import {
   resolveHostedAppChannelLabel,
   resolveWebAppStageLabel,
 } from "./branding.logic";
+import { forkWebAppBranding } from "./branding.fork"; // fork-hook: distribution/web-branding-import
 
 function readInjectedDesktopAppBranding(): DesktopAppBranding | null {
   if (typeof window === "undefined") {
     return null;
   }
+  const forkWebBranding = forkWebAppBranding(); // fork-hook: distribution/web-branding
+  if (forkWebBranding) {
+    return forkWebBranding;
+  } // fork-hook: distribution/web-branding-return
 
   return window.desktopBridge?.getAppBranding() ?? null;
 }

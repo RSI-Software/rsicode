@@ -14,6 +14,7 @@ import {
   resolveDesktopStateDir,
   type JoinPath,
 } from "./DesktopStatePaths.ts";
+import { forkLinuxDesktopEntry } from "./DesktopIdentity.fork.ts"; // fork-hook: distribution/desktop-identity-import
 
 interface EarlyDesktopSettingsInput {
   readonly env: NodeJS.ProcessEnv;
@@ -143,9 +144,11 @@ export function resolveEarlyLinuxElectronOptions(
 ): EarlyLinuxElectronOptions {
   const preference = resolveEarlyLinuxPasswordStorePreference(input);
   const isDevelopment = isDevelopmentEnvironment(input.env);
+  const forkEntry = forkLinuxDesktopEntry(isDevelopment); // fork-hook: distribution/linux-desktop-entry
   return {
     isDevelopment,
     linuxDesktopEntryName: resolveLinuxDesktopEntryName(isDevelopment),
+    ...forkEntry, // fork-hook: distribution/linux-desktop-entry-spread
     passwordStore: resolveLinuxPasswordStoreSwitch({
       preference,
       env: input.env,

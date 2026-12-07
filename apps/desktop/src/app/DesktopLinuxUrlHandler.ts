@@ -11,6 +11,8 @@ import * as ElectronProtocol from "../electron/ElectronProtocol.ts";
 import * as DesktopAssets from "./DesktopAssets.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import { makeComponentLogger } from "./DesktopObservability.ts";
+import { forkOsLinkSchemes } from "./DesktopLinkScheme.fork.ts"; // fork-hook: distribution/os-link-scheme-import
+const forkOsLinks = forkOsLinkSchemes(ElectronProtocol); // fork-hook: distribution/os-link-scheme-module
 
 // AppImage integrators choose the .desktop filename, so setDesktopName cannot identify it for protocol registration.
 const { logInfo, logWarning } = makeComponentLogger("desktop-linux-url-handler");
@@ -195,6 +197,7 @@ export const make = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const assets = yield* DesktopAssets.DesktopAssets;
 
+  const ElectronProtocol = forkOsLinks(); // fork-hook: distribution/os-link-scheme
   const scheme = ElectronProtocol.getDesktopScheme(environment.isDevelopment);
   const desktopEntryPath = environment.path.join(
     environment.linuxApplicationsDir,
