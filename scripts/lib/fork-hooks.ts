@@ -62,7 +62,7 @@ export interface ParsedForkHook {
   readonly endLine: number;
   /**
    * `true` when the span was resolved in the replayed commit's text from the fork tip's marker
-   * rather than read from an in-file marker (RSI-Software/t3code-rsi#1030). The marked lines
+   * rather than read from an in-file marker (RSI-Software/rsicode#1030). The marked lines
    * carry no marker there, so re-insertion skips the marker-syntax assertion and the raw lines
    * — unmarked — are what lands. `parseForkHookMarkers` never sets it.
    */

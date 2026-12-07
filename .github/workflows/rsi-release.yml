@@ -1,6 +1,6 @@
 name: rsi Release
 
-# Fork-only Linux x64 release channels for RSI-Software/t3code-rsi.
+# Fork-only Linux x64 release channels for RSI-Software/rsicode.
 # rsi-stable.yml dispatches each stable cut here from rsi with its tag and
 # sha, so this file and the gate are always the trunk's; publishing creates the
 # tag, which is what makes a repeat cut skip. Trunk landings publish the
