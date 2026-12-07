@@ -1,6 +1,7 @@
 // A static JSON import: rolldown drops the manifest's named exports from the shared chunk when
 // binMain reads `.default` off a dynamic `import("../package.json")`, breaking the whole bundle.
 import packageJson from "../package.json" with { type: "json" };
+import { cliName } from "./cliIdentity.fork.ts"; // fork-hook: distribution/cli-version-name
 
 /** Prints what Effect's `Command.run` prints for `--version`, without loading Effect's CLI. */
 export function printCliVersion(): void {
@@ -12,6 +13,8 @@ export function printCliVersion(): void {
       process.stdout.isTTY === true);
   const { version } = packageJson;
   process.stdout.write(
-    color ? `\x1b[1mt3\x1b[0m \x1b[2mv\x1b[0m\x1b[1m${version}\x1b[0m\n` : `t3 v${version}\n`,
+    color // fork-hook: distribution/cli-version-name
+      ? `\x1b[1m${cliName}\x1b[0m \x1b[2mv\x1b[0m\x1b[1m${version}\x1b[0m\n` // fork-hook: distribution/cli-version-name
+      : `${cliName} v${version}\n`, // fork-hook: distribution/cli-version-name
   );
 }
