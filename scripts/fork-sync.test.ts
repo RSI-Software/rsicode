@@ -157,7 +157,7 @@ interface Recording {
   readonly calls: ReadonlyArray<{ readonly command: string; readonly args: ReadonlyArray<string> }>;
 }
 
-const RUN_URL = "https://github.com/RSI-Software/t3code-rsi/actions/runs/7";
+const RUN_URL = "https://github.com/RSI-Software/rsicode/actions/runs/7";
 // The candidate pushes rsi CI runs on, in every trunk since October; a trial replays an old one.
 const CANDIDATE_PUSH = /^([0-9a-f]{40}):refs\/heads\/(?:sync\/candidate|release\/.+)$/;
 
@@ -483,7 +483,7 @@ it("lands a handed-off finished marker's tip without rebasing again, then files 
           filed.push(NodeFS.readFileSync(args[args.indexOf("--body-file") + 1]!, "utf8"));
           return refuse
             ? { status: 1, stdout: "", stderr: "HTTP 403" }
-            : ok("https://github.com/RSI-Software/t3code-rsi/issues/9");
+            : ok("https://github.com/RSI-Software/rsicode/issues/9");
         },
       });
       // A refused post keeps the landing but fails the run, so the summary shows it.
@@ -680,10 +680,7 @@ it("leaves the trunk alone and names the red jobs when rsi CI is red on the cand
       // the red tip is the finished marker's, and the kept worktree a rerun adopts
       assert.strictEqual(report.marker?.tip, tip);
       assert.strictEqual(f.git(["rev-parse", "HEAD"], f.worktree), tip);
-      assert.match(
-        report.decision.resume,
-        /gh run rerun 7 --failed --repo RSI-Software\/t3code-rsi/,
-      );
+      assert.match(report.decision.resume, /gh run rerun 7 --failed --repo RSI-Software\/rsicode/);
       // the candidate went out; the trunk never did
       assert.strictEqual(f.git(["rev-parse", "origin/sync/candidate"], f.root), tip);
       assert.strictEqual(recording.calls.some(isLeasePush), false);
@@ -717,7 +714,7 @@ it.each([
       "7",
       "--failed",
       "--repo",
-      "RSI-Software/t3code-rsi",
+      "RSI-Software/rsicode",
     ]);
 });
 
@@ -1361,7 +1358,7 @@ it("accepts an upstream delete whose fork edit is net-zero and continues the reb
       assert.notStrictEqual(report.trunk.after, null);
       assert.strictEqual(report.conflicts.length, 2);
       // Auto maintenance detached by a sequencer commit would race the next
-      // pick for MERGE_RR.lock (RSI-Software/t3code-rsi#1459).
+      // pick for MERGE_RR.lock (RSI-Software/rsicode#1459).
       const rebases = calls.filter(
         ({ command, args }) => command === "git" && args.includes("rebase"),
       );
@@ -1725,7 +1722,7 @@ it("refuses a target that is not a release tag on upstream", () => {
               title: args[args.indexOf("--title") + 1] ?? "",
               body: NodeFS.readFileSync(args[args.indexOf("--body-file") + 1] ?? "", "utf8"),
             });
-            return ok("https://github.com/RSI-Software/t3code-rsi/issues/45\n");
+            return ok("https://github.com/RSI-Software/rsicode/issues/45\n");
           }
           return ok("[]");
         },
@@ -1752,7 +1749,7 @@ const blockedReport = (blockingSha: string): ForkSyncReport => ({
   land: true,
   startedAt: "2026-09-21T10:00:00.000Z",
   finishedAt: "2026-09-21T10:01:00.000Z",
-  repository: "RSI-Software/t3code-rsi",
+  repository: "RSI-Software/rsicode",
   target: { tag: "v1.0.0", sha: "1".repeat(40) },
   lease: { expectedOld: "2".repeat(40) },
   trunk: { before: "2".repeat(40), after: null },
@@ -1794,7 +1791,7 @@ const failedReport = (step: string, key: string): ForkSyncReport => ({
   land: true,
   startedAt: "2026-09-21T10:00:00.000Z",
   finishedAt: "2026-09-21T10:01:00.000Z",
-  repository: "RSI-Software/t3code-rsi",
+  repository: "RSI-Software/rsicode",
   target: { tag: key, sha: "1".repeat(40) },
   lease: { expectedOld: "2".repeat(40) },
   trunk: { before: "2".repeat(40), after: null },
@@ -1859,7 +1856,7 @@ it("edits one driver status comment in place across a run's states", () => {
     writes().map(({ args }) => (args.includes("PATCH") ? "edit" : "create")),
     ["create", "edit", "edit", "edit", "edit", "edit"],
   );
-  assert.include(writes().at(-1)!.args, "repos/RSI-Software/t3code-rsi/issues/comments/55");
+  assert.include(writes().at(-1)!.args, "repos/RSI-Software/rsicode/issues/comments/55");
   const denied = exec({ gh: () => refused("Resource not accessible by integration") });
   using stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
   driverSticky(
@@ -1880,7 +1877,7 @@ it.each([
 ] as const)("a failure at %s labels the job: %s", (step, labelled) => {
   const recording = exec({
     gh: (args) =>
-      args[1] === "create" ? ok("https://github.com/RSI-Software/t3code-rsi/issues/9\n") : ok("[]"),
+      args[1] === "create" ? ok("https://github.com/RSI-Software/rsicode/issues/9\n") : ok("[]"),
   });
   publishAttention(recording.runner, "/tmp", failedReport(step, "v1.0.0"));
   const create = recording.calls.find(({ args }) => args[0] === "issue" && args[1] === "create");
@@ -1958,7 +1955,7 @@ it("files one attention issue with the governed fields", () => {
     gh: (args) => {
       if (args[0] === "issue" && args[1] === "create") {
         issueBodies.push(NodeFS.readFileSync(args[args.indexOf("--body-file") + 1] ?? "", "utf8"));
-        return ok("https://github.com/RSI-Software/t3code-rsi/issues/42\n");
+        return ok("https://github.com/RSI-Software/rsicode/issues/42\n");
       }
       return ok("[]");
     },
@@ -2173,7 +2170,7 @@ it("falls back to gh issue edit --type when gh rejects --type at create", () => 
       if (args[0] === "issue" && args[1] === "create")
         return args.includes("--type")
           ? refused("unknown flag: --type")
-          : ok("https://github.com/RSI-Software/t3code-rsi/issues/44\n");
+          : ok("https://github.com/RSI-Software/rsicode/issues/44\n");
       if (args[0] === "issue" && args[1] === "list") return ok("[]");
       return ok();
     },
@@ -2278,7 +2275,7 @@ it("records a refused close per issue and still closes the others", () => {
     gh: (args) => {
       if (args[0] === "issue" && args[1] === "close")
         return args[2] === "7"
-          ? refused("Issue RSI-Software/t3code-rsi#7 was not closed: no assignee.")
+          ? refused("Issue RSI-Software/rsicode#7 was not closed: no assignee.")
           : ok();
       return ok(
         JSON.stringify(
@@ -2297,7 +2294,7 @@ it("records a refused close per issue and still closes the others", () => {
     {
       issue: 7,
       refusal:
-        'gh issue close 7 --reason completed --comment "Resolved by rsi abc1234def." --repo RSI-Software/t3code-rsi failed: Issue RSI-Software/t3code-rsi#7 was not closed: no assignee.',
+        'gh issue close 7 --reason completed --comment "Resolved by rsi abc1234def." --repo RSI-Software/rsicode failed: Issue RSI-Software/rsicode#7 was not closed: no assignee.',
     },
     { issue: 9, refusal: null },
   ]);
@@ -2326,7 +2323,7 @@ it("files one governed failure issue when rsi CI is red on the candidate", () =>
           issueBodies.push(
             NodeFS.readFileSync(args[args.indexOf("--body-file") + 1] ?? "", "utf8"),
           );
-          return ok("https://github.com/RSI-Software/t3code-rsi/issues/42\n");
+          return ok("https://github.com/RSI-Software/rsicode/issues/42\n");
         }
         return ok("[]");
       },
@@ -2370,7 +2367,7 @@ it("files one governed failure issue when rsi CI is red on the candidate", () =>
         command === "gh" && args[0] === "api" && args.some((arg) => arg.startsWith("body=")),
     );
     assert.strictEqual(statusWrites.length, 1);
-    assert.include(statusWrites[0]!.args, "repos/RSI-Software/t3code-rsi/issues/42/comments");
+    assert.include(statusWrites[0]!.args, "repos/RSI-Software/rsicode/issues/42/comments");
     assert.match(
       statusWrites[0]!.args.find((arg) => arg.startsWith("body=")) ?? "",
       /^body=<!-- rsi:sync-driver -->\n[^]*❌ \*\*failed\*\* at `ci`: rsi CI failure on candidate [0-9a-f]{7}: Test Server 2/,
@@ -2395,7 +2392,7 @@ it("a rerun with the same failure edits the issue in place instead of filing aga
         if (args[0] === "issue" && args[1] === "list") return listResponse;
         if (args[0] === "issue" && args[1] === "create") {
           creates += 1;
-          return ok("https://github.com/RSI-Software/t3code-rsi/issues/42\n");
+          return ok("https://github.com/RSI-Software/rsicode/issues/42\n");
         }
         if (args[0] === "issue" && args[1] === "edit") edits.push(args[2] ?? "");
         return ok();
@@ -2444,7 +2441,7 @@ it("files a failure issue keyed by the trunk sha when the run crashes before a t
             title: args[args.indexOf("--title") + 1] ?? "",
             body: NodeFS.readFileSync(args[args.indexOf("--body-file") + 1] ?? "", "utf8"),
           });
-          return ok("https://github.com/RSI-Software/t3code-rsi/issues/44\n");
+          return ok("https://github.com/RSI-Software/rsicode/issues/44\n");
         }
         return ok("[]");
       },
@@ -2463,7 +2460,7 @@ it("files a failure issue keyed by the trunk sha when the run crashes before a t
     assert.include(created[0]?.body ?? "", failureMarker("fetch", head));
     assert.include(created[0]?.body ?? "", "network unreachable");
     const status = recording.calls.find(({ args }) => args.some((arg) => arg.startsWith("body=")));
-    assert.include(status?.args ?? [], "repos/RSI-Software/t3code-rsi/issues/44/comments");
+    assert.include(status?.args ?? [], "repos/RSI-Software/rsicode/issues/44/comments");
     assert.match(
       status?.args.find((arg) => arg.startsWith("body=")) ?? "",
       /❌ \*\*failed\*\* at `fetch`: .*network unreachable/,
@@ -2547,7 +2544,7 @@ it("fails the applied run and records the refusal when the block close is refuse
     const { runner } = exec({
       gh: (args) =>
         args[0] === "issue" && args[1] === "close"
-          ? refused("Issue RSI-Software/t3code-rsi#1164 was not closed: no assignee.")
+          ? refused("Issue RSI-Software/rsicode#1164 was not closed: no assignee.")
           : openBlocksPerPhrase(args),
     });
     const applied = capture(() => land(["v1.0.0"], { runner, root: f.root }));
@@ -2559,7 +2556,7 @@ it("fails the applied run and records the refusal when the block close is refuse
     assert.deepStrictEqual(report.closedBlocks, [
       {
         issue: 1164,
-        refusal: `gh issue close 1164 --reason completed --comment "Resolved by rsi ${f.git(["rev-parse", "origin/rsi"], f.root)}." --repo RSI-Software/t3code-rsi failed: Issue RSI-Software/t3code-rsi#1164 was not closed: no assignee.`,
+        refusal: `gh issue close 1164 --reason completed --comment "Resolved by rsi ${f.git(["rev-parse", "origin/rsi"], f.root)}." --repo RSI-Software/rsicode failed: Issue RSI-Software/rsicode#1164 was not closed: no assignee.`,
       },
     ]);
     assert.match(report.error ?? "", /closing stale block issues failed/);
@@ -2608,7 +2605,7 @@ it("an already-applied run also closes its open block issues unaided", () => {
     assert.deepStrictEqual(report.closedBlocks, [{ issue: 1164, refusal: null }]);
     assert.match(applied.output, /- ✅ closed block #1164/);
     const status = recording.calls.find(({ args }) => args.some((arg) => arg.startsWith("body=")));
-    assert.include(status?.args ?? [], "repos/RSI-Software/t3code-rsi/issues/1164/comments");
+    assert.include(status?.args ?? [], "repos/RSI-Software/rsicode/issues/1164/comments");
     assert.match(status?.args.find((arg) => arg.startsWith("body=")) ?? "", /✅ \*\*landed\*\*/);
   });
 });
@@ -2618,7 +2615,7 @@ it("an already-applied run fails and records the refusal when the block close is
     const { runner } = exec({
       gh: (args) =>
         args[0] === "issue" && args[1] === "close"
-          ? refused("Issue RSI-Software/t3code-rsi#1164 was not closed: no assignee.")
+          ? refused("Issue RSI-Software/rsicode#1164 was not closed: no assignee.")
           : openBlocksPerPhrase(args),
     });
     const applied = capture(() => land(["v1.0.0"], { runner, root: f.root }));
@@ -2628,7 +2625,7 @@ it("an already-applied run fails and records the refusal when the block close is
     assert.deepStrictEqual(report.closedBlocks, [
       {
         issue: 1164,
-        refusal: `gh issue close 1164 --reason completed --comment "Resolved by rsi ${f.git(["rev-parse", "origin/rsi"], f.root)}." --repo RSI-Software/t3code-rsi failed: Issue RSI-Software/t3code-rsi#1164 was not closed: no assignee.`,
+        refusal: `gh issue close 1164 --reason completed --comment "Resolved by rsi ${f.git(["rev-parse", "origin/rsi"], f.root)}." --repo RSI-Software/rsicode failed: Issue RSI-Software/rsicode#1164 was not closed: no assignee.`,
       },
     ]);
     assert.match(report.error ?? "", /closing stale block issues failed/);
@@ -2790,7 +2787,7 @@ it("folds a squash-landed fixup's link into the owner's message as a fold's Squa
           "Squashes:",
           "",
           "- aaaa111 feat: x",
-          "- cccc222 fixup! feat: x (#16) (RSI-Software/t3code-rsi#16)",
+          "- cccc222 fixup! feat: x (#16) (RSI-Software/rsicode#16)",
           "",
           "Fork-Domain: fork-meta",
           "Fork-Tier: core",
@@ -2815,7 +2812,7 @@ it("lists a sync's plain fixup beside a squash-landed one under the same owner",
       ["dddd3333333", "aaaa1111111"],
     ],
   ).get("aaaa1111111");
-  assert.include(folded, "- cccc222 fixup! feat: x (#16) (RSI-Software/t3code-rsi#16)");
+  assert.include(folded, "- cccc222 fixup! feat: x (#16) (RSI-Software/rsicode#16)");
   assert.include(folded, "- dddd333 fixup! feat: x\n");
 });
 
@@ -2961,7 +2958,7 @@ it("folds a squash-landed fixup into its owner, keeping its link above the trail
     const bodyLines = body.split("\n").map((line) => line.trim());
     assert.ok(
       bodyLines.includes(
-        `- ${fixupShort} fixup! feat(fork): owned change (#1600) (RSI-Software/t3code-rsi#1600)`,
+        `- ${fixupShort} fixup! feat(fork): owned change (#1600) (RSI-Software/rsicode#1600)`,
       ),
       `the folded message keeps the fixup's PR link: ${body}`,
     );
@@ -2986,7 +2983,7 @@ it("refuses a rebased tip that drops a squash landing's pull request link", () =
     f.git(["checkout", "--quiet", "--detach", "v1.0.0"], f.root);
     f.git(["cherry-pick", "--quiet", `${oldSha}^`], f.root);
     const dropped = f.git(["rev-parse", "HEAD"], f.root);
-    assert.throws(() => refuseDroppedLinks(f.root, target, oldSha, dropped), /t3code-rsi#1600/);
+    assert.throws(() => refuseDroppedLinks(f.root, target, oldSha, dropped), /rsicode#1600/);
     // The rebase that keeps the link passes the same guard.
     assert.strictEqual(
       rebaseOnto(realRunner, f.root, syncRefs(null), target, oldSha, null).status,
@@ -3162,7 +3159,7 @@ it("runs the worktree setup in a scrubbed environment", () => {
   try {
     process.env.T3_SERVICE_LAUNCHER_CONTEXT = '{"childVersion":"9.9.9"}';
     process.env.T3CODE_HOME = "/live-home";
-    process.env.GH_REPO = "RSI-Software/t3code-rsi";
+    process.env.GH_REPO = "RSI-Software/rsicode";
     process.env.GH_HOST = "github.example.com";
     process.env.GH_TOKEN = "kept";
     withFixture(checkRedFixture, (f) => {

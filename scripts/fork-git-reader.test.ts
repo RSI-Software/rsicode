@@ -126,7 +126,7 @@ it("matches every squashed member by sha prefix, else its subject, and leaves th
         subject: "feat: lead",
         squashes: [
           member("1111aaa", "feat: lead"),
-          member("2222bbb", "fix: follow-up (RSI-Software/t3code-rsi#7)"),
+          member("2222bbb", "fix: follow-up (RSI-Software/rsicode#7)"),
         ],
       },
       { sha: "later", subject: "fix: follow-up" },
