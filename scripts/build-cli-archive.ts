@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /** Runtime archives must run without host Node, npm, or compilers. */
+import { forkCliArchiveFileName } from "@t3tools/shared/cliArchiveName.fork"; // fork-hook: distribution/build-cli-archive-name-import
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Config from "effect/Config";
@@ -100,6 +101,8 @@ export function cliArchiveStem(version: string, platform: BuildPlatform, arch: B
 }
 
 export function cliArchiveFileName(version: string, platform: BuildPlatform, arch: BuildArch) {
+  const forkFileName = forkCliArchiveFileName(version, cliArchivePlatformKey(platform, arch)); // fork-hook: distribution/build-cli-archive-name
+  if (forkFileName !== undefined) return forkFileName; // fork-hook: distribution/build-cli-archive-return
   // Minimal hosts may lack xz, but tar and Node zlib handle gzip without it.
   return `${cliArchiveStem(version, platform, arch)}.${platform === "win" ? "zip" : "tar.gz"}`;
 }
