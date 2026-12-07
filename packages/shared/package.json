@@ -767,6 +767,10 @@
     "./forkVersion": {
       "types": "./src/forkVersion.ts",
       "import": "./src/forkVersion.ts"
+    },
+    "./forkIdentity": {
+      "types": "./src/forkIdentity.ts",
+      "import": "./src/forkIdentity.ts"
     }
   },
   "scripts": {
