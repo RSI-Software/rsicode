@@ -60,6 +60,7 @@ import {
 } from "./composerSlashCommandSearch";
 import { threadOpens } from "~/state/threadOpens";
 import { usePersonMentionItemsFork } from "../collaborator/personMentions.fork"; // fork-hook: colleague-collab/person-mentions
+import { useMineFork } from "../../state/colleagues.fork"; // fork-hook: colleague-collab/own-machines-import
 
 const COMPOSER_PULL_REQUEST_LIST_LIMIT = 99;
 const COMPOSER_PULL_REQUEST_RESULT_LIMIT = 12;
@@ -155,6 +156,7 @@ export function useComposerMenuItems({
   );
   // The user's machines feed `@` machine matches; the catalog summary is cheap and stable.
   const environmentIdentities = useEnvironmentIdentities();
+  const mineFork = useMineFork(); // fork-hook: colleague-collab/own-machines
   const environmentMachines = useEnvironmentMachines();
   const offersMachines = useAtomValue(offersLinkedEnvironmentsAtom(environmentId));
   const workspaceEntries = useComposerPathSearch(
@@ -256,7 +258,7 @@ export function useComposerMenuItems({
                 query: composerTrigger.query,
               },
               messages,
-            )
+            ).filter(mineFork) // fork-hook: colleague-collab/own-machine-results
           : []),
         ...matchComposerModelItems({
           instanceEntries: modelMentions.instanceEntries,
