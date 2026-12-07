@@ -1,4 +1,5 @@
 import * as Option from "effect/Option";
+import { FORK_HOME_DIR_NAME } from "@t3tools/shared/legacyDataCopy.fork"; // fork-hook: distribution/fork-home
 
 export type JoinPath = (first: string, ...segments: string[]) => string;
 
@@ -14,8 +15,12 @@ export function resolveDesktopBaseDir(input: {
   readonly homeDirectory: string;
   readonly joinPath: JoinPath;
   readonly t3Home: Option.Option<string>;
+  readonly forkHome?: boolean; // fork-hook: distribution/fork-home
 }): string {
   const configured = normalizeConfiguredBaseDir(input.t3Home);
+  const useForkDefault = input.forkHome && Option.isNone(configured); // fork-hook: distribution/fork-home
+  const forkDefault = () => input.joinPath(input.homeDirectory, FORK_HOME_DIR_NAME); // fork-hook: distribution/fork-home
+  if (useForkDefault) return forkDefault(); // fork-hook: distribution/fork-home
   if (Option.isNone(configured)) return input.joinPath(input.homeDirectory, ".t3");
   const baseDir = configured.value;
   // Same rule as the server's resolveBaseDir, or the two would keep their state in different folders.
