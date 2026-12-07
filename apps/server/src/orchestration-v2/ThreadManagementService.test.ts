@@ -651,6 +651,7 @@ it.effect("a run's delegated work does not include a message queued behind it", 
                 ({
                   thread: { id: threadId, projectId, deletedAt: null },
                   runs,
+                  runtimeRequests: [], // fork-hook: upstream-fixes/thread-wait-fixtures
                   // Only a read of the runs' own messages sees the send; the other reads monitor notices.
                   messages: filter?.messageRunIds === undefined ? [] : messages,
                   subagents,
@@ -743,6 +744,7 @@ it.effect("a run's delegated work follows its task results into later runs, not 
                 ({
                   thread: { id: threadId, projectId, deletedAt: null },
                   runs,
+                  runtimeRequests: [], // fork-hook: upstream-fixes/thread-wait-fixtures
                   messages: filter?.messageRunIds === undefined ? [] : messages,
                   subagents,
                   providerThreads: [],
