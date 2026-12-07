@@ -1,0 +1,52 @@
+<template>
+  <style>
+    @font-face { font-family: "Onest Variable"; src: url("assets/fonts/onest.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+    @font-face { font-family: "VT323"; src: url("assets/fonts/vt323.woff2") format("woff2"); font-display: block; }
+    #root { position: absolute; inset: 0; overflow: hidden; }
+    #root { background: #000; }
+    #mention-wrap { position: absolute; inset: 0; background: #000; }
+    #mention-cam { position: absolute; inset: 0; perspective: 2200px; transform-style: preserve-3d; }
+    #mention-plane { position: absolute; left: 0; top: 0; width: 3200px; height: 1800px; transform-style: preserve-3d; background: #000;
+      border-radius: 28px; box-shadow: 0 0 0 2px rgba(255,255,255,.07); }
+    #mention-plane > img { position: absolute; inset: 0; width: 3200px; height: 1800px; border-radius: 28px; }
+    #mention-plane .cover { position: absolute; transform-origin: 100% 50%; }
+    #mention-plane .typewin { position: absolute; overflow: hidden; }
+    #mention-plane .typecover { position: absolute; inset: 0; }
+    #mention-plane .caret { position: absolute; left: 2px; top: 4px; width: 3px; height: 34px; background: #f1f3f7; }
+    #mention-plane .lift { position: absolute; background-image: url("assets/ui169/mention-invite.png"); background-size: 3200px 1800px;
+      border-radius: 12px; box-shadow: 0 30px 70px rgba(0,0,0,.75), 0 0 0 1px rgba(255,255,255,.06); }
+    #mention-plane .ring { position: absolute; inset: -8px; border: 4px solid #6e9bfb; border-radius: 16px; opacity: 0; }
+    #mention-tag { position: absolute; left: 72px; bottom: 64px; padding: 14px 28px 16px; border-radius: 14px; background: rgba(18,17,16,.86);
+      box-shadow: 0 0 0 2px rgba(243,242,239,.12); font: 600 48px/1 "Onest Variable", sans-serif; letter-spacing: -0.01em; color: #f3f2ef; white-space: nowrap; }
+  </style>
+  <div id="root" data-composition-id="mention" data-width="1920" data-height="1080">
+    <canvas id="mention-glass" content="drawable" width="1920" height="1080"></canvas>
+    <div id="mention-wrap" data-layout-allow-overflow data-layout-ignore data-hold>
+      <div id="mention-cam">
+        <div id="mention-plane">
+          <img src="assets/ui169/mention-invite.png" alt="" />
+<div class="typewin" style="left:1388px;top:1572px;width:48px;height:42px"><div class="typecover" id="mention-tc" style="background:#2e2e2e"><i class="caret"></i></div></div>
+<div class="lift" id="mention-invite" style="left:948px;top:978px;width:1216px;height:56px;background-position:-948px -978px"><i class="ring" id="mention-invite-ring"></i></div>
+        </div>
+      </div>
+    </div>
+    <div id="mention-tag">mentions</div>
+  </div>
+  <script src="assets/fx/glass.js"></script>
+  <script>
+    (() => {
+    
+    RsiGlass.wrap({ root: document.getElementById("mention-glass").closest("[data-composition-id=mention]"), strength: 0.2, hits: [], accent: "#f900ed" });
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#mention-tc", { x: 0 }, { x: 48, duration: 0.35, ease: "steps(3)" }, 1);
+    tl.fromTo("#mention-invite", { z: 0, scale: 1 }, { z: 70, scale: 1.08, duration: 0.15, ease: "back.out(1.7)" }, 2);
+    tl.fromTo("#mention-invite-ring", { opacity: 0, scale: 1.25 }, { opacity: 1, scale: 1, duration: 0.15, ease: "back.out(1.7)" }, 2);
+    tl.set("#mention-plane", {"transformOrigin":"1600px 900px","x":-640,"y":-360,"scale":0.625,"rotationY":0,"rotationX":0}, 0);
+    tl.to("#mention-plane", {"x":-604.8,"y":-536,"scale":0.8,"rotationY":3,"rotationX":1,"duration":1,"ease":"power2.inOut"}, 0);
+    tl.to("#mention-plane", {"x":-607,"y":-544.8,"scale":0.825,"rotationY":3,"rotationX":1,"duration":2,"ease":"sine.inOut"}, 1);
+    tl.fromTo("#mention-tag", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.35, ease: "power2.out" }, 0.15);
+    tl.set({}, {}, 3);
+    window.__timelines["mention"] = tl;
+    })();
+  </script>
+</template>
