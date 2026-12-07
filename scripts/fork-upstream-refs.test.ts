@@ -31,10 +31,7 @@ it("fails a bare upstream number outside a code span or fence", () => {
 });
 
 it("passes the item in a code span and the fork item in full form", () => {
-  assert.deepStrictEqual(
-    texts("Cite `pingdotgg/t3code#4379`, not RSI-Software/t3code-rsi#108."),
-    [],
-  );
+  assert.deepStrictEqual(texts("Cite `pingdotgg/t3code#4379`, not RSI-Software/rsicode#108."), []);
 });
 
 it("passes a pasted survey inside one fenced block", () => {
