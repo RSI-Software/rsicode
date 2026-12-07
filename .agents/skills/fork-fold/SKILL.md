@@ -1,6 +1,6 @@
 ---
 name: fork-fold
-description: Fold the RSI-Software/t3code-rsi ahead commits to one PR-sized intent each: list the stack, write a plan, replay it, prove it, hand it off through the fork-sync marker. Use inside a fork-sync session after a green run, or when fork-sync points here.
+description: Fold the RSI-Software/rsicode ahead commits to one PR-sized intent each: list the stack, write a plan, replay it, prove it, hand it off through the fork-sync marker. Use inside a fork-sync session after a green run, or when fork-sync points here.
 ---
 
 # Fork fold
@@ -59,7 +59,7 @@ One line per output commit: member shas, tab-separated, in stack order.
 ```text
 # a comment
 9e2656daeb	4f7a0802b5	fix(fork): optional subject override
-25bf181b2a	RSI-Software/t3code-rsi#395
+25bf181b2a	RSI-Software/rsicode#395
 3e2627b692	Fork-Domain: voice-input
 ```
 
@@ -70,7 +70,7 @@ One line per output commit: member shas, tab-separated, in stack order.
 - Every other member **trailer kept**
 - `Squashes:` **each member's** PR references
 
-A `RSI-Software/t3code-rsi#N` field attaches that PR link to the lead's `Squashes:` line; a lone member then renders as a fold.
+A `RSI-Software/rsicode#N` field attaches that PR link to the lead's `Squashes:` line; a lone member then renders as a fold.
 Backfill a link an earlier fold lost this way.
 
 A `Fork-Domain: <domain>` field sets the commit's domain, from `FORK_DOMAINS`; a lone member then renders as a fold.
