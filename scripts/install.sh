@@ -188,14 +188,15 @@ channel="${T3CODE_CHANNEL:-stable}"
 version="${T3CODE_VERSION:-}"
 if [ -z "$version" ]; then
   case "$channel" in
-    stable) tag_pattern='v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*-[a-z][a-z]*\.[0-9][0-9]*\)' ;;  # fork-hook: distribution/install-stable
-    nightly | preview) tag_pattern="v\([0-9][^\"]*-${channel}\.[0-9]*\.[0-9]*\)" ;;
+    stable) tag_pattern='v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*-rsi\.[0-9][0-9]*\)' ;;  # fork-hook: distribution/install-stable
+    nightly | preview) tag_pattern="v\([0-9][^\"]*-rsi-${channel}\.[0-9]*\.[0-9]*\)" ;;  # fork-hook: distribution/install-nightly
     *) fail "T3CODE_CHANNEL must be stable, nightly, or preview" ;;
   esac
   # GitHub can return an entire release page on one line. Match fields in API order.
   first_release_version() {
     LC_ALL=C tr '{},' '\n\n\n' < "$tmp_index" |
       LC_ALL=C sed -n "s/^[[:space:]]*\"tag_name\"[[:space:]]*:[[:space:]]*\"${tag_pattern}\"[[:space:]]*$/\1/p" |
+      LC_ALL=C sort -t. -k1,1nr -k2,2nr -k3,3nr -k4,4nr -k5,5nr |  # fork-hook: distribution/install-newest-nightly
       head -n 1
   }
   tmp_index="$(mktemp)"
