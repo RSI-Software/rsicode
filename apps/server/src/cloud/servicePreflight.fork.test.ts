@@ -77,7 +77,7 @@ it.each(["missing", "corrupt", "missing-table"])("fails safe for a %s database",
 });
 
 it("points a fork version's launcher recovery at the fork installer", () => {
-  const version = "0.1.10-hyprws-nightly.20261111.1344";
+  const version = "0.1.10-rsi-nightly.20261111.1344";
   const result = runServicePreflight({
     databasePath: "/missing/state.sqlite",
     launcherProtocol: 0,
@@ -87,5 +87,7 @@ it("points a fork version's launcher recovery at the fork installer", () => {
   expect(reason).toContain(
     `curl -fsSL https://raw.githubusercontent.com/RSI-Software/t3code-rsi/rsi/scripts/install.sh | T3CODE_VERSION=${version} sh`,
   );
+  expect(reason).toContain("~/.local/bin/rsicode service install");
+  expect(reason).toContain("rsicode --version");
   expect(reason).not.toContain("t3.codes");
 });
