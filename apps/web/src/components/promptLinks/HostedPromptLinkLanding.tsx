@@ -14,6 +14,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import type { MessageResolver } from "../../i18n/messages";
 
+import { appLinkSchemeForVersion } from "@t3tools/shared/forkAppLinks.fork"; // fork-hook: distribution/rsicode-links-import
 import { DESKTOP_DOWNLOAD_URL } from "~/branding";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { isHostedStaticApp } from "~/hostedPairing";
@@ -147,7 +148,8 @@ function HostedPromptLinkLanding({
   const locale = useFormattingLocale();
   const summary = summarize(appPath, m, locale);
   const [remember, setRemember] = useState(false);
-  const deepLink = promptLinkDeepLink(appPath);
+  const linkVersion = import.meta.env.DEV ? "" : import.meta.env.APP_VERSION; // fork-hook: distribution/rsicode-link-version
+  const deepLink = promptLinkDeepLink(appPath, appLinkSchemeForVersion(linkVersion)); // fork-hook: distribution/rsicode-prompt-deep-link
   const onPhone = /android|iphone|ipad/i.test(navigator.userAgent);
   const autoOpenedRef = useRef(false);
 
