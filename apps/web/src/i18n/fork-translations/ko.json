@@ -335,6 +335,21 @@
     ["url"],
     "에 연결할 수 없습니다. 이 컴퓨터의 앱이나 Tailscale HTTPS 같은 https 경로를 사용하세요."
   ],
+  "1e7bdb17a4e705c5": "T3 Code 소스 코드를 기반으로 한 비공식 포크입니다.",
+  "b46d5fcf3d7449af": "rsicode를 설치할 수 없습니다",
+  "a87cc289ce0caee6": "rsicode를 제거할 수 없습니다",
+  "a1cefd77f61ef0a3": "rsicode를 PATH에 추가할 수 없습니다",
+  "b77988583af713c0": "rsicode 명령",
+  "66514d6aa1ac043f": [
+    "새 터미널에서는 ",
+    ["path"],
+    "의 다른 rsicode가 먼저 실행됩니다. RSI Code의 rsicode를 사용하려면 해당 항목을 제거하세요."
+  ],
+  "db883666acbb9739": "어느 터미널에서나 RSI Code의 CLI를 `rsicode`로 실행합니다.",
+  "c998a6f4c1cbfebd": [
+    ["path"],
+    "에 설치되었지만 아직 PATH에 없습니다. `rsicode`를 실행하려면 해당 폴더를 PATH에 추가하세요."
+  ],
   "d74e38ffba922d90": [["source"], "에서만 ", ["target"], "을(를) 내 머신으로 표시했습니다"],
   "1ffaa1098e017461": [
     ["target"],

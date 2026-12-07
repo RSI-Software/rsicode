@@ -1,3 +1,4 @@
+import { vi } from "vite-plus/test";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -18,7 +19,9 @@ import * as ServiceLauncherClient from "./serviceLauncherClient.ts";
 import { SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 
-// A home with an installed old runtime, and an install.sh-style `bin/t3`
+vi.mock("../../package.json", () => ({ default: { version: "1.0.0-rsi.1" } }));
+
+// A home with an installed old runtime and an install.sh-style launcher
 // symlink pointing at it.
 const makeHome = Effect.fn("test.make_launcher_home")(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -27,10 +30,10 @@ const makeHome = Effect.fn("test.make_launcher_home")(function* () {
   const baseDir = path.join(root, "home");
   const versionsDir = path.join(baseDir, "runtime", "versions");
   const binDir = path.join(root, "bin");
-  yield* fs.makeDirectory(path.join(versionsDir, "1.0.0"), { recursive: true });
+  yield* fs.makeDirectory(path.join(versionsDir, "1.0.0-rsi.1"), { recursive: true });
   yield* fs.makeDirectory(binDir, { recursive: true });
-  yield* fs.writeFileString(path.join(versionsDir, "1.0.0", "t3"), "#!/bin/sh\n");
-  const launcher = path.join(binDir, "t3");
+  yield* fs.writeFileString(path.join(versionsDir, "1.0.0-rsi.1", "t3"), "#!/bin/sh\n");
+  const launcher = path.join(binDir, "rsicode");
   const target = (version: string) => path.join(versionsDir, version, "t3");
   return { fs, path, root, baseDir, binDir, launcher, target };
 });
@@ -39,7 +42,7 @@ const repoint = (
   home: Effect.Success<ReturnType<typeof makeHome>>,
   environment: NodeJS.ProcessEnv,
 ) =>
-  repointLaunchersFork(home.fs, home.path, home.baseDir, "1.1.0").pipe(
+  repointLaunchersFork(home.fs, home.path, home.baseDir, "1.1.0-rsi.1").pipe(
     Effect.provideService(HostProcess.Environment, environment),
     Effect.provideService(HostProcess.Platform, "linux"),
   );
@@ -71,7 +74,7 @@ const makeSelfUpdate = Effect.fn("test.make_launcher_self_update")(function* (
         request,
         new Response(
           request.url.endsWith("/SHA256SUMS")
-            ? `${hex.join("")}  t3-1.1.0-linux-x64.tar.gz\n`
+            ? `${hex.join("")}  rsicode-1.1.0-rsi.1-linux-x64.tar.gz\n`
             : archiveBytes,
         ),
       ),
@@ -79,8 +82,16 @@ const makeSelfUpdate = Effect.fn("test.make_launcher_self_update")(function* (
   );
   const preflightResult =
     preflight === "ready"
-      ? { status: "ready", version: "1.1.0", launcherProtocol: SERVICE_LAUNCHER_PROTOCOL }
-      : { status: "blocked", version: "1.1.0", reason: "local update required" };
+      ? {
+          status: "ready",
+          version: "1.1.0-rsi.1",
+          launcherProtocol: SERVICE_LAUNCHER_PROTOCOL,
+        }
+      : {
+          status: "blocked",
+          version: "1.1.0-rsi.1",
+          reason: "local update required",
+        };
   const preflightStdout = JSON.stringify(preflightResult);
   const runner = ProcessRunner.ProcessRunner.of({
     run: (input) => {
@@ -124,13 +135,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, ManagedPolicy.layerTest()))(
     it.effect("repoints the owned launcher once the service launcher accepts the update", () =>
       Effect.gen(function* () {
         const home = yield* makeHome();
-        yield* home.fs.symlink(home.target("1.0.0"), home.launcher);
+        yield* home.fs.symlink(home.target("1.0.0-rsi.1"), home.launcher);
         const selfUpdate = yield* makeSelfUpdate(home, "ready");
         yield* selfUpdate
-          .update({ targetVersion: "1.1.0" })
+          .update({ targetVersion: "1.1.0-rsi.1" })
           .pipe(Effect.provideService(HostProcess.Environment, { PATH: home.binDir }));
         expect(yield* home.fs.readFileString(home.launcher)).toBe(
-          posixLauncherScript(home.target("1.1.0")),
+          posixLauncherScript(home.target("1.1.0-rsi.1")),
         );
       }),
     );
@@ -138,12 +149,12 @@ it.layer(Layer.mergeAll(NodeServices.layer, ManagedPolicy.layerTest()))(
     it.effect("leaves the launcher when the staged preflight refuses the update", () =>
       Effect.gen(function* () {
         const home = yield* makeHome();
-        yield* home.fs.symlink(home.target("1.0.0"), home.launcher);
+        yield* home.fs.symlink(home.target("1.0.0-rsi.1"), home.launcher);
         const selfUpdate = yield* makeSelfUpdate(home, "blocked");
         yield* selfUpdate
-          .update({ targetVersion: "1.1.0" })
+          .update({ targetVersion: "1.1.0-rsi.1" })
           .pipe(Effect.provideService(HostProcess.Environment, { PATH: home.binDir }), Effect.flip);
-        expect(yield* home.fs.readLink(home.launcher)).toBe(home.target("1.0.0"));
+        expect(yield* home.fs.readLink(home.launcher)).toBe(home.target("1.0.0-rsi.1"));
       }),
     );
 
@@ -152,13 +163,19 @@ it.layer(Layer.mergeAll(NodeServices.layer, ManagedPolicy.layerTest()))(
         const home = yield* makeHome();
         const defaultBin = home.path.join(home.root, ".local", "bin");
         yield* home.fs.makeDirectory(defaultBin, { recursive: true });
-        yield* home.fs.symlink(home.target("1.0.0"), home.path.join(defaultBin, "t3"));
-        expect(yield* repoint(home, { HOME: home.root, PATH: "/nonexistent" })).toEqual([
-          home.path.join(defaultBin, "t3"),
-        ]);
-        expect(yield* home.fs.readFileString(home.path.join(defaultBin, "t3"))).toBe(
-          posixLauncherScript(home.target("1.1.0")),
+        yield* home.fs.writeFileString(
+          home.path.join(defaultBin, "rsicode"),
+          posixLauncherScript(home.target("1.0.0-rsi.1")),
         );
+        const stock = home.path.join(defaultBin, "t3");
+        yield* home.fs.symlink(home.target("1.0.0-rsi.1"), stock);
+        expect(yield* repoint(home, { HOME: home.root, PATH: "/nonexistent" })).toEqual([
+          home.path.join(defaultBin, "rsicode"),
+        ]);
+        expect(yield* home.fs.readFileString(home.path.join(defaultBin, "rsicode"))).toBe(
+          posixLauncherScript(home.target("1.1.0-rsi.1")),
+        );
+        expect(yield* home.fs.readLink(stock)).toBe(home.target("1.0.0-rsi.1"));
       }),
     );
 
@@ -170,16 +187,18 @@ it.layer(Layer.mergeAll(NodeServices.layer, ManagedPolicy.layerTest()))(
           "other",
           "runtime",
           "versions",
-          "1.0.0",
+          "1.0.0-rsi.1",
           "t3",
         );
         yield* home.fs.symlink(foreignTarget, home.launcher);
         const copyDir = home.path.join(home.root, "copy");
         yield* home.fs.makeDirectory(copyDir);
-        yield* home.fs.writeFileString(home.path.join(copyDir, "t3"), "#!/bin/sh\n");
+        yield* home.fs.writeFileString(home.path.join(copyDir, "rsicode"), "#!/bin/sh\n");
         expect(yield* repoint(home, { PATH: `${home.binDir}:${copyDir}` })).toEqual([]);
         expect(yield* home.fs.readLink(home.launcher)).toBe(foreignTarget);
-        expect(yield* home.fs.readFileString(home.path.join(copyDir, "t3"))).toBe("#!/bin/sh\n");
+        expect(yield* home.fs.readFileString(home.path.join(copyDir, "rsicode"))).toBe(
+          "#!/bin/sh\n",
+        );
       }),
     );
 
