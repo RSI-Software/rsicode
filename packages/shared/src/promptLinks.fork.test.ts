@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { parseNewThreadLink, type PromptLinkSourceControl } from "./promptLinks.ts";
+import { appLinkSchemeForVersion, retargetForkAppLink } from "./forkAppLinks.fork.ts";
+import {
+  parseNewThreadLink,
+  promptLinkAppPath,
+  promptLinkDeepLink,
+  type PromptLinkSourceControl,
+} from "./promptLinks.ts";
 
 const githubRepo = (path: string) => ({
   host: "github.com",
@@ -50,5 +56,23 @@ describe("parseNewThreadLink with a Linear repo label", () => {
     expect(repositoryOf({ prompt: "<label>Repo › unknown/repo</label>" })).toBeNull();
     expect(repositoryOf({ prompt: "<label>Repo › bakery</label>" })).toBeNull();
     expect(repositoryOf({ prompt: "<label>Area › dx</label>" })).toBeNull();
+  });
+});
+
+describe("RSI Code prompt links", () => {
+  it.each([
+    ["0.1.15", "t3code"],
+    ["0.1.15-rsi.1", "rsicode"],
+    ["0.1.15-rsi-nightly.20261208.1", "rsicode"],
+    ["0.1.15-hyprws-nightly.20261208.1", "t3code"],
+  ])("builds links for %s", (version, scheme) => {
+    const path = "/env-1/mcp%3A1";
+    const link = promptLinkDeepLink(path, appLinkSchemeForVersion(version));
+    expect(link).toBe(`${scheme}://threads/env-1/mcp%3A1`);
+    expect(promptLinkAppPath(link)).toBe(path);
+
+    const returnUrl = new URL("t3code://app/settings/providers");
+    retargetForkAppLink(returnUrl, version);
+    expect(returnUrl.href).toBe(`${scheme}://app/settings/providers`);
   });
 });
