@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import { Command, Flag } from "effect/cli";
 
 import { FORK_APP_NAME } from "@t3tools/shared/forkIdentity";
-import { FORK_RELEASE_LABEL } from "@t3tools/shared/forkVersion";
+import { FORK_NIGHTLY_RELEASE_LABEL, FORK_RELEASE_LABEL } from "@t3tools/shared/forkVersion";
 
 import {
   parseNightlyForkTag,
@@ -134,7 +134,7 @@ export const resolveForkNightlyReleaseMetadata = (
   sha: string,
 ): ForkReleaseMetadata => {
   const shortSha = sha.slice(0, 12);
-  const version = `${baseVersion}-hyprws-nightly.${date}.${runNumber}`;
+  const version = `${baseVersion}-${FORK_NIGHTLY_RELEASE_LABEL}.${date}.${runNumber}`;
   return {
     version,
     tag: `v${version}`,
