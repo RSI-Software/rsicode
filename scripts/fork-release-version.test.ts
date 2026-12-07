@@ -16,9 +16,9 @@ it("derives fork nightly metadata with the run and short commit sha", () => {
   assert.deepStrictEqual(
     resolveForkNightlyReleaseMetadata("1.2.4", "20260829", 17, "abcdef1234567890"),
     {
-      version: "1.2.4-hyprws-nightly.20260829.17",
-      tag: "v1.2.4-hyprws-nightly.20260829.17",
-      name: "RSI Code Nightly 1.2.4-hyprws-nightly.20260829.17 (abcdef123456)",
+      version: "1.2.4-rsi-nightly.20260829.17",
+      tag: "v1.2.4-rsi-nightly.20260829.17",
+      name: "RSI Code Nightly 1.2.4-rsi-nightly.20260829.17 (abcdef123456)",
       shortSha: "abcdef123456",
       isPrerelease: true,
       makeLatest: false,
@@ -54,15 +54,15 @@ it("resolves previous release tags independently for each fork channel", () => {
     "v1.2.3-hyprws.1",
     "v1.2.3-hyprws.2",
     "v1.2.3-hyprws-nightly.20260828.90",
-    "v1.2.3-hyprws-nightly.20260829.4",
+    "v1.2.3-rsi-nightly.20260829.4",
     "v1.2.3-nightly.20260829.5",
     "v1.2.3",
   ];
 
   assert.equal(resolvePreviousForkReleaseTag("stable", "v1.2.3-rsi.3", tags), "v1.2.3-hyprws.2");
   assert.equal(
-    resolvePreviousForkReleaseTag("nightly", "v1.2.3-hyprws-nightly.20260829.5", tags),
-    "v1.2.3-hyprws-nightly.20260829.4",
+    resolvePreviousForkReleaseTag("nightly", "v1.2.3-rsi-nightly.20260829.5", tags),
+    "v1.2.3-rsi-nightly.20260829.4",
   );
 });
 
@@ -80,7 +80,7 @@ it.layer(NodeServices.layer)("fork release output", (it) => {
         "abcdef1234567890",
       );
 
-      yield* writeForkReleaseOutput(metadata, "v1.2.4-hyprws-nightly.20260829.16", true).pipe(
+      yield* writeForkReleaseOutput(metadata, "v1.2.4-rsi-nightly.20260829.16", true).pipe(
         Effect.provide(
           ConfigProvider.layer(ConfigProvider.fromEnv({ env: { GITHUB_OUTPUT: outputPath } })),
         ),
@@ -89,11 +89,11 @@ it.layer(NodeServices.layer)("fork release output", (it) => {
       assert.equal(
         yield* fs.readFileString(outputPath),
         [
-          "version=1.2.4-hyprws-nightly.20260829.17",
-          "tag=v1.2.4-hyprws-nightly.20260829.17",
-          "name=RSI Code Nightly 1.2.4-hyprws-nightly.20260829.17 (abcdef123456)",
+          "version=1.2.4-rsi-nightly.20260829.17",
+          "tag=v1.2.4-rsi-nightly.20260829.17",
+          "name=RSI Code Nightly 1.2.4-rsi-nightly.20260829.17 (abcdef123456)",
           "short_sha=abcdef123456",
-          "previous_tag=v1.2.4-hyprws-nightly.20260829.16",
+          "previous_tag=v1.2.4-rsi-nightly.20260829.16",
           "is_prerelease=true",
           "make_latest=false",
           "",

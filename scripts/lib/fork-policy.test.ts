@@ -24,6 +24,7 @@ it("accepts only the shared upstream stable and nightly grammar", () => {
 
 it("reads rsi and pre-rename hyprws fork tags, rejecting revision zero", () => {
   assert.equal(parseStableForkTag("v1.2.3-rsi.2")?.revision, 2);
+  assert.isNull(parseStableForkTag("v1.2.3-rsi-nightly.20261205.7"));
   assert.equal(parseNightlyForkTag("v1.2.3-rsi-nightly.20261205.7")?.runNumber, 7);
   assert.equal(parseStableForkTag("v1.2.3-hyprws.1")?.revision, 1);
   assert.isNull(parseStableForkTag("v1.2.3-hyprws.0"));
