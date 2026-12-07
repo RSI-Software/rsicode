@@ -16,6 +16,7 @@ import * as DesktopConfig from "./DesktopConfig.ts";
 import { resolveLinuxDesktopEntryName } from "./DesktopEarlyElectronStartup.ts";
 import { resolveDesktopBaseDir, resolveDesktopStateDir } from "./DesktopStatePaths.ts";
 import { isNightlyDesktopVersion } from "../updates/updateChannels.ts";
+import { forkDesktopAppBranding, forkLinuxDesktopEntry } from "./DesktopIdentity.fork.ts"; // fork-hook: distribution/desktop-identity-import
 import type { OtlpProtocol } from "@t3tools/shared/observability";
 
 export interface MakeDesktopEnvironmentInput {
@@ -106,6 +107,8 @@ export function resolveDesktopAppBranding(input: {
   readonly appVersion: string;
 }): DesktopAppBranding {
   const stageLabel = resolveDesktopAppStageLabel(input);
+  const forkBranding = forkDesktopAppBranding(input, stageLabel); // fork-hook: distribution/app-branding
+  if (forkBranding) return forkBranding; // fork-hook: distribution/app-branding-return
   return {
     baseName: APP_BASE_NAME,
     stageLabel,
@@ -237,6 +240,7 @@ const make = Effect.fn("desktop.environment.make")(function* (
       isDevelopment ? "com.t3tools.t3code.dev" : "com.t3tools.t3code",
     ),
     linuxDesktopEntryName: resolveLinuxDesktopEntryName(isDevelopment),
+    ...forkLinuxDesktopEntry(input.appVersion, isDevelopment || input.platform !== "linux"), // fork-hook: distribution/desktop-identity-spread
     linuxApplicationsDir,
     desktopLauncherPath: config.desktopLauncherPath,
     appImagePath: config.appImagePath,
