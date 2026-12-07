@@ -59,17 +59,4 @@ describe("DesktopEnvironment", () => {
       );
     }),
   );
-
-  it.effect("keeps implicit development state separate from production state", () =>
-    Effect.gen(function* () {
-      const development = yield* makeEnvironment(
-        {},
-        { VITE_DEV_SERVER_URL: "http://localhost:5173" },
-      );
-      const production = yield* makeEnvironment();
-
-      assert.equal(development.stateDir, "/Users/alice/.t3/dev");
-      assert.equal(production.stateDir, "/Users/alice/.t3/userdata");
-    }),
-  );
 });

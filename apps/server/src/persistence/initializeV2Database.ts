@@ -39,6 +39,7 @@ try {
   database.close();
 }
 `;
+export { snapshotWorkerSource as forkSnapshotWorkerSource }; // fork-hook: distribution/legacy-home-copy
 
 // Legacy names have no PID; newer copies stay while their process is alive.
 const removeAbandonedCopies = Effect.fn("removeAbandonedCopies")(function* (directory: string) {

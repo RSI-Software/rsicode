@@ -58,6 +58,7 @@ function resolveEarlyDesktopSettingsPath(input: {
     homeDirectory: input.homeDirectory,
     joinPath: input.joinPath,
     t3Home,
+    forkIsDevelopment: isDevelopmentEnvironment(input.env), // fork-hook: distribution/fork-home
   });
   const stateDir = resolveDesktopStateDir({
     baseDir,

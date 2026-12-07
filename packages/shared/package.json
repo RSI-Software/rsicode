@@ -771,6 +771,10 @@
     "./forkIdentity": {
       "types": "./src/forkIdentity.ts",
       "import": "./src/forkIdentity.ts"
+    },
+    "./legacyDataCopy.fork": {
+      "types": "./src/legacyDataCopy.fork.ts",
+      "import": "./src/legacyDataCopy.fork.ts"
     }
   },
   "scripts": {

@@ -1,4 +1,6 @@
 import * as Option from "effect/Option";
+import { FORK_HOME_DIR_NAME } from "@t3tools/shared/forkIdentity"; // fork-hook: distribution/fork-home
+import { usesForkHome } from "./DesktopStatePaths.fork.ts"; // fork-hook: distribution/fork-home
 
 export type JoinPath = (first: string, ...segments: string[]) => string;
 
@@ -14,7 +16,9 @@ export function resolveDesktopBaseDir(input: {
   readonly homeDirectory: string;
   readonly joinPath: JoinPath;
   readonly t3Home: Option.Option<string>;
+  readonly forkIsDevelopment?: boolean; // fork-hook: distribution/fork-home
 }): string {
+  if (usesForkHome(input)) return input.joinPath(input.homeDirectory, FORK_HOME_DIR_NAME); // fork-hook: distribution/fork-home
   return Option.getOrElse(normalizeConfiguredBaseDir(input.t3Home), () =>
     input.joinPath(input.homeDirectory, ".t3"),
   );

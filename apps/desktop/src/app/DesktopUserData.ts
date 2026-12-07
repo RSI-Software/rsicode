@@ -4,6 +4,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
+import { FORK_USER_DATA_DIR_NAME } from "@t3tools/shared/forkIdentity"; // fork-hook: distribution/fork-user-data
 
 export class DesktopUserDataInitializationError extends Schema.TaggedError<DesktopUserDataInitializationError>()(
   "DesktopUserDataInitializationError",
@@ -43,6 +44,7 @@ export const resolveUserDataPath = Effect.fn("desktop.userData.resolveUserDataPa
       return input.devElectronUserData.value; // fork-hook: upstream-fixes/dev-electron-user-data
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    if (!input.isDevelopment) return path.join(input.appDataDirectory, FORK_USER_DATA_DIR_NAME); // fork-hook: distribution/fork-user-data
     const names = input.isDevelopment
       ? { current: "t3code-dev", legacy: "T3 Code (Dev)" }
       : { current: "t3code-v2", legacy: "T3 Code (Alpha)" };

@@ -8,6 +8,7 @@ import * as Layer from "effect/Layer";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopConfig from "./DesktopConfig.ts";
 import { resolveUserDataPath } from "./DesktopUserData.ts";
+import { forkSupersedes } from "../../../../scripts/lib/fork-supersedes.ts";
 const defaultInput = {
   dirname: "/repo/apps/desktop/dist-electron",
   homeDirectory: "/Users/alice",
@@ -45,7 +46,7 @@ describe("DesktopEnvironment", () => {
       assert.isTrue(Option.isNone(packaged.devElectronUserData));
       assert.equal(
         yield* resolveUserDataPath(packaged),
-        "/Users/alice/Library/Application Support/t3code-v2",
+        "/Users/alice/Library/Application Support/rsicode",
       );
     }).pipe(
       Effect.provide(
@@ -55,6 +56,26 @@ describe("DesktopEnvironment", () => {
         ),
       ),
     ),
+  );
+  forkSupersedes({
+    upstream:
+      "apps/desktop/src/app/DesktopEnvironment.test.ts > keeps implicit development state separate from production state",
+    reason:
+      "RSI Code keeps its own ~/.rsicode home beside stock T3 Code's ~/.t3; dev keeps upstream's",
+    commit: "bc830eb33c",
+  });
+  it.effect("keeps implicit development state separate from production state", () =>
+    Effect.gen(function* () {
+      const development = yield* makeEnvironment(
+        {},
+        { VITE_DEV_SERVER_URL: "http://localhost:5173" },
+      );
+      const production = yield* makeEnvironment();
+      const explicit = yield* makeEnvironment({}, { T3CODE_HOME: "/data/t3" });
+      assert.equal(development.stateDir, "/Users/alice/.t3/dev");
+      assert.equal(production.stateDir, "/Users/alice/.rsicode/userdata");
+      assert.equal(explicit.stateDir, "/data/t3/userdata");
+    }),
   );
   it.effect("keeps devtools on by default and lets a dev run opt out", () =>
     Effect.gen(function* () {
