@@ -1,0 +1,49 @@
+<template>
+  <style>
+    @font-face { font-family: "Onest Variable"; src: url("assets/fonts/onest.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+    @font-face { font-family: "VT323"; src: url("assets/fonts/vt323.woff2") format("woff2"); font-display: block; }
+    #root { position: absolute; inset: 0; overflow: hidden; }
+    #root { background: #000; }
+    #board-wrap { position: absolute; inset: 0; background: #000; }
+    #board-cam { position: absolute; inset: 0; perspective: 2200px; transform-style: preserve-3d; }
+    #board-plane { position: absolute; left: 0; top: 0; width: 3200px; height: 1800px; transform-style: preserve-3d; background: #000;
+      border-radius: 28px; box-shadow: 0 0 0 2px rgba(255,255,255,.07); }
+    #board-plane > img { position: absolute; inset: 0; width: 3200px; height: 1800px; border-radius: 28px; }
+    #board-plane .cover { position: absolute; transform-origin: 100% 50%; }
+    #board-plane .typewin { position: absolute; overflow: hidden; }
+    #board-plane .typecover { position: absolute; inset: 0; }
+    #board-plane .caret { position: absolute; left: 2px; top: 4px; width: 3px; height: 34px; background: #f1f3f7; }
+    #board-plane .lift { position: absolute; background-image: url("assets/ui169/inbox-all.png"); background-size: 3200px 1800px;
+      border-radius: 12px; box-shadow: 0 30px 70px rgba(0,0,0,.75), 0 0 0 1px rgba(255,255,255,.06); }
+    #board-plane .ring { position: absolute; inset: -8px; border: 4px solid #6e9bfb; border-radius: 16px; opacity: 0; }
+    #board-tag { position: absolute; left: 72px; bottom: 64px; padding: 14px 28px 16px; border-radius: 14px; background: rgba(18,17,16,.86);
+      box-shadow: 0 0 0 2px rgba(243,242,239,.12); font: 600 48px/1 "Onest Variable", sans-serif; letter-spacing: -0.01em; color: #f3f2ef; white-space: nowrap; }
+  </style>
+  <div id="root" data-composition-id="board" data-width="1920" data-height="1080">
+    <canvas id="board-glass" content="drawable" width="1920" height="1080"></canvas>
+    <div id="board-wrap" data-layout-allow-overflow data-layout-ignore data-hold>
+      <div id="board-cam">
+        <div id="board-plane">
+          <img src="assets/ui169/inbox-all.png" alt="" />
+<div class="lift" id="board-trig" style="left:16px;top:116px;width:478px;height:60px;background-position:-16px -116px"></div>
+        </div>
+      </div>
+    </div>
+    <div id="board-tag">team board</div>
+  </div>
+  <script src="assets/fx/glass.js"></script>
+  <script>
+    (() => {
+    
+    RsiGlass.wrap({ root: document.getElementById("board-glass").closest("[data-composition-id=board]"), strength: 0.2, hits: [], accent: "#f900ed" });
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#board-trig", { z: 0, scale: 1 }, { z: 70, scale: 1.15, duration: 0.45, ease: "expo.out" }, 0.8);
+    tl.set("#board-plane", {"transformOrigin":"1600px 900px","x":-640,"y":-360,"scale":0.625,"rotationY":0,"rotationX":0}, 0);
+    tl.to("#board-plane", {"x":-240.5,"y":-156,"scale":0.85,"rotationY":3,"rotationX":1,"duration":1,"ease":"power2.inOut"}, 0);
+    tl.to("#board-plane", {"x":-240.5,"y":-572.5,"scale":0.85,"rotationY":2,"rotationX":1,"duration":2.75,"ease":"sine.inOut"}, 1);
+    tl.fromTo("#board-tag", { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.35, ease: "power2.out" }, 0.15);
+    tl.set({}, {}, 3.75);
+    window.__timelines["board"] = tl;
+    })();
+  </script>
+</template>
