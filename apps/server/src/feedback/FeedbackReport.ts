@@ -1,3 +1,4 @@
+import { cliName } from "../cliIdentity.fork.ts"; // fork-hook: distribution/feedback-cli-identity-import
 import { AgentFeedbackKind, AgentFeedbackTrace } from "@t3tools/contracts";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import * as Effect from "effect/Effect";
@@ -241,6 +242,9 @@ export const resolveT3ToolName = (name: string, toolNames: ReadonlyArray<string>
  */
 export const resolveFeedbackSubject = (value: string, toolNames: ReadonlyArray<string>) => {
   const subject = value.trim();
-  if (T3_CLI_COMMANDS.includes(subject)) return subject;
+  const command = subject.startsWith(`${cliName} `) /* fork-hook: distribution/cli-identity */
+    ? `t3${subject.slice(cliName.length)}` /* fork-hook: distribution/cli-identity */
+    : subject; // fork-hook: distribution/feedback-cli-subject
+  if (T3_CLI_COMMANDS.includes(command)) return subject; // fork-hook: distribution/feedback-cli-subject
   return resolveT3ToolName(subject, toolNames) ?? "general";
 };

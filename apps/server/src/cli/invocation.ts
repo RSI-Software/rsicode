@@ -9,6 +9,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveCommandPath } from "@t3tools/shared/shell";
 
 import packageJson from "../../package.json" with { type: "json" };
+import { cliName } from "../cliIdentity.fork.ts"; // fork-hook: distribution/cli-hint-name-import
 import {
   findPosixLauncher,
   readPosixLauncherTarget,
@@ -140,7 +141,7 @@ function formatCliCommand(input: {
 }): string {
   const runner = detectCliRunner(input.entryPath);
   if (runner === null) {
-    return `t3 ${input.subcommand}`;
+    return `${cliName} ${input.subcommand}`; // fork-hook: distribution/cli-hint-name
   }
   return `${runner} ${suggestedPackageSpec(input.version)} ${input.subcommand}`;
 }
@@ -189,8 +190,9 @@ export const resolveHostCliCommand = Effect.fn("invocation.resolveHostCliCommand
     // An empty subcommand names the root `t3` command.
     [prefix.trimEnd(), ...args.map((arg) => hostShellWord(platform, arg))].join(" ");
   const command = yield* resolveCliCommand(subcommand);
-  if (command !== `t3 ${subcommand}`) return { command: withArgs(command), launcher: false };
-  const onPath = yield* resolveCommandPath("t3");
+  if (/* fork-hook: distribution/cli-hint-name */ command !== `${cliName} ${subcommand}`)
+    return { command: withArgs(command), launcher: false }; // fork-hook: distribution/cli-hint-name
+  const onPath = yield* resolveCommandPath(cliName); // fork-hook: distribution/cli-hint-name
   if (onPath !== null) {
     const shim = (yield* HostProcess.Environment).T3CODE_CLI_PATH?.trim();
     const fs = yield* FileSystem.FileSystem;

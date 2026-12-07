@@ -150,6 +150,7 @@ import { useUpdateEverythingRun } from "../sidebar/updateEverythingRun";
 import { awaitsTrackSwitch, channelSwitchLabel } from "../sidebar/updateEverything.logic";
 import { isHostedByThisApp } from "../sidebar/useUpdateEverything";
 import { ShowIgnoredFilesSettingsRowFork } from "./SettingsPanels.fork"; // fork-hook: upstream-fixes/settings-row-import
+import { ForkAboutAttributionRow } from "./AboutAttribution.fork"; // fork-hook: distribution/about-attribution
 
 const RESPONSE_STREAMING_MODE_LABELS: Record<ResponseStreamingMode, string> = {
   turn: msg("Wait for the full response"),
@@ -2671,6 +2672,9 @@ export function AboutSettingsPanel() {
             />
           </>
         )}
+        {/* fork-hook: distribution/about-attribution */}
+        <ForkAboutAttributionRow />
+        {/* fork-hook-end */}
         <MobileAppSettingsRow />
         {primaryEnvironmentId === null ? null : (
           <SettingsRow
