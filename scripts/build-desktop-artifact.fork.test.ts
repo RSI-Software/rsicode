@@ -27,8 +27,8 @@ it.layer(NodeServices.layer)((it) => {
           Effect.map((config) => (config.linux as { target: string[] }).target),
         );
 
-      assert.deepStrictEqual(yield* linuxTargets("0.1.0-hyprws.1"), ["AppImage"]);
-      assert.deepStrictEqual(yield* linuxTargets("0.1.0-hyprws-nightly.20261016.1"), ["AppImage"]);
+      assert.deepStrictEqual(yield* linuxTargets("0.1.15-rsi.1"), ["AppImage"]);
+      assert.deepStrictEqual(yield* linuxTargets("0.1.15-rsi-nightly.20261208.1"), ["AppImage"]);
       assert.deepStrictEqual(yield* linuxTargets("0.1.0"), ["AppImage", "deb"]);
     }),
   );
@@ -40,12 +40,12 @@ it.layer(NodeServices.layer)((it) => {
       const config = (version: string) =>
         createBuildConfig("linux", "AppImage", version, false, false, undefined, undefined);
 
-      const stable = yield* config("0.0.43-hyprws.5");
+      const stable = yield* config("0.1.15-rsi.1");
       assert.equal(stable.productName, "RSI Code");
       assert.deepStrictEqual(stable.appImage, { artifactName: "rsicode-${arch}.${ext}" });
       assert.nestedPropertyVal(stable, "linux.desktop.entry.Name", "RSI Code");
 
-      const nightly = yield* config("0.0.43-hyprws-nightly.20260927.743");
+      const nightly = yield* config("0.1.15-rsi-nightly.20261208.1");
       assert.include(nightly, {
         appId: "nz.rsi.rsicode",
         productName: "RSI Code Nightly",

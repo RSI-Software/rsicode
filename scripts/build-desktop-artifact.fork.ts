@@ -4,8 +4,8 @@ import {
   FORK_ATTRIBUTION,
   FORK_MACHINE_NAME,
   FORK_PUBLISHER,
+  forkIdentityApplies,
 } from "@t3tools/shared/forkIdentity";
-import { isForkServiceVersion } from "@t3tools/shared/forkVersion";
 import type * as Path from "effect/Path";
 
 const FORK_HOMEPAGE = "https://github.com/RSI-Software/t3code-rsi";
@@ -21,6 +21,8 @@ export function applyForkDesktopIdentity(
   },
 ): void {
   const { target, version, updateChannel, repoRoot, path } = options;
+  if (!forkIdentityApplies(version)) return;
+
   const nightly = updateChannel === "nightly";
   const productName = nightly ? `${FORK_APP_NAME} Nightly` : FORK_APP_NAME;
   const linux = config.linux as { desktop: { entry: Record<string, string> } };
@@ -38,7 +40,7 @@ export function applyForkDesktopIdentity(
   config.linux = {
     ...linux,
     // Fork releases attach only AppImages. Keep unattached packages out of the update feed.
-    ...(target === "AppImage" && isForkServiceVersion(version) ? { target: [target] } : {}),
+    ...(target === "AppImage" ? { target: [target] } : {}),
     executableName: FORK_MACHINE_NAME,
     maintainer: FORK_PUBLISHER,
     protocols: [{ name: FORK_APP_NAME, schemes: [FORK_MACHINE_NAME] }],
