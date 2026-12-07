@@ -14,8 +14,10 @@ import {
   resolveDesktopStateDir,
   type JoinPath,
 } from "./DesktopStatePaths.ts";
+import { usesForkDesktopData } from "./DesktopDataPaths.fork.ts"; // fork-hook: distribution/fork-home
 
 interface EarlyDesktopSettingsInput {
+  readonly appVersion?: string; // fork-hook: distribution/fork-home
   readonly env: NodeJS.ProcessEnv;
   readonly homeDirectory: string;
   readonly joinPath: JoinPath;
@@ -49,15 +51,18 @@ const isDevelopmentEnvironment = (env: NodeJS.ProcessEnv): boolean =>
   trimNonEmpty(env.VITE_DEV_SERVER_URL) !== null;
 
 function resolveEarlyDesktopSettingsPath(input: {
+  readonly appVersion?: string; // fork-hook: distribution/fork-home
   readonly env: NodeJS.ProcessEnv;
   readonly homeDirectory: string;
   readonly joinPath: JoinPath;
 }): string {
+  const isDevelopment = isDevelopmentEnvironment(input.env); // fork-hook: distribution/fork-home
   const t3Home = Option.fromUndefinedOr(input.env.T3CODE_HOME);
   const baseDir = resolveDesktopBaseDir({
     homeDirectory: input.homeDirectory,
     joinPath: input.joinPath,
     t3Home,
+    forkHome: usesForkDesktopData({ ...input, platform: "linux", isDevelopment }), // fork-hook: distribution/fork-home
   });
   const stateDir = resolveDesktopStateDir({
     baseDir,
