@@ -1,3 +1,4 @@
+import { FORK_BRAND_ASSET_PATHS } from "./brand-assets.fork.ts"; // fork-hook: distribution/brand-asset-paths-import
 export const BRAND_ASSET_PATHS = {
   developmentIconComposerProject: "assets/dev/app-icon.icon",
   developmentIosIconPng: "assets/dev/blueprint-ios-1024.png",
@@ -36,6 +37,7 @@ export const BRAND_ASSET_PATHS = {
   developmentWebIcon192Png: "assets/dev/blueprint-web-icon-192x192.png",
   developmentWebIcon512Png: "assets/dev/blueprint-web-icon-512x512.png",
 } as const;
+Object.assign(BRAND_ASSET_PATHS, FORK_BRAND_ASSET_PATHS); // fork-hook: distribution/brand-asset-paths
 
 export type WebAssetBrand = "development" | "nightly" | "production";
 
