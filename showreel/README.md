@@ -22,7 +22,8 @@ showreel/
 
 Git ignores music, most sound effects, and `glass.js`:
 
-- Sound licences allow the film, **not the files**
+- Pixabay sounds: their licence **bars sharing the files**
+- CC0 sounds: fetched, so RSI keeps **one copy**
 - `glass.js` is **Canvas UI's shader**: not ours to share
 
 ```bash
@@ -61,10 +62,10 @@ npx hyperframes@0.10.17 render --workers 1 --quality delivery -o renders/showree
 | GSAP | its header |
 | Kenney click and confirm | CC0 |
 | Riser (Freesound whoosh) | CC0 |
-| Whoosh soft | CC0; fetched |
-| Typing, key press, impact bass | Pixabay; fetched |
-| Terminal synthwave | generated for RSI; fetched |
-| Vaporwave, site sounds | RSI's own; fetched |
+| Whoosh soft | CC0 |
+| Typing, key press, impact bass | Pixabay |
+| Terminal synthwave | generated for RSI |
+| Vaporwave, site sounds | CC0, Freesound: [credits](https://github.com/RSI-Software/rsi/blob/da8578ea22672603ad8b08871dc3a1dc158f20b1/apps/rsi-website/src/lib/sound.ts#L27-L52) |
 | VO, land, pictures, beats | RSI's own |
 
 The beats show **fictional** demo data.
