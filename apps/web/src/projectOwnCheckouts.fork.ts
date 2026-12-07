@@ -21,7 +21,7 @@ export const ownMembersFork = <TMember extends object>(members: ReadonlyArray<TM
 
 /** Marks a grouped checkout that sits on a colleague's environment. */
 export const colleagueMemberFork = (
-  colleagues: ReadonlySet<EnvironmentId> | undefined,
+  colleagues: Pick<ReadonlySet<EnvironmentId>, "has"> | undefined,
   environmentId: EnvironmentId,
 ) => colleagues?.has(environmentId) === true;
 
