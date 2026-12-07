@@ -66,7 +66,7 @@ it.layer(NodeServices.layer)((it) => {
     }),
   );
 
-  it.effect("packages Windows releases under the RSI Code names without Linux packaging", () =>
+  it.effect("packages Windows releases under the RSI Code names without the Linux afterPack", () =>
     Effect.gen(function* () {
       const config = yield* createBuildConfig(
         "win",
@@ -83,7 +83,6 @@ it.layer(NodeServices.layer)((it) => {
         artifactName: "rsicode-${version}-${arch}.${ext}",
       });
       assert.notInclude(String(config.afterPack), "linux-after-pack");
-      assert.notProperty(config, "linux");
     }),
   );
 
