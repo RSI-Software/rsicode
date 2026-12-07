@@ -1,5 +1,7 @@
 # T3 Code, RSI fork
 
+https://github.com/user-attachments/assets/fbc90277-6e87-4cf0-a7dd-dcfa2a5e60c4
+
 I hate reading agent yap in a terminal.
 T3 Code fixes that.
 Love it.

@@ -1,0 +1,77 @@
+<template>
+  <style>
+    @font-face { font-family: "Onest Variable"; src: url("assets/fonts/onest.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+    @font-face { font-family: "VT323"; src: url("assets/fonts/vt323.woff2") format("woff2"); font-display: block; }
+    #root { position: absolute; inset: 0; overflow: hidden; }
+
+    #root { background: #020403; font-family: "VT323", monospace; color: #4bb868; }
+    .glow { text-shadow: 0 0 10px rgba(75,184,104,.55), 0 0 34px rgba(75,184,104,.3); }
+    .lbl { position: absolute; top: 150px; font-size: 60px; letter-spacing: .06em; opacity: .78; }
+    .acc { color: var(--accent); opacity: 1; text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 70%, transparent), 0 0 38px color-mix(in srgb, var(--accent) 35%, transparent); }
+    .rule { position: absolute; left: 170px; right: 170px; top: 232px; height: 3px; opacity: .55;
+      background: linear-gradient(90deg, #4bb868 0%, #4bb868 55%, var(--accent) 100%); box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 40%, transparent); }
+    .pool { position: absolute; inset: 0;
+      background: radial-gradient(ellipse 52% 40% at 42% 48%, rgba(75,184,104,.13), transparent 70%),
+        radial-gradient(ellipse 30% 70% at -4% 55%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+        radial-gradient(ellipse 30% 70% at 104% 45%, rgba(169,200,255,.16), transparent 70%); }
+    .field { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: .9;
+      -webkit-mask-image: radial-gradient(ellipse 46% 46% at 50% 50%, transparent 55%, #000 100%);
+      mask-image: radial-gradient(ellipse 46% 46% at 50% 50%, transparent 55%, #000 100%); }
+    .ch { display: none; }
+    .tline { color: #6fe08c; }
+    .cur { display: inline-block; width: 0.5em; height: 0.82em; background: #8fe0a8; vertical-align: -0.06em; margin-left: 0.08em;
+      box-shadow: 0 0 18px rgba(143,224,168,.7), 0 0 40px color-mix(in srgb, var(--accent) 30%, transparent); }
+    #root { --accent: #f900ed; }
+    .line { position: absolute; left: 170px; right: 170px; font-size: 132px; line-height: 1; white-space: nowrap; }
+  </style>
+  <div id="root" data-composition-id="op3" data-width="1920" data-height="1080">
+    <canvas id="op3-glass" content="drawable" width="1920" height="1080"></canvas>
+    <div class="pool"></div>
+    <canvas class="field" id="op3-field" width="1920" height="1080"></canvas>
+    <div class="lbl glow" style="left:170px">~/fork</div>
+    <div class="lbl acc" style="right:170px">3/4</div>
+    <div class="rule"></div>
+    <div class="line tline glow" id="op3-line0" style="top:360px">&gt; <span class="ch" id="op3-l0-0">c</span><span class="ch" id="op3-l0-1">d</span><span class="ch" id="op3-l0-2">&#32;</span><span class="ch" id="op3-l0-3">s</span><span class="ch" id="op3-l0-4">y</span><span class="ch" id="op3-l0-5">n</span><span class="ch" id="op3-l0-6">c</span><i class="cur" id="op3-cur0" style="display:inline-block"></i></div>
+    <div class="line tline glow" id="op3-line1" style="top:560px;visibility:hidden">&gt; <span class="ch" id="op3-l1-0">g</span><span class="ch" id="op3-l1-1">i</span><span class="ch" id="op3-l1-2">t</span><span class="ch" id="op3-l1-3">&#32;</span><span class="ch" id="op3-l1-4">r</span><span class="ch" id="op3-l1-5">e</span><span class="ch" id="op3-l1-6">b</span><span class="ch" id="op3-l1-7">a</span><span class="ch" id="op3-l1-8">s</span><span class="ch" id="op3-l1-9">e</span><span class="ch" id="op3-l1-10">&#32;</span><span class="ch" id="op3-l1-11">u</span><span class="ch" id="op3-l1-12">p</span><span class="ch" id="op3-l1-13">s</span><span class="ch" id="op3-l1-14">t</span><span class="ch" id="op3-l1-15">r</span><span class="ch" id="op3-l1-16">e</span><span class="ch" id="op3-l1-17">a</span><span class="ch" id="op3-l1-18">m</span><i class="cur" id="op3-cur1" style="display:none"></i></div>
+  </div>
+  <script src="assets/fx/glass.js"></script>
+  <script>
+    (() => {
+    { const f = document.getElementById("op3-field").getContext("2d"); f.fillStyle = "#4bb868";
+      for (let y = 0; y < 1080; y += 14) for (let x = 0; x < 1920; x += 14) { f.globalAlpha = (Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1) * 0.16; f.fillRect(x, y, 2, 2); } }
+    RsiGlass.wrap({ root: document.getElementById("op3-glass").closest("[data-composition-id=op3]"), strength: 0.35, hits: [[0,1,0.3]], accent: "#f900ed" });
+    const tl = gsap.timeline({ paused: true });
+    tl.set("#op3-l0-0", { display: "inline" }, 0.1);
+    tl.set("#op3-l0-1", { display: "inline" }, 0.128);
+    tl.set("#op3-l0-2", { display: "inline" }, 0.155);
+    tl.set("#op3-l0-3", { display: "inline" }, 0.183);
+    tl.set("#op3-l0-4", { display: "inline" }, 0.211);
+    tl.set("#op3-l0-5", { display: "inline" }, 0.239);
+    tl.set("#op3-l0-6", { display: "inline" }, 0.266);
+    tl.set("#op3-l1-0", { display: "inline" }, 1.5);
+    tl.set("#op3-l1-1", { display: "inline" }, 1.528);
+    tl.set("#op3-l1-2", { display: "inline" }, 1.555);
+    tl.set("#op3-l1-3", { display: "inline" }, 1.583);
+    tl.set("#op3-l1-4", { display: "inline" }, 1.611);
+    tl.set("#op3-l1-5", { display: "inline" }, 1.639);
+    tl.set("#op3-l1-6", { display: "inline" }, 1.666);
+    tl.set("#op3-l1-7", { display: "inline" }, 1.694);
+    tl.set("#op3-l1-8", { display: "inline" }, 1.722);
+    tl.set("#op3-l1-9", { display: "inline" }, 1.749);
+    tl.set("#op3-l1-10", { display: "inline" }, 1.777);
+    tl.set("#op3-l1-11", { display: "inline" }, 1.805);
+    tl.set("#op3-l1-12", { display: "inline" }, 1.832);
+    tl.set("#op3-l1-13", { display: "inline" }, 1.86);
+    tl.set("#op3-l1-14", { display: "inline" }, 1.888);
+    tl.set("#op3-l1-15", { display: "inline" }, 1.916);
+    tl.set("#op3-l1-16", { display: "inline" }, 1.943);
+    tl.set("#op3-l1-17", { display: "inline" }, 1.971);
+    tl.set("#op3-l1-18", { display: "inline" }, 1.999);
+    tl.set("#op3-cur0", { display: "none" }, 1.5);
+    tl.set("#op3-cur1", { display: "inline-block" }, 1.5);
+    tl.set("#op3-line1", { visibility: "visible" }, 1.5);
+    tl.set({}, {}, 3);
+    window.__timelines["op3"] = tl;
+    })();
+  </script>
+</template>
