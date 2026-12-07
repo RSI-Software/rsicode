@@ -11,8 +11,7 @@ import { getProjectOrderKey } from "@t3tools/client-runtime/state/project-groupi
 import { useProjects, useVisibleThreadShells } from "../state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
 import { buildSidebarProjectSnapshots } from "../sidebarProjectGrouping";
-import { useAtomValue } from "@effect/atom-react"; // fork-hook: colleague-collab/own-checkouts
-import { colleagueEnvironmentIdsAtomFork } from "../state/colleagues.fork"; // fork-hook: colleague-collab/own-checkouts
+import { useColleagueEnvironmentsFork } from "../state/colleagues.fork"; // fork-hook: colleague-collab/own-checkouts
 import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
 import { orderItemsByPreferredIds, sortLogicalProjectsForSidebar } from "./Sidebar.logic";
 
@@ -68,6 +67,7 @@ export function useSortedProjectGroups(environmentLabelById: ReadonlyMap<Environ
   const projectOrder = useUiStateStore((store) => store.projectOrder);
   const clientSettings = useClientSettings(selectCommandPaletteClientSettings);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const colleagueEnvironments = useColleagueEnvironmentsFork(); // fork-hook: colleague-collab/own-checkouts
   const projectGroupingSettings = {
     sidebarProjectGroupingMode: clientSettings.sidebarProjectGroupingMode,
     sidebarProjectGroupingOverrides: clientSettings.sidebarProjectGroupingOverrides,
@@ -87,7 +87,7 @@ export function useSortedProjectGroups(environmentLabelById: ReadonlyMap<Environ
       settings: projectGroupingSettings,
       primaryEnvironmentId,
       resolveEnvironmentLabel: (environmentId) => environmentLabelById.get(environmentId) ?? null,
-      colleagueEnvironmentIdsFork: useAtomValue(colleagueEnvironmentIdsAtomFork), // fork-hook: colleague-collab/own-checkouts
+      colleagueEnvironmentIdsFork: colleagueEnvironments, // fork-hook: colleague-collab/own-checkouts
     },
     resolve,
   );
