@@ -13,6 +13,7 @@ import * as Electron from "electron";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as DesktopEarlyElectronStartup from "./DesktopEarlyElectronStartup.ts";
+import * as DesktopLegacyDataFork from "./DesktopLegacyData.fork.ts"; // fork-hook: distribution/legacy-data-copy
 import type { DesktopWaylandOutputWorkerData } from "./DesktopWaylandOutputWorker.ts";
 import { trimmedString, xdgBaseDirectory } from "./DesktopConfig.ts";
 import { resolveDesktopAppBranding } from "./DesktopEnvironment.ts";
@@ -94,6 +95,7 @@ export const resolveEarlyLinuxElectronOptionsFromProcess = (
   homeDirectory: string,
 ): DesktopEarlyElectronStartup.EarlyLinuxElectronOptions =>
   DesktopEarlyElectronStartup.resolveEarlyLinuxElectronOptions({
+    appVersion: Electron.app.getVersion(), // fork-hook: distribution/fork-home
     env: process.env,
     homeDirectory,
     joinPath: NodePath.posix.join,
@@ -169,6 +171,7 @@ function replaceFileIfChanged(path: string, contents: string): void {
 export const make = Effect.gen(function* () {
   const platform = yield* HostProcess.Platform;
   const homeDirectory = yield* HostProcess.HomeDirectory;
+  yield* DesktopLegacyDataFork.copyLegacyDesktopData; // fork-hook: distribution/legacy-data-copy
   return yield* Effect.sync((): DesktopPreReadyElectronOptions["Service"] => {
     Electron.app.on("child-process-gone", keepAliveAfterLastGpuFallback);
     const linuxPasswordStoreCommandLine =
@@ -247,6 +250,7 @@ export const configureAfterSingleInstanceLock = Effect.fn(
         watchForWaylandWithoutOutputs(linux.isDevelopment);
       }
       DesktopEarlyElectronStartup.restoreEarlyLinuxDeviceScaleFactor({
+        appVersion: Electron.app.getVersion(), // fork-hook: distribution/fork-home
         env: process.env,
         homeDirectory,
         joinPath: NodePath.posix.join,
