@@ -43,15 +43,14 @@ describe("cliRelease (fork)", () => {
     expect(cliReleaseChannelOf("0.0.43-hyprws-nightly.1")).toBe("stable");
   });
 
-  it("keeps a stable install on rsi stables while nightlies stay hyprws-nightly", () => {
+  it("keeps a stable install on rsi stables with both nightly labels present", () => {
     const releases = [
+      { tag_name: "v0.1.15-rsi-nightly.20261208.1" },
       { tag_name: "v0.1.14-hyprws-nightly.20261205.1600" },
       { tag_name: "v0.1.14-rsi.1" },
       { tag_name: "v0.1.13-hyprws.2" },
     ];
-    expect(newestCliReleaseVersion(releases, "nightly")).toBe(
-      "0.1.14-hyprws-nightly.20261205.1600",
-    );
+    expect(newestCliReleaseVersion(releases, "nightly")).toBe("0.1.15-rsi-nightly.20261208.1");
     expect(newestCliReleaseVersion(releases, "stable")).toBe("0.1.14-rsi.1");
   });
 });
