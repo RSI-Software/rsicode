@@ -11,6 +11,8 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as PreviewBrowserHost from "../preview/PreviewBrowserHost.ts";
 import { resolveBaseDir } from "../os-jank.ts";
+import { FORK_HOME_DIR_NAME } from "@t3tools/shared/legacyDataCopy.fork"; // fork-hook: distribution/fork-home
+import { usesForkServerHome } from "../legacyHome.fork.ts"; // fork-hook: distribution/fork-home
 import { baseDirFlag } from "./config.ts";
 import { resolveRootCliCommand } from "./invocation.ts";
 
@@ -52,6 +54,7 @@ const setupBaseDir = Effect.fn("browserSetup.baseDir")(function* (explicit: Opti
     .pipe(Effect.orElseSucceed(() => ""));
   const home = entry.trim().split(":")[5];
   const path = yield* Path.Path;
+  if (home && usesForkServerHome()) return path.join(home, FORK_HOME_DIR_NAME); // fork-hook: distribution/fork-home
   return home ? path.join(home, ".t3") : yield* resolveBaseDir(undefined);
 });
 
