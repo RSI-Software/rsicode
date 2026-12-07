@@ -144,7 +144,7 @@ function makeService(input: {
           ...input.attachmentStore,
         }),
         Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
-          resolveLink: () => undefined,
+          resolveLink: () => Effect.undefined,
           resolveHandle:
             input.resolveHandle ?? (() => Effect.die("Unexpected provider refinement")),
           get: () => Effect.succeed({} as SourceControlProvider["Service"]),
