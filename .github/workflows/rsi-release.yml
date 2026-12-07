@@ -541,14 +541,15 @@ jobs:
             --output-dir release-cli
 
       # The Windows feed manifest is <channel>.yml, so it never collides with Linux's.
-      # Without nullglob, a missing installer, feed or zip fails the copy.
+      # Without nullglob, a missing installer, feed or zip fails the copy, as does a
+      # stock-named installer from a commit before RSI Code's Windows names.
       - name: Collect release assets
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p release-publish
           shopt -s extglob
-          cp release/*.exe release/*.blockmap release/!(builder-debug).yml release-cli/*.zip release-publish/
+          cp release/rsicode-*.exe release/rsicode-*.exe.blockmap release/!(builder-debug).yml release-cli/*.zip release-publish/
 
       - name: Upload build artifacts
         id: upload

@@ -15,13 +15,14 @@ const FORK_HOMEPAGE = "https://github.com/RSI-Software/rsicode";
 export function applyForkDesktopIdentity(
   config: Record<string, unknown>,
   options: {
+    platform: "mac" | "linux" | "win";
     target: string;
     version: string;
     updateChannel: "latest" | "nightly";
   },
 ): void {
-  const { target, version, updateChannel } = options;
-  if (!forkIdentityApplies(version)) return;
+  const { platform, target, version, updateChannel } = options;
+  if (platform === "mac" || !forkIdentityApplies(version)) return;
 
   const nightly = updateChannel === "nightly";
   const productName = nightly ? `${FORK_APP_NAME} Nightly` : FORK_APP_NAME;
@@ -36,9 +37,13 @@ export function applyForkDesktopIdentity(
     homepage: FORK_HOMEPAGE,
     author: FORK_PUBLISHER,
   };
-  // Windows takes only the names above; everything below is Linux packaging.
-  const linux = config.linux as { desktop: { entry: Record<string, string> } } | undefined;
-  if (linux === undefined) return;
+  if (platform === "win") {
+    // Windows has no keyring tie, so `name` moves: it names the install and updater cache
+    // folders, which stock T3 Code's would otherwise share.
+    config.extraMetadata = { ...(config.extraMetadata as object), name: FORK_MACHINE_NAME };
+    return;
+  }
+  const linux = config.linux as { desktop: { entry: Record<string, string> } };
   config.afterPack = `${import.meta.dirname}/linux-after-pack.fork.ts`;
   config.linux = {
     ...linux,

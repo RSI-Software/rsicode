@@ -3027,7 +3027,6 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         "xdg-utils",
       ],
     };
-    applyForkDesktopIdentity(buildConfig, { target, version, updateChannel }); // fork-hook: distribution/desktop-identity
   }
 
   if (platform === "win") {
@@ -3056,8 +3055,8 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       };
     }
     buildConfig.win = winConfig;
-    applyForkDesktopIdentity(buildConfig, { target, version, updateChannel }); // fork-hook: distribution/desktop-identity-win
   }
+  applyForkDesktopIdentity(buildConfig, { platform, target, version, updateChannel }); // fork-hook: distribution/desktop-identity
 
   return buildConfig;
 });
