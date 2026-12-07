@@ -6,7 +6,7 @@ It supports **Linux x64 only**.
 ## Install the server
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/RSI-Software/t3code-rsi/rsi/scripts/install.sh | T3CODE_CHANNEL=nightly sh
+curl -fsSL https://raw.githubusercontent.com/RSI-Software/rsicode/rsi/scripts/install.sh | T3CODE_CHANNEL=nightly sh
 rsicode service install
 ```
 
@@ -28,7 +28,7 @@ On first start, RSI Code **copies** your T3 Code data **once**:
 
 ## Desktop app
 
-Download `rsicode-nightly-x86_64.AppImage` from [Releases](https://github.com/RSI-Software/t3code-rsi/releases), make it executable, and run it.
+Download `rsicode-nightly-x86_64.AppImage` from [Releases](https://github.com/RSI-Software/rsicode/releases), make it executable, and run it.
 
 ## Update
 
