@@ -13,6 +13,7 @@ import { m } from "../../i18n/messages";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
+import { forkCliCommandDescription, forkCliFailureTitle } from "./CliCommandSettingsRow.fork"; // fork-hook: distribution/cli-row-copy-import
 
 const FAILURE_TITLES = {
   install: msg("Could not install t3"),
@@ -35,7 +36,7 @@ export function useDesktopCliCommand() {
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: m(FAILURE_TITLES[action]),
+            title: m(forkCliFailureTitle(action) ?? FAILURE_TITLES[action]), // fork-hook: distribution/cli-row-failure-title
             description:
               error instanceof Error
                 ? (thrownErrorMessage(error, m) ?? error.message)
@@ -85,7 +86,7 @@ export function CliCommandSettingsRow() {
   return (
     <SettingsRow
       {...searchableSetting("cli-command")}
-      description={description}
+      description={forkCliCommandDescription(state, resolve) ?? description} // fork-hook: distribution/cli-row-copy
       control={
         <div className="flex gap-2">
           {state.pathSetup && !state.pathSetup.added ? (

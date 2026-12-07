@@ -341,6 +341,21 @@
     ["url"],
     " に接続できません。このコンピューター上のアプリか、Tailscale HTTPS などの https ルートを使ってください。"
   ],
+  "1e7bdb17a4e705c5": "T3 Code のソースコードをもとにした非公式フォークです。",
+  "b46d5fcf3d7449af": "rsicode をインストールできませんでした",
+  "a87cc289ce0caee6": "rsicode を削除できませんでした",
+  "a1cefd77f61ef0a3": "rsicode を PATH に追加できませんでした",
+  "b77988583af713c0": "rsicode コマンド",
+  "66514d6aa1ac043f": [
+    "新しいターミナルでは ",
+    ["path"],
+    " にある別の rsicode が先に実行されます。RSI Code の rsicode を使うには、それを削除してください。"
+  ],
+  "db883666acbb9739": "RSI Code の CLI を、どのターミナルからでも `rsicode` として実行できるようにします。",
+  "c998a6f4c1cbfebd": [
+    ["path"],
+    " にインストールしましたが、まだ PATH に含まれていません。`rsicode` を実行するには、そのフォルダーを PATH に追加してください。"
+  ],
   "d74e38ffba922d90": [["source"], " でのみ ", ["target"], " を自分のマシンとしてマークしました"],
   "1ffaa1098e017461": [
     ["target"],
