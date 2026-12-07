@@ -10,6 +10,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Command, Flag } from "effect/cli";
 
+import { FORK_APP_NAME } from "@t3tools/shared/forkIdentity";
 import { FORK_RELEASE_LABEL } from "@t3tools/shared/forkVersion";
 
 import {
@@ -137,7 +138,7 @@ export const resolveForkNightlyReleaseMetadata = (
   return {
     version,
     tag: `v${version}`,
-    name: `T3 Code rsi Nightly ${version} (${shortSha})`,
+    name: `${FORK_APP_NAME} Nightly ${version} (${shortSha})`,
     shortSha,
     isPrerelease: true,
     makeLatest: false,
@@ -153,7 +154,7 @@ export const resolveForkStableReleaseMetadata = (tag: string) => {
   return Effect.succeed({
     version,
     tag,
-    name: `T3 Code ${FORK_RELEASE_LABEL} v${version}`,
+    name: `${FORK_APP_NAME} v${version}`,
     shortSha: "",
     isPrerelease: false,
     makeLatest: true,
