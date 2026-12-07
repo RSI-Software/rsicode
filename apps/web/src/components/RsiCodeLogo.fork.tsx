@@ -54,3 +54,8 @@ export const RSI_CODE_NAME_FORK: { readonly "aria-label"?: string } = { "aria-la
 export function RsiWordFork({ className }: { readonly className?: string }) {
   return <span className={className}>{"RSI"}</span>;
 }
+
+/** Fork: overrides upstream's home-link label; optional so it spreads after it. */
+export const rsiCodeHomeLabelFork = (label: string): { "aria-label"?: string } => ({
+  "aria-label": label,
+});
