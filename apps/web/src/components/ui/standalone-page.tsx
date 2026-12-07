@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { T3Wordmark } from "../T3Wordmark";
+import { RSI_CODE_NAME_FORK, RsiWordFork } from "../RsiCodeLogo.fork"; // fork-hook: distribution/rsi-code-word-import
 
 export function StandalonePage({ children }: { readonly children: ReactNode }) {
   return (
@@ -23,8 +24,16 @@ export function StandalonePageHeader({
   return (
     <>
       <div className="flex items-baseline justify-between gap-3 text-muted-foreground">
-        <span className="flex items-baseline gap-1.5" role="img" aria-label="T3 Code">
+        <span
+          className="flex items-baseline gap-1.5"
+          role="img"
+          aria-label="T3 Code"
+          {...RSI_CODE_NAME_FORK} // fork-hook: distribution/rsi-code-name
+        >
           <T3Wordmark className="h-3 w-auto shrink-0 text-foreground" aria-hidden />
+          {/* fork-hook: distribution/rsi-code-word */}
+          <RsiWordFork className="text-lg font-medium tracking-tight text-foreground" />
+          {/* fork-hook-end */}
           {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
           <span className="text-lg font-medium tracking-tight">Code</span>
         </span>
