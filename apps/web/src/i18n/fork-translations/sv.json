@@ -356,6 +356,22 @@
     ["url"],
     ". Använd en app på den här datorn eller en https-väg som Tailscale HTTPS."
   ],
+  "1e7bdb17a4e705c5": "En inofficiell fork baserad på källkoden för T3 Code.",
+  "b46d5fcf3d7449af": "Kunde inte installera rsicode",
+  "a87cc289ce0caee6": "Kunde inte ta bort rsicode",
+  "a1cefd77f61ef0a3": "Kunde inte lägga till rsicode i PATH",
+  "b77988583af713c0": "Kommandot rsicode",
+  "66514d6aa1ac043f": [
+    "En annan rsicode i ",
+    ["path"],
+    " körs först i en ny terminal. Ta bort den för att använda RSI Codes."
+  ],
+  "db883666acbb9739": "Kör RSI Codes CLI som `rsicode` från valfri terminal.",
+  "c998a6f4c1cbfebd": [
+    "Installerad i ",
+    ["path"],
+    ", som inte finns i din PATH än. Lägg till mappen i din PATH för att köra `rsicode`."
+  ],
   "d74e38ffba922d90": [["target"], " markerad som din endast på ", ["source"]],
   "1ffaa1098e017461": [
     "Öppna Länkade miljöer på ",
