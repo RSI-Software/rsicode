@@ -27,6 +27,8 @@ import { AGENT_THREAD_ENV } from "../preview/PortScanner.ts";
 import * as PreviewBrowser from "../preview/PreviewBrowser.ts";
 import * as PreviewBrowserHost from "../preview/PreviewBrowserHost.ts";
 import { resolveBaseDir } from "../os-jank.ts";
+import { FORK_HOME_DIR_NAME } from "@t3tools/shared/legacyDataCopy.fork"; // fork-hook: distribution/fork-home
+import { usesForkServerHome } from "../legacyHome.fork.ts"; // fork-hook: distribution/fork-home
 import { readLiveServerRuntimeState } from "../serverRuntimeState.ts";
 import {
   authLocationFlags,
@@ -76,6 +78,7 @@ const setupBaseDir = Effect.fn("browserSetup.baseDir")(function* (explicit: Opti
     .pipe(Effect.orElseSucceed(() => ""));
   const home = entry.trim().split(":")[5];
   const path = yield* Path.Path;
+  if (home && usesForkServerHome()) return path.join(home, FORK_HOME_DIR_NAME); // fork-hook: distribution/fork-home
   return home ? path.join(home, ".t3") : yield* resolveBaseDir(undefined);
 });
 
