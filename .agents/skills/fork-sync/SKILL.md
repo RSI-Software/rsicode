@@ -1,6 +1,6 @@
 ---
 name: fork-sync
-description: Sync RSI-Software/t3code-rsi with upstream: rebase onto a release tag, resolve its seams by hand, and hand the tip to the land run through the sync/resolution marker. One procedure for a human session and the rsi-agent job.
+description: Sync RSI-Software/rsicode with upstream: rebase onto a release tag, resolve its seams by hand, and hand the tip to the land run through the sync/resolution marker. One procedure for a human session and the rsi-agent job.
 ---
 
 # Fork sync
