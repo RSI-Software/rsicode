@@ -137,7 +137,7 @@ jobs:
       # checkout v6 stores its extraheader in a RUNNER_TEMP config reached through
       # local includeIf entries, and its credential teardown walks submodules via
       # `git submodule foreach --recursive`, which hard-fails on the vendor
-      # gitlinks that .gitmodules does not list (RSI-Software/t3code-rsi#871).
+      # gitlinks that .gitmodules does not list (RSI-Software/rsicode#871).
       # So persist-credentials stays at its default and the leftover token is
       # scrubbed here instead. This must run before Setup Vite+: its
       # run-install executes rebased code that must never see the token.
