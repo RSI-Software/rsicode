@@ -1,0 +1,631 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "VT323";
+      src: url("assets/fonts/vt323.woff2") format("woff2");
+    }
+    @font-face {
+      font-family: "Onest Variable";
+      src: url("assets/fonts/onest.woff2") format("woff2");
+      font-weight: 100 900;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background: #020403;
+      --ph: #4bb868;
+      --mg: #f900ed;
+      --bl: #6aa9ff;
+      --pk: #ffaedb;
+      --dim: #13462d;
+      --core: #e5ffea;
+      color: var(--core);
+      font-family: "Onest Variable", sans-serif;
+    }
+    .fs-beat {
+      position: absolute;
+      inset: 0;
+    }
+    .fs-a {
+      position: absolute;
+    }
+    .vt {
+      font-family: "VT323", monospace;
+      font-variant-numeric: tabular-nums;
+      line-height: 0.9;
+    }
+    .kick {
+      font: 600 40px/1 "Onest Variable", sans-serif;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ph);
+    }
+    .ttl {
+      font: 700 72px/1.05 "Onest Variable", sans-serif;
+      letter-spacing: -0.03em;
+      color: var(--core);
+      white-space: nowrap;
+    }
+    .q {
+      font: 500 44px/1.15 "Onest Variable", sans-serif;
+      color: var(--ph);
+      white-space: nowrap;
+    }
+    .src {
+      font: 400 40px/1 "VT323", monospace;
+      color: var(--ph);
+      opacity: 0.85;
+      white-space: nowrap;
+    }
+    .glow {
+      text-shadow: 0 0 18px rgba(75, 184, 104, 0.55);
+    }
+    .glow-mg {
+      color: var(--pk) !important;
+      text-shadow: 0 0 14px rgba(249, 0, 237, 0.75), 0 0 40px rgba(249, 0, 237, 0.35);
+    }
+    .glow-bl {
+      color: #b9d6ff !important;
+      text-shadow: 0 0 14px rgba(106, 169, 255, 0.75), 0 0 40px rgba(106, 169, 255, 0.35);
+    }
+    .bar {
+      position: absolute;
+      bottom: 0;
+      border-radius: 4px 4px 0 0;
+      transform-origin: 50% 100%;
+    }
+    .axis-l {
+      position: absolute;
+      font: 500 40px/1 "Onest Variable", sans-serif;
+      color: var(--ph);
+      white-space: nowrap;
+    }
+    /* beat 2: fast-forward */
+    #fs-line {
+      left: 150px;
+      top: 758px;
+      width: 1620px;
+      height: 4px;
+      background: var(--ph);
+      transform-origin: 0 50%;
+    }
+    .tag {
+      position: absolute;
+      top: 760px;
+      width: 0;
+    }
+    .tag .dot {
+      position: absolute;
+      left: -13px;
+      top: -13px;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #000;
+      border: 4px solid var(--ph);
+    }
+    .tag .fill {
+      position: absolute;
+      inset: 3px;
+      border-radius: 50%;
+      background: var(--bl);
+      box-shadow: 0 0 16px rgba(106, 169, 255, 0.8);
+      opacity: 0;
+    }
+    .tag.stable .dot {
+      left: -18px;
+      top: -18px;
+      width: 36px;
+      height: 36px;
+      border-radius: 4px;
+      border-color: var(--mg);
+      box-shadow: 0 0 18px rgba(249, 0, 237, 0.55);
+      rotate: 45deg;
+    }
+    .tag .nm,
+    .tag .dt,
+    .tag .lag {
+      position: absolute;
+      left: -150px;
+      width: 300px;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .tag .nm {
+      top: 30px;
+      font: 64px/1 "VT323", monospace;
+      color: var(--core);
+    }
+    .tag .dt {
+      top: 96px;
+      font: 500 40px/1 "Onest Variable", sans-serif;
+      color: var(--ph);
+    }
+    .tag .lag {
+      top: 150px;
+      font: 52px/1 "VT323", monospace;
+      color: var(--core);
+    }
+    #fs-stack {
+      top: 420px;
+      width: 380px;
+    }
+    .blk {
+      height: 56px;
+      margin-top: 8px;
+      border: 3px solid var(--ph);
+      background: #06150c;
+      border-radius: 6px;
+      font: 40px/50px "VT323", monospace;
+      color: var(--core);
+      padding: 0 16px;
+      white-space: nowrap;
+    }
+    .blk.up {
+      background: var(--dim);
+    }
+    /* history: calendar */
+    .cell {
+      position: absolute;
+      width: 58px;
+      height: 58px;
+      border-radius: 8px;
+    }
+    .cell .st {
+      position: absolute;
+      left: 17px;
+      top: 17px;
+      width: 24px;
+      height: 24px;
+      background: var(--mg);
+      box-shadow: 0 0 14px rgba(249, 0, 237, 0.7);
+      rotate: 45deg;
+    }
+    .lg {
+      position: absolute;
+      top: 812px;
+      font: 500 40px/58px "Onest Variable", sans-serif;
+      color: var(--ph);
+      white-space: nowrap;
+    }
+    .lg .cell {
+      position: relative;
+      display: inline-block;
+      vertical-align: top;
+      margin-right: 14px;
+    }
+    .stat {
+      font: 150px/0.85 "VT323", monospace;
+      color: var(--core);
+      font-variant-numeric: tabular-nums;
+    }
+    /* history: catch-up */
+    .tick {
+      position: absolute;
+      top: 0;
+      width: 6px;
+      height: 30px;
+      border-radius: 3px;
+      background: var(--core);
+    }
+    .pk .upto {
+      display: block;
+      font: 500 40px/1.1 "Onest Variable", sans-serif;
+      color: var(--ph);
+    }
+    .pk {
+      position: absolute;
+      width: 200px;
+      margin-left: -100px;
+      text-align: center;
+      font: 64px/1 "VT323", monospace;
+      color: var(--core);
+    }
+    /* beat 5: stock app */
+    .box {
+      position: absolute;
+      top: 330px;
+      width: 480px;
+      height: 230px;
+      border: 4px solid var(--ph);
+      border-radius: 16px;
+      text-align: center;
+      padding-top: 46px;
+    }
+    .box .b1 {
+      font: 76px/1 "VT323", monospace;
+      color: var(--core);
+    }
+    .box .b2 {
+      margin-top: 18px;
+      font: 500 40px/1 "Onest Variable", sans-serif;
+      color: var(--ph);
+    }
+    .mg {
+      position: absolute;
+      top: 872px;
+      height: 76px;
+      border: 3px solid var(--ph);
+      border-radius: 10px;
+      font: 48px/70px "VT323", monospace;
+      color: var(--core);
+      text-align: center;
+      white-space: nowrap;
+    }
+  </style>
+  <div id="root" data-composition-id="fork-sync" data-width="1920" data-height="1080" data-duration="29">
+    <canvas content="drawable" width="1920" height="1080"></canvas>
+    <!-- Charts and the calendar counters read this block; "hist.src" records where those counts come from. -->
+    <script type="application/json" id="fs-data">
+      {
+        "pace": {
+          "last30": 164,
+          "total": "1,045",
+          "since": "23 Aug",
+          "weekCols": ["Monday", "merged", "merged in the last 30 days (7 Nov to 7 Dec, 09:20 NZDT)"],
+          "weeks": [
+            ["24 Aug", 103, 0], ["31 Aug", 163, 0], ["7 Sep", 62, 0], ["14 Sep", 113, 0],
+            ["21 Sep", 93, 0], ["28 Sep", 152, 0], ["5 Oct", 30, 0], ["12 Oct", 27, 0],
+            ["19 Oct", 38, 0], ["26 Oct", 85, 0], ["2 Nov", 12, 5], ["9 Nov", 23, 23],
+            ["16 Nov", 14, 14], ["23 Nov", 66, 66], ["30 Nov", 55, 55], ["7 Dec", 1, 1]
+          ],
+          "months": [["Sep", 1], ["Oct", 6], ["Nov", 10]]
+        },
+        "ff": {
+          "commits": 81,
+          "domains": 20,
+          "tags": [
+            { "nm": "5734", "dt": "5 Dec", "lag": "+2.3 h" },
+            { "nm": "5748", "dt": "5 Dec", "lag": "+20.5 h" },
+            { "nm": "v0.1.14", "dt": "stable", "stable": true },
+            { "nm": "5786", "dt": "6 Dec", "lag": "+8.7 h" },
+            { "nm": "5799", "dt": "6 Dec", "lag": "+4.2 h" },
+            { "nm": "5812", "dt": "6 Dec", "lag": "+2.8 h" },
+            { "nm": "5825", "dt": "7 Dec", "lag": "+1.9 h" }
+          ],
+          "blocks": ["upstream-fixes x51", "colleague-collab", "distribution", "+17 more domains"]
+        },
+        "lag": {
+          "median": 2.5,
+          "landed": 24,
+          "under3h": 18,
+          "series": [2.5, 2.5, 2.6, 1.6, 2.6, 1.5, 2.6, 1.4, 2.0, 14.9, 4.6, 3.2, 1.4, 0.7, 2.4, 1.2, 1.4, 1.1, 2.3, 20.5, 8.7, 4.2, 2.8, 1.9]
+        },
+        "hist": {
+          "start": "2026-08-21",
+          "nightlies": "558+",
+          "stables": 25,
+          "bases": "111+",
+          "src": {
+            "nightlies": "gh api repos/RSI-Software/t3code-rsi/actions/workflows/{340289525,442729970}/runs (hyprws Release, renamed rsi Release on 6 Dec): 550 runs passed 'Publish GitHub Release', plus 8 nightly tags whose runs are deleted; 563 runs are deleted, so a floor",
+            "stables": "gh api repos/RSI-Software/t3code-rsi/releases: v*-hyprws.N releases, never pruned",
+            "bases": "git describe --tags of each release and sync run SHA, fork tag, and sync 'applied (land)' line: distinct upstream tags since 23 Aug; some SHAs are gone, so a floor"
+          },
+          "runsDeleted": [[42, 63], [71, 101]],
+          "cols": ["tagsBehind (-1 before first base)", "seen", "newBases", "nightlies", "stables"],
+          "days": [
+            [-1, 0, 0, 0, 0], [-1, 0, 0, 0, 0], [2, 1, 2, 0, 2], [10, 1, 0, 0, 1], [16, 0, 0, 0, 0], [26, 0, 0, 0, 0], [8, 1, 2, 0, 1], [6, 1, 2, 0, 1], [3, 1, 1, 11, 1], [0, 1, 3, 20, 0],
+            [4, 1, 1, 7, 0], [10, 1, 0, 19, 0], [15, 1, 3, 28, 0], [4, 1, 5, 47, 1], [4, 1, 1, 24, 0], [4, 1, 1, 15, 0], [3, 1, 1, 15, 0], [5, 1, 1, 17, 0], [11, 1, 0, 6, 0], [1, 1, 1, 2, 0],
+            [4, 1, 0, 17, 0], [2, 1, 1, 10, 0], [7, 1, 0, 8, 0], [1, 1, 1, 11, 0], [5, 1, 0, 41, 1], [9, 1, 0, 24, 0], [4, 1, 1, 3, 0], [2, 1, 1, 0, 0], [5, 1, 0, 0, 0], [6, 1, 0, 0, 0],
+            [10, 1, 0, 0, 0], [4, 1, 1, 0, 0], [2, 1, 2, 5, 0], [1, 1, 2, 12, 3], [0, 1, 4, 12, 0], [4, 1, 0, 2, 1], [1, 1, 1, 2, 0], [1, 1, 1, 7, 1], [3, 1, 0, 12, 0], [2, 1, 1, 24, 1],
+            [1, 1, 2, 18, 0], [4, 1, 2, 3, 1], [1, 1, 3, 4, 1], [6, 1, 0, 1, 0], [0, 1, 3, 0, 0], [2, 1, 1, 0, 0], [1, 1, 1, 0, 0], [4, 0, 0, 0, 0], [3, 1, 1, 0, 0], [6, 0, 0, 0, 0],
+            [1, 1, 2, 0, 0], [1, 1, 2, 0, 0], [4, 0, 0, 0, 0], [9, 0, 0, 0, 0], [13, 0, 0, 0, 0], [16, 0, 0, 0, 0], [2, 1, 2, 0, 1], [5, 0, 0, 0, 0], [8, 0, 0, 0, 0], [1, 1, 3, 0, 1],
+            [3, 1, 1, 0, 0], [2, 1, 2, 0, 0], [5, 0, 0, 0, 0], [6, 1, 1, 1, 0], [2, 1, 2, 3, 0], [5, 1, 0, 3, 0], [12, 1, 0, 7, 0], [19, 1, 0, 10, 0], [2, 1, 3, 10, 0], [9, 1, 0, 9, 0],
+            [1, 1, 4, 15, 0], [6, 1, 1, 3, 0], [9, 0, 0, 0, 0], [13, 0, 0, 0, 0], [17, 0, 0, 0, 0], [21, 0, 0, 0, 0], [25, 0, 0, 0, 0], [28, 0, 0, 0, 0], [32, 0, 0, 0, 0], [35, 0, 0, 0, 0],
+            [39, 0, 0, 0, 0], [47, 0, 0, 0, 0], [3, 1, 1, 1, 1], [3, 1, 2, 1, 1], [7, 0, 0, 0, 0], [11, 0, 0, 0, 0], [14, 0, 0, 0, 0], [18, 0, 0, 0, 0], [23, 0, 0, 0, 0], [27, 0, 0, 0, 0],
+            [1, 1, 2, 0, 2], [0, 1, 1, 0, 0], [4, 1, 0, 0, 1], [8, 0, 0, 0, 0], [12, 0, 0, 0, 0], [15, 0, 0, 0, 0], [0, 1, 2, 1, 1], [2, 0, 0, 0, 0], [4, 1, 1, 2, 0], [3, 1, 2, 2, 1],
+            [6, 0, 0, 0, 0], [1, 1, 2, 7, 0], [1, 1, 4, 11, 0], [1, 1, 3, 9, 0], [0, 1, 4, 15, 0], [1, 1, 3, 3, 0], [1, 1, 3, 11, 0], [1, 1, 3, 5, 0], [1, 1, 2, 2, 0]
+          ]
+        }
+      }
+    </script>
+
+    <!-- 1 · HISTORY: calendar -->
+    <div id="fs-cal" class="fs-beat clip" data-start="0" data-duration="5.5" data-track-index="1">
+      <div class="fs-a kick" id="fs-c-kick" style="left: 192px; top: 120px">Fork history</div>
+      <div class="fs-a ttl" id="fs-c-ttl" style="left: 192px; top: 176px">Forked 21 Aug, shipping since 23 Aug</div>
+      <div class="fs-a" id="fs-cells" style="left: 192px; top: 330px; width: 1114px; height: 454px"></div>
+      <div class="fs-a" id="fs-cmon" style="left: 192px; top: 280px; width: 1114px; height: 40px"></div>
+      <div class="lg fs-a" id="fs-c-lg" style="left: 192px">
+        <span class="cell" style="background: var(--dim)"></span>nightlies
+        <span class="cell" style="background: var(--ph); margin-left: 34px"></span>10+ a day
+        <span class="cell" style="background: var(--dim); margin-left: 34px"><span class="st"></span></span>stable
+        <span class="cell" style="margin-left: 34px; border: 3px dashed var(--dim); box-sizing: border-box"></span>runs deleted
+      </div>
+      <div class="fs-a stat glow" id="fs-c-n" style="left: 1400px; top: 300px; color: #8fe0a8">0</div>
+      <div class="fs-a q" id="fs-c-nl" style="left: 1404px; top: 436px">nightlies</div>
+      <div class="fs-a stat glow-mg" id="fs-c-s" style="left: 1400px; top: 520px">0</div>
+      <div class="fs-a q" id="fs-c-sl" style="left: 1404px; top: 656px">stables</div>
+      <div class="fs-a stat glow-bl" id="fs-c-b" style="left: 1400px; top: 740px">0</div>
+      <div class="fs-a q" id="fs-c-bl" style="left: 1404px; top: 876px">upstream tags<br />replayed onto</div>
+      <div class="fs-a src" id="fs-c-src" style="left: 192px; top: 930px">release runs + fork tags, 21 Aug to 7 Dec</div>
+    </div>
+
+    <!-- 2 · HISTORY: catch-up -->
+    <div id="fs-cu" class="fs-beat clip" data-start="5.5" data-duration="5.5" data-track-index="1">
+      <div class="fs-a kick" id="fs-u-kick" style="left: 192px; top: 120px">Catching up</div>
+      <div class="fs-a ttl" id="fs-u-ttl" style="left: 192px; top: 176px">Upstream tags the fork was behind</div>
+      <div class="fs-a" id="fs-ubars" style="left: 192px; top: 330px; width: 1536px; height: 480px"></div>
+      <div class="fs-a" id="fs-ubase" style="left: 192px; top: 810px; width: 1536px; height: 3px; background: var(--ph)"></div>
+      <div class="fs-a" id="fs-umon" style="left: 192px; top: 826px; width: 1536px; height: 44px"></div>
+      <div class="fs-a" id="fs-uticks" style="left: 192px; top: 884px; width: 1536px; height: 30px"></div>
+      <div class="fs-a" id="fs-upk" style="left: 192px; top: 330px; width: 1536px; height: 480px"></div>
+      <div class="fs-a q glow-bl" id="fs-u-now" style="right: 192px; top: 560px; text-align: right">0–1 behind<br />since 30 Nov</div>
+      <div class="fs-a" id="fs-u-lead" style="left: 1671px; top: 676px; width: 0; height: 110px; border-left: 3px dashed var(--bl); transform-origin: 50% 0"></div>
+      <div class="fs-a src" id="fs-u-src" style="left: 192px; top: 950px">ticks: replayed onto a newer tag · dim: no record that day</div>
+    </div>
+
+    <!-- 3 · PACE -->
+    <div id="fs-pace" class="fs-beat clip" data-start="11" data-duration="4.5" data-track-index="1">
+      <div class="fs-a kick" id="fs-p-kick" style="left: 192px; top: 190px">PRs merged to trunk</div>
+      <div class="fs-a vt glow" id="fs-p-num" style="left: 182px; top: 250px; font-size: 330px; color: var(--core)">0</div>
+      <div class="fs-a ttl" id="fs-p-sub" style="left: 192px; top: 560px">in the last 30 days</div>
+      <div class="fs-a q" id="fs-p-tot" style="left: 192px; top: 660px">1,045 since 23 Aug</div>
+      <div class="fs-a kick" id="fs-p-ct" style="left: 900px; top: 190px">PRs per week</div>
+      <div class="fs-a" id="fs-chart" style="left: 900px; top: 300px; width: 828px; height: 520px">
+        <div id="fs-ref" class="fs-a" style="left: 0; width: 828px; height: 0; border-top: 3px dashed var(--dim)"></div>
+        <div id="fs-ref-l" class="axis-l" style="right: 0"></div>
+        <div id="fs-bars" class="fs-a" style="left: 0; top: 0; width: 828px; height: 520px"></div>
+        <div id="fs-base" class="fs-a" style="left: 0; top: 520px; width: 828px; height: 3px; background: var(--ph)"></div>
+        <div id="fs-months" class="fs-a" style="left: 0; top: 540px; width: 828px; height: 50px"></div>
+        <div id="fs-hl" class="fs-a q glow-bl" style="top: -64px">last 30 days</div>
+      </div>
+      <div class="fs-a src" id="fs-p-src" style="left: 192px; top: 930px">merged into trunk, RSI-Software/rsicode</div>
+    </div>
+
+    <!-- 4 · FAST-FORWARD -->
+    <div id="fs-ff" class="fs-beat clip" data-start="15.5" data-duration="6" data-track-index="1">
+      <div class="fs-a kick" id="fs-f-kick" style="left: 192px; top: 120px">Close-up: 5 to 7 Dec</div>
+      <div class="fs-a ttl" id="fs-f-ttl" style="left: 192px; top: 176px">Our stack replays on each upstream tag</div>
+      <div class="fs-a q" id="fs-f-sub" style="left: 192px; top: 276px">81 fork commits · 20 domains</div>
+      <div class="fs-a" id="fs-line"></div>
+      <div class="fs-a q" id="fs-f-up" style="left: 192px; top: 690px">upstream tags</div>
+      <div id="fs-tags"></div>
+      <div class="fs-a" id="fs-stack"></div>
+    </div>
+
+    <!-- 5 · LAG -->
+    <div id="fs-lag" class="fs-beat clip" data-start="21.5" data-duration="3" data-track-index="1">
+      <div class="fs-a kick" id="fs-l-kick" style="left: 192px; top: 190px">Upstream tag to fork</div>
+      <div class="fs-a vt glow" id="fs-l-num" style="left: 182px; top: 250px; font-size: 330px; color: var(--core)">2.5 h</div>
+      <div class="fs-a ttl" id="fs-l-sub" style="left: 192px; top: 560px">median, 24 tags</div>
+      <div class="fs-a q" id="fs-l-tot" style="left: 192px; top: 660px">sync checks every 15 min</div>
+      <div class="fs-a kick" id="fs-l-ct" style="left: 960px; top: 190px">Hours, each landing</div>
+      <div class="fs-a" id="fs-lchart" style="left: 960px; top: 300px; width: 768px; height: 520px">
+        <div id="fs-lbars" class="fs-a" style="left: 0; top: 0; width: 768px; height: 520px"></div>
+        <div id="fs-lmed" class="fs-a" style="left: 0; width: 768px; height: 0; border-top: 3px dashed var(--mg)"></div>
+        <div id="fs-lmed-l" class="axis-l glow-mg" style="left: 0">median 2.5 h</div>
+        <div class="fs-a" style="left: 0; top: 520px; width: 768px; height: 3px; background: var(--ph)"></div>
+        <div class="axis-l" style="left: 0; top: 540px">29 Nov</div>
+        <div class="axis-l" style="right: 0; top: 540px">7 Dec</div>
+      </div>
+      <div class="fs-a src" id="fs-l-src" style="left: 192px; top: 930px">rsi upstream sync runs, since 29 Nov</div>
+    </div>
+
+    <!-- 6 · STOCK APP -->
+    <div id="fs-stock" class="fs-beat clip" data-start="24.5" data-duration="4.5" data-track-index="1">
+      <div class="fs-a kick" id="fs-s-kick" style="left: 192px; top: 150px">Stock app support</div>
+      <div class="fs-a ttl" id="fs-s-ttl" style="left: 192px; top: 206px">The stock app still connects</div>
+      <div class="box" id="fs-s-a" style="left: 260px">
+        <div class="b1">stock app</div>
+        <div class="b2">no fork features</div>
+      </div>
+      <div class="fs-a" id="fs-s-arrow" style="left: 760px; top: 440px; width: 400px; height: 6px; background: var(--bl); box-shadow: 0 0 16px rgba(106, 169, 255, 0.6); transform-origin: 0 50%">
+        <div style="position: absolute; right: -6px; top: -15px; width: 0; height: 0; border-left: 28px solid var(--bl); border-top: 18px solid transparent; border-bottom: 18px solid transparent"></div>
+      </div>
+      <div class="fs-a q" id="fs-s-ok" style="left: 760px; top: 370px; width: 400px; text-align: center; color: var(--core)">connects</div>
+      <div class="box" id="fs-s-b" style="left: 1180px; border-color: var(--mg); box-shadow: 0 0 26px rgba(249, 0, 237, 0.25)">
+        <div class="b1">fork server</div>
+        <div class="b2">fields are optional</div>
+      </div>
+      <div class="fs-a src" id="fs-s-src" style="left: 260px; top: 610px; font-size: 44px">CI: upstream-client-compat.fork.test.ts</div>
+      <div class="fs-a q" id="fs-s-src2" style="left: 260px; top: 664px">decodes fork payloads with upstream contracts</div>
+      <div class="mg" id="fs-m1" style="left: 192px; width: 492px">fork:ci gates every PR</div>
+      <div class="mg" id="fs-m2" style="left: 714px; width: 492px">1,154 marked hooks</div>
+      <div class="mg" id="fs-m3" style="left: 1236px; width: 492px">Fork-Domain on each</div>
+    </div>
+
+  </div>
+  <script src="assets/fx/glass.js"></script>
+  <script>
+    (() => {
+      const D = JSON.parse(document.getElementById("fs-data").textContent);
+      const $ = (s) => document.querySelector(s);
+      const el = (tag, cls, css, text) => {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (css) n.style.cssText = css;
+        if (text != null) n.textContent = text;
+        return n;
+      };
+
+      // 1 · weekly bars: last 30 days in phosphor, the rest dim.
+      const H = 520, W = 828, wk = D.pace.weeks, max = 180, step = W / wk.length, bw = step - 10;
+      const y = (v) => H - (v / max) * H;
+      $("#fs-ref").style.top = y(100) + "px";
+      $("#fs-ref-l").style.top = y(100) - 48 + "px";
+      $("#fs-ref-l").textContent = "100";
+      // Each week shows its in-window PRs in blue, the rest dim.
+      wk.forEach(([, v, hot], i) => {
+        const at = `left:${i * step + 5}px;width:${bw}px;height:`;
+        if (v > hot) $("#fs-bars").appendChild(el("div", "bar fs-pbar", `${at}${(v / max) * H}px;background:var(--dim)`));
+        if (hot) $("#fs-bars").appendChild(el("div", "bar fs-pbar", `${at}${(hot / max) * H}px;background:var(--bl)`));
+      });
+      D.pace.months.forEach(([m, i]) => $("#fs-months").appendChild(el("div", "axis-l", `left:${i * step + 5}px;top:0`, m)));
+      const firstHot = wk.findIndex((w) => w[2] > 0);
+      $("#fs-hl").style.left = firstHot * step + 5 + "px";
+
+      // 2 · upstream tags and the fork stack
+      const X0 = 340, X1 = 1580, tags = D.ff.tags, tx = tags.map((_, i) => X0 + ((X1 - X0) * i) / (tags.length - 1));
+      tags.forEach((t, i) => {
+        const g = el("div", "tag" + (t.stable ? " stable" : ""), `left:${tx[i]}px`);
+        g.id = "fs-tag-" + i;
+        const dot = el("div", "dot");
+        dot.appendChild(el("div", "fill"));
+        g.append(dot, el("div", "nm", null, t.nm), el("div", "dt", null, t.dt));
+        if (t.lag) g.appendChild(el("div", "lag", "opacity:0", t.lag));
+        $("#fs-tags").appendChild(g);
+      });
+      $("#fs-stack").style.left = tx[0] - 190 + "px";
+      D.ff.blocks.forEach((b, i) => $("#fs-stack").appendChild(el("div", "blk" + (i === 0 ? " up" : ""), null, b)));
+
+      // 3 · lag bars
+      const LW = 768, ls = D.lag.series, lmax = 21, lstep = LW / ls.length, lbw = lstep - 6;
+      ls.forEach((v, i) =>
+        $("#fs-lbars").appendChild(
+          el("div", "bar fs-lbar", `left:${i * lstep + 3}px;width:${lbw}px;height:${Math.max(6, (v / lmax) * H)}px;background:${v < 3 ? "var(--bl)" : "var(--dim)"}`),
+        ),
+      );
+      $("#fs-lmed").style.top = H - (D.lag.median / lmax) * H + "px";
+      $("#fs-lmed-l").style.top = H - (D.lag.median / lmax) * H - 54 + "px";
+
+      // 1 · calendar: one cell per day, Monday rows down, weeks across.
+      const hd = D.hist.days, wd0 = 4; // 21 Aug 2026 is a Friday
+      const shade = (n) => (n === 0 ? "#06150c" : n < 10 ? "var(--dim)" : "var(--ph)");
+      const lost = (i) => D.hist.runsDeleted.some(([a, b]) => i >= a && i <= b);
+      const LOST = "background:transparent;border:3px dashed var(--dim);box-sizing:border-box";
+      hd.forEach(([, , , n, st], i) => {
+        const c = Math.floor((i + wd0) / 7), r = (i + wd0) % 7;
+        const cell = el("div", `cell fs-cc fs-col-${c}`, `left:${c * 66}px;top:${r * 66}px;` + (lost(i) && !n ? LOST : `background:${shade(n)}`));
+        if (st) cell.appendChild(el("div", "st"));
+        $("#fs-cells").appendChild(cell);
+      });
+      [["Aug", 0], ["Sep", 11], ["Oct", 41], ["Nov", 72], ["Dec", 102]].forEach(([m, i]) =>
+        $("#fs-cmon").appendChild(el("div", "axis-l", `left:${Math.floor((i + wd0) / 7) * 66}px;top:0`, m)),
+      );
+
+      // 2 · catch-up: tags behind per day; dim where the base is carried from an earlier day.
+      const UW = 1536, UH = 480, umax = 52, us = UW / hd.length, ux = (i) => i * us;
+      hd.forEach(([b, seen, nb], i) => {
+        if (b < 0) return;
+        const recent = i >= 101;
+        $("#fs-ubars").appendChild(
+          el("div", "bar fs-ubar", `--i:${i};left:${ux(i) + 2}px;width:${us - 4}px;height:${Math.max(6, (b / umax) * UH)}px;background:${recent ? "var(--bl)" : seen ? "var(--ph)" : "var(--dim)"}`),
+        );
+        if (nb) $("#fs-uticks").appendChild(el("div", "tick fs-utick", `--i:${i};left:${ux(i) + us / 2 - 3}px`));
+      });
+      [["Sep", 11], ["Oct", 41], ["Nov", 72], ["Dec", 102]].forEach(([m, i]) => $("#fs-umon").appendChild(el("div", "axis-l", `left:${ux(i)}px;top:0`, m)));
+      [5, 55, 81, 89].forEach((i) =>
+        // Every peak falls on a day with no record, so each is an upper bound.
+        $("#fs-upk").appendChild(el("div", "pk fs-upk", `--i:${i};left:${ux(i) + us / 2}px;top:${UH - (hd[i][0] / umax) * UH - 112}px`)).innerHTML = `<span class="upto">up to</span>${hd[i][0]}`,
+      );
+
+      const root = document.getElementById("fs-cells").closest("[data-composition-id=fork-sync]");
+      RsiGlass.wrap({
+        root,
+        strength: 0.25,
+        hits: [[0, 1, 0.3], ...[5.5, 11, 15.5, 21.5, 24.5].map((at) => [at, 0.55, 0.25])],
+        accent: "#f900ed",
+      });
+
+      const tl = gsap.timeline({ paused: true });
+      const blurIn = (t, at, d = 0.6) =>
+        tl.fromTo(t, { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: d, ease: "expo.out" }, at);
+      const out = (t, at) => tl.to(t, { opacity: 0, filter: "blur(8px)", duration: 0.25, ease: "power3.in" }, at);
+
+      const count = (sel, to, at, suffix = "") => {
+        const o = { v: 0 };
+        tl.fromTo(o, { v: 0 }, { v: to, duration: 1.6, ease: "power2.out", onUpdate: () => ($(sel).textContent = Math.round(o.v) + suffix) }, at);
+      };
+
+      // 1 · CALENDAR 0–5.5
+      // Title and calendar start on the cut frame, so the cut never lands on an empty screen.
+      tl.fromTo("#fs-c-kick, #fs-c-ttl", { opacity: 0.5, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.6, ease: "expo.out" }, 0);
+      blurIn("#fs-cmon", 0);
+      for (let c = 0; c < 17; c++) tl.fromTo(`.fs-col-${c}`, { opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1, duration: 0.4, ease: "expo.out", stagger: 0.02 }, c * 0.07);
+      blurIn("#fs-c-n, #fs-c-nl", 0.5);
+      count("#fs-c-n", parseInt(D.hist.nightlies), 0.5, "+");
+      blurIn("#fs-c-s, #fs-c-sl", 0.8);
+      count("#fs-c-s", D.hist.stables, 0.8);
+      blurIn("#fs-c-b, #fs-c-bl", 1.1);
+      count("#fs-c-b", parseInt(D.hist.bases), 1.1, "+");
+      blurIn("#fs-c-lg", 1.5);
+      blurIn("#fs-c-src", 1.7);
+      out("#fs-cal .fs-a", 5.2);
+
+      // 2 · CATCH-UP 5.5–11
+      const U = 5.5;
+      blurIn("#fs-u-kick", U + 0.05);
+      blurIn("#fs-u-ttl", U + 0.15);
+      tl.fromTo("#fs-ubase", { scaleX: 0 }, { scaleX: 1, duration: 0.6, ease: "power2.inOut", transformOrigin: "0 50%" }, U + 0.2);
+      blurIn("#fs-umon", U + 0.3);
+      blurIn("#fs-u-src", U + 0.4);
+      // Bars, ticks and peak labels sweep left to right on one clock: 0.022 s per day.
+      const byDay = (k) => (_, t) => +t.style.getPropertyValue("--i") * 0.022 + k;
+      tl.fromTo(".fs-ubar", { scaleY: 0 }, { scaleY: 1, duration: 0.5, ease: "expo.out", stagger: byDay(0) }, U + 0.4);
+      tl.fromTo(".fs-utick", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.3, ease: "expo.out", stagger: byDay(0) }, U + 0.4);
+      tl.fromTo(".fs-upk", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.4, ease: "expo.out", stagger: byDay(0.3) }, U + 0.4);
+      blurIn("#fs-u-now", U + 2.9);
+      tl.fromTo("#fs-u-lead", { scaleY: 0 }, { scaleY: 1, duration: 0.5, ease: "power2.out" }, U + 3.0);
+      out("#fs-cu .fs-a", U + 5.2);
+
+      // 3 · PACE 11–15.5
+      const P = 11;
+      blurIn("#fs-p-kick", P + 0.05);
+      blurIn("#fs-p-ct", P + 0.1);
+      tl.fromTo("#fs-base", { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: "power2.inOut", transformOrigin: "0 50%" }, P + 0.1);
+      tl.fromTo(".fs-pbar", { scaleY: 0 }, { scaleY: 1, duration: 0.6, ease: "expo.out", stagger: 0.04 }, P + 0.25);
+      blurIn("#fs-ref, #fs-ref-l, #fs-months", P + 0.3);
+      blurIn("#fs-p-num", P + 0.15, 0.3);
+      const n = { v: 0 };
+      tl.fromTo(n, { v: 0 }, { v: D.pace.last30, duration: 1.1, ease: "power2.out", onUpdate: () => ($("#fs-p-num").textContent = Math.round(n.v)) }, P + 0.15);
+      blurIn("#fs-p-sub", P + 0.5);
+      blurIn("#fs-hl", P + 0.9);
+      blurIn("#fs-p-tot", P + 0.8);
+      blurIn("#fs-p-src", P + 0.6);
+      out("#fs-pace .fs-a", P + 4.2);
+
+      // 4 · FAST-FORWARD 15.5–21.5
+      const F = 15.5;
+      blurIn("#fs-f-kick", F + 0.05);
+      blurIn("#fs-f-ttl", F + 0.15);
+      blurIn("#fs-f-sub", F + 0.4);
+      tl.fromTo("#fs-line", { scaleX: 0 }, { scaleX: 1, duration: 0.8, ease: "power2.inOut" }, F + 0.25);
+      blurIn("#fs-f-up", F + 0.5);
+      tags.forEach((_, i) => blurIn(`#fs-tag-${i} .dot, #fs-tag-${i} .nm, #fs-tag-${i} .dt`, F + 0.4 + i * 0.07, 0.5));
+      tl.fromTo("#fs-stack .blk", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.5, ease: "expo.out", stagger: { each: 0.07, from: "end" } }, F + 0.8);
+      const land = (i, at) => {
+        tl.fromTo(`#fs-tag-${i} .fill`, { opacity: 0 }, { opacity: 1, duration: 0.15 }, at);
+        tl.fromTo(`#fs-tag-${i} .dot`, { scale: 1.7 }, { scale: 1, duration: 0.5, ease: "expo.out" }, at);
+        tl.fromTo(`#fs-tag-${i} .lag`, { opacity: 0, y: -10 }, { opacity: 1, y: 0, duration: 0.4, ease: "expo.out" }, at + 0.05);
+      };
+      land(0, F + 1.25);
+      [1, 3, 4, 5, 6].forEach((ti, k) => {
+        const at = F + 1.7 + k * 0.58;
+        tl.to("#fs-stack", { x: tx[ti] - tx[0], duration: 0.45, ease: "power2.inOut" }, at);
+        tl.to("#fs-stack", { y: -50, duration: 0.22, ease: "power2.out" }, at);
+        tl.to("#fs-stack", { y: 0, duration: 0.22, ease: "power2.in" }, at + 0.22);
+        land(ti, at + 0.45);
+      });
+      out("#fs-ff .fs-a, #fs-tags", F + 5.7);
+
+      // 5 · LAG 21.5–24.5
+      const L = 21.5;
+      blurIn("#fs-l-kick", L + 0.05);
+      blurIn("#fs-l-ct", L + 0.1);
+      blurIn("#fs-l-num", L + 0.15, 0.4);
+      tl.fromTo(".fs-lbar", { scaleY: 0 }, { scaleY: 1, duration: 0.6, ease: "expo.out", stagger: 0.02 }, L + 0.25);
+      blurIn("#fs-lmed, #fs-lmed-l", L + 0.8);
+      blurIn("#fs-l-sub", L + 0.4);
+      blurIn("#fs-l-tot", L + 0.6);
+      blurIn("#fs-l-src", L + 0.3);
+      out("#fs-lag .fs-a", L + 2.7);
+
+      // 6 · STOCK APP 24.5–29
+      const S = 24.5;
+      blurIn("#fs-s-kick", S + 0.05);
+      blurIn("#fs-s-ttl", S + 0.12);
+      tl.fromTo("#fs-s-a", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 0.7, ease: "expo.out" }, S + 0.3);
+      tl.fromTo("#fs-s-b", { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.7, ease: "expo.out" }, S + 0.3);
+      tl.fromTo("#fs-s-arrow", { scaleX: 0 }, { scaleX: 1, duration: 0.45, ease: "power4.out" }, S + 0.7);
+      blurIn("#fs-s-ok", S + 0.95);
+      blurIn("#fs-s-src", S + 1.0);
+      blurIn("#fs-s-src2", S + 1.1);
+      tl.fromTo("#fs-m1, #fs-m2, #fs-m3", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.6, ease: "expo.out", stagger: 0.1 }, S + 1.3);
+
+      tl.set({}, {}, 29);
+      window.__timelines["fork-sync"] = tl;
+    })();
+  </script>
+</template>
