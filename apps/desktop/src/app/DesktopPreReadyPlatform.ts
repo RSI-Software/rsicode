@@ -12,6 +12,7 @@ import * as Electron from "electron";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as DesktopEarlyElectronStartup from "./DesktopEarlyElectronStartup.ts";
+import * as DesktopLegacyDataFork from "./DesktopLegacyData.fork.ts"; // fork-hook: distribution/legacy-data-copy
 import { trimmedString } from "./DesktopConfig.ts";
 import { resolveDesktopAppBranding } from "./DesktopEnvironment.ts";
 import {
@@ -45,6 +46,7 @@ export const resolveEarlyLinuxElectronOptionsFromProcess = (
   homeDirectory: string,
 ): DesktopEarlyElectronStartup.EarlyLinuxElectronOptions =>
   DesktopEarlyElectronStartup.resolveEarlyLinuxElectronOptions({
+    appVersion: Electron.app.getVersion(), // fork-hook: distribution/fork-home
     env: process.env,
     homeDirectory,
     joinPath: NodePath.posix.join,
@@ -72,6 +74,7 @@ export const make = Effect.gen(function* () {
   const platform = yield* HostProcess.Platform;
   const homeDirectory = yield* HostProcess.HomeDirectory;
   const linuxDesktopEntryConfig = yield* LinuxDesktopEntryConfig;
+  yield* DesktopLegacyDataFork.copyLegacyDesktopData; // fork-hook: distribution/legacy-data-copy
   return yield* Effect.sync((): DesktopPreReadyElectronOptions["Service"] => {
     const linuxPasswordStoreCommandLine =
       platform === "linux"
@@ -82,6 +85,7 @@ export const make = Effect.gen(function* () {
     if (linux !== null) {
       Object.assign(linux, forkLinuxDesktopEntry(Electron.app.getVersion(), linux.isDevelopment)); // fork-hook: distribution/linux-desktop-entry
       DesktopEarlyElectronStartup.restoreEarlyLinuxDeviceScaleFactor({
+        appVersion: Electron.app.getVersion(), // fork-hook: distribution/fork-home
         env: process.env,
         homeDirectory,
         joinPath: NodePath.posix.join,

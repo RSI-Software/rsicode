@@ -14,7 +14,7 @@ import * as Stream from "effect/Stream";
 import { ChildProcessSpawner } from "effect/process";
 import { parse as parseToml } from "smol-toml";
 
-import { runDevRunnerWithInput } from "./dev-runner.ts";
+import { createDevRunnerEnv, runDevRunnerWithInput } from "./dev-runner.ts";
 
 const success = ChildProcessSpawner.ExitCode(0);
 const exitedProcess = ChildProcessSpawner.makeHandle({
@@ -95,6 +95,24 @@ const spawnedEnv = (input: {
   });
 
 it.layer(NodeServices.layer)("dev-runner (fork)", (it) => {
+  it.effect("refuses RSI Code's live home as it refuses ~/.t3", () =>
+    Effect.gen(function* () {
+      const env = yield* createDevRunnerEnv({
+        mode: "dev",
+        baseEnv: { T3CODE_HOME: "/home/dev/.rsicode" },
+        serverOffset: 0,
+        webOffset: 0,
+        t3Home: "~/.rsicode",
+        browser: undefined,
+        autoBootstrapProjectFromCwd: undefined,
+        logWebSocketEvents: undefined,
+        host: undefined,
+        port: undefined,
+        devUrl: undefined,
+      }).pipe(Effect.provideService(HostProcess.HomeDirectory, "/home/dev"));
+      assert.isUndefined(env.T3CODE_HOME);
+    }),
+  );
   it.effect("a worktree ignores the live install's ambient T3CODE_PORT; --port still wins", () =>
     Effect.gen(function* () {
       const cwd = yield* makeWorktree;
