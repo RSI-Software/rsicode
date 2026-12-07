@@ -367,6 +367,17 @@ export const useOwnEnvironmentFork = () => {
     !colleagues.has(environment.environmentId);
 };
 
+/** `environments` that are mine, plus `current` even if it is a colleague's, so it still shows. */
+export const useOwnEnvironmentsFork = <T extends { readonly environmentId: EnvironmentId }>(
+  environments: readonly T[],
+  current: EnvironmentId | undefined,
+) => {
+  const own = useOwnEnvironmentFork();
+  return environments.filter(
+    (environment) => own(environment) || environment.environmentId === current,
+  );
+};
+
 /** Whether Environments lists a machine: a saved colleague's lives under them; a share host stays. */
 export const useListedEnvironmentFork = () => {
   const colleagueMachines = useAtomValue(colleagueMachineIdsAtomFork);
