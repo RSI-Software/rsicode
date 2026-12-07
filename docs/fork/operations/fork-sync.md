@@ -378,5 +378,5 @@ T3 Connect **stays dark** unless every `T3CODE_RELAY_URL` and `T3CODE_CLERK_*` *
 
 ## Version ordering caveat
 
-**Semver precedence is global** even though the updater separates channels: `0.0.36-hyprws-nightly.20260828.1208` sorts above `0.0.35-rsi.2` and promotes nothing.
-**Never infer channel or recency** from a mixed sort; filter by the `-hyprws-nightly.` or `-rsi.<n>` shape first; pre-rename stables say `hyprws.<n>`.
+**Semver precedence is global** even though the updater separates channels: `0.0.36-rsi-nightly.20260828.1208` sorts above `0.0.35-rsi.2` and promotes nothing.
+**Never infer channel or recency** from a mixed sort; filter by the `-rsi-nightly.` or `-rsi.<n>` shape first; older tags say `hyprws-nightly.` and `hyprws.<n>`.

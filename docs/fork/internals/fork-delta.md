@@ -374,15 +374,32 @@ scripts/
 ├── fork-release-version.ts           channel metadata and previous tag
 └── build-desktop-artifact.ts         update feed from GITHUB_REPOSITORY
 apps/desktop/src/updates/
-└── updateChannels.fork.ts            nightly tag to the hyprws-nightly channel
+└── updateChannels.fork.ts            nightly tag to the rsi-nightly channel
 assets/rsi/{prod,nightly}/            RSI Code desktop and web icons
 scripts/lib/brand-assets.fork.ts      icon paths over upstream's T3 mark
 apps/web/src/components/
 └── RsiCodeLogo.fork.tsx              monitor glyph and "RSI" in the wordmark
+packages/shared/src/
+├── forkIdentity.ts                   RSI Code names, ids, and the version gate
+├── forkAppLinks.fork.ts              rsicode:// links beside t3code://
+└── legacyDataCopy.fork.ts            one-time copy of T3 Code data
+apps/desktop/src/app/
+├── DesktopIdentity.fork.ts           app name, window class, link scheme
+└── DesktopLegacyData.fork.ts         copies the Electron profile pre-ready
+apps/server/src/
+├── cliIdentity.fork.ts               rsicode command, service, archives
+└── legacyHome.fork.ts                copies ~/.t3 into ~/.rsicode
+scripts/
+├── build-desktop-artifact.fork.ts    RSI Code Linux packaging
+└── linux-after-pack.fork.ts          own updater cache folder
 ```
 
-Stable tags are **`vX.Y.Z-rsi.N`**; nightlies stay **`vX.Y.Z-hyprws-nightly.YYYYMMDD.N`**.
-Pre-rename builds read any other `-nightly.` tag as **stable**, so `t3 update` would move them onto it; parsing reads both labels.
+Fork names apply **only to fork release versions** (`forkIdentityApplies`).
+Source runs, dev builds, and **upstream tests keep T3 Code's names**; fork tests pass a fork version.
+
+Stable tags are **`vX.Y.Z-rsi.N`**; nightlies are **`vX.Y.Z-rsi-nightly.YYYYMMDD.N`**, and electron-updater reads `rsi-nightly` as the channel.
+Parsing still reads old **`hyprws-nightly`** tags; prune deletes only `rsi-nightly` ones.
+Builds from before the RSI Code cutover **can't follow** it: each machine installs RSI Code once.
 A six-hourly **changed-head check** backs up the per-landing nightly.
 `rsi-release.yml` **omits** upstream's `concurrency.queue: max` and its **release test jobs**; its gate requires a green `rsi CI` push run on the release commit.
 Upstream workflows stay in the tree **untouched and disabled**; [Fork sync](../operations/fork-sync.md) owns the disable step.
