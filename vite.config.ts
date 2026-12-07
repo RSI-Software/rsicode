@@ -287,6 +287,7 @@ const EFFECT_RULES = {
 } as const;
 
 export const lintIgnorePatterns = [
+      "showreel/**", // fork-hook: fork-meta/showreel-lint-ignore
   ".repos",
   ".repos/**",
   "infra/task-cache/vendor/**",
@@ -404,6 +405,7 @@ export default defineConfig({
   },
   fmt: {
     ignorePatterns: [
+      "showreel/**", // fork-hook: fork-meta/showreel-fmt-ignore
       ".repos/**",
       "infra/task-cache/vendor/**",
       // Macroscope requires one glob per line; Markdown formatting corrupts it.

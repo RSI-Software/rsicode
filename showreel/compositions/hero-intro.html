@@ -1,0 +1,168 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "VT323";
+      src: url("assets/fonts/vt323.woff2") format("woff2");
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #000;
+      overflow: hidden;
+    }
+    #hi-gl,
+    #hi-field {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1920px;
+      height: 1080px;
+    }
+    /* The site's PhosphorField: a radial mask keeps the haze off the centre. */
+    #hi-field {
+      mix-blend-mode: screen;
+      -webkit-mask-image: radial-gradient(ellipse 46% 46% at 50% 50%, transparent 55%, #000 100%);
+      mask-image: radial-gradient(ellipse 46% 46% at 50% 50%, transparent 55%, #000 100%);
+    }
+    /* The site's HeroHint: tracked VT323 under the frame, glowing phosphor. */
+    #hi-hint {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 988px;
+      text-align: center;
+      font-family: "VT323", monospace;
+      font-size: 30px;
+      letter-spacing: 0.35em;
+      color: #4bb868;
+      text-shadow: 0 0 12px color-mix(in srgb, #4bb868 60%, transparent);
+      opacity: 0;
+    }
+    #hi-title-source {
+      display: none;
+    }
+  </style>
+  <div
+    id="root"
+    data-composition-id="hero-intro"
+    data-width="1920"
+    data-height="1080"
+    data-duration="8"
+    data-composition-variables='[
+      {"id":"title","type":"string","label":"Title typed on the tube","default":"What we changed in T3 Code"},
+      {"id":"hint","type":"string","label":"Hint under the monitor","default":"[ our fork of T3 Code ]"}
+    ]'
+  >
+    <canvas id="hi-gl" width="3840" height="2160"></canvas>
+    <canvas id="hi-field" width="1920" height="1080"></canvas>
+    <div id="hi-hint" data-var-text="hint">[ our fork of T3 Code ]</div>
+    <span id="hi-title-source" data-var-text="title">What we changed in T3 Code</span>
+    <!-- Studio.tsx's cues: lampSputter at the sputter's first light, lampCatch (lamp-thunk) when it holds. -->
+    <audio id="hi-lamp-sputter" class="clip" src="assets/monitor/lamp-sputter.mp3" data-start="1.39" data-duration="1.9" data-volume="0.7" data-track-index="2"></audio>
+    <audio id="hi-lamp-thunk" class="clip" src="assets/monitor/lamp-thunk.mp3" data-start="2.37" data-duration="1.6" data-volume="0.6" data-fade-out="0.6" data-track-index="3"></audio>
+    <audio id="hi-tube-on" class="clip" src="assets/monitor/tube-on.mp3" data-start="2.43" data-duration="2.9" data-volume="0.65" data-track-index="4"></audio>
+    <!-- One tick per reveal in TICKS (scene seconds = TYPE_AT + tick). -->
+    <audio id="hi-key-1" class="clip" src="assets/monitor/key-tick.wav" data-start="3.60" data-duration="0.12" data-volume="0.55" data-track-index="2"></audio>
+    <audio id="hi-key-2" class="clip" src="assets/monitor/key-tick.wav" data-start="3.73" data-duration="0.12" data-volume="0.5" data-track-index="2"></audio>
+    <audio id="hi-key-3" class="clip" src="assets/monitor/key-tick.wav" data-start="3.84" data-duration="0.12" data-volume="0.55" data-track-index="2"></audio>
+    <audio id="hi-key-4" class="clip" src="assets/monitor/key-tick.wav" data-start="4.00" data-duration="0.12" data-volume="0.5" data-track-index="2"></audio>
+    <audio id="hi-key-5" class="clip" src="assets/monitor/key-tick.wav" data-start="4.11" data-duration="0.12" data-volume="0.55" data-track-index="2"></audio>
+    <audio id="hi-key-6" class="clip" src="assets/monitor/key-tick.wav" data-start="4.25" data-duration="0.12" data-volume="0.5" data-track-index="2"></audio>
+    <audio id="hi-key-7" class="clip" src="assets/monitor/key-tick.wav" data-start="4.36" data-duration="0.12" data-volume="0.55" data-track-index="2"></audio>
+    <audio id="hi-key-8" class="clip" src="assets/monitor/key-tick.wav" data-start="4.52" data-duration="0.12" data-volume="0.5" data-track-index="2"></audio>
+    <audio id="hi-key-9" class="clip" src="assets/monitor/key-tick.wav" data-start="4.63" data-duration="0.12" data-volume="0.55" data-track-index="2"></audio>
+    <audio id="hi-key-10" class="clip" src="assets/monitor/key-tick.wav" data-start="4.76" data-duration="0.12" data-volume="0.5" data-track-index="2"></audio>
+    <audio id="hi-key-11" class="clip" src="assets/monitor/key-tick.wav" data-start="4.90" data-duration="0.12" data-volume="0.55" data-track-index="2"></audio>
+    <audio id="hi-key-12" class="clip" src="assets/monitor/key-tick.wav" data-start="5.02" data-duration="0.12" data-volume="0.5" data-track-index="2"></audio>
+    <audio id="hi-enter" class="clip" src="assets/monitor/tube-input.mp3" data-start="6.94" data-duration="0.3" data-volume="0.8" data-track-index="3"></audio>
+  </div>
+  <script src="assets/monitor/monitor.min.js"></script>
+  <script>
+    (() => {
+      // Timing, seconds from the scene's start (host data-duration 8).
+      const LENGTH = 8;
+      const WAKE = 0.3; // lamps start the site's sputter (black before)
+      const BOOT = 3.2; // sputter length (site: 3.9); first light WAKE+1.09, holds at WAKE+2.11
+      const ON = 2.75; // tube switches on; tube-on.mp3 peaks 0.35 s in, so it starts at ON - 0.32
+      const TYPE_AT = 3.6; // first reveal; TICKS are offsets from here and match the hi-key-* audio starts
+      const TICKS = [0, 0.13, 0.24, 0.4, 0.51, 0.65, 0.76, 0.92, 1.03, 1.16, 1.3, 1.42];
+      const HINT = [4.3, 6.4]; // hint fades in, fades out (the site's hintPulse between)
+      const ENTER = 7.0; // Enter: the screen clears to an empty prompt, the state terminal-card starts in
+      const PUSH = 6.6; // camera leaves the rest shot for terminal-card's start shot
+      const GLARE = 0; // softbox reflection in the glass; terminal-card uses the same value
+      const { glass, terminal, lampLevel } = RsiMonitor;
+      // terminal-card's straight-on start shot: keep in step with terminal-card.html START.straight.
+      const HANDOFF = { yaw: 0, pitch: 2, distance: 1.55, target: [0, glass[1], 0.15], fov: 30 };
+      const SHOTS = [
+        { t: 0, yaw: 0, pitch: 4, distance: 2.65, target: [0, 0.4, 0], fov: 30 },
+        { t: PUSH, yaw: 0, pitch: 3.2, distance: 2.4, target: [0, 0.41, 0.03], fov: 30 },
+        { t: LENGTH, ...HANDOFF },
+      ];
+
+      const vars = window.__hfVariablesByComp?.["hero-intro"] ?? {};
+      const title = String(vars.title ?? document.getElementById("hi-title-source").textContent ?? "").trim();
+      const line = "> " + title;
+      const shown = (t) => {
+        let n = 0;
+        TICKS.forEach((tick, i) => {
+          if (t >= TYPE_AT + tick) n = Math.round((title.length * (i + 1)) / TICKS.length);
+        });
+        return 2 + n;
+      };
+      // Blink at 1.06 s, solid while typing; on at ENTER and at LENGTH so the cut to terminal-card holds it.
+      const blink = (t, since) => t - since < 0.2 || (t - since) % 1.0 < 0.55;
+      RsiMonitor.mount({
+        canvas: document.getElementById("hi-gl"),
+        model: "assets/monitor/rsi-computer.glb",
+        picture: "#hi-none",
+        key: "hero-intro",
+        length: LENGTH,
+        on: ON,
+        wake: WAKE,
+        boot: BOOT,
+        shots: SHOTS,
+        glare: GLARE,
+        ready: document.fonts.load("92px VT323"),
+        paint: (context, t) => {
+          if (t >= ENTER) terminal(context, ["> "], { cursor: blink(t, ENTER) });
+          else if (t >= TYPE_AT) terminal(context, [line], { typed: shown(t), cursor: blink(t, TYPE_AT + TICKS.at(-1)) });
+          else terminal(context, ["> "], { cursor: blink(t, ON) });
+          return true;
+        },
+      });
+
+      // The site's PhosphorField, seeded: squareSize 2, gridGap 12, flickerChance 0.09/s, maxOpacity 0.16, opacity 0.5.
+      const field = document.getElementById("hi-field").getContext("2d");
+      const hash = (a, b) => {
+        let h = (a * 374761393 + b * 668265263) | 0;
+        h = Math.imul(h ^ (h >>> 13), 1274126177);
+        return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+      };
+      const drawField = (t) => {
+        const level = lampLevel(t, WAKE, BOOT);
+        field.clearRect(0, 0, 1920, 1080);
+        if (!level) return;
+        field.fillStyle = "#4bb868";
+        const pitch = 14;
+        for (let y = 0, row = 0; y < 1080; y += pitch, row++)
+          for (let x = 0, col = 0; x < 1920; x += pitch, col++) {
+            const cell = row * 1000 + col;
+            const epoch = Math.floor(t * 0.09 + hash(cell, 7));
+            field.globalAlpha = hash(cell, epoch) * 0.16 * 0.5 * 2 * level;
+            field.fillRect(x, y, 2, 2);
+          }
+        field.globalAlpha = 1;
+      };
+      const clock = { t: 0 };
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo(clock, { t: 0 }, { t: LENGTH, duration: LENGTH, ease: "none", onUpdate: () => drawField(clock.t) }, 0);
+      tl.fromTo("#hi-field", { opacity: 1 }, { opacity: 0, duration: LENGTH - PUSH, ease: "power1.in" }, PUSH);
+      tl.fromTo("#hi-hint", { opacity: 0 }, { opacity: 0.75, duration: 0.6, ease: "power1.out" }, HINT[0]);
+      tl.to("#hi-hint", { opacity: 0.38, duration: 0.85, ease: "sine.inOut" }, HINT[0] + 0.6);
+      tl.to("#hi-hint", { opacity: 0.75, duration: 0.85, ease: "sine.inOut" }, HINT[0] + 1.45);
+      tl.to("#hi-hint", { opacity: 0, duration: 0.4, ease: "power1.in" }, HINT[1]);
+      tl.set({}, {}, LENGTH);
+      window.__timelines["hero-intro"] = tl;
+    })();
+  </script>
+</template>
