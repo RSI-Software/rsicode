@@ -9,11 +9,10 @@ const EXACT_SEMVER = new RegExp(
 );
 
 /**
- * The label fork stables carry: `rsi.<n>`. Nightlies stay `hyprws-nightly.<date>.<run>`, since
- * builds before the rename read any other `-nightly.` tag as stable (RSI-1746). Parsing accepts
- * both labels on both channels. `rsi` sorts after `hyprws`, so the same core updates.
+ * The label for new fork releases. Parsing also accepts the legacy `hyprws` label.
  */
 export const FORK_RELEASE_LABEL = "rsi";
+export const FORK_NIGHTLY_RELEASE_LABEL = `${FORK_RELEASE_LABEL}-nightly` as const;
 const LABEL = "(?:rsi|hyprws)";
 
 /** The version core holds no hyphen, so the first one always starts the prerelease. */
@@ -44,7 +43,7 @@ const FORK_NIGHTLY_VERSION = new RegExp(`^[^-+]+-${LABEL}-nightly\\.\\d{8}\\.\\d
 /**
  * `"nightly"` for a fork nightly version, otherwise `undefined` so upstream's
  * channel rule decides. Upstream reads a train from the first prerelease
- * identifier, which a fork nightly spells `hyprws-nightly`; a fork stable
+ * identifier, which a fork nightly spells `rsi-nightly` or `hyprws-nightly`; a fork stable
  * (`rsi.<n>`) already falls through to upstream's `"stable"`.
  */
 export function forkCliReleaseChannelOf(version: string): "nightly" | undefined {

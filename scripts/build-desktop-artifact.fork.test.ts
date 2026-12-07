@@ -14,7 +14,7 @@ import {
 
 it("resolves updater channels for upstream and fork release versions", () => {
   assert.equal(resolveDesktopUpdateChannel("0.0.17-nightly.20260413.42"), "nightly");
-  assert.equal(resolveDesktopUpdateChannel("0.0.17-hyprws-nightly.20260413.42"), "nightly");
+  assert.equal(resolveDesktopUpdateChannel("0.0.17-rsi-nightly.20260413.42"), "nightly");
   assert.equal(resolveDesktopUpdateChannel("0.0.17-hyprws.2"), "latest");
   assert.equal(resolveDesktopUpdateChannel("0.0.17"), "latest");
 });
@@ -91,8 +91,8 @@ it.layer(NodeServices.layer)((it) => {
 });
 
 // electron-updater names the channel file after the release tag's first
-// prerelease identifier, so fork nightlies publish to `hyprws-nightly`.
-it.effect("publishes fork nightlies to the hyprws-nightly update channel", () =>
+// prerelease identifier, so fork nightlies publish to `rsi-nightly`.
+it.effect("publishes fork nightlies to the rsi-nightly update channel", () =>
   Effect.gen(function* () {
     const publishConfig = (channel: "latest" | "nightly") =>
       resolveGitHubPublishConfig(channel).pipe(
@@ -114,7 +114,7 @@ it.effect("publishes fork nightlies to the hyprws-nightly update channel", () =>
       owner: "RSI-Software",
       repo: "t3code-rsi",
       releaseType: "prerelease",
-      channel: "hyprws-nightly",
+      channel: "rsi-nightly",
     });
   }),
 );
