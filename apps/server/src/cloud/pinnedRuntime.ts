@@ -1,3 +1,4 @@
+import { findLegacyCliArchive } from "@t3tools/shared/cliArchiveName.fork"; // fork-hook: distribution/legacy-cli-archive-import
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
@@ -24,6 +25,7 @@ import {
   parseChecksums,
 } from "@t3tools/shared/cliRelease";
 
+import { cliName } from "../cliIdentity.fork.ts"; // fork-hook: distribution/find-rsicode-launcher-import
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as HttpObservability from "@t3tools/shared/httpObservability";
 
@@ -544,6 +546,8 @@ const publishedArchive = Effect.fn("cloud.pinned_runtime.published_archive")(fun
           ),
         );
   const checksums = parseChecksums(new TextDecoder().decode(checksumsBytes));
+  const forkLegacy = findLegacyCliArchive(checksums, fileName); // fork-hook: distribution/legacy-cli-archive
+  if (forkLegacy !== undefined) return { ...forkLegacy, releaseAssets }; // fork-hook: distribution/legacy-cli-archive-return
   const expected = checksums.get(fileName);
   if (expected === undefined) {
     return yield* new PinnedRuntimeInstallError({
@@ -866,6 +870,10 @@ export const findPosixLaunchers = Effect.fn("cloud.pinned_runtime.find_posix_lau
       if (!intoVersionsDir) return launchers;
       launchers.push(input.launchedAs);
     }
+    if (cliName !== "t3") /* fork-hook: distribution/cli-identity */ {
+      const target = yield* readPosixLauncherTarget(input.launchedAs); // fork-hook: distribution/explicit-posix-launcher-target
+      if (target && isVersionExecutable(path, input.versionsDir, target)) return input.launchedAs; // fork-hook: distribution/explicit-posix-launcher-return
+    } // fork-hook: distribution/explicit-posix-launcher-return
     const executable = yield* realPath(input.launchedAs);
     if (
       executable === undefined ||
@@ -883,12 +891,12 @@ export const findPosixLaunchers = Effect.fn("cloud.pinned_runtime.find_posix_lau
       // PATH first, resolved like the shell does: it decides which t3 the user runs. An empty
       // entry of a nonempty PATH is the working directory; an empty PATH searches nothing.
       ...(searchPath.length === 0 ? [] : searchPath.split(":")).map((directory) =>
-        path.resolve(cwd, directory || ".", "t3"),
+        path.resolve(cwd, directory || ".", cliName /* fork-hook: distribution/cli-path */),
       ),
       path.join(
         environment["T3CODE_INSTALL_BIN_DIR"] ||
           path.join(yield* HostProcess.HomeDirectory, ".local", "bin"),
-        "t3",
+        cliName, // fork-hook: distribution/find-rsicode-launcher
       ),
       ...recorded.split(/\r?\n/),
     ].filter((candidate) => path.isAbsolute(candidate));

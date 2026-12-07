@@ -1,3 +1,4 @@
+import { cliName } from "../cliIdentity.fork.ts"; // fork-hook: distribution/cli-install-identity-import
 import { FORK_INSTALL_SCRIPT_URL } from "@t3tools/shared/forkVersion"; // fork-hook: distribution/install-hint-import
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { pathSetupCommand, resolveCommandPath } from "@t3tools/shared/shell";
@@ -77,7 +78,7 @@ export const installCli = Effect.fn("cli.install.install")(function* () {
   const binDir = path.resolve(
     environment.T3CODE_INSTALL_BIN_DIR?.trim() || path.join(home, ".local", "bin"),
   );
-  const name = windows ? "t3.cmd" : "t3";
+  const name = windows ? "t3.cmd" : cliName; // fork-hook: distribution/cli-install-launcher-1
   const link = path.join(binDir, name);
   const failed = (reason: string) => (cause: unknown) => new CliInstallError({ reason, cause });
 
@@ -130,7 +131,7 @@ export const installCli = Effect.fn("cli.install.install")(function* () {
     )
   ) {
     return yield* new CliInstallError({
-      reason: `Another t3 is already at ${link}. Remove it, then run this again.`,
+      reason: `Another ${cliName} is already at ${link}. Remove it, then run this again.`, // fork-hook: distribution/cli-install-conflict-1
     });
   }
 
@@ -179,7 +180,9 @@ export const installCli = Effect.fn("cli.install.install")(function* () {
       if ((windows || absolute) && same(entry)) return null;
       const dir = absolute ? entry : windows || !cwd ? undefined : path.resolve(cwd, entry);
       if (dir === undefined || detectCliRunner(`${dir}/`) !== null) continue;
-      for (const name of windows ? ["t3.cmd", "t3.exe"] : ["t3"]) {
+      for (const name of windows /* fork-hook: distribution/cli-identity */
+        ? ["t3.cmd", "t3.exe"] /* fork-hook: distribution/cli-identity */
+        : [cliName] /* fork-hook: distribution/install-names */) {
         const candidate = path.join(dir, name);
         if (!(yield* resolveCommandPath(candidate, { env: environment }))) continue;
         if (windows) return candidate;
@@ -221,19 +224,21 @@ export const installCli = Effect.fn("cli.install.install")(function* () {
 const reportInstalled = Effect.fn("cli.install.report")(function* (
   installed: Effect.Success<ReturnType<typeof installCli>>,
 ) {
-  yield* Console.log(`Installed t3 ${packageJson.version} at ${installed.link}.`);
+  yield* Console.log(`Installed ${cliName} ${packageJson.version} at ${installed.link}.`); // fork-hook: distribution/cli-install-installed
   if (installed.shadowedBy !== undefined) {
     const platform = yield* HostProcess.Platform;
     // Command Prompt and PowerShell share no quoted form, so Windows keeps the bare path.
     const launcher =
       platform === "win32" ? installed.link : hostShellWord(platform, installed.link);
     return yield* Console.log(
-      `Another t3 at ${installed.shadowedBy} runs first, so run ${launcher} to use this one.`,
+      `Another ${cliName} at ${installed.shadowedBy} runs first, so run ${launcher} to use this one.`, // fork-hook: distribution/cli-install-conflict-2
     );
   }
-  if (installed.onPath) return yield* Console.log("Run `t3` to get started.");
+  if (installed.onPath) return yield* Console.log(`Run \`${cliName}\` to get started.`); // fork-hook: distribution/cli-install-get-started
   if (installed.pathCommand === undefined) {
-    return yield* Console.log(`Add ${installed.binDir} to your PATH, then run \`t3\`.`);
+    return yield* Console.log /* fork-hook: distribution/cli-identity */(
+      `Add ${installed.binDir} to your PATH, then run \`${cliName}\`.`, // fork-hook: distribution/cli-identity
+    ); // fork-hook: distribution/cli-install-path-hint
   }
   if ((yield* HostProcess.Platform) === "win32") {
     yield* Console.log(
@@ -244,11 +249,11 @@ const reportInstalled = Effect.fn("cli.install.report")(function* (
   }
   yield* Console.log(`${installed.binDir} is not on your PATH yet. Add it with:`);
   yield* Console.log(`  ${installed.pathCommand}`);
-  yield* Console.log("Then open a new terminal and run `t3`.");
+  yield* Console.log(`Then open a new terminal and run \`${cliName}\`.`); // fork-hook: distribution/cli-install-shell-hint
 });
 
 export const installCommand = Command.make("install").pipe(
-  Command.withDescription("Install this version as the `t3` command."),
+  Command.withDescription(`Install this version as the \`${cliName}\` command.`), // fork-hook: distribution/cli-install-description
   Command.withHandler(() => installCli().pipe(Effect.flatMap(reportInstalled))),
 );
 
@@ -353,13 +358,13 @@ export const offerCliInstall = Effect.fn("cli.install.offer")(function* <E, R, E
   // Any t3 already installed means no prompt: ours (even when off PATH) or another on PATH.
   // Runners put their own cache's node_modules/.bin on PATH, so skip those.
   const windows = platform === "win32";
-  const names = windows ? ["t3.cmd", "t3.exe"] : ["t3"];
+  const names = windows ? ["t3.cmd", "t3.exe"] : [cliName]; // fork-hook: distribution/cli-install-path-names-2
   const launchers = yield* fs
     .readFileString(path.join(runtimeDir, "launchers"))
     .pipe(Effect.orElseSucceed(() => ""));
   const candidates = [
     ...launchers.split(/\r?\n/).filter((launcher) => path.isAbsolute(launcher)),
-    path.join(path.dirname(runtimeDir), "bin", windows ? "t3.cmd" : "t3"),
+    path.join(path.dirname(runtimeDir), "bin", windows ? "t3.cmd" : cliName), // fork-hook: distribution/cli-install-launcher-2
     ...(environment.PATH ?? environment.Path ?? "")
       .split(windows ? ";" : ":")
       .filter(
@@ -403,7 +408,7 @@ export const offerCliInstall = Effect.fn("cli.install.offer")(function* <E, R, E
 
 export const confirmCliInstall = Prompt.run(
   Prompt.Confirm({
-    message: "Install the t3 command? Then you can run `t3` directly.",
+    message: `Install the ${cliName} command? Then you can run \`${cliName}\` directly.`, // fork-hook: distribution/cli-install-prompt
     initial: true,
   }),
 ).pipe(Effect.catchTags({ QuitError: () => Effect.void }));
