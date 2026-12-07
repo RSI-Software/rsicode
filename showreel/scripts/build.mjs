@@ -361,7 +361,7 @@ write(
   ),
 );
 // ---------- end card ----------
-const name = "t3code-rsi";
+const name = "rsicode";
 write(
   "endcard",
   comp(
