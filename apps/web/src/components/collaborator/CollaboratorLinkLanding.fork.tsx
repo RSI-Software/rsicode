@@ -1,10 +1,12 @@
 // Fork-only (colleague-collab): a collaborator link is https so any chat makes it clickable. In a
 // browser it first offers the T3 Code app, which pairs through the `t3code://pair` app link.
 import type { AuthSessionState } from "@t3tools/contracts";
+import { appLinkSchemeForVersion } from "@t3tools/shared/forkAppLinks.fork";
 import { buildPairingAppLink } from "@t3tools/shared/remote";
 import { useGT } from "gt-react";
 import { type ReactNode, useState } from "react";
 
+import { browserClientOs } from "~/connection/clientMetadata";
 import { isElectron } from "~/env";
 import { fetchSessionState } from "../../environments/primary/auth";
 import { PairingRouteSurface } from "../auth/PairingRouteSurface";
@@ -33,9 +35,14 @@ export function useCollaboratorLinkLandingFork(gate: PairingGate | undefined): R
   const threadId = linkThreadIdFork(href);
   const invite = linkColleagueInviteFork(href);
   if (gate === undefined || isElectron || (!threadId && !invite)) return null;
-  const onPhone = /android|iphone|ipad/i.test(navigator.userAgent);
+  const os = browserClientOs(navigator);
+  const onPhone = os === "iOS" || os === "Android";
+  // Phones keep `t3code:` for the mobile app; a desktop invitee's RSI Code owns `rsicode:`.
+  const scheme = appLinkSchemeForVersion(
+    import.meta.env.DEV || onPhone ? "" : import.meta.env.APP_VERSION,
+  );
   const openInApp = (
-    <Button render={<a href={buildPairingAppLink(href)} />}>
+    <Button render={<a href={buildPairingAppLink(href).replace(/^t3code:/, `${scheme}:`)} />}>
       {onPhone ? gt`Open in app` : gt`Open in desktop app`}
     </Button>
   );

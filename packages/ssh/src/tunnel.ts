@@ -1,3 +1,4 @@
+import { forkSshArchiveTemplate } from "./tunnelArchive.fork.ts"; // fork-hook: distribution/ssh-archive-name-import
 import {
   DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
   DESKTOP_UPDATE_IN_PROGRESS_TTL_MS,
@@ -1212,8 +1213,9 @@ export function buildRemoteT3RunnerScript(input?: RemoteT3RunnerOptions): string
     /\/v$/u,
     "",
   );
+  const script = forkSshArchiveTemplate(REMOTE_RUNNER_SCRIPT, archiveVersion); // fork-hook: distribution/ssh-archive-template
   return stripTrailingNewlines(
-    applyScriptPlaceholders(REMOTE_RUNNER_SCRIPT, {
+    applyScriptPlaceholders(/* fork-hook: distribution/ssh-archive */ script, {
       T3_NODE_SCRIPT_PATH: shellSingleQuote(nodeScriptPath),
       T3_ARCHIVE_VERSION: shellSingleQuote(archiveVersion),
       T3_RELEASE_BASE_URL: shellSingleQuote(releaseBaseUrl),
