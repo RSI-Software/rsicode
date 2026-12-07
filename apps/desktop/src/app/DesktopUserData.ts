@@ -4,6 +4,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
+import { FORK_USER_DATA_DIR_NAME, usesForkDesktopData } from "./DesktopDataPaths.fork.ts"; // fork-hook: distribution/fork-user-data
 
 export class DesktopUserDataInitializationError extends Schema.TaggedError<DesktopUserDataInitializationError>()(
   "DesktopUserDataInitializationError",
@@ -34,6 +35,7 @@ export class DesktopUserDataInitializationError extends Schema.TaggedError<Deskt
 
 export const resolveUserDataPath = Effect.fn("desktop.userData.resolveUserDataPath")(
   function* (input: {
+    readonly appVersion?: string; // fork-hook: distribution/fork-user-data
     readonly appDataDirectory: string;
     readonly isDevelopment: boolean;
     readonly platform: NodeJS.Platform;
@@ -43,6 +45,8 @@ export const resolveUserDataPath = Effect.fn("desktop.userData.resolveUserDataPa
       return input.devElectronUserData.value; // fork-hook: upstream-fixes/dev-electron-user-data
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    const forkProfile = usesForkDesktopData(input) ? FORK_USER_DATA_DIR_NAME : undefined; // fork-hook: distribution/fork-user-data
+    if (forkProfile) return path.join(input.appDataDirectory, forkProfile); // fork-hook: distribution/fork-user-data
     const names = input.isDevelopment
       ? { current: "t3code-dev", legacy: "T3 Code (Dev)" }
       : { current: "t3code-v2", legacy: "T3 Code (Alpha)" };
