@@ -54,11 +54,11 @@ step() {
 }
 if "$interactive"; then
   printf '\n%s' "$bold" >&2
-  printf '  %s\n' '██████████ ████████ ' >&2
-  printf '  %s\n' '    ███       ▄██▀       RSI Code' >&2
-  printf '  %s%s     %sCLI installer%s\n' '    ███       ████▄ ' "$reset" "$muted" "$reset$bold" >&2
-  printf '  %s\n' '    ███    ▄     ███' >&2
-  printf '  %s\n' '    ███    ███████▀ ' >&2
+  printf '  %s\n' '███████▄   ▄███████▀  ███' >&2
+  printf '  %s\n' '███   ███  ███        ███    RSI Code' >&2
+  printf '  %s%s    %sCLI installer%s\n' '███████▀   ▀███████▄  ███' "$reset" "$muted" "$reset$bold" >&2
+  printf '  %s\n' '███  ▀██▄        ███  ███' >&2
+  printf '  %s\n' '███   ███  ▄███████▀  ███' >&2
   printf '%s\n' "$reset" >&2
   printf '  %s\n\n' 'An unofficial fork based on the T3 Code source code' >&2
 fi
@@ -241,17 +241,17 @@ newer_release() (
 # An older t3 cannot open a database the desktop app's newer build has migrated, so the default
 # run keeps the app's t3 command. A chosen version or channel still replaces it.
 if [ -z "${T3CODE_VERSION:-}${T3CODE_CHANNEL:-}" ] &&
-  [ "$(readlink "${bin_dir}/t3" 2>/dev/null || true)" = "${t3_home}/bin/t3" ]; then
+  [ "$(readlink "${bin_dir}/rsicode" 2>/dev/null || true)" = "${t3_home}/bin/rsicode" ]; then
   # Under `curl | sh` stdin is this script, so the launcher must not read it.
-  desktop_version="$(NO_COLOR=1 "${bin_dir}/t3" --version </dev/null 2>/dev/null | sed -n 's/^t3 v\([0-9].*\)$/\1/p')"
+  desktop_version="$(NO_COLOR=1 "${bin_dir}/rsicode" --version </dev/null 2>/dev/null | sed -n 's/^rsicode v\([0-9].*\)$/\1/p')"
   desktop_release="$(printf '%s\n' "$desktop_version" | sed -n 's/^\([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\)\(-.*\)\{0,1\}$/\1/p')"
-  # The default channel only finds plain X.Y.Z, which is newer than its own prereleases.
-  if [ -n "$desktop_release" ] && newer_release "$desktop_release" "$version"; then
+  # The default channel only finds X.Y.Z-rsi.N, which is newer than the nightlies of X.Y.Z.
+  if [ -n "$desktop_release" ] && newer_release "$desktop_release" "${version%%-*}"; then
     if "$interactive"; then printf '\r\033[2K' >&2; fi
-    printf '  Kept the t3 command from your desktop app: it runs %s, newer than %s.\n  To replace it anyway, set T3CODE_CHANNEL=stable and run this again.\n\n' "$desktop_version" "$version" >&2
+    printf '  Kept the rsicode command from your desktop app: it runs %s, newer than %s.\n  To replace it anyway, set T3CODE_CHANNEL=stable and run this again.\n\n' "$desktop_version" "$version" >&2
     case ":${PATH}:" in
       *":${bin_dir}:"* | *":${bin_dir}/:"*) ;;
-      *) printf '  %s is not on your PATH yet. Add it in the desktop app under Settings > About > t3 command.\n\n' "$bin_dir" ;;
+      *) printf '  %s is not on your PATH yet. Add it in the desktop app under Settings > About > rsicode command.\n\n' "$bin_dir" ;;
     esac
     exit 0
   fi
@@ -307,6 +307,9 @@ else
   rm -rf "${target_dir}/${staging##*/}"
   trap - EXIT
 fi
+# Fork Linux archives run rsicode and keep t3 as a link for older updaters; older archives hold only t3.
+entry="${target_dir}/t3"
+[ -e "${target_dir}/rsicode" ] && entry="${target_dir}/rsicode"
 
 step "Setting up the rsicode command..."
 mkdir -p "$bin_dir"
@@ -335,10 +338,10 @@ script_t3() {
 }
 # Replace only this home's own rsicode launchers: into its versions, or the desktop app's launcher.
 # Anything else (a user's script, a copied binary) belongs to someone else.
-# Exactly <versions>/<version>/t3 ($1 under $2), never another program inside a version.
+# Exactly <versions>/<version>/t3 or rsicode ($1 under $2), never another program inside a version.
 version_t3() {
   case "$1" in "$2"/*) ;; *) return 1 ;; esac
-  case "${1#"$2"/}" in */*/*) return 1 ;; */t3) return 0 ;; *) return 1 ;; esac
+  case "${1#"$2"/}" in */*/*) return 1 ;; */t3 | */rsicode) return 0 ;; *) return 1 ;; esac
 }
 slot_empty=true
 if [ -e "${bin_dir}/rsicode" ] || [ -L "${bin_dir}/rsicode" ]; then
@@ -366,13 +369,13 @@ if [ -e "${bin_dir}/rsicode" ] || [ -L "${bin_dir}/rsicode" ]; then
       owned=true
     fi
   fi
-  "$owned" || fail "another rsicode is already at ${bin_dir}/rsicode. Remove it and run this again, or run ${target_dir}/t3 directly."
+  "$owned" || fail "another rsicode is already at ${bin_dir}/rsicode. Remove it and run this again, or run ${entry} directly."
 fi
 launcher_tmp="$(mktemp "${bin_dir}/.t3.XXXXXX")"
 trap 'rm -f "$launcher_tmp"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-launcher_script "${target_dir}/t3" > "$launcher_tmp"
+launcher_script "$entry" > "$launcher_tmp"
 chmod 755 "$launcher_tmp"
 # An empty spot is hard-linked without -f, so a file that appears after the check above is kept.
 if "$slot_empty"; then
