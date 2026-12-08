@@ -19,6 +19,7 @@ import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import { resolveEntryPath, resolveHostCliHint } from "./invocation.ts";
 import { createUpdateProgress } from "./updateProgress.ts";
 import { cliName } from "../cliIdentity.fork.ts"; // fork-hook: distribution/service-cli-name-import
+import * as LegacyService from "../cloud/legacyService.fork.ts"; // fork-hook: distribution/legacy-service
 
 export const layer = (config: ServerConfig.ServerConfig["Service"]) =>
   BootService.layer({
@@ -112,6 +113,30 @@ export const writeServiceEnv = Effect.fn("cli.service.write_env")(function* (
   yield* fs.writeFileString(current.path, next);
 });
 
+const refuseServiceInstall = Effect.fn("cli.service.refuse_install")(function* (
+  status: BootService.BootServiceStatus,
+  allowDowngrade: boolean | undefined,
+) {
+  const { baseDir } = yield* ServerConfig.ServerConfig;
+  // Before the downgrade check, which reads this home's state, not the service's.
+  if (status.otherBaseDir !== undefined) {
+    return yield* new BootService.BootServiceOtherBaseDirError({
+      installedBaseDir: status.otherBaseDir,
+      baseDir,
+    });
+  }
+  if (
+    status.installedVersion !== undefined &&
+    allowDowngrade !== true &&
+    compareExactServiceVersions(packageJson.version, status.installedVersion) < 0
+  ) {
+    return yield* new BootService.BootServiceDowngradeRefusedError({
+      installedVersion: status.installedVersion,
+      targetVersion: packageJson.version,
+    });
+  }
+}); // fork-hook: distribution/legacy-service
+
 export const reconcileService = Effect.fn("cli.service.reconcile")(function* (options?: {
   readonly allowDowngrade?: boolean;
   readonly start?: boolean;
@@ -120,13 +145,7 @@ export const reconcileService = Effect.fn("cli.service.reconcile")(function* (op
   const { baseDir } = yield* ServerConfig.ServerConfig;
   const service = yield* BootService.BootService;
   const status = yield* service.status;
-  // Before the downgrade check, which reads this home's state, not the service's.
-  if (status.otherBaseDir !== undefined) {
-    return yield* new BootService.BootServiceOtherBaseDirError({
-      installedBaseDir: status.otherBaseDir,
-      baseDir,
-    });
-  }
+  yield* refuseServiceInstall(status, options?.allowDowngrade); // fork-hook: distribution/legacy-service
   if (status.installed && status.current) {
     return { changed: false, status } satisfies ServiceReconcileResult;
   }
@@ -136,16 +155,6 @@ export const reconcileService = Effect.fn("cli.service.reconcile")(function* (op
     if (entries.T3CODE_LAN === undefined && entries.T3CODE_HOST === undefined) {
       yield* writeServiceEnv(baseDir, { T3CODE_LAN: "false" });
     }
-  }
-  if (
-    status.installedVersion !== undefined &&
-    options?.allowDowngrade !== true &&
-    compareExactServiceVersions(packageJson.version, status.installedVersion) < 0
-  ) {
-    return yield* new BootService.BootServiceDowngradeRefusedError({
-      installedVersion: status.installedVersion,
-      targetVersion: packageJson.version,
-    });
   }
   const plan = yield* service.install(options);
   return {
@@ -234,9 +243,10 @@ function formatServiceStatus(
 const runServiceCommand = Effect.fn("cli.service.run")(function* <A, E, R>(
   flags: { readonly baseDir: Parameters<typeof resolveCliAuthConfig>[0]["baseDir"] },
   run: Effect.Effect<A, E, R>,
+  options?: { readonly prepareDirectories?: boolean }, // fork-hook: distribution/legacy-service
 ) {
   const logLevel = yield* GlobalFlag.LogLevel;
-  const config = yield* resolveCliAuthConfig(flags, logLevel);
+  const config = yield* resolveCliAuthConfig(flags, logLevel, options); // fork-hook: distribution/legacy-service
   return yield* run.pipe(Effect.provide(Layer.merge(layer(config), ServerConfig.layer(config))));
 });
 
@@ -273,6 +283,20 @@ const serviceInstallCommand = Command.make("install", serviceReconcileFlags).pip
           yield* Console.log(`Run \`${upCommand}\` to choose how your other devices reach it.`);
         }
       }),
+    ).pipe(
+      LegacyService.retireLegacyServiceFirst(
+        flags.baseDir,
+        { read: readServiceEnv, write: writeServiceEnv },
+        runServiceCommand(
+          flags,
+          Effect.gen(function* () {
+            const status = yield* (yield* BootService.BootService).status;
+            yield* refuseServiceInstall(status, flags.allowDowngrade);
+            return status.unitPath;
+          }),
+          { prepareDirectories: false },
+        ),
+      ), // fork-hook: distribution/legacy-service
     ),
   ),
 );
