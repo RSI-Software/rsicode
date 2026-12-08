@@ -37,7 +37,9 @@ It is **unsigned**, so SmartScreen warns first: choose **More info**, then **Run
 ## Update
 
 Update as [Updating T3 Code](../../user/updating.md) describes, with `rsicode update`; it reads this repository's releases.
-Builds from **before RSI Code can't update** to it; install it once as above.
+A desktop app from **before RSI Code** updates from its update button: **stable**, or a **nightly from 2026-11-12** on.
+Its file then takes the RSI Code name.
+Older nightlies **install RSI Code once** as above.
 
 ## Switch channel
 
