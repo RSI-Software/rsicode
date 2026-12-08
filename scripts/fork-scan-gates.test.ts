@@ -730,7 +730,7 @@ it("fails supersedes refusals and reports undeclared contradictions", () => {
 });
 
 it("surfaces a retire candidate without failing the scan", () => {
-  // AGENTS.md: the rebase feasibility walk flags a retire candidate. The
+  // Fork delta: the rebase feasibility walk flags a retire candidate. The
   // pinned-target walk (`fork:scan --target vX.Y.Z`) is that walk's home:
   // the candidate is reported, never a failure, so the declaration and its
   // sibling case are deleted in the same change by a human.
