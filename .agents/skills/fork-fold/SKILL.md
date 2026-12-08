@@ -78,8 +78,7 @@ Move a misfiled commit to its owner this way.
 
 ## Fold rule
 
-One PR-sized intent per output commit: a feature absorbs its fixes and resolutions.
-
+A feature **absorbs its fixes** and resolutions.
 Fold by [owning intent or cancellation](../../../docs/fork/internals/fork-development.md#fold-to-stay-tight), never by domain alone.
 A mixed-domain line **needs a `Fork-Domain` field**: the fold keeps one domain, so name the owner.
 A fix folds with its retire commit this way.
