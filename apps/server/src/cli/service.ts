@@ -18,6 +18,7 @@ import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import { resolveEntryPath, resolveHostCliHint } from "./invocation.ts";
 import { cliName } from "../cliIdentity.fork.ts"; // fork-hook: distribution/service-cli-name-import
 import * as LegacyService from "../cloud/legacyService.fork.ts"; // fork-hook: distribution/legacy-service
+import { awaitPendingServiceUpdate } from "./updatePendingWait.fork.ts"; // fork-hook: upstream-fixes/install-await-pending-update-import
 
 export const layer = (config: ServerConfig.ServerConfig["Service"]) =>
   BootService.layer({
@@ -261,6 +262,10 @@ const serviceInstallCommand = Command.make("install", serviceReconcileFlags).pip
     runServiceCommand(
       flags,
       Effect.gen(function* () {
+        yield* awaitPendingServiceUpdate({
+          baseDir: (yield* ServerConfig.ServerConfig).baseDir,
+          status: (yield* BootService.BootService).status,
+        }); // fork-hook: upstream-fixes/install-await-pending-update
         const result = yield* reconcileService({ allowDowngrade: flags.allowDowngrade });
         if (!result.changed) {
           yield* Console.log(
