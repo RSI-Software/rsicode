@@ -1,7 +1,7 @@
 # Install and update RSI Code
 
 RSI Code is the rsi build; install and update it from this repository, not `t3.codes`.
-It supports **Linux x64 only**.
+It supports **Linux x64**; the desktop app also ships for **Windows x64**.
 
 ## Install the server
 
@@ -29,6 +29,10 @@ On first start, RSI Code **copies** your T3 Code data **once**:
 ## Desktop app
 
 Download `rsicode-nightly-x86_64.AppImage` from [Releases](https://github.com/RSI-Software/rsicode/releases), make it executable, and run it.
+
+On Windows, run `rsicode-<version>-x64.exe` from the same release; it installs to `%LOCALAPPDATA%\Programs\rsicode`.
+It is **unsigned**, so SmartScreen warns first: choose **More info**, then **Run anyway**.
+`rsicode` commands are **Linux only**; the Windows CLI zip still holds `t3.exe`.
 
 ## Update
 
