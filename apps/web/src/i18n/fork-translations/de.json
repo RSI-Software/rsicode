@@ -386,6 +386,16 @@
   "8d8843e389ad7655": [["target"], " ist mein Rechner"],
   "7a9f012d1991e03e": [["target"], " markiert ", ["source"], " noch nicht als deins."],
   "340cc84f2e30b134": "Gegenseitig markiert und in beide Richtungen mit vollem Zugriff verknüpft, teilen beide Rechner deine Kollegen.",
+  "a50a9eb54d8162f6": "Mit dem Hintergrunddienst nicht verfügbar.",
+  "cc3baf68a69621fd": "Agents laufen weiter, nachdem du die App schließt.",
+  "39a9998fcd4ea9a7": [
+    "Der Hintergrunddienst ist nicht gestartet, daher führt die App den Server aus: ",
+    ["_gt_1"]
+  ],
+  "49fceb394de5fe6c": "Hintergrunddienst",
+  "99e77daf473b9b26": "App neu starten?",
+  "9f7e11e10f43ec0f": "Neu starten",
+  "964334814cb51e26": "Laufende Agents und Terminals werden beendet.",
   "7d84cd9ce9fd253c": "Terminal: Focus",
   "e837dc30703d4a7b": "Chat: Focus Composer",
   "1cf8e98bf433a2ab": "gespeicherte kollegen kolleginnen personen geteilte threads entfernen mitarbeitende collaborator anzeigename",

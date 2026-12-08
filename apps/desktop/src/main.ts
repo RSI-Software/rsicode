@@ -25,6 +25,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as DesktopIpc from "./ipc/DesktopIpc.ts";
 import * as DesktopVoiceDuckingFork from "./voice-input/DesktopVoiceDucking.fork.ts"; // fork-hook: voice-input/ducking-layer-import
 import { adoptForkAppImageName } from "./app/DesktopAppImageName.fork.ts"; // fork-hook: distribution/appimage-name-import
+import * as DesktopServerModeFork from "./app/DesktopServerMode.fork.ts"; // fork-hook: distribution/server-mode-layer-import
 import * as ElectronApp from "./electron/ElectronApp.ts";
 import * as ElectronDialog from "./electron/ElectronDialog.ts";
 import * as ElectronMenu from "./electron/ElectronMenu.ts";
@@ -150,6 +151,7 @@ const layerElectron = Layer.mergeAll(
 
 const layerDesktopFoundation = Layer.mergeAll(
   DesktopVoiceDuckingFork.layer, // fork-hook: voice-input/ducking-layer
+  DesktopServerModeFork.layer, // fork-hook: distribution/server-mode-layer
   MacPermissions.layer,
   DesktopManagedPolicy.layer,
   DesktopState.layer,
