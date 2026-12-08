@@ -2,6 +2,8 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
+import { isForkServiceVersion } from "./forkVersion.ts";
+
 export const FORK_HOME_DIR_NAME = ".rsicode";
 
 /** Present while a copy into `<home>/userdata` is unfinished; the server removes it last. */
@@ -31,9 +33,11 @@ const isChromiumRuntimeEntry = (name: string) =>
 const skipsProfileEntry = (relativePath: string): boolean =>
   relativePath.split(NodePath.sep).some(isChromiumRuntimeEntry);
 
+const ENVIRONMENT_ID_FILE = "environment-id";
+
 // Runtime, lock, log, and cache state the server writes into userdata; `statev2.sqlite` is snapshotted.
 const SERVER_RUNTIME_ENTRIES = new Set([
-  "environment-id",
+  ENVIRONMENT_ID_FILE,
   "logs",
   "provider-processes",
   "antigravity-tmp",
@@ -95,6 +99,68 @@ const exists = (path: string): boolean => {
     return false;
   }
 };
+
+export const readText = (path: string): string => {
+  try {
+    return NodeFS.readFileSync(path, "utf8").trim();
+  } catch {
+    return "";
+  }
+};
+
+const modifiedAt = (path: string): number => {
+  try {
+    return NodeFS.statSync(path).mtimeMs;
+  } catch {
+    return -1;
+  }
+};
+
+/**
+ * True when the newest T3 Code build recorded in this home is an old fork release. A desktop
+ * marker newer than every installed server runtime decides, so a stale fork runtime never wins.
+ */
+export const isLegacyForkInstall = (legacyHome: string): boolean => {
+  const versionsDir = NodePath.join(legacyHome, "runtime", "versions");
+  let versions: Array<string> = [];
+  try {
+    versions = NodeFS.readdirSync(versionsDir).map((name) => NodePath.join(versionsDir, name));
+  } catch {}
+  const marker = NodePath.join(legacyHome, "userdata", "desktop-last-started-version");
+  const newest = versions
+    .map((dir) => ({ version: NodePath.basename(dir), at: modifiedAt(dir) }))
+    .concat({ version: readText(marker), at: modifiedAt(marker) })
+    .filter((entry) => entry.at >= 0)
+    .reduce<{ version: string; at: number } | undefined>(
+      (best, entry) => (best === undefined || entry.at > best.at ? entry : best),
+      undefined,
+    );
+  return newest !== undefined && isForkServiceVersion(newest.version);
+};
+
+/**
+ * RSI Code keeps an old fork install's id so clients and peer links stay paired; stock T3 Code
+ * keeps its own. A live legacy server holds the id in memory, so it moves only once that stops.
+ * The legacy file is set aside, so the old install mints a new id if it starts again.
+ */
+function adoptEnvironmentId(legacyHome: string, home: string, tally: Tally): void {
+  const runtime = readText(NodePath.join(legacyHome, "userdata", "server-runtime.json"));
+  let pid: unknown;
+  try {
+    pid = runtime === "" ? undefined : JSON.parse(runtime).pid;
+  } catch {}
+  if (typeof pid === "number" && pid > 0 && isProcessAlive(pid)) return;
+  if (!isLegacyForkInstall(legacyHome) || !exists(NodePath.join(home, "userdata"))) return;
+  const legacyId = NodePath.join(legacyHome, "userdata", ENVIRONMENT_ID_FILE);
+  const id = NodePath.join(home, "userdata", ENVIRONMENT_ID_FILE);
+  copyEntryOnce(legacyId, id, () => false, tally);
+  if (
+    exists(legacyId) &&
+    exists(id) &&
+    NodeFS.readFileSync(legacyId).equals(NodeFS.readFileSync(id))
+  )
+    NodeFS.renameSync(legacyId, `${legacyId}.adopted-by-rsicode`);
+}
 
 /** Copies `from` to an absent `to` through a temp sibling; `skip` sees paths relative to `from`. */
 function copyEntryOnce(
@@ -216,6 +282,7 @@ export function copyLegacyHomeFiles(input: {
         tally,
       );
     }
+    adoptEnvironmentId(input.legacyHome, input.home, tally);
   });
 }
 
