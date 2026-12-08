@@ -392,6 +392,16 @@
   "8d8843e389ad7655": [["target"], " est ma machine"],
   "7a9f012d1991e03e": [["target"], " ne marque pas encore ", ["source"], " comme la vôtre."],
   "340cc84f2e30b134": "Marquées l'une sur l'autre avec un accès complet dans les deux sens, les deux machines partagent vos collègues.",
+  "a50a9eb54d8162f6": "Indisponible avec le service en arrière-plan.",
+  "cc3baf68a69621fd": "Les agents continuent après la fermeture de l’app.",
+  "39a9998fcd4ea9a7": [
+    "Le service en arrière-plan n’a pas démarré, l’app exécute donc le serveur : ",
+    ["_gt_1"]
+  ],
+  "49fceb394de5fe6c": "Service en arrière-plan",
+  "99e77daf473b9b26": "Redémarrer l’app ?",
+  "9f7e11e10f43ec0f": "Redémarrer",
+  "964334814cb51e26": "Les agents et terminaux en cours s’arrêteront.",
   "7d84cd9ce9fd253c": "Terminal: Focus",
   "e837dc30703d4a7b": "Chat: Focus Composer",
   "1cf8e98bf433a2ab": "collègues enregistrés personnes fils partagés retirer collaborateur nom affiché",
