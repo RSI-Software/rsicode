@@ -34,6 +34,18 @@ On Windows, run `rsicode-<version>-x64.exe` from the same release; it installs t
 It is **unsigned**, so SmartScreen warns first: choose **More info**, then **Run anyway**.
 `rsicode` commands are **Linux only**; the Windows CLI zip still holds `t3.exe`.
 
+### Keep agents running after the app closes
+
+In **Settings → Environments**, turn on **Background service**.
+The app restarts and installs the service itself; no terminal needed.
+
+- It stays **"This machine"**, with no pairing step
+- Each **app update** moves the service along
+- Turn it **off** to remove the service
+
+It **replaces** upstream's **Local environment** switch, so RSI Code has **no remote-only mode**: skip [Desktop app as a remote only](../../user/remote-access.md#desktop-app-as-a-remote-only).
+While it runs, **Tailscale HTTPS** is unavailable; Windows **lacks the switch**.
+
 ## Update
 
 Update as [Updating T3 Code](../../user/updating.md) describes, with `rsicode update`; it reads this repository's releases.
