@@ -11,7 +11,6 @@ export const FORK_DOMAINS = [
   "fork-meta",
   "github-issues",
   "markdown-editing",
-  "multi-window",
   "pr-watch-step",
   "thread-artifacts",
   "thread-ordering",
@@ -19,7 +18,6 @@ export const FORK_DOMAINS = [
   "upstream-fixes",
   "voice-input",
   "workspace-files",
-  "workspaces",
   "worktrunk-hooks",
 ] as const;
 
