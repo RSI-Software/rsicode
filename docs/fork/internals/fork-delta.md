@@ -386,7 +386,8 @@ packages/shared/src/
 └── legacyDataCopy.fork.ts            one-time copy of T3 Code data
 apps/desktop/src/app/
 ├── DesktopIdentity.fork.ts           app name, window class, link scheme
-└── DesktopLegacyData.fork.ts         copies the Electron profile pre-ready
+├── DesktopLegacyData.fork.ts         copies the Electron profile pre-ready
+└── DesktopServerMode.fork.ts         app-managed background service as primary
 apps/server/src/
 ├── cliIdentity.fork.ts               rsicode command, service, archives
 ├── cliHelpCopy.fork.ts               RSI Code names on every --help page
@@ -412,6 +413,9 @@ A six-hourly **changed-head check** backs up the per-landing nightly.
 Upstream workflows stay in the tree **untouched and disabled**; [Fork sync](../operations/fork-sync.md) owns the disable step.
 Builds ship **without T3 Connect**, so the MCP wizard hands apps the **environment's own URL** and a sign-in code.
 
+The **Background service** switch **replaces** upstream's local-environment switch, so the desktop always runs a server.
+On, `rsicode.service` is the app's **primary environment**; its bearer comes from the service's own runtime CLI in the **shared home**, so no pairing.
+
 ### Retirement condition
 
 Retired with the fork, or when upstream publishes builds the fork can ship unchanged.
@@ -425,6 +429,8 @@ The **saved-data shims**, `keybindings.fork.ts` and `draftBucketMigration.fork.t
 | `packages/shared/src/forkVersion.ts`, `apps/web/src/versionSkew.fork.ts`, `apps/web/src/versionSkew.fork.test.ts`, `packages/shared/src/cliRelease.fork.test.ts`, `packages/ssh/src/tunnel.fork.test.ts`, `scripts/install.fork.test.ts`, `apps/server/src/cliHelpCopy.fork.ts`, `apps/server/src/cloud/servicePreflight.fork.ts`, `docs/fork/user/install-and-update.md`              | Fork-only; a conflict means upstream took the path |
 | `apps/web/src/versionSkew.ts`, `apps/server/src/cloud/servicePreflight.ts`, `apps/server/src/cli/install.ts`, `apps/server/src/binCli.ts`, `apps/server/src/startupAccess.ts`, `packages/shared/src/cliRelease.ts`, `packages/shared/src/cliRelease.test.ts`, `packages/ssh/src/tunnel.ts`, `packages/ssh/src/tunnel.test.ts`                                                          | Shared server and orchestration seams              |
 | `apps/desktop/src/updates/DesktopUpdates.fork.test.ts`, `apps/desktop/src/updates/DesktopUpdates.ts`, `apps/desktop/src/updates/updatesTestHarness.ts`                                                                                                                                                                                                                                 | Shared desktop and Electron seams                  |
+| `apps/desktop/src/app/DesktopApp.ts`, `apps/desktop/src/backend/DesktopLocalEnvironmentAuth.ts`, `apps/desktop/src/ipc/methods/window.ts`, `apps/desktop/src/ipc/DesktopIpcHandlers.ts`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`, `apps/web/src/components/settings/ConnectionsSettings.tsx`, `packages/contracts/src/ipc.ts`, `knip.jsonc`                          | Server mode: start, primary, bearer, setting row   |
+| `apps/desktop/src/backend/DesktopHomeOwner.ts`                                                                                                                                                                                                                                                                                                                                         | Server mode: home lock check                       |
 | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/install.sh`, `scripts/resolve-nightly-release.ts`, `scripts/build-desktop-artifact.ts`, `scripts/build-desktop-artifact.test.ts`, `scripts/update-release-package-versions.ts`, `package.json`, `docs/fork/internals/scripts.md`, `README.md`, `docs/README.md`, `docs/user/install.md`, `docs/user/updating.md` | Shared tooling, workflows, and docs                |
 | `scripts/lib/brand-assets.fork.ts`, `apps/web/src/components/RsiCodeLogo.fork.tsx`, `assets/rsi/**`                                                                                                                                                                                                                                                                                    | Fork-only; a conflict means upstream took the path |
 | `scripts/lib/brand-assets.ts`, `scripts/export-brand-icons.ts`, `apps/web/src/components/T3Wordmark.tsx`, `apps/web/src/components/sidebar/SidebarChrome.tsx`, `apps/web/src/components/ui/standalone-page.tsx`                                                                                                                                                                        | Brand icon and wordmark hooks                      |
