@@ -4,11 +4,10 @@
 
 - [Browser bookmarks](./fork/user/browser.md)
 - [Workspace files](./fork/user/workspace-files.md)
-- [Outside agents in the rsi build](./fork/user/outside-agents.md)
+- [Outside agents in RSI Code](./fork/user/outside-agents.md)
 - [Edit Markdown visually](./fork/user/markdown-editing.md)
-- [Rich Markdown showcase](./fork/user/markdown-showcase.md)
 
-- [Install and update the rsi build](./fork/user/install-and-update.md)
+- [Install and update RSI Code](./fork/user/install-and-update.md)
 
 ## Working on T3 Code
 
