@@ -29,7 +29,6 @@ New to T3 Code? Start with the **[User Guide & Index](./user/README.md)** for ho
 - [Workspace files](./fork/user/workspace-files.md)
 - [Outside agents in RSI Code](./fork/user/outside-agents.md)
 - [Edit Markdown visually](./fork/user/markdown-editing.md)
-- [Rich Markdown showcase](./fork/user/markdown-showcase.md)
 
 - [Install and update RSI Code](./fork/user/install-and-update.md)
 
