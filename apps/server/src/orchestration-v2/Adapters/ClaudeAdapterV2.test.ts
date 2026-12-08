@@ -372,6 +372,23 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
     assert.equal(nonblocking({ MCP_CONNECTION_NONBLOCKING: "1" }, true), "1");
   });
 
+  it("gives a delegated child the subagent cache TTL, 5m when unset", () => {
+    const lineage = (relationshipToParent: "subagent" | null) => ({
+      lineage: { parentThreadId: null, relationshipToParent, rootThreadId: ThreadId.make("t") },
+    });
+    const ttl = (
+      relationship: "subagent" | null,
+      subagentTtl: "5m" | "1h" | undefined,
+      environment: NodeJS.ProcessEnv = {},
+    ) =>
+      ClaudeAdapterV2.claudeQueryEnvironment(environment, lineage(relationship), subagentTtl)
+        .CLAUDE_CODE_PROMPT_CACHE_TTL;
+    assert.equal(ttl("subagent", undefined), "5m");
+    assert.equal(ttl("subagent", "1h"), "1h");
+    assert.equal(ttl("subagent", undefined, { CLAUDE_CODE_PROMPT_CACHE_TTL: "1h" }), "1h");
+    assert.isUndefined(ttl(null, undefined));
+  });
+
   it("maps canonical read-only never policy to Claude dontAsk with read-only tools", () => {
     const queryPolicy = ClaudeAdapterV2.claudeRuntimeQueryPolicyForRuntimePolicy(
       ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
