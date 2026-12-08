@@ -598,6 +598,13 @@ const makeHarness = Effect.fn("makeThreadSettlementHarness")(function* (options:
               .map((thread) => ({ ...thread, pullRequests: thread.pullRequests ?? [] })),
           ),
         ),
+      getThreadRecords: (threadId) =>
+        Effect.succeed(
+          ProjectionStore.emptyProjection({
+            payload: appThread(threadId, null),
+            occurredAt: DateTime.makeUnsafe(NOW),
+          }),
+        ),
       ...options.projections,
       getSettlementCandidates: (threadId) =>
         Ref.update(candidateReads, (reads) => [...reads, threadId]).pipe(
