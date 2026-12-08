@@ -26,6 +26,7 @@ import * as PreviewPasskeys from "../preview/Passkeys.ts";
 import * as DesktopBackendManager from "../backend/DesktopBackendManager.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopHomeOwner from "../backend/DesktopHomeOwner.ts";
+import * as DesktopServerModeFork from "./DesktopServerMode.fork.ts"; // fork-hook: distribution/server-mode-app-import
 import * as DesktopLocalEnvironmentAuth from "../backend/DesktopLocalEnvironmentAuth.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopLegacyLocalStorage from "./DesktopLegacyLocalStorage.ts";
@@ -208,6 +209,7 @@ const startLocalBackend = Effect.gen(function* () {
   const desktopSettings = yield* DesktopAppSettings.DesktopAppSettings;
   const desktopWindow = yield* DesktopWindow.DesktopWindow;
   yield* logBootstrapInfo("bootstrap start");
+  yield* DesktopServerModeFork.keepLocalEnvironmentOn; // fork-hook: distribution/server-mode-local-always-on
 
   const settings = yield* desktopSettings.get;
   const electronProtocol = yield* ElectronProtocol.ElectronProtocol;
@@ -231,6 +233,7 @@ const startLocalBackend = Effect.gen(function* () {
     yield* logBootstrapInfo("bootstrap skipping local environment (disabled in settings)");
     return false;
   }
+  if (yield* DesktopServerModeFork.startAsPrimary) return true; // fork-hook: distribution/server-mode-start
 
   const primaryBackend = yield* (yield* DesktopBackendPool.DesktopBackendPool).primary;
   const serverExposure = yield* DesktopServerExposure.DesktopServerExposure;

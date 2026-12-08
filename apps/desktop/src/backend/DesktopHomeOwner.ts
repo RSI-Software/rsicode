@@ -235,3 +235,5 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
           );
     },
   });
+
+export { isHomeOwnershipLocked as isHomeOwnershipLockedFork }; // fork-hook: distribution/server-mode-lock
