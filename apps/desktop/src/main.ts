@@ -25,6 +25,7 @@ import { WindowsPathRegistry, makeWindowsPathReader } from "@t3tools/shared/shel
 
 import * as DesktopIpc from "./ipc/DesktopIpc.ts";
 import * as DesktopVoiceDuckingFork from "./voice-input/DesktopVoiceDucking.fork.ts"; // fork-hook: voice-input/ducking-layer-import
+import { adoptForkAppImageName } from "./app/DesktopAppImageName.fork.ts"; // fork-hook: distribution/appimage-name-import
 import * as ElectronApp from "./electron/ElectronApp.ts";
 import * as ElectronDialog from "./electron/ElectronDialog.ts";
 import * as ElectronMenu from "./electron/ElectronMenu.ts";
@@ -288,4 +289,5 @@ const layerDesktopRuntime = layerDesktopClerk.pipe(
   Layer.provideMerge(DesktopPreReadyPlatform.layer),
 );
 
+adoptForkAppImageName(Electron.app.getVersion()); // fork-hook: distribution/appimage-name
 DesktopApp.program.pipe(Effect.provide(layerDesktopRuntime), NodeRuntime.runMain);
