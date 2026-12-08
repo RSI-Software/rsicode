@@ -55,7 +55,7 @@ jobs:
       # and it is the only thing that covers an issue or a comment. Fetch the
       # current body once for both checks. Citations run before the squash-body
       # ledger so a failure there cannot hide this one; see
-      # docs/fork/internals/scripts.md for what stays unguarded.
+      # docs/fork/internals/fork-development.md for what stays unguarded.
       - name: Upstream citations
         if: github.event_name == 'pull_request'
         env:
