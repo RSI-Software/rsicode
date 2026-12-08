@@ -48,6 +48,7 @@ import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts"
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { msg } from "gt-i18n";
 import { m } from "../i18n/messages.ts";
+import * as DesktopLegacyDataFork from "./DesktopLegacyData.fork.ts"; // fork-hook: distribution/legacy-service
 import * as DesktopVoiceDuckingFork from "../voice-input/DesktopVoiceDucking.fork.ts"; // fork-hook: voice-input/ducking-shutdown-import
 
 const DEFAULT_DESKTOP_BACKEND_PORT = 3773;
@@ -261,7 +262,10 @@ const startLocalBackend = Effect.gen(function* () {
     return false;
   }
 
-  const backendPortSelection = yield* resolveDesktopBackendPort(environment.configuredBackendPort);
+  const legacyPort = yield* DesktopLegacyDataFork.retireLegacyService(environment); // fork-hook: distribution/legacy-service
+  const backendPortSelection = yield* resolveDesktopBackendPort(
+    Option.orElse(environment.configuredBackendPort, () => legacyPort), // fork-hook: distribution/legacy-service
+  );
   const backendPort = backendPortSelection.port;
   yield* logBootstrapInfo(
     backendPortSelection.selectedByScan
