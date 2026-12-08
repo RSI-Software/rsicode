@@ -1,4 +1,5 @@
 import { DELEGATED_ROUNDS_INSTRUCTION_FORK } from "./T3OrchestrationInstructions.fork.ts"; // fork-hook: delegated-rounds/instructions-import
+import { FORK_IDENTITY_INSTRUCTION_FORK } from "./T3OrchestrationInstructions.fork.ts"; // fork-hook: distribution/fork-identity-instructions-import
 import type { ProviderInteractionMode } from "@t3tools/contracts";
 import type { McpToolExposureMode } from "./mcpSession.ts";
 
@@ -6,6 +7,7 @@ import type { McpToolExposureMode } from "./mcpSession.ts";
 export const t3CodeOrchestrationSections = (nativeSubagents = true): ReadonlyArray<string> => [
   `## T3 Code orchestration
 
+${FORK_IDENTITY_INSTRUCTION_FORK /* fork-hook: distribution/fork-identity-instructions */}
 Ordinary coding tasks need no T3 tools.
 
 - ${
