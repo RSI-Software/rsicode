@@ -147,35 +147,33 @@ it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
     }),
   );
 
-  it.effect("after a refused install, the installed version's CLI runs `up`", () =>
+  it.effect("after a failed install, this home's service keeps its own version and runs `up`", () =>
     Effect.gen(function* () {
-      const { serverMode, calls, baseDir } = yield* serverModeIn({
+      // A newer app's failed upgrade, say over a pending server update.
+      const { serverMode, calls, commands, baseDir } = yield* serverModeIn({
         mode: "service",
         running: true,
         unit: true,
         failing: ["service"],
         accepts: () => true,
+        appVersion: "9.0.0",
       });
 
-      yield* serverMode.startService(false);
-
+      expect(Option.isSome(yield* serverMode.startService(false))).toBe(true);
       expect(calls.find((call) => call[1] === "up")).toEqual([
         `${baseDir}/runtime/versions/${VERSION}/rsicode`,
         "up",
         "--no-lan",
       ]);
-      expect((yield* serverMode.state).error).toBeNull();
+      expect(commands()).not.toContain("service uninstall");
     }),
   );
 
-  it.effect("a failed upgrade of an older service shows why, never runs the older one", () =>
+  it.effect("a failed install with no service for this home shows why", () =>
     Effect.gen(function* () {
       const { serverMode, commands } = yield* serverModeIn({
         mode: "service",
-        running: true,
-        unit: true,
         failing: ["service"],
-        appVersion: "9.0.0",
       });
 
       expect(yield* serverMode.startService(false)).toEqual(Option.none());
