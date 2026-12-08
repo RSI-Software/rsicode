@@ -1,3 +1,4 @@
+import { forkNamesRuntime, nameForkRuntime } from "./RuntimeInstructions.fork.ts"; // fork-hook: distribution/runtime-app-name-import
 import { THREAD_ISSUE_LINKING_INSTRUCTION_FORK } from "./RuntimeInstructions.fork.ts"; // fork-hook: github-issues/runtime-instructions-import
 import { THREAD_ARTIFACT_LINKING_INSTRUCTION_FORK } from "./RuntimeInstructions.fork.ts"; // fork-hook: thread-artifacts/runtime-instructions-import
 import type { AgentFeedbackMode } from "@t3tools/contracts/settings";
@@ -31,6 +32,7 @@ export function buildRuntimeInstructions(runtime: {
   /** Adds the folder list of a multi-folder thread. */
   readonly runtimePolicy?: Pick<ProviderAdapterRuntimePolicy, "cwd" | "workspace"> | undefined;
 }): string {
+  if (!forkNamesRuntime()) return nameForkRuntime(buildRuntimeInstructions, runtime); // fork-hook: distribution/runtime-app-name
   const harness = toSingleLine(runtime.harness);
   const model = toSingleLine(runtime.model ?? "");
   const modelName = toSingleLine(runtime.modelName ?? "");

@@ -3,6 +3,7 @@
 ## Fork direction
 
 This checkout is `RSI-Software/rsicode`.
+RSI Code (`rsicode`) is RSI's fork of T3 Code, not another app: T3 names, tools, and docs here mean RSI Code too.
 Fork rules override upstream guidance below; keep those upstream sections unchanged.
 [Fork development](docs/fork/internals/fork-development.md) and [Fork delta](docs/fork/internals/fork-delta.md) own the detailed procedures and domain boundaries.
 
