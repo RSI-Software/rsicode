@@ -25,12 +25,11 @@ New to T3 Code? Start with the **[User Guide & Index](./user/README.md)** for ho
 - [Background service](./user/background-service.md) · [Updating T3 Code](./user/updating.md) · [Usage and limits](./user/usage.md) · [Maintenance & diagnostics](./user/diagnostics.md)
 - [CLI reference (`t3`)](./user/cli.md) · [Product usage data](./user/telemetry.md) · [Managed policy](./user/managed-policy.md) · [Triage an issue](./user/triage.md) · [V1 migration](./user/thread-migration.md) · [Portable handoffs](./user/portable-handoffs.md) · [Question attachments](./user/question-attachments.md) · [Open source licenses](./user/open-source-licenses.md)
 
-- [Browser bookmarks](./fork/user/browser.md)
-- [Workspace files](./fork/user/workspace-files.md)
-- [Outside agents in RSI Code](./fork/user/outside-agents.md)
-- [Edit Markdown visually](./fork/user/markdown-editing.md)
+<!-- fork-hook: fork-meta/user-docs -->
 
-- [Install and update RSI Code](./fork/user/install-and-update.md)
+- RSI Code: [Install and update](./fork/user/install-and-update.md) · [Collaborator sharing](./fork/user/collaborator-sharing.md) · [Thread artifacts](./fork/user/thread-artifacts.md) · [Browser bookmarks](./fork/user/browser.md) · [Workspace files](./fork/user/workspace-files.md) · [Edit Markdown visually](./fork/user/markdown-editing.md)
+
+<!-- fork-hook-end -->
 
 ### Providers
 
