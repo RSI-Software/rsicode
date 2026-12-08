@@ -374,6 +374,8 @@ scripts/
 └── build-desktop-artifact.ts         update feed from GITHUB_REPOSITORY
 apps/desktop/src/updates/
 └── updateChannels.fork.ts            nightly tag to the rsi-nightly channel
+apps/desktop/src/app/
+└── DesktopAppImageName.fork.ts       renames a T3 Code AppImage
 assets/rsi/{prod,nightly}/            RSI Code desktop and web icons
 scripts/lib/brand-assets.fork.ts      icon paths over upstream's T3 mark
 apps/web/src/components/
@@ -403,7 +405,8 @@ Agent instructions are the exception: every build tells agents they run in RSI C
 
 Stable tags are **`vX.Y.Z-rsi.N`**; nightlies are **`vX.Y.Z-rsi-nightly.YYYYMMDD.N`**, and electron-updater reads `rsi-nightly` as the channel.
 Parsing still reads old **`hyprws-nightly`** tags; prune deletes only `rsi-nightly` ones.
-Builds from before the RSI Code cutover **can't follow** it: each machine installs RSI Code once.
+Old **`hyprws-nightly`** builds read the **bridge release**; each nightly points its feed at **its own AppImage**.
+First launch **renames a `T3-Code-*.AppImage`** to the RSI Code name, with its launchers and `t3code:` default; a link keeps the old path working.
 A six-hourly **changed-head check** backs up the per-landing nightly.
 `rsi-release.yml` **omits** upstream's `concurrency.queue: max` and its **release test jobs**; its gate requires a green `rsi CI` push run on the release commit.
 Upstream workflows stay in the tree **untouched and disabled**; [Fork sync](../operations/fork-sync.md) owns the disable step.
