@@ -135,14 +135,8 @@ Fork action: rebase target, watch, trial, or fork fix, with how it gets verified
 **Every upstream number is a code span**: `` `pingdotgg/t3code#4379` ``.
 A bare number or plain URL **fires a cross-reference** upstream, a post the fork never meant.
 
-File through the **`linear` skill**, as the user, in team `RSI`:
-
-1. **Search** by repo label and symptom words
-2. Match: **update its body**; never file a replacement
-3. No match: **`save_issue`**, state **Triage**
-
-Labels per the `linear` skill: Type **`Bug`**, repo **`RSI-Software/rsicode`**.
-Priority **High only when it blocks work**.
+The **`linear` skill owns filing**: when, state, and labels.
+A match **updates its body**; never file a replacement.
 
 An `upstream-watch` issue is one whose body says **`Fork action: watch`**; Linear has no such label.
 It covers the classes that wait: **PR pending**, **draft**, **issue only**.
@@ -354,7 +348,7 @@ A REST call is a read in **exactly two shapes**:
 
 ### Fork writes
 
-**Linear `save_issue` is the only write** triage makes; a survey makes none.
+**A Linear issue is the only write** triage makes; a survey makes none.
 Local and safe: `wt switch`, `wt list`, `wt remove`, `jq`, `git rev-parse`, `git rebase`.
 **A trial worktree is never pushed.**
 
