@@ -347,7 +347,8 @@ Proof: `ThreadTerminalDrawer.test.ts`, `ChatView.logic.test.ts`, and a **Chrome 
 ### MCP thread work
 
 `/mcp` thread reads add **`work`**: background work and native subagent turns that run status misses.
-`until=work` **waits for that work**; thread waits also **return once input is needed**.
+`until=work` **waits for that work** and refuses a `runId`; a pinned `runId` wait keeps its run outcome.
+Thread waits also **return once input is needed**.
 
 ### Retirement condition
 
@@ -453,7 +454,7 @@ Code says **collaborator**; the subject prefix, tables, and this domain id **kee
 - **Hand shares win**; team threads are `approve`
 - `guardRpc` **allows a closed RPC set**
 - HTTP: tickets, shared reads, **signed assets only**
-- Media needs a **linked artifact**, or a shown agent reply naming its **canonical path** exactly
+- Media needs a **linked artifact**, or a shown agent reply naming its **canonical path** exactly, whole or from the root
 - **No `filesystem:read`**, ever
 - **Only the server** sets `context.collaboratorFork`
 - Frames **recheck committed rows** before they leave
@@ -467,7 +468,8 @@ Code says **collaborator**; the subject prefix, tables, and this domain id **kee
 - `person_id` is **never proof**
 - A **removal record** refuses later saves
 - **Only a removal or lapse** drops a machine
-- A plain 401 or 403, a 500, or silence **drops nothing**; a 401 marked `removed` does
+- A plain 401 or 403, a 500, or silence **drops nothing**
+- A 401 or 403 marked `removed`, from that machine's own address, drops it after a recheck under the lock
 - Drop and revoke run in **one uninterruptible step**
 
 **Drafts and agents:**
