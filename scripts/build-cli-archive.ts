@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** Runtime archives must run without host Node, npm, or compilers. */
 import { forkCliArchiveFileName } from "@t3tools/shared/cliArchiveName.fork"; // fork-hook: distribution/build-cli-archive-name-import
+import { stageForkCliEntry } from "./lib/cli-archive-entry.fork.ts"; // fork-hook: distribution/build-cli-archive-entry-import
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Config from "effect/Config";
@@ -674,6 +675,7 @@ const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
   if (input.platform !== "win") {
     yield* fs.chmod(executablePath, 0o755);
   }
+  yield* stageForkCliEntry(executablePath, input.version, input.platform); // fork-hook: distribution/build-cli-archive-entry
 
   yield* fs.makeDirectory(input.outputDir, { recursive: true });
   const archivePath = path.join(
