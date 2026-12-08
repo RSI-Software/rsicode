@@ -1,20 +1,15 @@
 # Browser bookmarks
 
-Keep pages you use often one tab away in the desktop browser.
+Keep pages you use often **one tab away** in the [built-in browser](../../user/browser.md).
 
-## Save a page
+Select the **star** in the address field and save the page to:
 
-Select the star in the address field and choose a scope:
+| List                  | Shows in            |
+| --------------------- | ------------------- |
+| **Project bookmarks** | the current project |
+| **Global bookmarks**  | every project       |
 
-| Scope                | Appears in                            |
-| -------------------- | ------------------------------------- |
-| **Project bookmark** | the current project only              |
-| **Global bookmark**  | every project on this T3 Code profile |
+Select the star again to **move** or **remove** it.
+A **new tab** lists your bookmarks first, project ones on top.
 
-Open the star again to change the scope or remove it.
-
-## Open a bookmark
-
-Open a new browser tab; saved pages list first, project bookmarks on top.
-
-Bookmarks **survive restarts** but **never sync** to other profiles or devices.
+Bookmarks **survive restarts** but **never sync** to other devices.
