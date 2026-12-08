@@ -49,6 +49,7 @@ The app restarts and installs the service itself; no terminal needed.
 
 - It stays **"This machine"**, with no pairing step
 - Each **app update** moves the service along
+- An update it can't apply yet **keeps** the service; the next launch retries
 - Turn it **off** to remove the service
 
 It **replaces** upstream's **Local environment** switch, so RSI Code has **no remote-only mode**: skip [Desktop app as a remote only](../../user/remote-access.md#desktop-app-as-a-remote-only).
