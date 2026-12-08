@@ -19,7 +19,7 @@ const listTree = Effect.fn(function* (root: string) {
   return entries.filter((entry) => !/statev2\.sqlite-(?:wal|shm)$/.test(entry)).toSorted();
 });
 
-it.effect("copies stock T3 Code state once, skipping runtime files, from a live database", () =>
+it.effect("copies an old fork install once and adopts its environment id", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -54,6 +54,11 @@ it.effect("copies stock T3 Code state once, skipping runtime files, from a live 
       "caches/blob",
     ])
       yield* write(file);
+    // The old fork app records its version; stock T3 Code's carries no fork label.
+    yield* fs.writeFileString(
+      path.join(legacyHome, "userdata/desktop-last-started-version"),
+      "0.1.15-hyprws.3",
+    );
     yield* fs.symlink(
       path.join(legacyHome, "dotfiles/settings.json"),
       path.join(legacyHome, "userdata/settings.json"),
@@ -74,6 +79,7 @@ it.effect("copies stock T3 Code state once, skipping runtime files, from a live 
       `userdata/${LEGACY_COPY_PENDING_FILE}`,
       "userdata/clerk",
       "userdata/clerk/session.json",
+      "userdata/desktop-last-started-version",
       "userdata/desktop-settings.json",
       "userdata/settings.json",
     ]);
@@ -94,7 +100,9 @@ it.effect("copies stock T3 Code state once, skipping runtime files, from a live 
       "userdata/attachments/a.png",
       "userdata/clerk",
       "userdata/clerk/session.json",
+      "userdata/desktop-last-started-version",
       "userdata/desktop-settings.json",
+      "userdata/environment-id",
       "userdata/secrets",
       "userdata/secrets/server-signing-key",
       "userdata/server-browser",
@@ -113,12 +121,54 @@ it.effect("copies stock T3 Code state once, skipping runtime files, from a live 
     };
     copied.close();
     assert.equal(rows, 1);
-    assert.deepStrictEqual(yield* listTree(legacyHome), legacyBefore);
+    // RSI Code answers with T3 Code's id; stock T3 Code mints a fresh one next start.
+    assert.equal(
+      yield* fs.readFileString(path.join(home, "userdata/environment-id")),
+      "userdata/environment-id",
+    );
+    assert.deepStrictEqual(
+      yield* listTree(legacyHome),
+      legacyBefore
+        .map((entry) =>
+          entry === "userdata/environment-id" ? `${entry}.adopted-by-rsicode` : entry,
+        )
+        .toSorted(),
+    );
 
     // A finished copy never runs again, even when stock T3 Code gains new state.
     yield* write("userdata/new-setting.json");
     yield* run;
     assert.isFalse(yield* fs.exists(path.join(home, "userdata", "new-setting.json")));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect.each([
+  { label: "stock T3 Code beside a stale fork runtime", version: "0.1.15", pid: 0, stale: true },
+  { label: "a fork install whose server still runs", version: "0.1.15-hyprws.3", pid: process.pid },
+])("$label keeps its environment id", (input) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const homeDirectory = yield* fs.makeTempDirectoryScoped({ prefix: "rsicode-legacy-home-" });
+    const legacyHome = path.join(homeDirectory, ".t3");
+    const home = path.join(homeDirectory, ".rsicode");
+    const userdata = path.join(legacyHome, "userdata");
+    yield* fs.makeDirectory(userdata, { recursive: true });
+    yield* fs.writeFileString(path.join(userdata, "environment-id"), "legacy-id");
+    yield* fs.writeFileString(path.join(userdata, "desktop-last-started-version"), input.version);
+    if ("stale" in input) {
+      const runtime = path.join(legacyHome, "runtime/versions/0.1.10-hyprws.1");
+      yield* fs.makeDirectory(runtime, { recursive: true });
+      yield* fs.utimes(runtime, 0, 0);
+    }
+    yield* fs.writeFileString(
+      path.join(userdata, "server-runtime.json"),
+      JSON.stringify({ pid: input.pid }),
+    );
+
+    copyLegacyHomeFiles({ legacyHome, home, scope: "all" });
+    assert.equal(yield* fs.readFileString(path.join(userdata, "environment-id")), "legacy-id");
+    assert.isFalse(yield* fs.exists(path.join(home, "userdata/environment-id")));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
