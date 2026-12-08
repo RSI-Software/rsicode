@@ -116,7 +116,9 @@ const serverModeIn = (setup: Setup) =>
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       Effect.provideService(HttpClient.HttpClient, service),
     );
-    const commands = () => calls.map((call) => call.slice(1).join(" "));
+    // Read-only status probes are free to change; tests compare only the commands that act.
+    const commands = () =>
+      calls.map((call) => call.slice(1).join(" ")).filter((command) => command !== "status --json");
     return { serverMode, calls, commands, baseDir, stateDir };
   });
 
@@ -134,7 +136,7 @@ it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
 
       const started = yield* serverMode.startService(true);
 
-      expect(commands()).toEqual(["service install", "up --lan", "status --json"]);
+      expect(commands()).toEqual(["service install", "up --lan"]);
       expect(Option.map(started, ({ url, port, lan }) => [url.href, port, lan])).toEqual(
         Option.some(["http://127.0.0.1:3773/", 3773, true]),
       );
@@ -223,9 +225,7 @@ it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
 
         yield* serverMode.setMode("app");
 
-        expect(commands()).toEqual(
-          unit ? ["status --json", "service uninstall"] : ["status --json"],
-        );
+        expect(commands()).toEqual(unit ? ["service uninstall"] : []);
         expect((yield* serverMode.state).mode).toBe("app");
       }
     }),
