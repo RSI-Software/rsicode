@@ -872,6 +872,37 @@ function delegatedTasksStopEffect(command: {
 const WORKSPACE_PREPARATION_INPUT = "Preparing workspace";
 /** How long automatic settlement waits for a queued turn to start. */
 export const QUEUED_TURN_START_GRACE_MS = 2 * 60 * 1_000;
+
+/**
+ * Settling cancels automatic queued runs; any other queued message blocks it, at any age.
+ * Untraced: its callers, the settle command and the settlement sweep, own the span.
+ */
+export const readQueuedRunsForSettle = Effect.fnUntraced(function* (
+  projectionStore: ProjectionStoreV2["Service"],
+  threadId: ThreadId,
+  runs: ReadonlyArray<OrchestrationV2Run>,
+) {
+  const queuedRuns = runs.filter((run) => run.status === "queued");
+  if (queuedRuns.length === 0) return { automaticQueuedRuns: [], queuedMessageExists: false };
+  const queuedMessages = yield* projectionStore.getMessagesById(
+    threadId,
+    queuedRuns.map((run) => run.userMessageId),
+  );
+  const automaticQueuedRuns = queuedRuns.filter((run) => {
+    const message = queuedMessages.get(run.userMessageId);
+    return (
+      message?.role === "user" &&
+      (message.createdBy !== "user" ||
+        message.scheduledTaskId !== undefined ||
+        message.notification !== undefined ||
+        message.delegatedCompletion !== undefined)
+    );
+  });
+  return {
+    automaticQueuedRuns,
+    queuedMessageExists: automaticQueuedRuns.length < queuedRuns.length,
+  };
+});
 const RUNTIME_REQUEST_DELIVERY_FAILED_MESSAGE =
   "T3 Code could not confirm that your answer reached the agent. If the run stays stuck, stop it and try again.";
 
@@ -5079,32 +5110,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: "The thread received another run before settlement.",
         });
       }
-      const queuedMessages = yield* projectionStore
-        .getMessagesById(
-          command.threadId,
-          projection.runs.filter((run) => run.status === "queued").map((run) => run.userMessageId),
-        )
-        .pipe(mapDispatchError(command));
-      const automaticMessageIds = new Set(
-        [...queuedMessages.values()]
-          .filter(
-            (message) =>
-              message.role === "user" &&
-              (message.createdBy !== "user" ||
-                message.scheduledTaskId !== undefined ||
-                message.notification !== undefined ||
-                message.delegatedCompletion !== undefined),
-          )
-          .map((message) => message.id),
-      );
-      const automaticQueuedRuns = projection.runs.filter(
-        (run) => run.status === "queued" && automaticMessageIds.has(run.userMessageId),
-      );
+      const { automaticQueuedRuns, queuedMessageExists } = yield* readQueuedRunsForSettle(
+        projectionStore,
+        command.threadId,
+        projection.runs,
+      ).pipe(mapDispatchError(command));
       const runningRunExists = projection.runs.some((run) =>
         ["preparing", "starting", "running", "waiting"].includes(run.status),
-      );
-      const queuedMessageExists = projection.runs.some(
-        (run) => run.status === "queued" && !automaticQueuedRuns.includes(run),
       );
       const pendingRequests = projection.runtimeRequests.filter(
         (request) => request.status === "pending",
