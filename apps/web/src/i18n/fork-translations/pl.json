@@ -403,6 +403,16 @@
   "8d8843e389ad7655": [["target"], " to moja maszyna"],
   "7a9f012d1991e03e": [["target"], " nie oznacza jeszcze ", ["source"], " jako twojej."],
   "340cc84f2e30b134": "Oznaczone nawzajem i połączone z pełnym dostępem w obie strony, obie maszyny dzielą twoich współpracowników.",
+  "a50a9eb54d8162f6": "Niedostępne z usługą w tle.",
+  "cc3baf68a69621fd": "Agenci działają dalej po zamknięciu aplikacji.",
+  "39a9998fcd4ea9a7": [
+    "Usługa w tle się nie uruchomiła, więc serwer działa w aplikacji: ",
+    ["_gt_1"]
+  ],
+  "49fceb394de5fe6c": "Usługa w tle",
+  "99e77daf473b9b26": "Uruchomić aplikację ponownie?",
+  "9f7e11e10f43ec0f": "Uruchom ponownie",
+  "964334814cb51e26": "Działający agenci i terminale zostaną zatrzymani.",
   "7d84cd9ce9fd253c": "Terminal: Ustaw fokus",
   "e837dc30703d4a7b": "Czat: Ustaw fokus na polu wiadomości",
   "1cf8e98bf433a2ab": "zapisani koledzy osoby udostępnione wątki usuń współpracownika wyświetlana nazwa",

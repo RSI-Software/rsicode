@@ -1573,7 +1573,7 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "local-environment",
-    title: msg("Local environment"),
+    title: msg("Background service"), // fork-hook: distribution/server-mode-search-title
     to: "/settings/connections",
     searchTerms: [msg("turn off on disable enable local server agents remote only restart")],
     desktopOnly: true,

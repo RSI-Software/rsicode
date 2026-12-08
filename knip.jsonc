@@ -121,6 +121,7 @@
       // named subcomponents even before they have callers; the file audit still
       // reports an entire component module when nothing imports it.
       "ignoreIssues": { "src/components/ui/*.tsx": ["exports", "nsExports", "duplicates"] },
+      "ignore": ["src/components/settings/LocalEnvironmentSetting.tsx"], // fork-hook: distribution/server-mode-replaces-local-setting
     },
     "apps/docs": {
       // The blume CLI loads its config and component overrides by file name.

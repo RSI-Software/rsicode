@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as HttpClient from "effect/http/HttpClient";
 
+import * as DesktopServerModeFork from "../app/DesktopServerMode.fork.ts"; // fork-hook: distribution/server-mode-bearer-import
 import * as DesktopBackendPool from "./DesktopBackendPool.ts";
 
 // Each /oauth/token attempt may take 10 s, so a backend busy after ready needs several attempts.
@@ -76,6 +77,8 @@ export const make = Effect.gen(function* () {
   const getBearerToken = mutex
     .withPermits(1)(
       Effect.gen(function* () {
+        const serviceToken = yield* DesktopServerModeFork.serviceBearerToken; // fork-hook: distribution/server-mode-bearer
+        if (Option.isSome(serviceToken)) return serviceToken.value; // fork-hook: distribution/server-mode-bearer-return
         const cached = yield* Ref.get(tokenRef);
         if (Option.isSome(cached)) {
           return cached.value;
