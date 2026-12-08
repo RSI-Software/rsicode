@@ -1,15 +1,7 @@
 # Browser bookmarks
 
-Keep pages you use often **one tab away** in the [built-in browser](../../user/browser.md).
+Select the **star** in the [built-in browser](../../user/browser.md)'s address field to bookmark a page for **this project** or **every project**.
+Select it again to **move** or **remove** it.
 
-Select the **star** in the address field and save the page to:
-
-| List                  | Shows in            |
-| --------------------- | ------------------- |
-| **Project bookmarks** | the current project |
-| **Global bookmarks**  | every project       |
-
-Select the star again to **move** or **remove** it.
-A **new tab** lists your bookmarks first, project ones on top.
-
-Bookmarks **survive restarts** but **never sync** to other devices.
+A **new tab** lists your bookmarks first.
+They **survive restarts** but **never sync** to other devices.
