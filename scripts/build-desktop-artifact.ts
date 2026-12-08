@@ -3050,7 +3050,6 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         "xdg-utils",
       ],
     };
-    applyForkDesktopIdentity(buildConfig, { target, version, updateChannel }); // fork-hook: distribution/desktop-identity
   }
 
   if (platform === "win") {
@@ -3080,6 +3079,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     }
     buildConfig.win = winConfig;
   }
+  applyForkDesktopIdentity(buildConfig, { platform, target, version, updateChannel }); // fork-hook: distribution/desktop-identity
 
   return buildConfig;
 });
@@ -4327,7 +4327,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   if (options.platform === "win") {
     yield* validateWindowsPackagedPayload({
       stageDistDir,
-      appExecutableName: `${resolveDesktopProductName(appVersion)}.exe`,
+      appExecutableName: `${String(stagePackageJson.build.productName)}.exe`, // fork-hook: distribution/desktop-identity-win-exe
       targetArch: options.arch,
       appVersion,
       expectWslRuntime: bundlesWslRuntime({
