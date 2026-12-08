@@ -1,22 +1,21 @@
 # Thread artifacts
 
-Agents link the files they write to the thread, such as HTML visualizations, plans, and notes.
-A linked file stays **one click away** and its open preview **reloads on each edit**.
+Ask the agent to **link a file** it wrote, such as a plan, notes, or an HTML page, to the thread.
+The file stays **one click away**, and its open preview **reloads on each edit** while the thread is **not archived**.
 
-## Find them
+Find a thread's artifacts in:
 
-- **Badge** on the sidebar row and branch toolbar
-- **Thread details**, one row per artifact
-- **Artifacts tab** under **+** in the right panel
+- The **badge** on its sidebar row and branch toolbar
+- The **Thread details** panel
+- The **Artifacts** tab, under **+** in the right panel
 
-## Link and unlink
+Any file **on the host** links; **network paths** do not.
+To unlink one, use **Unlink from thread** in its menu on the Artifacts tab.
 
-Ask the agent to **link a file**; any local path on the host works, but **not network shares**.
-To unlink, use **Unlink from thread** in the row's menu on the Artifacts tab.
+RSI Code **never creates, moves, or deletes** the files:
 
-T3 Code **never creates, moves, or deletes** artifact files: a deleted file shows as **Missing**, and deleting a thread removes only its links.
+- A deleted file shows as **Missing**
+- Deleting a thread removes **only its links**
 
-## HTML artifacts
-
-HTML artifacts get **no T3 Code theme variables**, unlike chat HTML renders.
+HTML artifacts get **no T3 Code theme variables**, unlike [HTML renders](../../user/html-renders.md) in chat.
 Give each file its own CSS, with fallbacks such as `var(--foreground, #171717)`.
