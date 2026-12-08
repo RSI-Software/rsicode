@@ -1,0 +1,404 @@
+// Fork: the app can manage this machine's server as the always-on background service, sharing the
+// app's T3 home, instead of running it in-process. Same-home trust: the app's user owns the home's
+// database, so the bundled CLI issues the app's bearer session without a pairing step.
+import {
+  PRIMARY_LOCAL_ENVIRONMENT_ID,
+  type DesktopEnvironmentBootstrap,
+  type DesktopServerModeFork,
+} from "@t3tools/contracts";
+import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { forkRuntimeEntryName } from "@t3tools/shared/cliLauncherName.fork";
+import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
+import { compareSemverVersions } from "@t3tools/shared/semver";
+
+import * as DesktopHomeOwner from "../backend/DesktopHomeOwner.ts";
+import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
+import * as DesktopCliShim from "./DesktopCliShim.ts";
+import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+import { makeComponentLogger } from "./DesktopObservability.ts";
+import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
+import * as DesktopWindow from "../window/DesktopWindow.ts";
+
+const { logInfo, logWarning } = makeComponentLogger("desktop-server-mode-fork");
+
+const SERVICE_READY_TIMEOUT = Duration.minutes(3);
+const SERVICE_READY_POLL = Duration.millis(500);
+
+const SessionState = Schema.Struct({ authenticated: Schema.Boolean });
+// The fields of `rsicode status --json` the app reads.
+const decodeStatus = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(
+    Schema.Struct({
+      service: Schema.Struct({
+        installed: Schema.Boolean,
+        installedVersion: Schema.NullOr(Schema.String),
+        otherBaseDir: Schema.NullOr(Schema.String),
+      }),
+      lan: Schema.Struct({ enabled: Schema.Boolean, hostOverride: Schema.NullOr(Schema.String) }),
+    }),
+  ),
+);
+
+export class DesktopServerModeErrorFork extends Schema.TaggedError<DesktopServerModeErrorFork>()(
+  "DesktopServerModeErrorFork",
+  { message: Schema.String },
+) {}
+
+export class DesktopServerModeServiceFork extends Context.Service<
+  DesktopServerModeServiceFork,
+  {
+    readonly state: Effect.Effect<{
+      readonly mode: DesktopServerModeFork;
+      readonly error: string | null;
+    }>;
+    readonly setMode: (
+      mode: DesktopServerModeFork,
+    ) => Effect.Effect<void, DesktopServerModeErrorFork>;
+    readonly startService: (
+      lan: boolean,
+    ) => Effect.Effect<Option.Option<{ url: URL; port: number; lan: boolean }>>;
+    readonly serviceUrl: Effect.Effect<Option.Option<URL>>;
+    readonly bearerToken: Effect.Effect<Option.Option<string>>;
+    readonly adopt: Effect.Effect<Option.Option<boolean>>;
+  }
+>()("@t3tools/desktop/app/DesktopServerMode.fork/DesktopServerModeServiceFork") {}
+
+export const make = Effect.gen(function* () {
+  const environment = yield* DesktopEnvironment.DesktopEnvironment;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const httpClient = yield* HttpClient.HttpClient;
+  const modePath = environment.path.join(environment.stateDir, "server-mode.fork");
+  const tokenPath = environment.path.join(environment.stateDir, "service-token.fork");
+  const serviceRef = yield* Ref.make(Option.none<URL>());
+  const errorRef = yield* Ref.make<string | null>(null);
+  const tokenRef = yield* Ref.make(Option.none<string>());
+
+  const homeContext = yield* Effect.context<
+    FileSystem.FileSystem | Path.Path | DesktopEnvironment.DesktopEnvironment
+  >();
+  // The lock proves the record's server is alive; a live PID alone may be reused.
+  const runningService = Effect.gen(function* () {
+    if (!(yield* DesktopHomeOwner.isHomeOwnershipLockedFork())) return Option.none();
+    const owner = yield* DesktopHomeOwner.readLiveHomeOwner();
+    return Option.filter(owner, (record) => record.serviceManaged === true);
+  }).pipe(Effect.provideContext(homeContext));
+
+  const readMode = fs.readFileString(modePath).pipe(
+    Effect.map((text) => (text.trim() === "service" ? ("service" as const) : ("app" as const))),
+    Effect.orElseSucceed(() => "app" as const),
+  );
+
+  // The shim runs this app's bundled CLI from a stable path; the service pins its own runtime.
+  const appCli = DesktopCliShim.install.pipe(
+    Effect.provideContext(homeContext),
+    Effect.flatMap(
+      Option.match({
+        onSome: Effect.succeed,
+        onNone: () =>
+          Effect.fail(
+            new DesktopServerModeErrorFork({
+              message: "The background service needs an installed build of the app.",
+            }),
+          ),
+      }),
+    ),
+  );
+  // A version's own runtime, so the home's database is never opened by another version.
+  const runtimeCli = (version: string) =>
+    path.join(
+      environment.baseDir,
+      "runtime",
+      "versions",
+      version,
+      forkRuntimeEntryName(version, environment.platform),
+    );
+  const runCli = Effect.fn("DesktopServerModeFork.runCli")(
+    function* (args: ReadonlyArray<string>, cli: string) {
+      const handle = yield* spawner.spawn(
+        ChildProcess.make(cli, [...args, "--base-dir", environment.baseDir], {
+          stdin: "ignore",
+        }),
+      );
+      const [stdout, stderr, exitCode] = yield* Effect.all(
+        [
+          handle.stdout.pipe(Stream.decodeText(), Stream.mkString),
+          handle.stderr.pipe(Stream.decodeText(), Stream.mkString),
+          handle.exitCode,
+        ],
+        { concurrency: "unbounded" },
+      );
+      // stderr is the CLI's own reason for the user; stdout may hold an issued token.
+      if (exitCode !== 0) {
+        return yield* new DesktopServerModeErrorFork({
+          message: stderr.trim() || `${args[0]} exited with ${exitCode}`,
+        });
+      }
+      return stdout;
+    },
+    Effect.scoped,
+    Effect.catchTags({
+      PlatformError: (cause) =>
+        Effect.fail(new DesktopServerModeErrorFork({ message: cause.message })),
+    }),
+  );
+
+  // The one detector: an installed unit for this home (stopped or starting too), or a running
+  // service. Network access comes from the CLI, which parses service.env as the server does.
+  // An unreadable status fails: unknown, so callers keep the saved choice.
+  const findService = Effect.gen(function* () {
+    // No installed build, so nothing can have set up a service. Windows: the app cannot spawn
+    // its `.cmd` launcher without a shell, so it never manages a service there.
+    if (!environment.isPackaged || environment.platform === "win32") return Option.none();
+    const status = yield* runCli(["status", "--json"], yield* appCli).pipe(
+      Effect.flatMap((text) =>
+        decodeStatus(text).pipe(
+          Effect.mapError((cause) => new DesktopServerModeErrorFork({ message: cause.message })),
+        ),
+      ),
+    );
+    const unit = status.service.installed && status.service.otherBaseDir === null;
+    if (!unit && Option.isNone(yield* runningService)) return Option.none();
+    const { lan } = status;
+    return Option.some({
+      installedVersion: unit
+        ? Option.fromNullishOr(status.service.installedVersion)
+        : Option.none(),
+      lan: lan.hostOverride === null ? lan.enabled : !isLocalLoopbackHost(lan.hostOverride),
+    });
+  }).pipe(Effect.withSpan("DesktopServerModeFork.findService"));
+
+  // Polls the lock, so a restart's old record never counts.
+  const awaitService = Effect.gen(function* () {
+    while (true) {
+      const record = yield* runningService;
+      if (Option.isSome(record)) return record.value;
+      yield* Effect.sleep(SERVICE_READY_POLL);
+    }
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: SERVICE_READY_TIMEOUT,
+      orElse: () =>
+        Effect.fail(new DesktopServerModeErrorFork({ message: "The service did not start." })),
+    }),
+    Effect.withSpan("DesktopServerModeFork.awaitService"),
+  );
+
+  const isAccepted = (url: URL, token: string) =>
+    httpClient
+      .execute(
+        HttpClientRequest.get(new URL("/api/auth/session", url)).pipe(
+          HttpClientRequest.bearerToken(token),
+        ),
+      )
+      .pipe(
+        Effect.flatMap(HttpClientResponse.filterStatusOk),
+        Effect.flatMap(HttpClientResponse.schemaBodyJson(SessionState)),
+        Effect.map((session) => session.authenticated),
+        Effect.orElseSucceed(() => false),
+        Effect.withSpan("DesktopServerModeFork.isAccepted"),
+      );
+
+  // Reuses the saved session while the service accepts it, so launches do not pile up sessions.
+  const signIn = Effect.fn("DesktopServerModeFork.signIn")(function* (
+    url: URL,
+    version: string | undefined,
+  ) {
+    const saved = (yield* fs.readFileString(tokenPath).pipe(Effect.orElseSucceed(() => ""))).trim();
+    if (saved !== "" && (yield* isAccepted(url, saved))) return saved;
+    if (version === undefined) {
+      return yield* new DesktopServerModeErrorFork({ message: "The service has no version." });
+    }
+    const args = ["auth", "session", "issue", "--label", "Desktop app", "--token-only"];
+    const token = (yield* runCli(args, runtimeCli(version))).trim();
+    if (!(yield* isAccepted(url, token))) {
+      return yield* new DesktopServerModeErrorFork({
+        message: "The service did not accept the app's sign-in.",
+      });
+    }
+    yield* fs
+      .writeFileString(tokenPath, token, { mode: 0o600 })
+      .pipe(Effect.mapError((cause) => new DesktopServerModeErrorFork({ message: String(cause) })));
+    return token;
+  });
+
+  const startService = Effect.fn("DesktopServerModeFork.startService")(
+    function* (lan: boolean) {
+      // Every launch: `service install` installs, or updates after an app update, and is a no-op when
+      // current; `up` then applies the app's network access, restarting only when that changed.
+      const app = yield* appCli;
+      const cli = yield* runCli(["service", "install"], app).pipe(
+        Effect.as(app),
+        // Refused because a newer version is installed, say after a server-only update past the
+        // app: that version runs `up`. Any other failure, a failed upgrade too, is the reason.
+        Effect.catch((failure) =>
+          findService.pipe(
+            Effect.flatMap((found) =>
+              Option.match(
+                Option.flatMap(found, (service) =>
+                  Option.filter(
+                    service.installedVersion,
+                    (version) => compareSemverVersions(version, environment.appVersion) > 0,
+                  ),
+                ),
+                {
+                  onSome: (version) => Effect.succeed(runtimeCli(version)),
+                  onNone: () => Effect.fail(failure),
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      yield* runCli(["up", lan ? "--lan" : "--no-lan"], cli);
+      const record = yield* awaitService;
+      const url = new URL(`http://127.0.0.1:${record.port}`);
+      const token = yield* signIn(url, record.serverVersion);
+      const bound = yield* findService.pipe(
+        Effect.map(Option.map((service) => service.lan)),
+        Effect.orElseSucceed(() => Option.none<boolean>()),
+      );
+      yield* Ref.set(tokenRef, Option.some(token));
+      yield* Ref.set(serviceRef, Option.some(url));
+      yield* logInfo("using the background service", { url: url.href });
+      return Option.some({
+        url,
+        port: record.port,
+        lan: Option.getOrElse(bound, () => lan),
+      });
+    },
+    // Removed, so it releases the home the app's own server needs; the next launch tries again.
+    Effect.catch((error) =>
+      Effect.gen(function* () {
+        yield* Ref.set(errorRef, error.message);
+        yield* logWarning("background service unavailable; running the server in the app", {
+          error: error.message,
+        });
+        yield* Effect.ignore(
+          appCli.pipe(Effect.flatMap((cli) => runCli(["service", "uninstall"], cli))),
+        );
+        return Option.none<{ url: URL; port: number; lan: boolean }>();
+      }),
+    ),
+  );
+
+  // Unsaved, a service already set up for this home is adopted with its network access.
+  const adopt = Effect.gen(function* () {
+    if (yield* fs.exists(modePath).pipe(Effect.orElseSucceed(() => true))) return Option.none();
+    const found = yield* findService.pipe(Effect.orElseSucceed(() => Option.none()));
+    return Option.map(found, (service) => service.lan);
+  }).pipe(Effect.withSpan("DesktopServerModeFork.adopt"));
+
+  const setMode = Effect.fn("DesktopServerModeFork.setMode")(function* (
+    mode: DesktopServerModeFork,
+  ) {
+    // Removed, not stopped: an enabled unit returns at login and holds the home the app's server needs.
+    if (mode === "app" && Option.isSome(yield* findService)) {
+      yield* runCli(["service", "uninstall"], yield* appCli);
+    }
+    yield* fs
+      .writeFileString(modePath, mode)
+      .pipe(Effect.mapError((cause) => new DesktopServerModeErrorFork({ message: String(cause) })));
+  });
+
+  return DesktopServerModeServiceFork.of({
+    state: Effect.all({ mode: readMode, error: Ref.get(errorRef) }),
+    setMode,
+    startService,
+    serviceUrl: Ref.get(serviceRef),
+    bearerToken: Ref.get(tokenRef),
+    adopt,
+  });
+});
+
+// Optional, so upstream tests that build these services without the fork layer still run.
+const withService = <A, E, R>(
+  use: (service: DesktopServerModeServiceFork["Service"]) => Effect.Effect<A, E, R>,
+  fallback: Effect.Effect<A>,
+) =>
+  Effect.serviceOption(DesktopServerModeServiceFork).pipe(
+    Effect.flatMap(Option.match({ onNone: () => fallback, onSome: use })),
+  );
+
+/** The fork has no local-environment switch, so a saved upstream "off" is cleared. */
+export const keepLocalEnvironmentOn = withService(
+  () =>
+    Effect.gen(function* () {
+      const settings = yield* DesktopAppSettings.DesktopAppSettings;
+      yield* Effect.ignore(settings.setLocalEnvironmentEnabled(true));
+    }),
+  Effect.void,
+);
+
+const exposureMode = (lan: boolean) => (lan ? "network-accessible" : "local-only");
+
+/** Service mode at startup: starts the service and opens the window on it. False runs the app's server. */
+export const startAsPrimary = withService(
+  (s) =>
+    Effect.gen(function* () {
+      const appSettings = yield* DesktopAppSettings.DesktopAppSettings;
+      const adoptedLan = yield* s.adopt;
+      if (Option.isSome(adoptedLan)) {
+        yield* appSettings
+          .setServerExposureMode(exposureMode(adoptedLan.value))
+          .pipe(Effect.andThen(s.setMode("service")), Effect.ignore);
+      }
+      if ((yield* s.state).mode !== "service") return false;
+      const desktopWindow = yield* DesktopWindow.DesktopWindow;
+      yield* desktopWindow.showConnectingSplash;
+      const settings = yield* appSettings.get;
+      const service = yield* s.startService(settings.serverExposureMode === "network-accessible");
+      if (Option.isNone(service)) return false;
+      // The service's real bind, which a T3CODE_HOST in service.env can override.
+      const exposure = exposureMode(service.value.lan);
+      if (exposure !== settings.serverExposureMode) {
+        yield* Effect.ignore(appSettings.setServerExposureMode(exposure));
+      }
+      yield* (yield* DesktopServerExposure.DesktopServerExposure).configureFromSettings({
+        port: service.value.port,
+      });
+      yield* desktopWindow.handleBackendReady(service.value.url);
+      return true;
+    }),
+  Effect.succeed(false),
+);
+/** The app's verified bearer for the service, when this launch uses it. */
+export const serviceBearerToken = withService((s) => s.bearerToken, Effect.succeedNone);
+export const serverModeState = withService(
+  (s) => s.state,
+  Effect.succeed({ mode: "app" as DesktopServerModeFork, error: null }),
+);
+export const chooseMode = (mode: DesktopServerModeFork) =>
+  withService((s) => s.setMode(mode), Effect.die("no server mode service"));
+
+/** The service as this app's primary environment, "This machine"; the label comes from its descriptor. */
+export const primaryBootstrap = Effect.gen(function* () {
+  const url = yield* withService((s) => s.serviceUrl, Effect.succeedNone);
+  if (Option.isNone(url)) return [];
+  return [
+    {
+      id: PRIMARY_LOCAL_ENVIRONMENT_ID,
+      label: "",
+      runningDistro: null,
+      httpBaseUrl: url.value.href,
+      wsBaseUrl: url.value.href.replace(/^http:/, "ws:"),
+    } satisfies DesktopEnvironmentBootstrap,
+  ];
+});
+
+export const layer = Layer.effect(DesktopServerModeServiceFork, make);
