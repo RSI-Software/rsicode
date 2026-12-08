@@ -32,7 +32,7 @@ You **invite a colleague on purpose**, in one of two ways:
 They open the link in **their own T3 Code app**: from the desktop app, or pasted into **Settings → Environments → Add environment**.
 You each save the other as a **colleague**, and both apps say so: **Saved Jordan as a colleague**.
 The sharer's app names them by **the name they typed**; theirs names the sharer by **their git `user.name`**, else by their machine.
-Your app saves them on **this computer's server**, with Local environment on or off; with none and several machines of yours, it **asks which one**.
+Your app saves them on **this computer's server**, in the app or its **Background service**; with none and several machines of yours, it **asks which one**.
 A machine you **pick wins** on later saves; switch it with **Save new colleagues here → Use this machine** in **Settings → Sharing & access**.
 Colleagues saved on **any of your machines** connect, once those machines **know each other**:
 
