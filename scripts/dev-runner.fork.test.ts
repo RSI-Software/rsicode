@@ -116,7 +116,7 @@ it.layer(NodeServices.layer)("dev-runner (fork)", (it) => {
       assert.isUndefined(env.T3CODE_HOME);
     }),
   );
-  it.effect("seeds an empty worktree from RSI Code's live data, not ~/.t3", () =>
+  it.effect("seeds an empty worktree from RSI Code's live data, never ~/.t3", () =>
     Effect.gen(function* () {
       const cwd = yield* makeWorktree;
       const home = NodePath.join(cwd, "home");
@@ -131,11 +131,10 @@ it.layer(NodeServices.layer)("dev-runner (fork)", (it) => {
         home,
         seed: true,
         onSpawn: (args) => {
-          if (!args.some((arg) => arg.endsWith("migrate-dev-db.ts"))) return;
-          sources.push(args[args.indexOf("--source") + 1]);
-          const seeded = NodePath.join(cwd, ".t3", "userdata", "statev2.sqlite");
-          NodeFS.mkdirSync(NodePath.dirname(seeded), { recursive: true });
-          NodeFS.writeFileSync(seeded, "");
+          // Leaves the worktree database missing, as a failed seed would.
+          if (args.some((arg) => arg.endsWith("migrate-dev-db.ts"))) {
+            sources.push(args[args.indexOf("--source") + 1]);
+          }
         },
       });
       assert.deepStrictEqual(sources, [live(".rsicode")]);

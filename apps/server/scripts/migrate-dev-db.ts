@@ -20,7 +20,7 @@ import { Command, Flag } from "effect/cli";
 import * as ProjectionStore from "../src/orchestration-v2/ProjectionStore.ts";
 import { rebuildMessageSearch } from "../src/orchestration-v2/messageSearchIndex.ts";
 import { runMigrations } from "../src/persistence/Migrations.ts";
-import { FORK_SOURCE_DESCRIPTION, forkDevDbSource } from "./migrate-dev-db.fork.ts"; // fork-hook: distribution/fork-home
+import * as MigrateDevDbFork from "./migrate-dev-db.fork.ts"; // fork-hook: distribution/migrate-dev-db-import
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
@@ -414,6 +414,7 @@ export const dropResumableFamilies = Effect.fn("dropResumableDevDbFamilies")(fun
   ) {
     return yield* new MigrateDevDbSharedHomeError();
   }
+  yield* MigrateDevDbFork.refuseForkLiveDatabase(databasePath); // fork-hook: distribution/migrate-dev-db-drop-guard
   // Beside the real file, where a running server keeps its runtime state.
   yield* ensureNotInUse(target);
   return yield* Effect.gen(function* () {
@@ -648,6 +649,7 @@ export const runMigrateDevDb = Effect.fn("runMigrateDevDb")(function* (
   if (canonicalBaseDir === canonicalSharedHome) {
     return yield* new MigrateDevDbSharedHomeError();
   }
+  yield* MigrateDevDbFork.refuseForkLiveDatabase(databasePath); // fork-hook: distribution/migrate-dev-db-base-guard
   // The seed deletes or writes each of these paths; reject sources resolving to any of them.
   const canonicalSourcePath = yield* fs
     .realPath(sourcePath)
@@ -785,7 +787,7 @@ export const migrateDevDbCommand = Command.make(
     source: Flag.String("source").pipe(
       Flag.optional,
       Flag.withDescription("Source database. Defaults to ~/.t3/userdata/statev2.sqlite."),
-      Flag.withDescription(FORK_SOURCE_DESCRIPTION), // fork-hook: distribution/fork-home
+      Flag.withDescription(MigrateDevDbFork.FORK_SOURCE_DESCRIPTION), // fork-hook: distribution/migrate-dev-db-source-help
     ),
     dropResumable: Flag.String("drop-resumable").pipe(
       Flag.optional,
@@ -806,7 +808,7 @@ export const migrateDevDbCommand = Command.make(
         threadsPerProject,
         baseDir: Option.getOrUndefined(baseDir),
         source: Option.getOrUndefined(source),
-        ...(yield* forkDevDbSource(source)), // fork-hook: distribution/fork-home
+        ...(yield* MigrateDevDbFork.forkDevDbSource(source)), // fork-hook: distribution/migrate-dev-db-source
       });
       yield* Console.log("");
       yield* Console.log(
@@ -826,6 +828,7 @@ export const migrateDevDbCommand = Command.make(
   Command.withDescription(
     "Rebuild the worktree dev database from a pruned snapshot of the real ~/.t3 data, then run migrations.",
   ),
+  Command.withDescription(MigrateDevDbFork.FORK_COMMAND_DESCRIPTION), // fork-hook: distribution/migrate-dev-db-help
 );
 
 if (import.meta.main) {

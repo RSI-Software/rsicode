@@ -43,9 +43,9 @@ With `origin` on the mirror, use `src` instead of `gh`. PRs into `main` still me
 - Pass flags directly after the task name (e.g. `vp run dev --home-dir /tmp/t3code-dev`, `--browser`).
 - **State and ports:** Linked worktrees default to `<worktree>/.t3/userdata` (outranking `T3CODE_HOME`) and seed on first start from a read-only snapshot of `~/.t3/userdata/statev2.sqlite` when it is at most 500 MiB (`--no-seed` or `T3CODE_DEV_SEED=0` skips; `vp run migrate-dev-db` refreshes manually). Plain clones and the main checkout default to `~/.t3/dev`. Never point a dev server at `~/.t3/userdata`. Read actual ports from `[dev-runner]` output (`T3CODE_PORT_OFFSET` / `T3CODE_DEV_INSTANCE` override).
 
-<!-- fork-hook: distribution/fork-home -->
+<!-- fork-hook: distribution/dev-seed-docs -->
 
-- **RSI Code:** the first-start seed reads RSI Code's live `~/.rsicode/userdata/statev2.sqlite` before `~/.t3`, and `migrate-dev-db` defaults to it. Never point a dev server at `~/.rsicode/userdata` either.
+- **RSI Code:** where `~/.rsicode` exists, the first-start seed reads only its live `userdata/statev2.sqlite`, never `~/.t3`. `migrate-dev-db` defaults to it, and the dev database scripts refuse to write it. Never point a dev server at `~/.rsicode/userdata` either.
 
 <!-- fork-hook-end -->
 

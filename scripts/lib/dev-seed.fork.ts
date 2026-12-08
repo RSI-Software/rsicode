@@ -5,16 +5,17 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
+export const FORK_SEED_DESCRIPTION = `Seed an empty worktree database on first start (read-only, via migrate-dev-db) if the source is at most 500 MiB: from ~/${FORK_HOME_DIR_NAME}, or ~/.t3 when ~/${FORK_HOME_DIR_NAME} is missing. On by default; --no-seed or T3CODE_DEV_SEED=0 skips it.`;
+
 /**
- * Seeds an empty worktree database from RSI Code's live data before upstream's `~/.t3` seed,
- * which then finds the database and skips. Upstream's seed still runs when this one leaves it
- * empty: no RSI Code data, too large, or a failed seed.
+ * Seeds an empty worktree database from RSI Code's live `~/.rsicode` data. Where RSI Code is
+ * installed, it also turns off upstream's seed, whose `~/.t3` is a stale stock T3 install here.
  */
 export const seedFromForkHome = Effect.fn("dev-runner.seedFromForkHome")(function* <E, R>(
   input: {
+    readonly mode: string;
     readonly seed: boolean;
-    readonly stateDir: string;
-    readonly worktreeHome: string;
+    readonly worktreeHome: string | undefined;
     readonly maxBytes: number;
     readonly env: NodeJS.ProcessEnv;
   },
@@ -27,22 +28,25 @@ export const seedFromForkHome = Effect.fn("dev-runner.seedFromForkHome")(functio
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const exists = (file: string) => fs.exists(file).pipe(Effect.orElseSucceed(() => false));
+  const forkHome = path.join(yield* HostProcess.HomeDirectory, FORK_HOME_DIR_NAME);
+  const owned: { readonly seed?: boolean } = { seed: false };
+  if (!(yield* exists(forkHome))) return {};
+  if (!input.seed || input.worktreeHome === undefined || input.mode === "dev:web") return owned;
+  const stateDir = path.join(input.worktreeHome, "userdata");
   if (
-    !input.seed ||
-    (yield* exists(path.join(input.stateDir, "statev2.sqlite"))) ||
-    (yield* exists(path.join(input.stateDir, "state.sqlite")))
+    (yield* exists(path.join(stateDir, "statev2.sqlite"))) ||
+    (yield* exists(path.join(stateDir, "state.sqlite")))
   ) {
-    return;
+    return owned;
   }
-  const home = yield* HostProcess.HomeDirectory;
-  const source = path.join(home, FORK_HOME_DIR_NAME, "userdata", "statev2.sqlite");
+  const source = path.join(forkHome, "userdata", "statev2.sqlite");
   const info = yield* fs.stat(source).pipe(Effect.option);
-  if (Option.isNone(info)) return;
+  if (Option.isNone(info)) return owned;
   if (Number(info.value.size) > input.maxBytes) {
     yield* Effect.logWarning(
       `[dev-runner] ${source} exceeds 500 MiB; skipping its automatic seed. Run \`vp run migrate-dev-db\` manually with dev stopped if needed.`,
     );
-    return;
+    return owned;
   }
   yield* Effect.logInfo(
     `[dev-runner] seeding ${input.worktreeHome} from ${source} (read-only). --no-seed or T3CODE_DEV_SEED=0 skips this.`,
@@ -52,4 +56,5 @@ export const seedFromForkHome = Effect.fn("dev-runner.seedFromForkHome")(functio
     ["--base-dir", input.worktreeHome, "--source", source],
     input.env,
   );
+  return owned;
 });
