@@ -15,8 +15,9 @@ import {
   readPosixLauncherTarget,
   resolveLauncherPath,
 } from "../cloud/pinnedRuntime.ts";
+import { readLauncherLink } from "../cloud/pinnedRuntimeEntry.fork.ts"; // fork-hook: distribution/rsicode-entry-alias-import
 
-const PINNED_RUNTIME_ENTRY = /^(.*)\/runtime\/versions\/[^/]+\/t3$/;
+const PINNED_RUNTIME_ENTRY = /^(.*)\/runtime\/versions\/[^/]+\/(?:t3|rsicode)$/; // fork-hook: distribution/rsicode-runtime-entry
 
 export type CliRunner = "npx" | "pnpm dlx" | "bunx";
 
@@ -79,7 +80,7 @@ export const resolveServerInstallation = Effect.gen(function* () {
   if (runtime) {
     const launchedAs = yield* resolveLauncherPath;
     if (launchedAs === undefined) return null;
-    const link = yield* fs.readLink(launchedAs).pipe(Effect.option);
+    const link = yield* readLauncherLink(fs, path, launchedAs); // fork-hook: distribution/rsicode-entry-alias
     // A launcher script execs the runtime itself, so look for the script that runs it.
     const launcher = Option.isSome(link)
       ? launchedAs

@@ -26,6 +26,9 @@ import {
 } from "@t3tools/shared/cliRelease";
 
 import { cliName } from "../cliIdentity.fork.ts"; // fork-hook: distribution/find-rsicode-launcher-import
+import { forkRuntimeEntryName } from "@t3tools/shared/cliLauncherName.fork"; // fork-hook: distribution/rsicode-entry-import
+import { isForkVersionExecutable, linkLegacyForkEntry } from "./pinnedRuntimeEntry.fork.ts"; // fork-hook: distribution/rsicode-entry-import
+import { readLauncherLink } from "./pinnedRuntimeEntry.fork.ts"; // fork-hook: distribution/rsicode-entry-alias-import
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as HttpObservability from "@t3tools/shared/httpObservability";
 
@@ -66,7 +69,7 @@ export function pinnedRuntimePaths(
   const versionDir = path.join(pinnedRuntimeVersionsDir(path, baseDir), version);
   return {
     versionDir,
-    entryPath: path.join(versionDir, platform === "win32" ? "t3.exe" : "t3"),
+    entryPath: path.join(versionDir, forkRuntimeEntryName(version, platform)), // fork-hook: distribution/rsicode-entry
     sentinelPath: path.join(versionDir, ".install-complete"),
   };
 }
@@ -453,6 +456,7 @@ const installFromArchive = Effect.fn("cloud.pinned_runtime.install_archive")(fun
       ),
     );
   yield* fs.remove(archivePath, { force: true }).pipe(Effect.ignore);
+  yield* linkLegacyForkEntry(fs, path, stagingDir, input.version, input.platform); // fork-hook: distribution/rsicode-entry-legacy-archive
 });
 
 /** The release's archive for this machine and its checksum; fails when the release lists none. */
@@ -520,6 +524,7 @@ const installPinnedRuntime = Effect.fn("cloud.pinned_runtime.ensure_installed")(
 ) {
   const { fs } = input;
   const paths = pinnedRuntimePaths(input.path, input.baseDir, input.version, input.platform);
+  yield* linkLegacyForkEntry(fs, input.path, paths.versionDir, input.version, input.platform); // fork-hook: distribution/rsicode-entry-legacy-install
   const [versionDirExists, entryExists, sentinel] = yield* Effect.all([
     fs.exists(paths.versionDir),
     fs.exists(paths.entryPath),
@@ -732,6 +737,7 @@ export function isVersionExecutable(
 ): boolean {
   const relative = path.relative(versionsDir, path.resolve(candidate));
   // On another Windows drive, relative() returns the absolute path, like `D:\t3.exe`.
+  if (isForkVersionExecutable(path, relative)) return true; // fork-hook: distribution/rsicode-entry-owned
   return !path.isAbsolute(relative) && /^(?!\.\.)[^\\/]+[\\/]t3(?:\.exe)?$/i.test(relative);
 }
 
@@ -775,7 +781,7 @@ export const findPosixLauncher = Effect.fn("cloud.pinned_runtime.find_posix_laun
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const environment = yield* HostProcess.Environment;
-    const linkTarget = yield* fs.readLink(input.launchedAs).pipe(Effect.option);
+    const linkTarget = yield* readLauncherLink(fs, path, input.launchedAs); // fork-hook: distribution/rsicode-entry-alias
     if (Option.isSome(linkTarget)) {
       const resolved = path.resolve(path.dirname(input.launchedAs), linkTarget.value);
       return isVersionExecutable(path, input.versionsDir, resolved) ? input.launchedAs : undefined;
