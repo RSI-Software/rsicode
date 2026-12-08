@@ -23,6 +23,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { forkRuntimeEntryName } from "@t3tools/shared/cliLauncherName.fork";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
+import { compareSemverVersions } from "@t3tools/shared/semver";
 
 import * as DesktopHomeOwner from "../backend/DesktopHomeOwner.ts";
 import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
@@ -161,8 +162,9 @@ export const make = Effect.gen(function* () {
   // service. Network access comes from the CLI, which parses service.env as the server does.
   // An unreadable status fails: unknown, so callers keep the saved choice.
   const findService = Effect.gen(function* () {
-    // No installed build, so nothing can have set up a service.
-    if (!environment.isPackaged) return Option.none();
+    // No installed build, so nothing can have set up a service. Windows: the app cannot spawn
+    // its `.cmd` launcher without a shell, so it never manages a service there.
+    if (!environment.isPackaged || environment.platform === "win32") return Option.none();
     const status = yield* runCli(["status", "--json"], yield* appCli).pipe(
       Effect.flatMap((text) =>
         decodeStatus(text).pipe(
@@ -239,17 +241,24 @@ export const make = Effect.gen(function* () {
     function* (lan: boolean) {
       // Every launch: `service install` installs, or updates after an app update, and is a no-op when
       // current; `up` then applies the app's network access, restarting only when that changed.
-      const cli = yield* runCli(["service", "install"], yield* appCli).pipe(
-        Effect.andThen(appCli),
-        // Refused, say after a server-only update past the app: the installed version runs `up`.
-        Effect.catch((refusal) =>
+      const app = yield* appCli;
+      const cli = yield* runCli(["service", "install"], app).pipe(
+        Effect.as(app),
+        // Refused because a newer version is installed, say after a server-only update past the
+        // app: that version runs `up`. Any other failure, a failed upgrade too, is the reason.
+        Effect.catch((failure) =>
           findService.pipe(
             Effect.flatMap((found) =>
               Option.match(
-                Option.flatMap(found, (service) => service.installedVersion),
+                Option.flatMap(found, (service) =>
+                  Option.filter(
+                    service.installedVersion,
+                    (version) => compareSemverVersions(version, environment.appVersion) > 0,
+                  ),
+                ),
                 {
                   onSome: (version) => Effect.succeed(runtimeCli(version)),
-                  onNone: () => Effect.fail(refusal),
+                  onNone: () => Effect.fail(failure),
                 },
               ),
             ),

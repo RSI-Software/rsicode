@@ -371,12 +371,13 @@
   "8d8843e389ad7655": [["target"], " is my machine"],
   "7a9f012d1991e03e": [["target"], " does not mark ", ["source"], " as yours yet."],
   "340cc84f2e30b134": "Marked on each other with full access both ways, both machines share your colleagues.",
-  "49fceb394de5fe6c": "Background service",
+  "a50a9eb54d8162f6": "Not available with the background service.",
   "cc3baf68a69621fd": "Agents keep running after you close the app.",
   "39a9998fcd4ea9a7": [
     "The background service didn't start, so the app runs the server: ",
     ["_gt_1"]
   ],
+  "49fceb394de5fe6c": "Background service",
   "99e77daf473b9b26": "Restart the app?",
   "9f7e11e10f43ec0f": "Restart",
   "964334814cb51e26": "Agents and terminals running now will stop.",

@@ -43,6 +43,9 @@ The app restarts and installs the service itself; no terminal needed.
 - Each **app update** moves the service along
 - Turn it **off** to remove the service
 
+It **replaces** upstream's **Local environment** switch, so RSI Code has **no remote-only mode**: skip [Desktop app as a remote only](../../user/remote-access.md#desktop-app-as-a-remote-only).
+While it runs, **Tailscale HTTPS** is unavailable; Windows **lacks the switch**.
+
 ## Update
 
 Update as [Updating T3 Code](../../user/updating.md) describes, with `rsicode update`; it reads this repository's releases.

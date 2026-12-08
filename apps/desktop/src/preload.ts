@@ -110,7 +110,7 @@ let cachedLocalEnvironmentEnabled: boolean | undefined;
 
 contextBridge.exposeInMainWorld("desktopBridge", {
   voiceDuckingFork: makeVoiceDuckingBridgeFork(ipcRenderer), // fork-hook: voice-input/ducking-preload
-  serverModeFork: makeServerModeBridgeFork(ipcRenderer), // fork-hook: distribution/server-mode-preload
+  serverModeFork: makeServerModeBridgeFork(ipcRenderer, clientPlatform), // fork-hook: distribution/server-mode-preload
   getDatabaseMigrationProgress: () =>
     ipcRenderer.invoke(IpcChannels.GET_DATABASE_MIGRATION_PROGRESS_CHANNEL),
   getAppBranding: () => {

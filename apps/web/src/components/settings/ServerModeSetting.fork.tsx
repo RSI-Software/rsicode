@@ -19,20 +19,38 @@ import { Switch } from "../ui/switch";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 
-// Replaces upstream's local-environment switch: the desktop always runs this machine's server,
-// in the app or as the background service. Changing it relaunches the app.
-export function ServerModeSettingFork() {
+function useServerModeStateFork() {
   const bridge = window.desktopBridge?.serverModeFork;
-  const gt = useGT();
-  const searchableSetting = useSearchableSetting();
   const [state, setState] = useState<DesktopServerModeStateFork | null>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [isUpdating, setIsUpdating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the desktop process's saved mode once
   useEffect(() => {
     void bridge?.get().then(setState);
   }, [bridge]);
+  return { bridge, state };
+}
+
+/** The service runs without the app's Tailscale Serve settings, so that control is unavailable. */
+export function useTailscaleManagedFork(
+  endpoint: { readonly status: string } | null,
+  remoteClientsDenial: string | undefined,
+): string | undefined {
+  const gt = useGT();
+  const { state } = useServerModeStateFork();
+  if (state?.mode === "service" && state.error === null) {
+    return gt`Not available with the background service.`;
+  }
+  return endpoint?.status === "available" ? undefined : remoteClientsDenial;
+}
+
+// Replaces upstream's local-environment switch: the desktop always runs this machine's server,
+// in the app or as the background service. Changing it relaunches the app.
+export function ServerModeSettingFork() {
+  const gt = useGT();
+  const searchableSetting = useSearchableSetting();
+  const { bridge, state } = useServerModeStateFork();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   if (!bridge || !state) return null;
   const enabled = state.mode === "service";
 

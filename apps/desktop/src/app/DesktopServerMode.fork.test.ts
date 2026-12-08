@@ -25,6 +25,8 @@ interface Setup {
   readonly lan?: boolean;
   readonly failing?: ReadonlyArray<string>;
   readonly accepts?: (token: string) => boolean;
+  readonly appVersion?: string;
+  readonly platform?: string;
 }
 
 const statusJson = ({ unit = false, lan = false }: Setup) =>
@@ -87,9 +89,9 @@ const serverModeIn = (setup: Setup) =>
     );
     const environment = DesktopEnvironment.DesktopEnvironment.of({
       path,
-      platform: "linux",
+      platform: setup.platform ?? "linux",
       isPackaged: true,
-      appVersion: "0.0.1",
+      appVersion: setup.appVersion ?? "0.0.1",
       homeDirectory: baseDir,
       baseDir,
       stateDir,
@@ -166,6 +168,22 @@ it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
     }),
   );
 
+  it.effect("a failed upgrade of an older service shows why, never runs the older one", () =>
+    Effect.gen(function* () {
+      const { serverMode, commands } = yield* serverModeIn({
+        mode: "service",
+        running: true,
+        unit: true,
+        failing: ["service"],
+        appVersion: "9.0.0",
+      });
+
+      expect(yield* serverMode.startService(false)).toEqual(Option.none());
+      expect(commands()).not.toContain("up --no-lan");
+      expect((yield* serverMode.state).error).toBe("service refused");
+    }),
+  );
+
   it.effect("a failed `up` or a refused sign-in removes the service and shows why", () =>
     Effect.gen(function* () {
       for (const setup of [{ failing: ["up"] }, { accepts: () => false }]) {
@@ -215,6 +233,9 @@ it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
       expect(yield* fs.exists(`${stateDir}/server-mode.fork`)).toBe(false);
       // A live PID with no lock is a stale record whose PID was reused.
       expect(yield* (yield* serverModeIn({})).serverMode.adopt).toEqual(Option.none());
+      // Windows: the app cannot run its launcher, so it never takes on a service.
+      const windows = yield* serverModeIn({ unit: true, platform: "win32" });
+      expect(yield* windows.serverMode.adopt).toEqual(Option.none());
     }),
   );
 
