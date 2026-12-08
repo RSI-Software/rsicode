@@ -2,12 +2,11 @@
 
 [Install and sign in](user/install.md) · [Connect a phone or another computer](user/remote-access.md) · [All user guides](user/README.md#documentation-index) · [FAQ](user/faq.md)
 
-- [Browser bookmarks](./fork/user/browser.md)
-- [Workspace files](./fork/user/workspace-files.md)
-- [Outside agents in RSI Code](./fork/user/outside-agents.md)
-- [Edit Markdown visually](./fork/user/markdown-editing.md)
+<!-- fork-hook: fork-meta/user-docs -->
 
-- [Install and update RSI Code](./fork/user/install-and-update.md)
+- RSI Code: [Install and update](./fork/user/install-and-update.md) · [Collaborator sharing](./fork/user/collaborator-sharing.md) · [Thread artifacts](./fork/user/thread-artifacts.md) · [Browser bookmarks](./fork/user/browser.md) · [Workspace files](./fork/user/workspace-files.md) · [Edit Markdown visually](./fork/user/markdown-editing.md)
+
+<!-- fork-hook-end -->
 
 ## Working on T3 Code
 
