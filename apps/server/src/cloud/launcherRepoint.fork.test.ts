@@ -34,7 +34,9 @@ const makeHome = Effect.fn("test.make_launcher_home")(function* () {
   yield* fs.makeDirectory(binDir, { recursive: true });
   yield* fs.writeFileString(path.join(versionsDir, "1.0.0-rsi.1", "t3"), "#!/bin/sh\n");
   const launcher = path.join(binDir, "rsicode");
-  const target = (version: string) => path.join(versionsDir, version, "t3");
+  // The installed 1.0.0 predates the rsicode executable; the update target runs it.
+  const target = (version: string) =>
+    path.join(versionsDir, version, version === "1.0.0-rsi.1" ? "t3" : "rsicode");
   return { fs, path, root, baseDir, binDir, launcher, target };
 });
 
