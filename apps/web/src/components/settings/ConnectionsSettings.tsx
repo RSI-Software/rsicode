@@ -46,7 +46,10 @@ import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 import { useAccessEnvironment } from "./useAccessEnvironment";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { ManagedByOrganization } from "../ManagedPolicy";
-import { LocalEnvironmentSetting } from "./LocalEnvironmentSetting";
+import {
+  ServerModeSettingFork as LocalEnvironmentSetting,
+  useTailscaleManagedFork,
+} from "./ServerModeSetting.fork"; // fork-hook: distribution/server-mode-setting-import
 import { useSearchableSetting } from "./settingsSearch";
 import { ConnectDeviceApprovalSettings } from "./ConnectDeviceApprovalSettings";
 import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
@@ -1164,6 +1167,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
   };
 
   const tailscaleEnabled = desktopServerExposureState?.tailscaleServeEnabled === true;
+  const tailscaleManaged = useTailscaleManagedFork(tailscaleEnabled, remoteClientsDenial); // fork-hook: distribution/server-mode-tailscale-managed
   const renderTailscaleRow = () => (
     <SettingsRow
       title={searchableSetting("tailscale-https").title}
@@ -1187,7 +1191,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
           aria-label={gt`Enable Tailscale HTTPS`}
         />
       }
-      managed={tailscaleEnabled ? undefined : remoteClientsDenial}
+      managed={tailscaleManaged} // fork-hook: distribution/server-mode-tailscale-managed-row
     />
   );
   const newestPairingLink = visibleDesktopPairingLinks.find(
