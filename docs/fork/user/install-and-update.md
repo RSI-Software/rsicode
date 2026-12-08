@@ -12,6 +12,8 @@ rsicode service install
 
 This installs `rsicode` and runs it as a [background service](../../user/background-service.md).
 It runs **beside stock T3 Code**, with its own command, service, links and folders.
+Beside an old rsi build's `t3code.service`, it **stops and disables** that service first, then takes over its drop-ins, network reach and port.
+The **desktop app** stops and disables that service when it starts, keeps its port, then serves in-app.
 
 ## Your data
 
@@ -22,9 +24,15 @@ On first start, RSI Code **copies** your T3 Code data **once**:
 | `~/.t3`               | `~/.rsicode`        |
 | `~/.config/t3code-v2` | `~/.config/rsicode` |
 
-- It **never changes** T3 Code's folders
 - A **large database** makes the first start slow
-- It is a **separate environment** from T3 Code
+- Stock T3 Code stays a **separate environment**
+- An old rsi build's **environment moves over**
+
+Apps **stay paired** only when the old build:
+
+- Is **stable 0.1.13** or later
+- Or is a **nightly from 2026-11-12** on
+- Has its **server stopped**; the app does this
 
 ## Desktop app
 
