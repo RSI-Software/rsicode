@@ -630,16 +630,19 @@ export function SortableThreadRow(
         ? asLaunchingThread(liveThread)
         : liveThread;
   const cardFork = useThreadWithCollaboratorRequestsFork(thread); // fork-hook: colleague-collab/sidebar-row-requests
+  const layoutFork = groupRowLayoutFork(rowProps, cardFork); // fork-hook: thread-ordering/group-compact-layout-row
+  if (cardFork !== thread || layoutFork !== rowProps.layout)
+    return (
+      <SidebarThreadRow
+        key={rowProps.variant}
+        {...rowProps}
+        layout={layoutFork}
+        thread={cardFork}
+        sortable={bag}
+      />
+    ); // fork-hook: colleague-collab/sidebar-row-requests-return
   // Keyed by variant so a card/slim switch remounts the row.
-  return (
-    <SidebarThreadRow
-      key={rowProps.variant}
-      {...rowProps}
-      layout={groupRowLayoutFork(rowProps, cardFork)} // fork-hook: thread-ordering/group-compact-layout
-      thread={cardFork}
-      sortable={bag}
-    />
-  ); // fork-hook: colleague-collab/sidebar-row-requests
+  return <SidebarThreadRow key={rowProps.variant} {...rowProps} thread={thread} sortable={bag} />;
 }
 export type SidebarSweepAction = "settle" | "unsettle" | "unsnooze";
 const dropVerbBadge: Record<SidebarDropVerb, ReactNode> = {

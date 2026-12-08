@@ -116,15 +116,14 @@ export const inboxListsThreadFork = <T extends InboxThreadFork>(
  * older-title batch is never filled by private titles All would hide. A chosen scope stands.
  */
 export const inboxSearchScopeFork = (
-  scope: ThreadSearchScope,
+  projectScoped: boolean,
   view: InboxViewFork,
   projects: readonly InboxProjectFork[],
   listed: readonly Pick<InboxThreadFork, "environmentId" | "projectId">[],
 ): ThreadSearchScope =>
-  view !== "all" || scope.projectIdsByEnvironment !== undefined
-    ? scope
+  view !== "all" || projectScoped
+    ? {}
     : {
-        ...scope,
         projectIdsByEnvironment: groupProjectIdsByEnvironment([
           ...projects.flatMap(({ teamFork, environmentId, id }) =>
             teamFork === true ? [{ environmentId, projectId: id }] : [],
@@ -149,13 +148,23 @@ export const allSettledScopesFork = (
     return projectIds.length === 0 ? [] : [{ environmentId, projectIds }];
   });
 
-/** Which of my drafts `view` lists: none in Shared, only team projects' in All. */
-export const inboxListsDraftFork = (view: InboxViewFork, teamProjectKeys: ReadonlySet<string>) =>
-  view === "shared"
-    ? () => false
-    : view === "all"
-      ? inTeamProjectFork(teamProjectKeys)
-      : () => true;
+/** Which of my drafts `view` lists: none in Shared, only team projects' in All, only browsed machines' while browsing. */
+export const inboxListsDraftFork = (
+  view: InboxViewFork,
+  teamProjectKeys: ReadonlySet<string>,
+  browsedProjectKeys: ReadonlySet<string> | null,
+) => {
+  const inBrowsed =
+    browsedProjectKeys === null ? () => true : inTeamProjectFork(browsedProjectKeys);
+  const inView =
+    view === "shared"
+      ? () => false
+      : view === "all"
+        ? inTeamProjectFork(teamProjectKeys)
+        : () => true;
+  return (draft: { readonly environmentId: EnvironmentId; readonly projectId: ProjectId }) =>
+    inBrowsed(draft) && inView(draft);
+};
 
 /** The sidebar's project scope narrowed to a browsed colleague's machines; my views filter threads, not projects. */
 export const inboxProjectKeysFork = (

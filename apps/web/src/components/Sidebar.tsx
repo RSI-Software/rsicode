@@ -1353,10 +1353,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
-  const scopedProjectKeys = useInboxProjectKeysFork(
-    colleagueInboxFork,
-    revealWidensScope ? null : chosenScopeProjectKeys,
-  ); // fork-hook: colleague-collab/inbox-project-keys
+  const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
+  const inboxScopeFork = useInboxProjectKeysFork(colleagueInboxFork, scopedProjectKeys); // fork-hook: colleague-collab/inbox-project-keys
   const searchEnvironmentLabels =
     environmentLabelById.size > 1
       ? Object.fromEntries(
@@ -1366,18 +1364,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           }),
         )
       : undefined;
-  const threadSearch = useThreadSearch(
-    connectedEnvironmentIds,
-    threadSearchQuery,
-    useInboxSearchScopeFork(colleagueInboxFork, listedThreads, {
-      ...(scopedProjectGroups.length === 0
-        ? {}
-        : { projectIdsByEnvironment: groupProjectIdsByEnvironment(scopedProjectRefs) }),
-      ...(searchEnvironmentLabels === undefined
-        ? {}
-        : { environmentLabels: searchEnvironmentLabels }),
-    }),
-  ); // fork-hook: colleague-collab/inbox-search
+  const threadSearch = useThreadSearch(connectedEnvironmentIds, threadSearchQuery, {
+    ...(scopedProjectGroups.length === 0
+      ? {}
+      : { projectIdsByEnvironment: groupProjectIdsByEnvironment(scopedProjectRefs) }),
+    ...(searchEnvironmentLabels === undefined
+      ? {}
+      : { environmentLabels: searchEnvironmentLabels }),
+    ...useInboxSearchScopeFork(colleagueInboxFork, listedThreads, scopedProjectGroups.length > 0), // fork-hook: colleague-collab/inbox-search
+  });
   const routeDraftIdForRows = routeTarget?.kind === "draft" ? routeTarget.draftId : null;
   const draftTerminalLabels = useDraftTerminalLabels();
 
@@ -1513,6 +1508,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   } = useSidebarThreads({
     projectScopeKey,
     scopedProjectKeys,
+    ...inboxScopeFork, // fork-hook: colleague-collab/inbox-project-keys-pass
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
@@ -1531,7 +1527,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
     ...inboxEmptyFoldersFork(
       colleagueInboxFork.view,
-      scopedProjectKeys,
+      inboxScopeFork.scopedProjectKeys ?? null,
       scopedProjectGroups.length > 0,
       colleagueInboxFork.teamProjectKeys,
     ), // fork-hook: colleague-collab/inbox-empty-folders
