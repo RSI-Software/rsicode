@@ -1,4 +1,17 @@
-# RSI Code, RSI's fork of T3 Code
+<p align="center">
+  <img src="./assets/rsi/prod/icon-192.png" width="80" height="80" alt="RSI Code logo" />
+</p>
+
+<h1 align="center">RSI Code</h1>
+
+<p align="center">RSI's unofficial fork of <a href="https://github.com/pingdotgg/t3code">T3 Code</a>.</p>
+
+<p align="center">
+  <a href="https://github.com/RSI-Software/rsicode/releases/latest"><strong>Download</strong></a> ·
+  <a href="https://github.com/RSI-Software/rsicode/releases">Nightly</a> ·
+  <a href="./docs/fork/user/install-and-update.md">Docs</a> ·
+  <a href="https://github.com/pingdotgg/t3code">Upstream</a>
+</p>
 
 https://github.com/user-attachments/assets/98ab22f8-54da-48d6-a767-2df00a473dc4
 
@@ -10,6 +23,30 @@ Then I wanted my team in the same thread.
 Now a colleague joins from their own app, and their messages run on my agents with their name on them.
 We see each other type, and the agent knows who said what.
 No T3 Connect, just a link.
+
+## Install RSI Code
+
+RSI Code runs on **Linux x64**, plus a **Windows x64** desktop app.
+
+| Build   | Download                                      |
+| ------- | --------------------------------------------- |
+| Linux   | [`rsicode-x86_64.AppImage`][appimage]         |
+| Windows | [`rsicode-<version>-x64.exe`][latest]         |
+| Nightly | [`rsicode-nightly-x86_64.AppImage`][releases] |
+
+[appimage]: https://github.com/RSI-Software/rsicode/releases/latest/download/rsicode-x86_64.AppImage
+[latest]: https://github.com/RSI-Software/rsicode/releases/latest
+[releases]: https://github.com/RSI-Software/rsicode/releases
+
+The command line installs `rsicode` on Linux and runs it as a background service:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/RSI-Software/rsicode/rsi/scripts/install.sh | sh
+rsicode service install
+```
+
+It runs **beside stock T3 Code**; for nightly, pipe to `T3CODE_CHANNEL=nightly sh`.
+[Install and update](docs/fork/user/install-and-update.md) covers **your data, updates, and channels**.
 
 ## What the fork adds
 
@@ -51,7 +88,14 @@ No T3 Connect, just a link.
 
 **Change the fork** with [Fork development](docs/fork/internals/fork-development.md); **sync it** with [Fork sync](docs/fork/operations/fork-sync.md).
 
-Upstream's README follows, unchanged.
+---
+
+> [!NOTE]
+> **Below is upstream T3 Code's README, unchanged.**
+> RSI Code carries it verbatim, so rebases onto [upstream](https://github.com/pingdotgg/t3code) stay easy.
+> RSI Code is unofficial and not affiliated with T3 Tools, Inc.
+
+---
 
 <p align="center">
   <a href="https://t3.codes">
