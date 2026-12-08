@@ -1138,38 +1138,33 @@ const make = Effect.gen(function* () {
     const afterSequence = yield* orchestrator
       .getThreadEventSequence(input.threadId)
       .pipe(Effect.mapError(loadError));
-    const readRunsWith = (runIds: ReadonlyArray<RunId> | undefined) =>
-      getProjectThreadRecords(
-        input,
-        ["runs"],
-        runIds === undefined ? undefined : { runIds, includeRestartContinuations: true },
-      ).pipe(Effect.map(({ runs }) => runs));
+    const readWaitRecordsWith = (runIds: ReadonlyArray<RunId> | undefined) =>
+      getProjectThreadRecords(input, ["runs", "runtimeRequests"], {
+        ...(runIds === undefined ? {} : { runIds, includeRestartContinuations: true }),
+        runtimeRequestStatuses: ["pending"],
+      }); // fork-hook: upstream-fixes/thread-wait-requests
     // Send now cancels a queued run and moves its message into the running turn, which then
     // answers for it.
     let steeredIntoRunId: RunId | undefined;
-    const readRuns = Effect.gen(function* () {
+    const readWaitRecords = Effect.gen(function* () {
       if (steeredIntoRunId !== undefined && input.runId !== undefined) {
-        return yield* readRunsWith([input.runId, steeredIntoRunId]);
+        return yield* readWaitRecordsWith([input.runId, steeredIntoRunId]);
       }
-      const runs = yield* readRunsWith(input.runId === undefined ? undefined : [input.runId]);
-      const requested = runs.find((candidate) => candidate.id === input.runId);
-      if (requested === undefined || requested.status !== "cancelled") return runs;
+      const records = yield* readWaitRecordsWith(
+        input.runId === undefined ? undefined : [input.runId],
+      );
+      const requested = records.runs.find((candidate) => candidate.id === input.runId);
+      if (requested === undefined || requested.status !== "cancelled") return records;
       const { messages } = yield* getProjectThreadRecords(input, ["messages"], {
         messageIds: [requested.userMessageId],
       });
       const movedTo = messages[0]?.runId;
-      if (movedTo == null || movedTo === requested.id) return runs;
+      if (movedTo == null || movedTo === requested.id) return records;
       steeredIntoRunId = movedTo;
-      return yield* readRunsWith([requested.id, movedTo]);
-    });
-    const runs = yield* readRuns;
-    const readWaitRecords = getProjectThreadRecords(input, ["runs", "runtimeRequests"], {
-      ...(input.runId === undefined
-        ? {}
-        : { runIds: [input.runId], includeRestartContinuations: true }),
-      runtimeRequestStatuses: ["pending"],
+      return yield* readWaitRecordsWith([requested.id, movedTo]);
     }); // fork-hook: upstream-fixes/thread-wait-requests
     const target = yield* readWaitRecords; // fork-hook: upstream-fixes/thread-wait-evaluate
+    const { runs } = target; // fork-hook: upstream-fixes/thread-wait-evaluate
     const selectedRun =
       input.runId === undefined
         ? (latestUnheldRun(runs) ?? undefined)
