@@ -178,6 +178,10 @@
       "types": "./src/legacyDataCopy.fork.ts",
       "import": "./src/legacyDataCopy.fork.ts"
     },
+    "./legacyService.fork": {
+      "types": "./src/legacyService.fork.ts",
+      "import": "./src/legacyService.fork.ts"
+    },
     "./httpReadiness": "./src/httpReadiness.ts",
     "./devHome": "./src/devHome.ts",
     "./devProxy": "./src/devProxy.ts",
