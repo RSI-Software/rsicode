@@ -54,11 +54,11 @@ step() {
 }
 if "$interactive"; then
   printf '\n%s' "$bold" >&2
-  printf '  %s\n' '██████████ ████████ ' >&2
-  printf '  %s\n' '    ███       ▄██▀       RSI Code' >&2
-  printf '  %s%s     %sCLI installer%s\n' '    ███       ████▄ ' "$reset" "$muted" "$reset$bold" >&2
-  printf '  %s\n' '    ███    ▄     ███' >&2
-  printf '  %s\n' '    ███    ███████▀ ' >&2
+  printf '  %s\n' '███████▄   ▄███████▀  ███' >&2
+  printf '  %s\n' '███   ███  ███        ███    RSI Code' >&2
+  printf '  %s%s    %sCLI installer%s\n' '███████▀   ▀███████▄  ███' "$reset" "$muted" "$reset$bold" >&2
+  printf '  %s\n' '███  ▀██▄        ███  ███' >&2
+  printf '  %s\n' '███   ███  ▄███████▀  ███' >&2
   printf '%s\n' "$reset" >&2
   printf '  %s\n\n' 'An unofficial fork based on the T3 Code source code' >&2
 fi
@@ -273,6 +273,9 @@ else
   rm -rf "${target_dir}/${staging##*/}"
   trap - EXIT
 fi
+# Fork Linux archives run rsicode and keep t3 as a link for older updaters; older archives hold only t3.
+entry="${target_dir}/t3"
+[ -e "${target_dir}/rsicode" ] && entry="${target_dir}/rsicode"
 
 step "Setting up the rsicode command..."
 mkdir -p "$bin_dir"
@@ -301,10 +304,10 @@ script_t3() {
 }
 # Replace only this home's own rsicode launchers: into its versions, or the desktop app's launcher.
 # Anything else (a user's script, a copied binary) belongs to someone else.
-# Exactly <versions>/<version>/t3 ($1 under $2), never another program inside a version.
+# Exactly <versions>/<version>/t3 or rsicode ($1 under $2), never another program inside a version.
 version_t3() {
   case "$1" in "$2"/*) ;; *) return 1 ;; esac
-  case "${1#"$2"/}" in */*/*) return 1 ;; */t3) return 0 ;; *) return 1 ;; esac
+  case "${1#"$2"/}" in */*/*) return 1 ;; */t3 | */rsicode) return 0 ;; *) return 1 ;; esac
 }
 slot_empty=true
 if [ -e "${bin_dir}/rsicode" ] || [ -L "${bin_dir}/rsicode" ]; then
@@ -332,13 +335,13 @@ if [ -e "${bin_dir}/rsicode" ] || [ -L "${bin_dir}/rsicode" ]; then
       owned=true
     fi
   fi
-  "$owned" || fail "another rsicode is already at ${bin_dir}/rsicode. Remove it and run this again, or run ${target_dir}/t3 directly."
+  "$owned" || fail "another rsicode is already at ${bin_dir}/rsicode. Remove it and run this again, or run ${entry} directly."
 fi
 launcher_tmp="$(mktemp "${bin_dir}/.t3.XXXXXX")"
 trap 'rm -f "$launcher_tmp"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-launcher_script "${target_dir}/t3" > "$launcher_tmp"
+launcher_script "$entry" > "$launcher_tmp"
 chmod 755 "$launcher_tmp"
 # An empty spot is hard-linked without -f, so a file that appears after the check above is kept.
 if "$slot_empty"; then
