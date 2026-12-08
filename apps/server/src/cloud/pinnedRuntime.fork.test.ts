@@ -95,4 +95,32 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled (fork)", (it) => {
       );
     }),
   );
+
+  it.effect("runs rsicode, also from a version installed before it existed", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-rsicode-" });
+      const versionsDir = path.join(baseDir, "runtime/versions");
+      const version = "0.1.15-rsi-nightly.20261207.11";
+      // As nightly .11 left it: only `t3`, already complete, so nothing is fetched.
+      const legacyDir = path.join(versionsDir, version);
+      yield* fs.makeDirectory(legacyDir, { recursive: true });
+      yield* fs.writeFileString(path.join(legacyDir, "t3"), "#!/bin/sh\n");
+      yield* fs.writeFileString(path.join(legacyDir, ".install-complete"), `${version}\n`);
+      const paths = yield* ensurePinnedRuntimeInstalled({
+        baseDir,
+        version,
+        fs,
+        path,
+        platform: "linux",
+        arch: "x64",
+        httpClient: HttpClient.make((request) => Effect.die(`unexpected url ${request.url}`)),
+        runner: ProcessRunner.ProcessRunner.of({ run: () => Effect.die("unexpected command") }),
+        validate: () => Effect.void,
+      });
+      assert.equal(paths.entryPath, path.join(legacyDir, "rsicode"));
+      assert.equal(yield* fs.readLink(paths.entryPath), "t3");
+    }),
+  );
 });

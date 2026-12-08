@@ -1,4 +1,5 @@
 import { appName, cliName } from "./cliIdentity.fork.ts"; // fork-hook: distribution/root-cli-identity-import
+import { provideForkCliPresenter } from "./cliHelpCopy.fork.ts"; // fork-hook: distribution/cli-help-copy-import
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -454,6 +455,7 @@ export function runCli() {
             process.exitCode = 130;
           }),
     ),
+    provideForkCliPresenter, // fork-hook: distribution/cli-help-copy
     Effect.scoped,
     Effect.provide(layerCliRuntime),
     // runMain reports a fatal error with console.log, which corrupts `--json` output on stdout.
