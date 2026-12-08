@@ -18,6 +18,7 @@ import { makeComponentLogger } from "./DesktopObservability.ts";
 import * as DesktopShutdown from "./DesktopShutdown.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import { desktopOsLinkScheme } from "./DesktopLinkScheme.fork.ts"; // fork-hook: distribution/os-link-scheme-import
+import { forkRelaunchAppImage } from "./DesktopLifecycle.fork.ts"; // fork-hook: upstream-fixes/appimage-relaunch-import
 import * as ElectronTheme from "../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as DesktopState from "./DesktopState.ts";
@@ -234,6 +235,13 @@ export const make = DesktopLifecycle.of({
       // Startup already acted on the app link that launched it; passing it on replays it.
       const appLinkPrefix = `${desktopOsLinkScheme(environment.isDevelopment, environment.appVersion)}:`; // fork-hook: distribution/os-link-scheme
       const args = yield* HostProcess.Arguments;
+      if (
+        yield* forkRelaunchAppImage(
+          args.slice(1).filter((arg) => !arg.toLowerCase().startsWith(appLinkPrefix)),
+        )
+      ) {
+        return yield* electronApp.exit(0);
+      } // fork-hook: upstream-fixes/appimage-relaunch
       yield* electronApp.relaunch({
         execPath: yield* HostProcess.ExecutablePath,
         args: args.slice(1).filter((arg) => !arg.toLowerCase().startsWith(appLinkPrefix)),
