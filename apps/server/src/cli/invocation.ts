@@ -15,8 +15,9 @@ import {
   readPosixLauncherTarget,
   resolveLauncherPath,
 } from "../cloud/pinnedRuntime.ts";
+import { readLauncherLink } from "../cloud/pinnedRuntimeEntry.fork.ts"; // fork-hook: distribution/rsicode-entry-alias-import
 
-const PINNED_RUNTIME_ENTRY = /^(.*)\/runtime\/versions\/[^/]+\/t3$/;
+const PINNED_RUNTIME_ENTRY = /^(.*)\/runtime\/versions\/[^/]+\/(?:t3|rsicode)$/; // fork-hook: distribution/rsicode-runtime-entry
 const MAX_SYMLINK_HOPS = 40;
 
 /** Follows a chain of links to the one that points into a runtime/versions dir, like the kernel would. */
@@ -114,7 +115,7 @@ export const resolveServerInstallation = Effect.gen(function* () {
   if (runtime) {
     const launchedAs = yield* resolveLauncherPath;
     if (launchedAs === undefined) return null;
-    const isLink = yield* fs.readLink(launchedAs).pipe(Effect.isSuccess);
+    const isLink = Option.isSome(yield* readLauncherLink(fs, path, launchedAs)); // fork-hook: distribution/rsicode-entry-alias
     const found = isLink
       ? yield* followLauncherSymlinks(launchedAs)
       : yield* findLauncherScript(launchedAs, path.join(runtime[1] || "/", "runtime/versions"));

@@ -19,6 +19,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as NetService from "@t3tools/shared/Net";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { windowsSystemTar } from "./lib/windows-tar.ts";
+import { checkForkCliEntry } from "./lib/cli-archive-entry.fork.ts"; // fork-hook: distribution/smoke-cli-archive-entry-import
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -115,6 +116,7 @@ const smokeCliArchive = Effect.fn("smokeCliArchive")(function* (input: {
       });
     }
   }
+  yield* checkForkCliEntry(contentDir, input.expectVersion, platform); // fork-hook: distribution/smoke-cli-archive-entry
 
   // The runner has libatomic installed; fresh Ubuntu servers do not.
   if (platform === "linux") {

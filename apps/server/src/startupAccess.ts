@@ -19,6 +19,7 @@ import * as Effect from "effect/Effect";
 import * as HttpServer from "effect/http/HttpServer";
 import * as NetAddress from "effect/net/NetAddress";
 
+import { appName, cliName } from "./cliIdentity.fork.ts"; // fork-hook: distribution/serve-ready-name-import
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import { hostShellWord } from "./cli/invocation.ts";
@@ -267,7 +268,7 @@ export const renderTerminalQrCode = (value: string, margin = 2): string => {
 
 const formatHeadlessServeOutput = (accessInfo: HeadlessServeAccessInfo): string =>
   [
-    "T3 Code server is ready.",
+    `${appName} server is ready.`, // fork-hook: distribution/serve-ready-name
     `Connection string: ${accessInfo.connectionString}`,
     `Token: ${accessInfo.token}`,
     `Pairing URL: ${accessInfo.pairingUrl}`,
@@ -361,10 +362,10 @@ export const headlessServeOutput = Effect.fn("headlessServeOutput")(function* (o
   const { baseDir } = yield* ServerConfig.ServerConfig;
   const pairCommand =
     baseDir === (yield* resolveBaseDir(undefined))
-      ? "t3 pair"
-      : `t3 pair --base-dir ${hostShellWord(yield* HostProcess.Platform, baseDir)}`;
+      ? `${cliName} pair` // fork-hook: distribution/serve-ready-name
+      : `${cliName} pair --base-dir ${hostShellWord(yield* HostProcess.Platform, baseDir)}`; // fork-hook: distribution/serve-ready-name
   return [
-    "T3 Code server is ready.",
+    `${appName} server is ready.`, // fork-hook: distribution/serve-ready-name
     `Connection string: ${yield* resolveServeConnectionString}`,
     `Run \`${pairCommand}\` on this machine to connect a device.`,
     "",
