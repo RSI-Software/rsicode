@@ -1,4 +1,4 @@
-# T3 Code, RSI fork
+# RSI Code, RSI's fork of T3 Code
 
 https://github.com/user-attachments/assets/98ab22f8-54da-48d6-a767-2df00a473dc4
 
