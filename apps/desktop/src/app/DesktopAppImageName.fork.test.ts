@@ -20,7 +20,7 @@ describe("adoptForkAppImageName", () => {
     expect(forkAppImagePath("/opt/T3-Code-x86_64.AppImage", "0.1.15")).toBeNull();
   });
 
-  it("renames the AppImage, points APPIMAGE, launchers, and t3code links at it", () => {
+  it("renames the AppImage, keeps its old path as a link, points APPIMAGE, launchers, and t3code links at it", () => {
     root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "appimage-name-"));
     const from = NodePath.join(root, "T3-Code-Nightly-x86_64.AppImage");
     const taken = NodePath.join(root, "rsicode-nightly-x86_64.AppImage");
@@ -66,7 +66,7 @@ describe("adoptForkAppImageName", () => {
     adoptForkAppImageName(NIGHTLY, env);
 
     expect(env.APPIMAGE).toBe(to);
-    expect(NodeFS.existsSync(from)).toBe(false);
+    expect(NodeFS.readlinkSync(from)).toBe(NodePath.basename(to));
     expect(NodeFS.readFileSync(to, "utf8")).toBe("app");
     expect(NodeFS.readFileSync(taken, "utf8")).toBe("newer download");
     expect(NodeFS.readdirSync(apps).toSorted()).toEqual([

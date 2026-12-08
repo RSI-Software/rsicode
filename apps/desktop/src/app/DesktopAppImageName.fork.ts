@@ -115,6 +115,11 @@ export function adoptForkAppImageName(version: string, env: NodeJS.ProcessEnv = 
     } catch {}
     return;
   }
+  // Launchers we cannot find, and APPIMAGE in this process's environ, still name the old file.
+  // Relative, as upstream's versioned-name link; symlink never overwrites a file.
+  try {
+    NodeFS.symlinkSync(NodePath.basename(to), from);
+  } catch {}
   // electron-updater replaces the file APPIMAGE names, so later updates land on the new name.
   env.APPIMAGE = to;
   const xdgHome = (name: "XDG_DATA_HOME" | "XDG_CONFIG_HOME", ...fallback: string[]) =>
