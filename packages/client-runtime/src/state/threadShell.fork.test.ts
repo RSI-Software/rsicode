@@ -44,6 +44,7 @@ function makeHarness(count: number) {
     snapshotAtom,
     connectionPhaseAtom,
     hiddenThreadTagsAtom: () => Atom.make(null),
+    threadGroupsEnabledAtom: () => Atom.make(false),
   });
   const registry = AtomRegistry.make();
   const notified = { count: 0 };
