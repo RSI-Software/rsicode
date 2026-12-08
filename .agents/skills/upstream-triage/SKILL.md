@@ -1,6 +1,6 @@
 ---
 name: upstream-triage
-description: Read upstream pingdotgg/t3code from the rsicode fork without posting to it, in two modes. Triage one symptom felt in the fork build into one upstream citation, one classification of merged, merged but untagged, pending pull request, draft, issue only, or unknown, and one fork action, handing every upstream-facing sentence to the human as a saved suggestion. Or survey one fork domain into a dated report that sorts every upstream item into one state and one kind and maps it to one fork follow-up, writing nothing to GitHub. Use when a fork build misbehaves, before filing a fork bug issue, when choosing between a fork fix and a rebase, when re-checking an upstream-watch issue, when asking what upstream is doing in a fork domain, or when an agent is about to write anything aimed at upstream.
+description: Read upstream pingdotgg/t3code from the rsicode fork without posting to it, in two modes. Triage one symptom felt in the fork build into one upstream citation, one classification of merged, merged but untagged, pending pull request, draft, issue only, or unknown, and one fork action, drafting upstream-facing text only when the human asks. Or survey one fork domain into a dated report that sorts every upstream item into one state and one kind and maps it to one fork follow-up, writing nothing to GitHub. Use when a fork build misbehaves, before filing a fork bug issue, when choosing between a fork fix and a rebase, when re-checking an upstream-watch issue, when asking what upstream is doing in a fork domain, or when an agent is about to write anything aimed at upstream.
 ---
 
 # Upstream triage
@@ -13,7 +13,7 @@ Two modes share the hunt commands, the class vocabulary, the citation format, an
 - Triage: **one symptom**; one citation, class, action
 - Survey: **one fork domain**; one dated report
 
-Both end at [the suggestion hand-over](#hand-upstream-facing-text-over) and obey [the read-only boundary](#read-only-boundary).
+Both end at [the hand-over](#hand-upstream-facing-text-over) and obey [the read-only boundary](#read-only-boundary).
 
 ## Frame the symptom
 
@@ -92,7 +92,7 @@ No upstream tag carries it; **never name a tag that does not exist**.
 
 A watch is an `upstream-watch` fork issue with the citation, its state and dates, and what the fork does meanwhile.
 A trial **rebases the PR head onto `rsi`** in its own worktree, per [the reference](references/upstream-search.md#trial-a-pending-pull-request), and records **adopt, adapt, or reject** on the fork issue.
-**Never push** a trial branch near upstream or comment on the PR; findings become a suggestion.
+**Never push** a trial branch near upstream or comment on the PR; findings stay on the fork issue.
 
 ### Draft
 
@@ -110,13 +110,12 @@ Re-check reclassifies: **ready** becomes PR pending, **closed unmerged** issue o
 
 **File or update** an `upstream-watch` fork issue carrying the citation.
 **Fix in the fork only when it blocks work**: `Fork-Domain: upstream-fixes`, `Fork-Tier: bugfix`, `Fork-Upstreamable: yes`, small enough to drop when upstream lands its own.
-When the fork's reproduction adds something, **draft a comment** for the human.
+When the fork's reproduction adds something, **say so** in the report.
 
 ### Unknown
 
 **Fix under `upstream-fixes`** when it blocks work.
 Otherwise file with class `unknown`, `Upstream: none found`, and **the exact phrases searched**, so the next pass repeats them.
-Then **draft an upstream bug report** for the human.
 
 ## File the fork issue
 
@@ -300,7 +299,9 @@ It is a dated snapshot: **the next survey writes a new file**.
 
 ## Hand upstream-facing text over
 
-Anything aimed at upstream is **produced, never posted**:
+**By default, report** only the citation and classification.
+**Draft upstream-facing text only when the human asks**: the `upstream` skill keeps drafts locked until then.
+A requested draft is **produced, never posted**:
 
 1. **Write** the full title and body, or comment
 2. **Save** it outside the tracked tree
