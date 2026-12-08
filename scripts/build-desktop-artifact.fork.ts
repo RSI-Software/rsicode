@@ -15,29 +15,34 @@ const FORK_HOMEPAGE = "https://github.com/RSI-Software/rsicode";
 export function applyForkDesktopIdentity(
   config: Record<string, unknown>,
   options: {
+    platform: "mac" | "linux" | "win";
     target: string;
     version: string;
     updateChannel: "latest" | "nightly";
   },
 ): void {
-  const { target, version, updateChannel } = options;
-  if (!forkIdentityApplies(version)) return;
+  const { platform, target, version, updateChannel } = options;
+  if (platform === "mac" || !forkIdentityApplies(version)) return;
 
   const nightly = updateChannel === "nightly";
   const productName = nightly ? `${FORK_APP_NAME} Nightly` : FORK_APP_NAME;
-  const linux = config.linux as { desktop: { entry: Record<string, string> } };
 
   config.appId = FORK_APP_ID;
   config.productName = productName;
   config.artifactName = FORK_MACHINE_NAME + "-${version}-${arch}.${ext}";
-  // `name` stays upstream's `t3code`: the Linux keyring entry is named after it, so copied
-  // saved-environment secrets stay readable.
-  config.afterPack = `${import.meta.dirname}/linux-after-pack.fork.ts`;
   config.extraMetadata = {
     description: `Desktop GUI for coding agents. ${FORK_ATTRIBUTION}.`,
     homepage: FORK_HOMEPAGE,
     author: FORK_PUBLISHER,
+    // `name` names the Windows install and updater cache folders, which stock T3 Code's would
+    // otherwise share. Linux keeps upstream's `t3code` (see below).
+    ...(platform === "win" ? { name: FORK_MACHINE_NAME } : {}),
   };
+  if (platform === "win") return;
+  // `name` stays upstream's `t3code` here: the Linux keyring entry is named after it, so copied
+  // saved-environment secrets stay readable.
+  const linux = config.linux as { desktop: { entry: Record<string, string> } };
+  config.afterPack = `${import.meta.dirname}/linux-after-pack.fork.ts`;
   config.linux = {
     ...linux,
     // Fork releases attach only AppImages. Keep unattached packages out of the update feed.
