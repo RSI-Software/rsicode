@@ -1,0 +1,272 @@
+import * as NodeSqlite from "node:sqlite";
+
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Sink from "effect/Sink";
+import * as Stream from "effect/Stream";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+
+import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+import * as DesktopServerMode from "./DesktopServerMode.fork.ts";
+
+const VERSION = "0.1.16-rsi-nightly.20261208.22";
+
+// `running` holds the home's lock, as a running service does; `unit` is a unit for this home.
+interface Setup {
+  readonly mode?: "app" | "service";
+  readonly running?: boolean;
+  readonly unit?: boolean;
+  readonly lan?: boolean;
+  readonly failing?: ReadonlyArray<string>;
+  readonly accepts?: (token: string) => boolean;
+  readonly appVersion?: string;
+  readonly platform?: string;
+}
+
+const statusJson = ({ unit = false, lan = false }: Setup) =>
+  JSON.stringify({
+    service: { installed: unit, installedVersion: unit ? VERSION : null, otherBaseDir: null },
+    lan: { enabled: lan, hostOverride: null },
+  });
+
+const serverModeIn = (setup: Setup) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    const fs = yield* FileSystem.FileSystem;
+    const baseDir = yield* fs.makeTempDirectoryScoped();
+    const stateDir = path.join(baseDir, "userdata");
+    yield* fs.makeDirectory(stateDir, { recursive: true });
+    const calls: Array<ReadonlyArray<string>> = [];
+    const spawner = ChildProcessSpawner.make((command) =>
+      Effect.sync(() => {
+        const { command: cli, args } = command as unknown as {
+          readonly command: string;
+          readonly args: ReadonlyArray<string>;
+        };
+        calls.push([cli, ...args.slice(0, -2)]);
+        const exitCode = setup.failing?.includes(args[0]!) ? 1 : 0;
+        const stdout =
+          args[0] === "auth"
+            ? `issued-${calls.length}\n`
+            : args[0] === "status"
+              ? statusJson(setup)
+              : "";
+        return ChildProcessSpawner.makeHandle({
+          pid: ChildProcessSpawner.ProcessId(1),
+          exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(exitCode)),
+          exitStatus: Effect.succeed({
+            _tag: "Exited",
+            code: ChildProcessSpawner.ExitCode(exitCode),
+          }),
+          isRunning: Effect.succeed(false),
+          kill: () => Effect.void,
+          unref: Effect.succeed(Effect.void),
+          stdin: Sink.drain,
+          stdout: Stream.make(new TextEncoder().encode(stdout)),
+          stderr: Stream.make(new TextEncoder().encode(exitCode === 0 ? "" : `${args[0]} refused`)),
+          all: Stream.empty,
+          getInputFd: () => Sink.drain,
+          getOutputFd: () => Stream.empty,
+        });
+      }),
+    );
+    const accepts = setup.accepts ?? ((token: string) => token === "saved");
+    const service = HttpClient.make((request) =>
+      Effect.succeed(
+        HttpClientResponse.fromWeb(
+          request,
+          Response.json({
+            authenticated: accepts(request.headers.authorization?.replace("Bearer ", "") ?? ""),
+          }),
+        ),
+      ),
+    );
+    const environment = DesktopEnvironment.DesktopEnvironment.of({
+      path,
+      platform: setup.platform ?? "linux",
+      isPackaged: true,
+      appVersion: setup.appVersion ?? "0.0.1",
+      homeDirectory: baseDir,
+      baseDir,
+      stateDir,
+      serverRoot: "/opt/RSI Code/resources/app.asar",
+      appImagePath: Option.none(),
+    } as unknown as DesktopEnvironment.DesktopEnvironment["Service"]);
+    if (setup.mode) yield* fs.writeFileString(path.join(stateDir, "server-mode.fork"), setup.mode);
+    yield* fs.writeFileString(
+      path.join(stateDir, "server-runtime.json"),
+      JSON.stringify({
+        pid: process.pid,
+        port: 3773,
+        serviceManaged: true,
+        serverVersion: VERSION,
+      }),
+    );
+    if (setup.running) {
+      const lock = new NodeSqlite.DatabaseSync(path.join(stateDir, "server-owner.sqlite"));
+      lock.exec("BEGIN EXCLUSIVE;");
+      yield* Effect.addFinalizer(() => Effect.sync(() => lock.close()));
+    }
+    const serverMode = yield* DesktopServerMode.make.pipe(
+      Effect.provideService(DesktopEnvironment.DesktopEnvironment, environment),
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      Effect.provideService(HttpClient.HttpClient, service),
+    );
+    // Read-only status probes are free to change; tests compare only the commands that act.
+    const commands = () =>
+      calls.map((call) => call.slice(1).join(" ")).filter((command) => command !== "status --json");
+    return { serverMode, calls, commands, baseDir, stateDir };
+  });
+
+it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
+  it.effect("runs `up` with the app's network access and reuses an accepted session", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { serverMode, commands, stateDir } = yield* serverModeIn({
+        mode: "service",
+        running: true,
+        unit: true,
+        lan: true,
+      });
+      yield* fs.writeFileString(`${stateDir}/service-token.fork`, "saved\n");
+
+      const started = yield* serverMode.startService(true);
+
+      expect(commands()).toEqual(["service install", "up --lan"]);
+      expect(Option.map(started, ({ url, port, lan }) => [url.href, port, lan])).toEqual(
+        Option.some(["http://127.0.0.1:3773/", 3773, true]),
+      );
+      expect(yield* serverMode.bearerToken).toEqual(Option.some("saved"));
+      expect(yield* serverMode.state).toEqual({ mode: "service", error: null });
+    }),
+  );
+
+  it.effect("after a refused install, the installed version's CLI runs `up`", () =>
+    Effect.gen(function* () {
+      const { serverMode, calls, baseDir } = yield* serverModeIn({
+        mode: "service",
+        running: true,
+        unit: true,
+        failing: ["service"],
+        accepts: () => true,
+      });
+
+      yield* serverMode.startService(false);
+
+      expect(calls.find((call) => call[1] === "up")).toEqual([
+        `${baseDir}/runtime/versions/${VERSION}/rsicode`,
+        "up",
+        "--no-lan",
+      ]);
+      expect((yield* serverMode.state).error).toBeNull();
+    }),
+  );
+
+  it.effect("a failed upgrade of an older service shows why, never runs the older one", () =>
+    Effect.gen(function* () {
+      const { serverMode, commands } = yield* serverModeIn({
+        mode: "service",
+        running: true,
+        unit: true,
+        failing: ["service"],
+        appVersion: "9.0.0",
+      });
+
+      expect(yield* serverMode.startService(false)).toEqual(Option.none());
+      expect(commands()).not.toContain("up --no-lan");
+      expect((yield* serverMode.state).error).toBe("service refused");
+    }),
+  );
+
+  it.effect("a failed `up` or a refused sign-in removes the service and shows why", () =>
+    Effect.gen(function* () {
+      for (const setup of [{ failing: ["up"] }, { accepts: () => false }]) {
+        const { serverMode, commands } = yield* serverModeIn({
+          mode: "service",
+          running: true,
+          unit: true,
+          ...setup,
+        });
+
+        expect(yield* serverMode.startService(false)).toEqual(Option.none());
+        expect(commands().at(-1)).toBe("service uninstall");
+        expect((yield* serverMode.state).error).not.toBeNull();
+        expect(yield* serverMode.bearerToken).toEqual(Option.none());
+      }
+    }),
+  );
+
+  it.effect("issues a rejected session again with the service's own runtime", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { serverMode, calls, baseDir, stateDir } = yield* serverModeIn({
+        mode: "service",
+        running: true,
+        accepts: (token) => token.startsWith("issued"),
+      });
+      yield* fs.writeFileString(`${stateDir}/service-token.fork`, "revoked");
+
+      yield* serverMode.startService(false);
+
+      expect(calls.filter((call) => call[1] === "auth").map((call) => call[0])).toEqual([
+        `${baseDir}/runtime/versions/${VERSION}/rsicode`,
+      ]);
+      expect(Option.some(yield* fs.readFileString(`${stateDir}/service-token.fork`))).toEqual(
+        yield* serverMode.bearerToken,
+      );
+    }),
+  );
+
+  it.effect("adopts this home's unit, stopped too, never a stale record", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { serverMode, stateDir } = yield* serverModeIn({ unit: true, lan: false });
+
+      expect(yield* serverMode.adopt).toEqual(Option.some(false));
+      // The caller saves the mode once the network setting is saved.
+      expect(yield* fs.exists(`${stateDir}/server-mode.fork`)).toBe(false);
+      // A live PID with no lock is a stale record whose PID was reused.
+      expect(yield* (yield* serverModeIn({})).serverMode.adopt).toEqual(Option.none());
+      // Windows: the app cannot run its launcher, so it never takes on a service.
+      const windows = yield* serverModeIn({ unit: true, platform: "win32" });
+      expect(yield* windows.serverMode.adopt).toEqual(Option.none());
+    }),
+  );
+
+  it.effect("turning off removes this home's unit, and just saves with none", () =>
+    Effect.gen(function* () {
+      for (const unit of [true, false]) {
+        const { serverMode, commands } = yield* serverModeIn({ mode: "service", unit });
+
+        yield* serverMode.setMode("app");
+
+        expect(commands()).toEqual(unit ? ["service uninstall"] : []);
+        expect((yield* serverMode.state).mode).toBe("app");
+      }
+    }),
+  );
+
+  it.effect("an unreadable status keeps the saved choice", () =>
+    Effect.gen(function* () {
+      const setup = { running: true, unit: true, failing: ["status"], accepts: () => true };
+      const unsaved = yield* serverModeIn(setup);
+      expect(yield* unsaved.serverMode.adopt).toEqual(Option.none());
+
+      const { serverMode, commands } = yield* serverModeIn({ ...setup, mode: "service" });
+      expect(Option.map(yield* serverMode.startService(true), ({ lan }) => lan)).toEqual(
+        Option.some(true),
+      );
+      expect(yield* Effect.flip(serverMode.setMode("app"))).toBeInstanceOf(
+        DesktopServerMode.DesktopServerModeErrorFork,
+      );
+      expect(commands()).not.toContain("service uninstall");
+      expect((yield* serverMode.state).mode).toBe("service");
+    }),
+  );
+});
