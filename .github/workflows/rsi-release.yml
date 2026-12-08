@@ -630,6 +630,31 @@ jobs:
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
         run: gh release edit "$RELEASE_TAG" --draft=false
 
+      # Desktop builds from before RSI Code follow the `hyprws-nightly` channel, which only the
+      # newest `-hyprws-nightly.` release feeds. Point its feed at this nightly's AppImage; the
+      # updater resolves `../<tag>/` against the bridge's own download folder. Nightlies before
+      # 2026-12-04 offer only `hyprws-nightly` versions, so the feed spells it that way.
+      - name: Refresh hyprws-nightly bridge
+        if: needs.preflight.outputs.release_channel == 'nightly'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CURRENT_TAG: ${{ needs.preflight.outputs.tag }}
+        run: |
+          set -euo pipefail
+          bridge="$(gh release list --limit 1000 --json tagName \
+            --jq '.[].tagName | select(test("-hyprws-nightly\\."))' | sort -V | tail -n 1)"
+          if [[ -z "$bridge" ]]; then
+            echo "::error::No hyprws-nightly bridge release; old nightlies cannot update."
+            exit 1
+          fi
+          sed -E -e "s#^(  - url|path): #&../${CURRENT_TAG}/#" \
+            -e "s#^(version: .*)-rsi-nightly\.#\1-hyprws-nightly.#" release-assets/rsi-nightly-linux.yml \
+            > hyprws-nightly-linux.yml
+          cat hyprws-nightly-linux.yml
+          gh release upload "$bridge" hyprws-nightly-linux.yml --clobber
+
       - name: Prune old nightlies
         if: needs.preflight.outputs.release_channel == 'nightly'
         continue-on-error: false
