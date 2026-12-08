@@ -1,3 +1,5 @@
+import { FORK_APP_NAME, FORK_MACHINE_NAME } from "@t3tools/shared/forkIdentity";
+
 // Fork-owned runtime instruction for thread ↔ GitHub issue links
 // (RSI-Software/rsicode#1433). `RuntimeInstructions.ts` interpolates it
 // on its own line beside the pull request instruction through the marked
@@ -19,3 +21,24 @@ export const THREAD_ISSUE_LINKING_INSTRUCTION_FORK = `${ISSUE_LINKING}\n${LINK_P
 /** Thread ↔ artifact links (fork domain `thread-artifacts`), on the line after the issue one. */
 export const THREAD_ARTIFACT_LINKING_INSTRUCTION_FORK =
   "When the t3-code MCP server exposes link_artifact and you write a document the user should keep seeing, such as an HTML visualization or report, a plan, a tracker, or notes, call link_artifact once after creating it. Later edits show automatically, so do not relink it or paste its contents into chat.";
+
+// RSI-1858: every other name an agent sees says T3 Code, so the one identity answer names the fork.
+export const RUNTIME_APP_NAME_FORK = `${FORK_APP_NAME} (\`${FORK_MACHINE_NAME}\`), RSI's fork of T3 Code,`;
+const UPSTREAM_RUNTIME_APP = "you are running in T3 Code through";
+
+let naming = false;
+/** True while `nameForkRuntime` runs upstream's builder, so its hook lets that run through. */
+export const forkNamesRuntime = (): boolean => naming;
+
+/** Runs upstream's `buildRuntimeInstructions` once and names the fork in its identity line. */
+export function nameForkRuntime<R>(build: (runtime: R) => string, runtime: R): string {
+  naming = true;
+  try {
+    return build(runtime).replace(
+      UPSTREAM_RUNTIME_APP,
+      `you are running in ${RUNTIME_APP_NAME_FORK} through`,
+    );
+  } finally {
+    naming = false;
+  }
+}
