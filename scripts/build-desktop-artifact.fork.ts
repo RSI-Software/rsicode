@@ -30,19 +30,17 @@ export function applyForkDesktopIdentity(
   config.appId = FORK_APP_ID;
   config.productName = productName;
   config.artifactName = FORK_MACHINE_NAME + "-${version}-${arch}.${ext}";
-  // `name` stays upstream's `t3code`: the Linux keyring entry is named after it, so copied
-  // saved-environment secrets stay readable.
   config.extraMetadata = {
     description: `Desktop GUI for coding agents. ${FORK_ATTRIBUTION}.`,
     homepage: FORK_HOMEPAGE,
     author: FORK_PUBLISHER,
+    // `name` names the Windows install and updater cache folders, which stock T3 Code's would
+    // otherwise share. Linux keeps upstream's `t3code` (see below).
+    ...(platform === "win" ? { name: FORK_MACHINE_NAME } : {}),
   };
-  if (platform === "win") {
-    // Windows has no keyring tie, so `name` moves: it names the install and updater cache
-    // folders, which stock T3 Code's would otherwise share.
-    config.extraMetadata = { ...(config.extraMetadata as object), name: FORK_MACHINE_NAME };
-    return;
-  }
+  if (platform === "win") return;
+  // `name` stays upstream's `t3code` here: the Linux keyring entry is named after it, so copied
+  // saved-environment secrets stay readable.
   const linux = config.linux as { desktop: { entry: Record<string, string> } };
   config.afterPack = `${import.meta.dirname}/linux-after-pack.fork.ts`;
   config.linux = {
