@@ -18,6 +18,7 @@ type SpawnLog = (cmd: string, args?: Array<string>, ...rest: Array<unknown>) => 
 // -p skips BASH_ENV and exported functions in the helper only; the AppImage still receives both.
 const CLOSE_INHERITED_FDS_THEN_EXEC =
   'for fd in /proc/self/fd/*; do fd=${fd##*/}; case $fd in *[!0-9]*|[012]) ;; *) eval "exec $fd>&-" ;; esac; done; exec "$@"';
+export { CLOSE_INHERITED_FDS_THEN_EXEC }; // fork-hook: upstream-fixes/appimage-relaunch-close-fds
 
 const relaunchWithoutInheritedDescriptors = (updater: AppImageUpdater) => {
   const spawnLog = (AppImageUpdater.prototype as unknown as { spawnLog: SpawnLog }).spawnLog;
