@@ -34,6 +34,36 @@ describe("upstream sidebar row projection", () => {
     ]);
   });
 
+  it("moves native group headings with their rows and preserves collapsed members", () => {
+    const items = rows();
+    const outline = {
+      kind: "group",
+      key: "native-heading",
+      section: "active",
+      group: "native",
+    } as const;
+    const nativeRow = {
+      kind: "thread",
+      key: "native-member",
+      section: "active",
+      group: "native",
+      hidden: true,
+    } as const;
+    items.splice(2, 0, outline, nativeRow);
+    applySidebarThreadGroupsFork(items, {
+      activeKeys: ["plain", "native-member", "parent", "child"],
+      workingKeys: [],
+      activeGroups: [],
+    });
+    expect(items.slice(2, 7)).toEqual([
+      row("plain", "active"),
+      outline,
+      nativeRow,
+      row("parent", "active"),
+      row("child", "active"),
+    ]);
+  });
+
   it("leaves project-folder rows alone and keeps a collapsed Working header", () => {
     const items = rows();
     applySidebarThreadGroupsFork(items, { activeKeys: null, workingKeys: [], activeGroups: [] });

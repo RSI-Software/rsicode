@@ -7,7 +7,7 @@ import {
 } from "@t3tools/client-runtime/state/threads";
 import { PullRequestDiffLoader } from "@t3tools/client-runtime/state/pull-requests";
 import * as Effect from "effect/Effect";
-import { threadGroupTitleLoaderLayer } from "@t3tools/client-runtime/state/thread-groups";
+import { threadGroupTitleLoaderLayer } from "@t3tools/client-runtime/state/thread-groups-fork"; // fork-hook: thread-ordering/group-title-loader-import
 import * as Layer from "effect/Layer";
 import { Atom } from "effect/reactivity";
 
@@ -43,7 +43,7 @@ const layerSnapshotLoader = Layer.mergeAll(
   ShellSnapshotLoader.layer,
   ThreadHistoryController.layer,
   PullRequestDiffLoader.layer,
-  threadGroupTitleLoaderLayer,
+  threadGroupTitleLoaderLayer, // fork-hook: thread-ordering/group-title-loader
 );
 
 type ConnectionLayerSource =

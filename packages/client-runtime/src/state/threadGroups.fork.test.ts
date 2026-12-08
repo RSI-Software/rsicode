@@ -21,7 +21,7 @@ import * as EnvironmentRegistry from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import { ThreadGroupTitleLoader } from "./threadGroupTitleHttp.ts";
-import { createThreadGroupEnvironmentAtoms } from "./threadGroups.ts";
+import { createThreadGroupEnvironmentAtoms } from "./threadGroups.fork.ts";
 
 const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
 vi.mock("./session.ts", () => ({

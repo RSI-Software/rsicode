@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => void storage.set(key, value),
   } as Storage;
-  return { runAtomCommand: vi.fn() };
+  return { runAtomCommand: vi.fn(), nativeGroupsEnabled: false };
 });
 
 vi.mock("@t3tools/client-runtime/state/runtime", () => ({
@@ -21,18 +21,22 @@ vi.mock("@t3tools/client-runtime/state/runtime", () => ({
   isAtomCommandInterrupted: () => false,
   squashAtomCommandFailure: (result: { readonly error: unknown }) => result.error,
 }));
-vi.mock("@t3tools/client-runtime/state/thread-groups", () => ({
+vi.mock("@t3tools/client-runtime/state/thread-groups-fork", () => ({
   createThreadGroupEnvironmentAtoms: () => ({ mutate: "mutate", groups: () => "groups" }),
 }));
 vi.mock("../connection/runtime", () => ({ connectionAtomRuntime: {} }));
 vi.mock("../rpc/atomRegistry", () => ({ appAtomRegistry: {} }));
 vi.mock("../components/ui/toast", () => ({ toastManager: { add: vi.fn() } }));
+vi.mock("./entities", () => ({
+  readEnvironmentThreadGroupsEnabled: () => mocks.nativeGroupsEnabled,
+}));
 
 import {
   receiveThreadGroupsSnapshotFork,
   renameThreadGroup,
   setThreadGroupMembership,
   useThreadGroupStoreFork,
+  visibleLegacyThreadGroupsFork,
 } from "./threadGroups";
 
 const env = EnvironmentId.make("env");
@@ -99,6 +103,15 @@ describe("thread group store", () => {
     await server.answer(2, { _tag: "Success", value: snapshot(4, [g1]) });
     await vi.waitFor(() => expect(useThreadGroupStoreFork.getState().pending[env]).toEqual([]));
     expect(shown()).toEqual(["env:g1 Named"]);
+
+    mocks.nativeGroupsEnabled = true;
+    const configs = new Map([[env, { settings: { threadGroupsEnabled: true } }]]);
+    expect(
+      visibleLegacyThreadGroupsFork(useThreadGroupStoreFork.getState().threadGroups, configs),
+    ).toEqual([]);
+    expect(setThreadGroupMembership(["env:a"], { kind: "none" })).toBe(false);
+    expect(shown()).toEqual(["env:g1 Named"]);
+    mocks.nativeGroupsEnabled = false;
 
     // A thread from another environment cannot join, so callers skip follow-ups.
     expect(setThreadGroupMembership(["other:x"], { kind: "existing", groupId: "env:g1" })).toBe(

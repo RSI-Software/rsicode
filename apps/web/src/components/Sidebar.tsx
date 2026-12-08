@@ -180,7 +180,7 @@ import {
   type SidebarProjectSnapshot,
 } from "../sidebarProjectGrouping";
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
-import type { SidebarThreadGroup } from "../state/threadGroups"; // fork-hook: thread-ordering/sidebar-thread-group-import
+import type { SidebarThreadGroup as LegacySidebarThreadGroup } from "../state/threadGroups"; // fork-hook: thread-ordering/sidebar-thread-group-import
 import {
   getThreadKeysToDeselectAfterDelete,
   useThreadSelectionStore,
@@ -477,7 +477,7 @@ interface SidebarThreadPartitionInput {
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly optimisticDrop: SidebarOptimisticDrop | null;
   readonly workingShelfEnabled: boolean;
-  readonly threadGroups: readonly SidebarThreadGroup[]; // fork-hook: thread-ordering/group-working-input
+  readonly threadGroups: readonly LegacySidebarThreadGroup[]; // fork-hook: thread-ordering/group-working-input
   readonly inboxListsFork?: ((thread: EnvironmentThreadShell) => boolean) | undefined; // fork-hook: colleague-collab/inbox-lists
   /** Boring mode: folders list active threads by the user's latest message. */
   readonly sortActiveBySend: boolean;
@@ -529,7 +529,7 @@ function useSidebarThreads(input: {
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly routeRowThreadKey: string | null;
   readonly departingThreadKey: string | null;
-  readonly threadGroups: readonly SidebarThreadGroup[]; // fork-hook: thread-ordering/group-working-input
+  readonly threadGroups: readonly LegacySidebarThreadGroup[]; // fork-hook: thread-ordering/group-working-input
   readonly inboxListsFork?: ((thread: EnvironmentThreadShell) => boolean) | undefined; // fork-hook: colleague-collab/inbox-lists
   // Set in boring mode: the project groups to fold active threads into, in order.
   readonly folderGroups: readonly SidebarProjectSnapshot[] | null;
@@ -1071,7 +1071,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   } = useSidebarLookups();
   const sharedCardPropsFork = useSharedCardPropsFork(); // fork-hook: colleague-collab/shared-card
   const delegatedUnderParent = useDelegatedUnderParent();
-  const threadGroups = threadGroupsFork.useThreadGroupStoreFork((store) => store.threadGroups); // fork-hook: thread-ordering/group-state
+  const savedThreadGroupsFork = threadGroupsFork.useThreadGroupStoreFork(
+    (store) => store.threadGroups,
+  ); // fork-hook: thread-ordering/group-state
+  const threadGroups = threadGroupsFork.visibleLegacyThreadGroupsFork(
+    savedThreadGroupsFork,
+    serverConfigs,
+  ); // fork-hook: thread-ordering/group-mode
   const {
     setThreadGroupMembership,
     renameThreadGroup,
@@ -1612,7 +1618,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const byKey = new Map<
       string,
       {
-        readonly group: SidebarThreadGroup;
+        readonly group: LegacySidebarThreadGroup;
         readonly threads: readonly EnvironmentThreadShell[];
         readonly isAnchor: boolean;
         readonly isParent: boolean;
@@ -2662,7 +2668,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       reorderableKeys,
       activeOrder: activeKeys,
       activeKeysById,
-      keepInheritedPin: keepsGroupSectionFork, // fork-hook: thread-ordering/group-pinned-drop-plan
+      keepInheritedPin: threadGroupDragFork.keepsGroupSection, // fork-hook: thread-ordering/group-pinned-drop-plan
     });
     const from = thread.group?.id ?? null;
     const to = target.group === null ? null : groupOutlinesByGroup.get(target.group)?.group;
@@ -2698,16 +2704,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           items: sidebarListItems,
           activationY: dragActivationY ?? null,
           nestingFork: threadGroupDragFork.nesting, // fork-hook: thread-ordering/group-nesting-collision
+          groupSlotValidTargetFork: (id) => groupSlotValidTargetFork(draggedKey, id), // fork-hook: thread-ordering/group-drag-valid
         });
   const handleThreadDragEnd = (event: DragEndEvent) => {
     if (projectFolders !== null) return;
     // dnd-kit publishes `over` in an effect, one commit behind the measured collisions.
     const overId = event.collisions?.[0]?.id ?? event.over?.id;
+    groupDragReleaseFork(String(event.active.id), overId); // fork-hook: thread-ordering/group-drag-release
     const planned = overId === undefined ? null : planDrop(String(event.active.id), String(overId));
     if (planned === null) return;
     const { plan, target, thread: activeThread, group } = planned;
     const activeKey = threadShellKey(activeThread);
-    const keepsGroupSectionFork = groupDragReleaseFork(activeKey, overId); // fork-hook: thread-ordering/group-drag-release
     const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
     if (plan.kind === "settle" && settlingThreadKeysRef.current.has(activeKey)) return;
     const assignments =
@@ -3378,6 +3385,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const activeThreadKeys = activeThreads.map((candidate) =>
           scopedThreadKey(scopeThreadRef(candidate.environmentId, candidate.id)),
         ); // fork-hook: thread-ordering/group-menu-state
+        const legacyGroupsFork =
+          (activeThreadKeys.includes(threadKey) || activeGroupByThreadKey.has(threadKey)) &&
+          threadGroupsFork.canGroupThreadsFork([threadKey]) &&
+          canOperateThreads([thread])
+            ? threadGroupsFork.environmentThreadGroupsFork(threadGroups, thread.environmentId)
+            : []; // fork-hook: thread-ordering/group-menu-state
+        const currentGroup = legacyGroupsFork.find((group) => group.threadIds.includes(threadKey)); // fork-hook: thread-ordering/group-menu-state
+        const membershipItems = buildThreadGroupMembershipContextMenuItems({
+          groups: legacyGroupsFork,
+          currentGroupId: currentGroup?.id ?? null,
+          isGroupParent: currentGroup?.parentThreadId === threadKey,
+        }); // fork-hook: thread-ordering/group-menu-state
         const colleaguesFork = await loadColleagueShareTargetsFork(threadRef); // fork-hook: colleague-collab/sidebar-colleague-menu-state
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
@@ -3446,7 +3465,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         if (colleagueShare !== false) return colleagueShare; // fork-hook: colleague-collab/sidebar-colleague-menu-dispatch
         if (clicked.value.startsWith("move-to-group:")) {
           const targetGroupId = clicked.value.slice("move-to-group:".length);
-          if (!groups.some((group) => group.id === targetGroupId)) return;
+          if (!legacyGroupsFork.some((group) => group.id === targetGroupId)) return;
           setThreadGroupMembership([threadKey], { kind: "existing", groupId: targetGroupId });
           return;
         } // fork-hook: thread-ordering/group-menu-action

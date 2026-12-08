@@ -98,7 +98,13 @@ describe("thread group span projection", () => {
         item.kind === "marker" &&
         (item.marker === "pinned-header" || item.marker === "pinned-divider");
       const height =
-        item.kind === "thread" ? 40 : boundary ? 24 : item.marker.endsWith("placeholder") ? 0 : 32;
+        item.kind === "thread"
+          ? 40
+          : boundary
+            ? 24
+            : item.kind === "marker" && item.marker.endsWith("placeholder")
+              ? 0
+              : 32;
       const rect = { top, height, bottom: top + height, left: 0, right: 260, width: 260 };
       top += height + (boundary || height === 0 ? 0 : 1);
       return rect;

@@ -24,17 +24,26 @@ export function applySidebarThreadGroupsFork(
     ["snoozed", input.snoozedKeys ?? null, "snoozed-header"],
   ] as const) {
     if (keys === null) continue;
+    const rows = new Map<string, Extract<SidebarListItem, { kind: "thread" }>>();
+    const headings = new Map<string, Extract<SidebarListItem, { kind: "group" }>>();
     for (let index = items.length - 1; index >= 0; index--) {
       const item = items[index]!;
-      if (item.kind === "thread" && item.section === section) items.splice(index, 1);
+      if (item.kind === "marker" || item.section !== section) continue;
+      if (item.kind === "thread") rows.set(item.key, item);
+      else headings.set(item.group, item);
+      items.splice(index, 1);
     }
     const index = items.findIndex((item) => item.kind === "marker" && item.marker === marker);
-    if (index !== -1)
-      items.splice(
-        index + 1,
-        0,
-        ...keys.map((key): SidebarListItem => ({ kind: "thread", key, section })),
-      );
+    if (index !== -1) {
+      const projected = keys.flatMap((key): SidebarListItem[] => {
+        const row = rows.get(key) ?? { kind: "thread" as const, key, section };
+        const heading = row.group === undefined ? undefined : headings.get(row.group);
+        if (!heading) return [row];
+        headings.delete(heading.group);
+        return [heading, row];
+      });
+      items.splice(index + 1, 0, ...projected);
+    }
   }
   insertSidebarThreadGroupMarkersFork(items, input.activeGroups);
 }

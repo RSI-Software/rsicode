@@ -12,7 +12,7 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { createThreadGroupEnvironmentAtoms } from "@t3tools/client-runtime/state/thread-groups";
+import { createThreadGroupEnvironmentAtoms } from "@t3tools/client-runtime/state/thread-groups-fork";
 import {
   applyThreadGroupMutationFork,
   EnvironmentId,
@@ -27,6 +27,7 @@ import { toastManager } from "../components/ui/toast";
 import { randomUUID } from "../lib/utils";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { PERSISTED_STATE_KEY } from "../uiStateStore";
+import { readEnvironmentThreadGroupsEnabled } from "./entities";
 import { readLegacyThreadGroupsFork, splitLegacyThreadGroupsFork } from "./threadGroupsLegacy.fork";
 
 export const threadGroupEnvironment = createThreadGroupEnvironmentAtoms(connectionAtomRuntime);
@@ -72,6 +73,20 @@ export function environmentThreadGroupsFork(
   environmentId: EnvironmentId,
 ): SidebarThreadGroup[] {
   return groups.filter((group) => parseKey(group.id)?.environmentId === environmentId);
+}
+
+/** An environment opts into one sidebar grouping model at a time; saved groups remain intact. */
+export function visibleLegacyThreadGroupsFork(
+  groups: readonly SidebarThreadGroup[],
+  configs: ReadonlyMap<
+    EnvironmentId,
+    { readonly settings: { readonly threadGroupsEnabled: boolean } }
+  >,
+): SidebarThreadGroup[] {
+  return groups.filter((group) => {
+    const key = parseKey(group.id);
+    return key !== null && configs.get(key.environmentId)?.settings.threadGroupsEnabled !== true;
+  });
 }
 
 /** A new group's key, in the environment of its first thread. */
@@ -209,6 +224,7 @@ let nextEditId = 0;
 
 /** Shows the edit at once, then settles on the server's answer; false when nothing applied. */
 function mutate(environmentId: EnvironmentId, mutation: ThreadGroupMutationFork): boolean {
+  if (readEnvironmentThreadGroupsEnabled(environmentId)) return false;
   const state = useThreadGroupStoreFork.getState();
   const current = shownGroups(state, environmentId);
   // An environment without the fork capability, or not yet loaded, has no groups to edit.
@@ -257,6 +273,7 @@ export function canGroupThreadsFork(
   const group = groupKey == null ? null : parseKey(groupKey);
   return (
     local !== null &&
+    !readEnvironmentThreadGroupsEnabled(local.environmentId) &&
     (group === null || group.environmentId === local.environmentId) &&
     useThreadGroupStoreFork.getState().confirmed[local.environmentId] !== undefined
   );

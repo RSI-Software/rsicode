@@ -91,6 +91,7 @@ export function createSidebarCollisionDetection(
     items?: readonly SidebarListItem[];
     activationY?: number | null;
     nestingFork?: boolean; // fork-hook: thread-ordering/group-nesting-collision
+    groupSlotValidTargetFork?: (id: string) => boolean | undefined; // fork-hook: thread-ordering/group-drag-valid
   } = {},
 ): CollisionDetection {
   const validity = new Map<string, boolean>();
@@ -103,8 +104,6 @@ export function createSidebarCollisionDetection(
   let previousTop: number | undefined;
   let section: "pinned" | "active" | undefined;
   return (args) => {
-    if (options.nestingFork)
-      return closestCenter(args).filter((collision) => isValidTarget(String(collision.id))); // fork-hook: thread-ordering/group-nesting-collision
     const { active, pointerCoordinates: pointer, droppableRects: rects, collisionRect } = args;
     const source = items?.find(
       (item): item is Row => item.kind !== "marker" && item.key === active.id,
@@ -115,10 +114,14 @@ export function createSidebarCollisionDetection(
       ?.getBoundingClientRect();
     let nearest: string | number | undefined;
     const valid = (id: string) => {
+      const groupSlotValidFork = options.groupSlotValidTargetFork?.(id); // fork-hook: thread-ordering/group-drag-valid
+      if (groupSlotValidFork !== undefined) return groupSlotValidFork; // fork-hook: thread-ordering/group-drag-valid-branch
       const known = validity.get(id) ?? isValidTarget(id);
       validity.set(id, known);
       return known;
     };
+    if (options.nestingFork)
+      return closestCenter(args).filter((collision) => valid(String(collision.id))); // fork-hook: thread-ordering/group-nesting-collision
     if (items && source?.kind === "group")
       return [{ id: groupDragOver(items, source, args, valid) }];
     if (items && pointer && boundary && source && divider >= 0) {
