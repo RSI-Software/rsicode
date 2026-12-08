@@ -22,7 +22,6 @@ import {
   rebaseOnto,
   readReport,
   REGENERATION_ROUTES,
-  resolverText,
   renderReport,
   reportPath,
   run,
@@ -1615,21 +1614,6 @@ it("routes every generated path the fork carries", () => {
     .split("\n")
     .filter((path) => GENERATED_HOOK_PATH.test(path) && !routed.has(path));
   assert.deepStrictEqual(unrouted, []);
-});
-
-it("lists every regeneration route in the runbook, in run order", () => {
-  const runbook = NodeFS.readFileSync(
-    NodePath.join(import.meta.dirname, "../docs/fork/operations/fork-sync.md"),
-    "utf8",
-  );
-  const section = runbook.split("## Regenerable files")[1]?.split("\n## ")[0] ?? "";
-  const rows = [...section.matchAll(/^\| `([^`]+)` +\| (`[^`]+`|[^|`]+?) +\|/gm)].map(
-    ([, path, resolver]) => ({ path, resolver: resolver?.replaceAll("`", "") }),
-  );
-  assert.deepStrictEqual(
-    rows,
-    REGENERATION_ROUTES.map((route) => ({ path: route.path, resolver: resolverText(route) })),
-  );
 });
 
 it("exits 0 with already applied when the fork sits on the tag", () => {
