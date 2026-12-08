@@ -14,6 +14,7 @@ import {
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import * as McpSchema from "effect/ai/McpSchema"; // fork-hook: github-issues/child-issue-links-import
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
 
@@ -360,7 +361,8 @@ const LinkIssueTool = Tool.make("link_issue", {
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
-  .annotate(Tool.OpenWorld, false);
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromSubagents); // fork-hook: github-issues/child-issue-links
 
 const UnlinkIssueTool = Tool.make("unlink_issue", {
   description: "Remove an issue link from a thread. The issue itself is not changed.",
@@ -373,7 +375,8 @@ const UnlinkIssueTool = Tool.make("unlink_issue", {
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, true)
-  .annotate(Tool.OpenWorld, false);
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromSubagents); // fork-hook: github-issues/child-issue-unlinks
 
 const ListThreadIssuesTool = Tool.make("list_thread_issues", {
   description: "List the issues linked to a thread.",
