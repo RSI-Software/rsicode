@@ -108,6 +108,7 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
+import { confirmWorktreeBatchFork } from "./sidebar/deleteWorktreeBatch.fork"; // fork-hook: upstream-fixes/batch-worktree-confirm-import
 import { openCollaboratorShareDialog } from "./collaborator/collaboratorShareDialogState.fork"; // fork-hook: colleague-collab/sidebar-dispatch-import
 import {
   dispatchColleagueShareFork,
@@ -279,6 +280,7 @@ import {
   sidebarFolderExpansionKeys,
   buildBulkTitleRegenerationContextMenuItem,
   buildBulkUnpinContextMenuItem,
+  deleteSelectedThreadEntries,
   ADD_PROJECT_SCOPE_ITEM_VALUE,
   filterSidebarProjectScopeItems,
   isSidebarNestedLinkClick,
@@ -1148,7 +1150,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     reorderActiveThreadOrClear, // fork-hook: thread-ordering/reset-order-clear
     archiveThread,
     deleteThread,
-    collectOrphanedWorktreePathsForThreads,
+    collectOrphanedWorktreePathsForThreads, // fork-hook: upstream-fixes/batch-worktree-collector
   } = useThreadActions();
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
@@ -3288,56 +3290,31 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         )
       )
         return;
-      const deleteTargets = threadKeys.flatMap((threadKey) => {
-        const thread = threadByKeyRef.current.get(threadKey);
-        return thread
-          ? [{ threadKey, threadRef: scopeThreadRef(thread.environmentId, thread.id) }]
-          : [];
+      const worktreeBatchFork = await confirmWorktreeBatchFork(
+        collectOrphanedWorktreePathsForThreads(
+          threadKeys.flatMap((threadKey) => {
+            const thread = threadByKeyRef.current.get(threadKey);
+            return thread ? [scopeThreadRef(thread.environmentId, thread.id)] : [];
+          }),
+        ),
+        api.dialogs.confirm,
+      ); // fork-hook: upstream-fixes/batch-worktree-confirm
+      if (worktreeBatchFork === null) {
+        return;
+      } // fork-hook: upstream-fixes/batch-worktree-confirm-cancel
+      const { deletedThreadKeys, firstFailure } = await deleteSelectedThreadEntries({
+        entries: threadKeys.map((threadKey) => ({ threadKey })),
+        delete: async ({ threadKey }, deletedThreadKeys) => {
+          const thread = threadByKeyRef.current.get(threadKey);
+          if (!thread) return null;
+          return deleteThread(scopeThreadRef(thread.environmentId, thread.id), {
+            deletedThreadKeys,
+            worktreeBatch: worktreeBatchFork, // fork-hook: upstream-fixes/batch-worktree-confirm-pass
+          });
+        },
       });
-      const orphanedWorktreePathKeys = collectOrphanedWorktreePathsForThreads(
-        deleteTargets.map(({ threadRef }) => threadRef),
-      );
-      let worktreeBatch: { decision: "delete" | "keep"; pathKeys: ReadonlySet<string> } = {
-        decision: "keep",
-        pathKeys: orphanedWorktreePathKeys,
-      };
-      if (orphanedWorktreePathKeys.size > 0) {
-        const confirmedWorktrees = await settlePromise(() =>
-          api.dialogs.confirm(
-            [
-              "Delete the worktrees too?",
-              orphanedWorktreePathKeys.size === 1
-                ? "There is 1 worktree linked only to the threads you're deleting."
-                : `There are ${orphanedWorktreePathKeys.size} worktrees linked only to the threads you're deleting.`,
-            ].join("\n"),
-            { variant: "destructive" },
-          ),
-        );
-        if (confirmedWorktrees._tag === "Failure") return;
-        worktreeBatch = {
-          decision: confirmedWorktrees.value ? "delete" : "keep",
-          pathKeys: orphanedWorktreePathKeys,
-        };
-      }
-      // Grown as deletions actually land, never seeded with the whole batch:
-      // orphaned-worktree detection must only discount threads that are
-      // really gone, or the first delete would treat still-alive batch mates
-      // as deleted and remove a worktree they still point at.
-      const deletedThreadKeys = new Set<string>();
-      let firstError: unknown = null;
-      for (const { threadKey, threadRef } of deleteTargets) {
-        const result = await deleteThread(threadRef, {
-          deletedThreadKeys,
-          worktreeBatch,
-        });
-        if (result._tag === "Failure") {
-          if (isAtomCommandInterrupted(result)) break;
-          if (firstError === null) firstError = squashAtomCommandFailure(result);
-          continue;
-        }
-        deletedThreadKeys.add(threadKey);
-      }
-      if (firstError !== null) {
+      if (firstFailure !== null) {
+        const firstError = squashAtomCommandFailure(firstFailure);
         toastManager.add(
           stackedThreadToast({
             type: "error",
