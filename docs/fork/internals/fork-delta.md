@@ -454,7 +454,7 @@ Code says **collaborator**; the subject prefix, tables, and this domain id **kee
 - **Hand shares win**; team threads are `approve`
 - `guardRpc` **allows a closed RPC set**
 - HTTP: tickets, shared reads, **signed assets only**
-- Media needs a **linked artifact**, or a shown agent reply naming its **canonical path** exactly, whole or from the root
+- Media needs a **linked artifact**, or a visible agent reply that **embeds it** by its exact **canonical path**, whole or from the root
 - **No `filesystem:read`**, ever
 - **Only the server** sets `context.collaboratorFork`
 - Frames **recheck committed rows** before they leave
@@ -469,7 +469,7 @@ Code says **collaborator**; the subject prefix, tables, and this domain id **kee
 - A **removal record** refuses later saves
 - **Only a removal or lapse** drops a machine
 - A plain 401 or 403, a 500, or silence **drops nothing**
-- A 401 or 403 marked `removed`, from that machine's own address, drops it after a recheck under the lock
+- A 401 or 403 marked `removed`, from an address that answers as that machine, drops it after a recheck under the lock
 - Drop and revoke run in **one uninterruptible step**
 
 **Drafts and agents:**
