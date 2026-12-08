@@ -48,10 +48,13 @@ const spawnedEnv = (input: {
   readonly port?: number;
   readonly ambient?: Record<string, string>;
   readonly home?: string;
+  readonly seed?: boolean;
+  readonly onSpawn?: (args: ReadonlyArray<string>) => void;
 }) =>
   Effect.gen(function* () {
     let captured: Record<string, string | undefined> | undefined;
     const spawner = ChildProcessSpawner.make((command) => {
+      input.onSpawn?.((command as unknown as { readonly args: ReadonlyArray<string> }).args);
       captured = (command as { readonly options?: { readonly env?: Record<string, string> } })
         .options?.env;
       return Effect.succeed(exitedProcess);
@@ -67,7 +70,7 @@ const spawnedEnv = (input: {
       devUrl: undefined,
       dryRun: false,
       share: false,
-      seed: false,
+      seed: input.seed ?? false,
       built: false,
       runArgs: [],
     }).pipe(
@@ -112,6 +115,31 @@ it.layer(NodeServices.layer)("dev-runner (fork)", (it) => {
       }).pipe(Effect.provideService(HostProcess.HomeDirectory, "/home/dev"));
       assert.isUndefined(env.T3CODE_HOME);
     }),
+  );
+  it.effect("seeds an empty worktree from RSI Code's live data, not ~/.t3", () =>
+    Effect.gen(function* () {
+      const cwd = yield* makeWorktree;
+      const home = NodePath.join(cwd, "home");
+      const live = (dir: string) => NodePath.join(home, dir, "userdata", "statev2.sqlite");
+      for (const dir of [".t3", ".rsicode"]) {
+        NodeFS.mkdirSync(NodePath.dirname(live(dir)), { recursive: true });
+        NodeFS.writeFileSync(live(dir), "");
+      }
+      const sources: Array<string | undefined> = [];
+      yield* spawnedEnv({
+        cwd,
+        home,
+        seed: true,
+        onSpawn: (args) => {
+          if (!args.some((arg) => arg.endsWith("migrate-dev-db.ts"))) return;
+          sources.push(args[args.indexOf("--source") + 1]);
+          const seeded = NodePath.join(cwd, ".t3", "userdata", "statev2.sqlite");
+          NodeFS.mkdirSync(NodePath.dirname(seeded), { recursive: true });
+          NodeFS.writeFileSync(seeded, "");
+        },
+      });
+      assert.deepStrictEqual(sources, [live(".rsicode")]);
+    }).pipe(Effect.scoped),
   );
   it.effect("a worktree ignores the live install's ambient T3CODE_PORT; --port still wins", () =>
     Effect.gen(function* () {

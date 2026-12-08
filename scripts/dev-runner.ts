@@ -23,6 +23,7 @@ import { ChildProcess } from "effect/process";
 
 import { defaultDevMemoryLimitBytes, enforceDevMemoryLimit } from "./lib/dev-memory-limit.ts";
 import { isolateDevAgentHomes } from "./lib/dev-agent-home.fork.ts"; // fork-hook: fork-meta/dev-runner-agent-home-import
+import { seedFromForkHome } from "./lib/dev-seed.fork.ts"; // fork-hook: distribution/fork-home
 import { acquireDevRunnerLock } from "./lib/dev-runner-lock.ts";
 import { type DevShareError, shareDevServer, unshareDevServer } from "./lib/dev-share.ts";
 import { loadRepoEnv } from "./lib/public-config.ts";
@@ -679,6 +680,10 @@ const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (i
         );
       }
     }
+    yield* seedFromForkHome(
+      { ...input, worktreeHome: input.worktreeHome, stateDir, maxBytes: LARGE_DEV_DATABASE_BYTES },
+      runRepoScript,
+    ); // fork-hook: distribution/fork-home
     const source = path.join(yield* HostProcess.HomeDirectory, ".t3", "userdata", "statev2.sqlite");
     // A V1 state.sqlite counts as data too: the server imports it only while
     // statev2.sqlite is missing, so seeding would hide it.

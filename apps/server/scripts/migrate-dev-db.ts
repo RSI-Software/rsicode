@@ -20,6 +20,7 @@ import { Command, Flag } from "effect/cli";
 import * as ProjectionStore from "../src/orchestration-v2/ProjectionStore.ts";
 import { rebuildMessageSearch } from "../src/orchestration-v2/messageSearchIndex.ts";
 import { runMigrations } from "../src/persistence/Migrations.ts";
+import { FORK_SOURCE_DESCRIPTION, forkDevDbSource } from "./migrate-dev-db.fork.ts"; // fork-hook: distribution/fork-home
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
@@ -784,6 +785,7 @@ export const migrateDevDbCommand = Command.make(
     source: Flag.String("source").pipe(
       Flag.optional,
       Flag.withDescription("Source database. Defaults to ~/.t3/userdata/statev2.sqlite."),
+      Flag.withDescription(FORK_SOURCE_DESCRIPTION), // fork-hook: distribution/fork-home
     ),
     dropResumable: Flag.String("drop-resumable").pipe(
       Flag.optional,
@@ -804,6 +806,7 @@ export const migrateDevDbCommand = Command.make(
         threadsPerProject,
         baseDir: Option.getOrUndefined(baseDir),
         source: Option.getOrUndefined(source),
+        ...(yield* forkDevDbSource(source)), // fork-hook: distribution/fork-home
       });
       yield* Console.log("");
       yield* Console.log(
