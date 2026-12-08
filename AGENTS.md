@@ -1,5 +1,11 @@
 # T3 Code
 
+<!-- fork-hook: fork-meta/agents-fork -->
+
+This is RSI's fork: **read [AGENTS.fork.md](AGENTS.fork.md) first**; its rules override this file.
+**Never post upstream**: no PR, issue, comment, review, or reaction on `pingdotgg/t3code`; cite it only in code spans, since a link backlinks there.
+<!-- fork-hook-end -->
+
 T3 Code is a minimal GUI for coding agents. A Node WebSocket server connects web, desktop, and mobile clients to provider CLIs and SDKs.
 
 You can think of T3 Code as an open source "bring-your-own-subscription" alternative to apps like Claude Desktop, Codex App, Cursor Glass and Conductor.
