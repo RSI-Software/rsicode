@@ -19,6 +19,7 @@ import * as Effect from "effect/Effect";
 import { HttpServer } from "effect/http";
 import * as NetAddress from "effect/net/NetAddress";
 
+import { appName, cliName } from "./cliIdentity.fork.ts"; // fork-hook: distribution/serve-ready-name-import
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import * as DirectEndpoints from "./environment/DirectEndpoints.ts";
@@ -265,7 +266,7 @@ export const renderTerminalQrCode = (value: string, margin = 2): string => {
 
 const formatHeadlessServeOutput = (accessInfo: HeadlessServeAccessInfo): string =>
   [
-    "T3 Code server is ready.",
+    `${appName} server is ready.`, // fork-hook: distribution/serve-ready-name
     `Connection string: ${accessInfo.connectionString}`,
     `Token: ${accessInfo.token}`,
     `Pairing URL: ${accessInfo.pairingUrl}`,
@@ -357,9 +358,9 @@ export const headlessServeOutput = Effect.fn("headlessServeOutput")(function* (o
     );
   }
   return [
-    "T3 Code server is ready.",
+    `${appName} server is ready.`, // fork-hook: distribution/serve-ready-name
     `Connection string: ${yield* resolveServeConnectionString}`,
-    "Run `t3 pair` on this machine to connect a device.",
+    `Run \`${cliName} pair\` on this machine to connect a device.`, // fork-hook: distribution/serve-ready-name
     "",
   ].join("\n");
 });
