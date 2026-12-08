@@ -12,6 +12,7 @@ import { exposeClerkBridge } from "@clerk/electron/preload";
 import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
 
 import * as IpcChannels from "./ipc/channels.ts";
+import { makeServerModeBridgeFork } from "./app/serverModePreload.fork.ts"; // fork-hook: distribution/server-mode-preload-import
 import { makeVoiceDuckingBridgeFork } from "./voice-input/preload.fork.ts"; // fork-hook: voice-input/ducking-preload-import
 import { mergeLegacyLocalStorage } from "./legacyLocalStorageMerge.ts";
 
@@ -110,6 +111,7 @@ function unwrapEnsureSshEnvironmentResult(result: unknown) {
 let cachedLocalEnvironmentEnabled: boolean | undefined;
 
 contextBridge.exposeInMainWorld("desktopBridge", {
+  serverModeFork: makeServerModeBridgeFork(ipcRenderer, clientPlatform), // fork-hook: distribution/server-mode-preload
   voiceDuckingFork: makeVoiceDuckingBridgeFork(ipcRenderer), // fork-hook: voice-input/ducking-preload
   connectConfig: __T3CODE_BUILD_CONNECT_CONFIG__,
   isCustomFrontend: () => ipcRenderer.sendSync(IpcChannels.IS_CUSTOM_FRONTEND_CHANNEL) === true,
