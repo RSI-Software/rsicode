@@ -13,6 +13,7 @@ import { RESTORE_OOMD_WATCH_SCRIPT } from "./cloud/userManagerOom.ts";
 import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
 import { isNoCopyOnWrite, markNoCopyOnWrite, onBtrfs, setNoCopyOnWrite } from "./noCopyOnWrite.ts";
 import { backupDatabaseForMigrationsFork } from "./serviceLauncherBackup.fork.ts"; // fork-hook: upstream-fixes/migration-backup
+import { FORK_SYSTEMD_UNIT_PROGRAM, forkServiceEntryName } from "./serviceLauncherEntry.fork.ts"; // fork-hook: distribution/rsicode-service-entry-import
 
 import type {
   PendingServiceUpdate,
@@ -84,7 +85,7 @@ interface ManagedChild {
 const runtimePaths = (baseDir: string, version: string) => {
   const versionDir = NodePath.join(baseDir, "runtime", "versions", version);
   // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
-  const executableName = process.platform === "win32" ? "t3.exe" : "t3";
+  const executableName = forkServiceEntryName(versionDir, version, process.platform); // fork-hook: distribution/rsicode-service-entry
   return {
     versionDir,
     entryPath: NodePath.join(versionDir, executableName),
@@ -267,6 +268,7 @@ const SERVICE_UNIT_PROGRAMS = [
   /^(ExecStart=.*?[\\/]runtime[\\/]versions[\\/])([^\\/\s"]+)([\\/]t3)(?=["\s])/m,
   /(<string>[^<]*?[\\/]runtime[\\/]versions[\\/])([^\\/<]+)([\\/]t3<\/string>\s*<string>__service-launcher<\/string>)/,
   /(<Arguments>--headless "[^"<]*?[\\/]runtime[\\/]versions[\\/])([^\\/"<]+)([\\/]t3\.exe" "__service-launcher")/,
+  FORK_SYSTEMD_UNIT_PROGRAM, // fork-hook: distribution/rsicode-service-unit
 ] as const;
 const SERVICE_UNIT_LAUNCHER_COPY =
   /[\\/]runtime[\\/]launcher[\\/]t3<\/string>\s*<string>__service-launcher<\/string>/;
