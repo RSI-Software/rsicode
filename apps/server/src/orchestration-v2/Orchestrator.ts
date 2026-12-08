@@ -869,7 +869,10 @@ const WORKSPACE_PREPARATION_INPUT = "Preparing workspace";
 /** How long automatic settlement waits for a queued turn to start. */
 export const QUEUED_TURN_START_GRACE_MS = 2 * 60 * 1_000;
 
-/** Settling cancels automatic queued runs; any other queued message blocks it, at any age. */
+/**
+ * Settling cancels automatic queued runs; any other queued message blocks it, at any age.
+ * Untraced: its callers, the settle command and the settlement sweep, own the span.
+ */
 export const readQueuedRunsForSettle = Effect.fnUntraced(function* (
   projectionStore: ProjectionStoreV2["Service"],
   threadId: ThreadId,

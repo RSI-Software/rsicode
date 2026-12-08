@@ -388,6 +388,7 @@ export const make = Effect.gen(function* () {
         isAutoSettlementCandidate(thread, nowMs),
     );
 
+    // Runs per settling candidate; the sweep owns the span.
     const dispatchAutoSettle = Effect.fnUntraced(function* (
       thread: (typeof candidates)[number],
       settledAt?: DateTime.Utc,
