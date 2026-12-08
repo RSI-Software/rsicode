@@ -26,17 +26,36 @@ export const THREAD_ARTIFACT_LINKING_INSTRUCTION_FORK =
 export const RUNTIME_APP_NAME_FORK = `${FORK_APP_NAME} (\`${FORK_MACHINE_NAME}\`), RSI's fork of T3 Code,`;
 const UPSTREAM_RUNTIME_APP = "you are running in T3 Code through";
 
+// RSI-1963: the rsi guard refuses `watch_pull_request` and names `rsi pr watch`, so PR waits name that.
+const PULL_REQUEST_WATCH_FORK: ReadonlyArray<readonly [upstream: string, fork: string]> = [
+  [
+    "Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch.",
+    "When asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, run `rsi pr watch <PR>` in the background, then act on its verdict.",
+  ],
+  [
+    " Links and watches persist across pushes.",
+    " Links persist across pushes; after a push, watch again.",
+  ],
+  [" Before handback, call unwatch_pull_request on any PR you watch.", ""],
+];
+
+/** Swaps upstream's T3 PR watch lines for `rsi pr watch`. */
+export const forkPullRequestWatch = (text: string): string =>
+  PULL_REQUEST_WATCH_FORK.reduce((next, [upstream, fork]) => next.replace(upstream, fork), text);
+
 let naming = false;
 /** True while `nameForkRuntime` runs upstream's builder, so its hook lets that run through. */
 export const forkNamesRuntime = (): boolean => naming;
 
-/** Runs upstream's `buildRuntimeInstructions` once and names the fork in its identity line. */
+/** Runs upstream's `buildRuntimeInstructions` once, names the fork in its identity line, and swaps its PR watch. */
 export function nameForkRuntime<R>(build: (runtime: R) => string, runtime: R): string {
   naming = true;
   try {
-    return build(runtime).replace(
-      UPSTREAM_RUNTIME_APP,
-      `you are running in ${RUNTIME_APP_NAME_FORK} through`,
+    return forkPullRequestWatch(
+      build(runtime).replace(
+        UPSTREAM_RUNTIME_APP,
+        `you are running in ${RUNTIME_APP_NAME_FORK} through`,
+      ),
     );
   } finally {
     naming = false;

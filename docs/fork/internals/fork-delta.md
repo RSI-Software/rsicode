@@ -920,6 +920,7 @@ Upstream keeps cited passages marked in the transcript, with each comment readab
 - **`rsi pr watch`** wakes by T3 Code's rule
 - **One implementation** of the PR watch wake rule
 - Upstream runs it **only inside the server**
+- Agents wait on PRs through **`rsi pr watch`**: the rsi guard refuses `watch_pull_request`
 
 ### Shape
 
@@ -931,6 +932,7 @@ The lines skip the server's closing, which tells a T3 thread that T3 wakes it.
 The caller **keeps `next`** between passes, so each new reply wakes once; replies first seen together share one wake.
 `exhausted` true ends the watch: deliver its `lines`, then **stop reusing** that `next`.
 It calls `evaluatePullRequestWatch` and `changeLines` **unchanged**; the caller reads the host.
+`forkPullRequestWatch` swaps upstream's watch lines in the runtime instructions for **`rsi pr watch <PR>`**.
 
 ### Retirement condition
 
@@ -941,6 +943,7 @@ Upstream exposes the PR watch evaluator to callers outside the server.
 | Path                                                                                                                                           | Why it matters                                     |
 | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
 | `apps/server/src/cli/prWatch.fork.ts`                                                                                                          | Fork-only; a conflict means upstream took the path |
+| `packages/provider-core/src/server/runtimeInstructions.ts`                                                                                     | Upstream watch lines the swap matches              |
 | `apps/server/src/binCli.ts`                                                                                                                    | Command registration hooks                         |
 | `apps/server/src/orchestration-v2/Orchestrator.ts`                                                                                             | Start watch the command's `startWatch` mirrors     |
 | `apps/server/src/orchestration-v2/pullRequestWatch.ts`, `packages/contracts/src/pullRequest.ts`, `packages/contracts/src/threadPullRequest.ts` | Evaluator, `changeLines` export hook, wire shapes  |

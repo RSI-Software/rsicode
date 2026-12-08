@@ -1,5 +1,6 @@
 import type { ProviderReplayTranscript } from "@t3tools/contracts";
 import {
+  forkPullRequestWatch,
   RUNTIME_APP_NAME_FORK,
   THREAD_ARTIFACT_LINKING_INSTRUCTION_FORK,
   THREAD_ISSUE_LINKING_INSTRUCTION_FORK,
@@ -11,16 +12,15 @@ const FORK_INSTRUCTIONS = [
   THREAD_ARTIFACT_LINKING_INSTRUCTION_FORK,
 ];
 
-/** Keep recorded prompts exact: every provider's names the fork; Muse's also gain the fork's linking lines. */
+/** Keep recorded prompts exact: every provider's names the fork and its PR watch; Muse's also gain the fork's linking lines. */
 export function materializeForkReplayRuntimeInstructions(
   transcript: ProviderReplayTranscript,
 ): ProviderReplayTranscript {
   const muse = transcript.provider === "muse";
   const rewrite = (value: unknown): unknown => {
     if (typeof value === "string") {
-      const named = value.replace(
-        "running in T3 Code through",
-        `running in ${RUNTIME_APP_NAME_FORK} through`,
+      const named = forkPullRequestWatch(
+        value.replace("running in T3 Code through", `running in ${RUNTIME_APP_NAME_FORK} through`),
       );
       if (!muse || !named.includes("<pull_request_linking>")) return named;
       return FORK_INSTRUCTIONS.reduce(

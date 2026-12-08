@@ -25,4 +25,10 @@ describe("buildRuntimeInstructions (fork)", () => {
       instructions.indexOf("</pull_request_linking>"),
     );
   });
+
+  it("tells agents to wait on PRs through rsi pr watch, which the rsi guard allows", () => {
+    const instructions = buildRuntimeInstructions({ harness: "Claude" });
+    expect(instructions).toContain("run `rsi pr watch <PR>` in the background");
+    expect(instructions).not.toContain("watch_pull_request");
+  });
 });
