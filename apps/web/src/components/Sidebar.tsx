@@ -159,6 +159,7 @@ import {
   groupSnoozeCarryKeysFork,
   inheritedSidebarSnoozeOwnersFork,
   inheritedSidebarSnoozePropsFork,
+  groupPinnedKeysFork,
   regroupSidebarSectionsFork,
 } from "./Sidebar.groupSections.fork"; // fork-hook: thread-ordering/group-working-import
 import { SortableSidebarMarker } from "./sidebar/SidebarListMarkers"; // fork-hook: thread-ordering/group-marker-import
@@ -244,7 +245,6 @@ import {
 import { useAtomCommand } from "../state/use-atom-command"; // fork-hook: upstream-fixes/thread-group-title-command
 import type { SidebarThreadSummary } from "../types";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
-import type { SidebarListItem } from "./Sidebar.logic"; // fork-hook: thread-ordering/list-item-type
 import { cn } from "~/lib/utils";
 import { ProjectEnvironmentBadge } from "./ProjectEnvironmentBadge";
 import { ProjectRowActions } from "./ProjectComboboxRow";
@@ -304,6 +304,7 @@ import {
   useSnoozeWakeClock,
   threadShortcutContext,
   useThreadJumpHintsVisible,
+  type SidebarListItem,
   type SidebarSection,
 } from "./Sidebar.logic";
 import {
@@ -773,7 +774,8 @@ function useSidebarThreads(input: {
     settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
     snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
     sectionByThreadKey,
-    pinnedKeys: pinnedThreads.filter((thread) => thread.pinnedAt != null).map(threadShellKey), // fork-hook: thread-ordering/group-pinned-keys
+    pinnedKeys: pinnedThreads.map(threadShellKey),
+    ...groupPinnedKeysFork(pinnedThreads, threadShellKey), // fork-hook: thread-ordering/group-pinned-keys
     activeKeys: activeThreads.map(threadShellKey),
     pinnedKeysById: new Map(
       threads.map((thread) => [threadShellKey(thread), thread.pinOrderKey ?? null] as const),
