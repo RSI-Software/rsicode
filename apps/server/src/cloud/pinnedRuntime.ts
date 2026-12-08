@@ -821,11 +821,11 @@ export const findPosixLaunchers = Effect.fn("cloud.pinned_runtime.find_posix_lau
     }
     const realPath = (file: string) =>
       fs.realPath(file).pipe(Effect.orElseSucceed(() => undefined));
-    if (cliName !== "t3") /* fork-hook: distribution/cli-identity */ {
-      const target = yield* readPosixLauncherTarget(input.launchedAs); // fork-hook: distribution/explicit-posix-launcher-target
-      if (target && isVersionExecutable(path, input.versionsDir, target)) return input.launchedAs; // fork-hook: distribution/explicit-posix-launcher-return
-    } // fork-hook: distribution/explicit-posix-launcher-return
-    const executable = yield* realPath(input.launchedAs);
+    const explicitTarget =
+      cliName !== "t3" /* fork-hook: distribution/cli-identity */
+        ? yield* readPosixLauncherTarget(input.launchedAs)
+        : undefined; // fork-hook: distribution/explicit-posix-launcher-target
+    const executable = yield* realPath(explicitTarget ?? input.launchedAs); // fork-hook: distribution/explicit-posix-launcher-return
     const realVersionsDir = yield* realPath(input.versionsDir);
     if (
       executable === undefined ||
@@ -840,6 +840,7 @@ export const findPosixLaunchers = Effect.fn("cloud.pinned_runtime.find_posix_lau
     const cwd = yield* HostProcess.WorkingDirectory;
     const searchPath = environment["PATH"] ?? "";
     const candidates = [
+      ...(explicitTarget === undefined ? [] : [input.launchedAs]), // fork-hook: distribution/explicit-posix-launcher-return
       // PATH first, resolved like the shell does: it decides which t3 the user runs. An empty
       // entry of a nonempty PATH is the working directory; an empty PATH searches nothing.
       ...(searchPath.length === 0 ? [] : searchPath.split(":")).map((directory) =>

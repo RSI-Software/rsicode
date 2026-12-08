@@ -165,18 +165,31 @@ it.layer(Layer.mergeAll(NodeServices.layer, ManagedPolicy.layerTest()))(
         const home = yield* makeHome();
         const defaultBin = home.path.join(home.root, ".local", "bin");
         yield* home.fs.makeDirectory(defaultBin, { recursive: true });
+        const defaultLauncher = home.path.join(defaultBin, "rsicode");
+        const launchers = [defaultLauncher, home.launcher];
+        for (const launcher of launchers) {
+          yield* home.fs.writeFileString(
+            launcher,
+            posixLauncherScript(home.target("1.0.0-rsi.1")),
+            {
+              mode: 0o755,
+            },
+          );
+        }
         yield* home.fs.writeFileString(
-          home.path.join(defaultBin, "rsicode"),
-          posixLauncherScript(home.target("1.0.0-rsi.1")),
+          home.path.join(home.baseDir, "runtime", "launchers"),
+          `${home.launcher}\n`,
         );
         const stock = home.path.join(defaultBin, "t3");
         yield* home.fs.symlink(home.target("1.0.0-rsi.1"), stock);
         expect(yield* repoint(home, { HOME: home.root, PATH: "/nonexistent" })).toEqual([
-          home.path.join(defaultBin, "rsicode"),
+          defaultLauncher,
         ]);
-        expect(yield* home.fs.readFileString(home.path.join(defaultBin, "rsicode"))).toBe(
-          posixLauncherScript(home.target("1.1.0-rsi.1")),
-        );
+        for (const launcher of launchers) {
+          expect(yield* home.fs.readFileString(launcher)).toBe(
+            posixLauncherScript(home.target("1.1.0-rsi.1")),
+          );
+        }
         expect(yield* home.fs.readLink(stock)).toBe(home.target("1.0.0-rsi.1"));
       }),
     );
