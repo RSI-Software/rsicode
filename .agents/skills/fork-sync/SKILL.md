@@ -47,7 +47,6 @@ To drop the kept worktree and adopt a marker or start fresh, delete `.t3/fork-sy
 `.t3/fork-sync/<tag>.json` in the main checkout is the **only run authority**; the printed Markdown is output.
 The kept worktree lives beside it, whichever checkout runs the sync.
 Fields: [the report](../../../docs/fork/operations/fork-sync.md#the-report).
-**Never edit** a report; a rerun supersedes it.
 
 | Outcome           | Exit | Next                                              |
 | ----------------- | ---- | ------------------------------------------------- |
@@ -114,7 +113,11 @@ To fold it sooner, [fold](#fold) this session.
 
 Adaptation the candidate needs (build or test fixes, ports) **commits at the tip** of the kept worktree.
 
-- One commit **per owner**: per [Reshape][reshape]
+- One **`fixup! <owner subject>`** per owner
+  - It **copies the owner's trailers**
+  - No single owner: **one `upstream-fixes`** commit
+  - A retirement is **its own commit**, never a fixup
+  - Autosquash **drops its body**; keep reasons elsewhere
 - Iterate: **amend** that owner's fixup
   - The guard reads **each commit alone**
   - A second fixup **never clears** the first
@@ -142,8 +145,6 @@ Adaptation the candidate needs (build or test fixes, ports) **commits at the tip
 - Gate: **candidate CI** in the land run
 
 **Fix every red step**, recheck them, then rerun once so the marker covers the tip work.
-
-[reshape]: ../../../docs/fork/operations/fork-sync.md#reshape
 
 ## Replay fresh
 
@@ -233,16 +234,8 @@ A partial marker **never lands**; it rewrites the attention issue as blocked.
 ### Trial
 
 A [trial](../../../docs/fork/operations/fork-sync.md#trial-run) job's brief names a **`--trial <name>`**.
-The same procedure runs on **`trial/<name>/*`** in place of `rsi` and `sync/*`:
-
-- Every `fork:sync`: **`--trial <name>`**
-- Trunk: **`origin/trial/<name>/rsi`**
-- Marker: **`refs/fork-sync/trial/<name>/resolution`**
-- Hand-off: **`trial/<name>/resolution`**
-- State: **`.t3/fork-sync/trial/<name>/`**
-- **No local `fork:ci`**; candidate CI judges
-- Merge-tree: **never counted**; past tags are red
-- **No issue**, no comment, no post
+The same procedure runs on its **trial branches and state** in place of `rsi` and `sync/*`.
+Every `fork:sync` passes **`--trial <name>`**; with no local `fork:ci`, candidate CI judges.
 
 ## Red candidate
 
