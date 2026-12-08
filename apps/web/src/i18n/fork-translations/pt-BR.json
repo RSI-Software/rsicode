@@ -382,6 +382,16 @@
   "8d8843e389ad7655": [["target"], " é minha máquina"],
   "7a9f012d1991e03e": [["target"], " ainda não marca ", ["source"], " como sua."],
   "340cc84f2e30b134": "Marcadas uma na outra e com acesso total nos dois sentidos, as duas máquinas compartilham seus colegas.",
+  "a50a9eb54d8162f6": "Indisponível com o serviço em segundo plano.",
+  "cc3baf68a69621fd": "Os agentes continuam rodando depois que você fecha o app.",
+  "39a9998fcd4ea9a7": [
+    "O serviço em segundo plano não iniciou, então o app roda o servidor: ",
+    ["_gt_1"]
+  ],
+  "49fceb394de5fe6c": "Serviço em segundo plano",
+  "99e77daf473b9b26": "Reiniciar o app?",
+  "9f7e11e10f43ec0f": "Reiniciar",
+  "964334814cb51e26": "Agentes e terminais em execução serão interrompidos.",
   "7d84cd9ce9fd253c": "Terminal: Focus",
   "e837dc30703d4a7b": "Chat: Focus Composer",
   "1cf8e98bf433a2ab": "colegas salvos pessoas threads compartilhadas remover colaborador nome de exibição",
