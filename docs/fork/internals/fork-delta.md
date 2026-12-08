@@ -83,7 +83,7 @@ Every domain **with commits on the stack** needs a section below, or `fork:scan`
 Upstream's browser has **no durable bookmarks**; the fork adds global and per-project ones.
 They live **only in a client store**: no server contract, no IPC.
 
-**Retires when** upstream ships durable bookmarks in both scopes, consistent across windows.
+**Retires when** upstream ships durable bookmarks in both scopes, with equivalent address-field controls, consistent across windows.
 
 ### Rebase scan
 
@@ -124,7 +124,7 @@ Upstream cannot **keep agent-written documents** by their thread, at any host pa
 
 - T3 **never creates or deletes** the files
 - **Empty `artifacts` is omitted** for stock clients
-- **Only the server** sends `observe`
+- **Only the server** sends `observe`; it never bumps `updatedAt`
 - Watches **parent directories**, for rename-on-save
 - HTML previews are **served raw**
 
@@ -190,7 +190,7 @@ It owns the fork sections of `README.md` and `docs/README.md`, [`AGENTS.fork.md`
 
 - **Fork copy** lives in `fork-translations`
 - Upstream catalogs **stay untouched**
-- `.rsi-agent/workflows/` are **pinned copies**
+- Upstream-mirrored `.rsi-agent/workflows/` are **pinned copies**
 - Rebased-code workflows **scrub credentials**
 
 See [workflow copies](../operations/fork-sync.md#workflow-copies).
@@ -243,7 +243,7 @@ Upstream **releases ship upstream code** on runners the fork lacks; the fork bui
 - Two shims **fold saved data** from old windows
 
 **Retires** with the fork, or when upstream publishes builds the fork can ship unchanged.
-The saved-data shims go once **every install has run a build** carrying them.
+The saved-data shims, `keybindings.fork.ts` and `draftBucketMigration.fork.ts`, go **a release after** the fold that dropped `multi-window`.
 
 ### Rebase scan
 
@@ -345,6 +345,11 @@ Three fixes **share one contract**; a rebase that drops one **re-checks the othe
 
 Proof: `ThreadTerminalDrawer.test.ts`, `ChatView.logic.test.ts`, and a **Chrome pass**.
 
+### MCP thread work
+
+`/mcp` thread reads add **`work`**: background work and native subagent turns that run status misses.
+`until=work` **waits for that work**; thread waits also **return once input is needed**.
+
 ### Retirement condition
 
 **Per commit**: upstream ships the fix, and the next rebase drops it.
@@ -363,7 +368,7 @@ The domain retires **when empty**.
 
 Upstream **calls Git directly**; the fork runs a project's `.config/wt.toml` hooks on **create and remove**, as `wt switch --create` does.
 
-- `worktrunk` **never crosses the wire**
+- `worktrunk` stays out of upstream fields: `defaultThreadEnvModeFork` carries it
 - A **gitdir marker** holds the mode, not thread state
 - Without `wt` or `wt.toml`, it **degrades to `worktree`**
 - Worktree **paths stay T3 Code's**
@@ -392,7 +397,7 @@ Upstream cannot give a finished delegated child **a new round**; the fork **cont
 - Policy is **one instruction bullet**
 - Tool descriptions **stay upstream**
 
-**Retires when** upstream delivers a follow-up to a finished child as its own result (`pingdotgg/t3code#15004`, `pingdotgg/t3code#13490`).
+**Retires when** upstream delivers a follow-up to a finished child as its own result, with status, parent wake, and cancel (`pingdotgg/t3code#15004`, `pingdotgg/t3code#13490`).
 Retention and release stay fork scope until upstream keeps one task across rounds.
 
 ### Rebase scan
@@ -413,6 +418,7 @@ Upstream has **no configurable remote transcription**; the fork adds an **OpenAI
 - `CloudSpeechProvider` stays **untouched**
 - **Mobile is upstream-owned** and still uses it
 - The host needs **upstream local speech support**
+- Restore **waits for an in-flight duck**, or speakers stay low
 
 **Retires when** upstream supports a configurable OpenAI-compatible transcription service; ducking stays until upstream lowers speakers while recording.
 
@@ -448,7 +454,7 @@ Code says **collaborator**; the subject prefix, tables, and this domain id **kee
 - **Hand shares win**; team threads are `approve`
 - `guardRpc` **allows a closed RPC set**
 - HTTP: tickets, shared reads, **signed assets only**
-- Media needs a **linked artifact** or shown reply
+- Media needs a **linked artifact**, or a shown agent reply naming its **canonical path** exactly
 - **No `filesystem:read`**, ever
 - **Only the server** sets `context.collaboratorFork`
 - Frames **recheck committed rows** before they leave
@@ -459,10 +465,10 @@ Code says **collaborator**; the subject prefix, tables, and this domain id **kee
 - A token **binds to one machine**
 - `add-machine` **probes**: the only invite-free save
 - A save **never widens** the calling session's grant
-- `person_id` **groups only**; it is **never proof**
+- `person_id` is **never proof**
 - A **removal record** refuses later saves
 - **Only a removal or lapse** drops a machine
-- A 401, 403, 500, or silence **drops nothing**
+- A plain 401 or 403, a 500, or silence **drops nothing**; a 401 marked `removed` does
 - Drop and revoke run in **one uninterruptible step**
 
 **Drafts and agents:**
