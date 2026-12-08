@@ -59,6 +59,7 @@ import { watchMacKeyHold } from "./MacKeyHold.ts";
 import { makeQuitShortcutHandler } from "./QuitHold.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
 import { trimAppContextMenuFork } from "./AppContextMenu.fork.ts"; // fork-hook: upstream-fixes/themed-context-menu-import
+import { relabelConnectingSplashFork } from "./ConnectingSplash.fork.ts"; // fork-hook: distribution/service-splash-label-import
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
 import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
 import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
@@ -1466,6 +1467,7 @@ export const make = Effect.gen(function* () {
     }
     yield* rendererHistory.register(splash.webContents, { surface: "splash" });
     yield* Ref.set(splashWindowRef, Option.some(splash));
+    relabelConnectingSplashFork(splash, environment.platform); // fork-hook: distribution/service-splash-label
     let renderedUrl: string | undefined;
     const progressFiber = runFork(
       Effect.gen(function* () {
