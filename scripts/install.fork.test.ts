@@ -42,7 +42,11 @@ afterEach(async () => {
   );
 });
 
-const runInstaller = async (input: { uname: string; env?: Record<string, string> }) => {
+const runInstaller = async (input: {
+  uname: string;
+  env?: Record<string, string>;
+  desktopVersion?: string;
+}) => {
   const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-install-fork-"));
   roots.push(root);
   const bin = NodePath.join(root, "stub-bin");
@@ -55,6 +59,17 @@ const runInstaller = async (input: { uname: string; env?: Record<string, string>
     `#!/bin/sh\ncase "$1" in -s) echo ${system} ;; -m) echo ${machine} ;; esac\n`,
     { mode: 0o755 },
   );
+  if (input.desktopVersion !== undefined) {
+    const launcher = NodePath.join(root, "home/.rsicode/bin/rsicode");
+    const command = NodePath.join(root, "home/.local/bin/rsicode");
+    for (const path of [launcher, command]) {
+      await NodeFSP.mkdir(NodePath.dirname(path), { recursive: true });
+    }
+    await NodeFSP.writeFile(launcher, `#!/bin/sh\necho 'rsicode v${input.desktopVersion}'\n`, {
+      mode: 0o755,
+    });
+    await NodeFSP.symlink(launcher, command);
+  }
   const result = NodeChildProcess.spawnSync(
     "sh",
     [NodePath.resolve(import.meta.dirname, "install.sh")],
@@ -88,6 +103,22 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("fork installer
       env: { T3CODE_CHANNEL: "nightly" },
     });
     expect(stderr).toContain("Installing RSI Code 0.1.15-rsi-nightly.20261207.11\n");
+  });
+
+  it("keeps the desktop app's rsicode command only while it is newer", async () => {
+    const newer = await runInstaller({
+      uname: "Linux x86_64",
+      desktopVersion: "0.1.15-rsi-nightly.20261207.11",
+    });
+    expect(newer.status, newer.stderr).toBe(0);
+    expect(newer.stderr).toContain(
+      "Kept the rsicode command from your desktop app: it runs 0.1.15-rsi-nightly.20261207.11, newer than 0.1.14-rsi.1.",
+    );
+    const older = await runInstaller({
+      uname: "Linux x86_64",
+      desktopVersion: "0.1.14-rsi-nightly.20261201.1",
+    });
+    expect(older.stderr).toContain("Installing RSI Code 0.1.14-rsi.1\n");
   });
 
   it.each(["Darwin arm64", "Linux aarch64"])("refuses %s in one line", async (uname) => {
