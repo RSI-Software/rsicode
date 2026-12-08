@@ -8,7 +8,7 @@ You need at least one installed, authenticated coding agent (provider) before st
 
 ## Command line
 
-For the rsi build, see [Install and update the rsi build](../fork/user/install-and-update.md).
+For RSI Code, see [Install and update RSI Code](../fork/user/install-and-update.md).
 
 Install the `t3` command to `~/.local/bin`:
 
