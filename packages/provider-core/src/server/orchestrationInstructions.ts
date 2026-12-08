@@ -1,4 +1,6 @@
 import { DELEGATED_ROUNDS_INSTRUCTION_FORK } from "./T3OrchestrationInstructions.fork.ts"; // fork-hook: delegated-rounds/instructions-import
+import { FORK_IDENTITY_INSTRUCTION_FORK } from "./T3OrchestrationInstructions.fork.ts"; // fork-hook: distribution/fork-identity-instructions-import
+import { RUNTIME_APP_NAME_FORK } from "./RuntimeInstructions.fork.ts"; // fork-hook: distribution/runtime-prefix-import
 import type { ProviderInteractionMode } from "@t3tools/contracts";
 import type { McpToolExposureMode } from "./mcpSession.ts";
 import { AGENT_FEEDBACK_INSTRUCTIONS } from "./runtimeInstructions.ts";
@@ -58,6 +60,7 @@ ${widgetRouting ? WIDGET_ROUTING : ""}${themeRouting ? THEME_ROUTING : ""}- ${
 
 - Answer data with a trend or comparison with a chart and show any visual asked for here: pass an HTML file or inline HTML to \`html_preview\`, then \`html_render\`. A screenshot file or text reply doesn't show it. Never start a server for it. Local images: absolute paths, unresized. Page tools write only on user request. Never use them to show results. An image to post, send or use elsewhere: a \`.png\` file path, never \`html_render\`.
 - Never use \`preview_*\` unasked to verify or show your own edit. Use them when the current request asks for browser work, including recording edits, or names a page or tab. Don't repeat preview calls from an earlier turn. Public pages: web fetch or search unless browser work was asked; then preview tools only, no web fetch. Close a tab you opened before you reply, unless the user asked for it or uses it.`,
+  FORK_IDENTITY_INSTRUCTION_FORK, // fork-hook: distribution/fork-identity-instructions
 ];
 
 export const t3CodeOrchestrationInstructions = (options: T3CodeOrchestrationOptions = {}) => `
@@ -154,6 +157,7 @@ const T3_PROMPT_START = /^<t3_code(?:_orchestration)?_instructions>/;
 const T3_PROMPT_INSTRUCTIONS_ENVELOPE =
   /^<t3_code(?:_orchestration)?_instructions>[\s\S]*?<\/t3_code(?:_orchestration)?_instructions>\s*<user_request>(?:\r?\n([\s\S]*)\r?\n|([\s\S]*))<\/user_request>(?=\s*$|\s*<runtime_info>)/;
 const T3_RUNTIME_START = "<runtime_info>In case you're asked: you are running in T3 Code";
+const forkRuntimeStart = T3_RUNTIME_START.replace("T3 Code", RUNTIME_APP_NAME_FORK); // fork-hook: distribution/runtime-prefix
 const FEEDBACK_LINES = Object.values(AGENT_FEEDBACK_INSTRUCTIONS).filter((line) => line !== "");
 
 /** Skips an optional `open...close` section; indexOf keeps the scan linear. */
@@ -190,12 +194,21 @@ export function startsWithT3PromptInstructions(text: string): boolean {
 
 /** The display cut can split the envelope or a trailing runtime block. */
 export function mayContainT3PromptInstructions(text: string): boolean {
+  if (text.includes(forkRuntimeStart)) {
+    return true;
+  } // fork-hook: distribution/runtime-detection
   return T3_PROMPT_START.test(text) || text.includes(T3_RUNTIME_START);
 }
 
 /** Where the user's text ends before a trailing runtime block, or -1 when the text ends otherwise. */
 export function t3RuntimeSuffixStart(text: string): number {
   const start = text.lastIndexOf(T3_RUNTIME_START);
+  const forkStart = text.lastIndexOf(forkRuntimeStart); // fork-hook: distribution/runtime-offset
+  if (forkStart > start) {
+    return isT3RuntimeBlock(text.slice(forkStart))
+      ? text.slice(0, forkStart).replace(/(?:^\s+|\r?\n)$/, "").length
+      : -1;
+  } // fork-hook: distribution/runtime-suffix
   if (start === -1 || !isT3RuntimeBlock(text.slice(start))) return -1;
   return text.slice(0, start).replace(/(?:^\s+|\r?\n)$/, "").length;
 }
