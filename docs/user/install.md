@@ -4,7 +4,10 @@
 
 ## Command line
 
+<!-- fork-hook: distribution/install-link -->
+
 For RSI Code, see [Install and update RSI Code](../fork/user/install-and-update.md).
+<!-- fork-hook-end -->
 
 Install the `t3` command to `~/.local/bin`:
 
