@@ -393,7 +393,7 @@ apps/server/src/
 apps/web/src/
 └── draftBucketMigration.fork.ts      folds per-window drafts
 scripts/
-├── build-desktop-artifact.fork.ts    RSI Code Linux packaging
+├── build-desktop-artifact.fork.ts    RSI Code names; Linux packaging
 └── linux-after-pack.fork.ts          own updater cache folder
 ```
 
