@@ -10,6 +10,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import { Launcher, readServiceState, writeServiceState } from "./serviceLauncher.ts";
 import { backupDatabaseForMigrationsFork } from "./serviceLauncherBackup.fork.ts";
+import { FORK_SYSTEMD_UNIT_PROGRAM } from "./serviceLauncherEntry.fork.ts";
 import { runServicePreflight } from "./cloud/servicePreflight.ts";
 import { SERVICE_LAUNCHER_PROTOCOL } from "./cloud/serviceProtocol.ts";
 import { migrationManifest } from "./persistence/Migrations.ts";
@@ -262,3 +263,12 @@ if (context.update?.status === "pending") require("node:fs").writeFileSync(${JSO
     expect(await NodeFSP.readFile(databasePath, "utf8")).toBe("database");
   },
 );
+
+it("finds the runtime version in a systemd unit that runs rsicode (RSI-1887)", () => {
+  const unit = "[Service]\nExecStart=/h/runtime/versions/1.0.0-rsi.1/rsicode __service-launcher\n";
+  expect(FORK_SYSTEMD_UNIT_PROGRAM.exec(unit)?.slice(1)).toEqual([
+    "ExecStart=/h/runtime/versions/",
+    "1.0.0-rsi.1",
+    "/rsicode",
+  ]);
+});
