@@ -3,7 +3,7 @@
 > Fork-wide development discipline for `RSI-Software/rsicode`.
 
 [Fork delta](./fork-delta.md) owns each domain's **need, shape, and retirement**.
-`AGENTS.md` owns the **no-post rule, trailers, and rebase-only topology**.
+[`AGENTS.fork.md`](../../../AGENTS.fork.md) owns the **no-post rule, trailers, and rebase-only topology**.
 [Fork sync](../operations/fork-sync.md) owns **sync mechanics**.
 
 ## Before adding to the fork
@@ -21,7 +21,7 @@ The fork **never adds**:
 
 ## Wire compatibility
 
-`AGENTS.md` owns the surface walk and the **stock-app rule**.
+`AGENTS.md` owns the surface walk; `AGENTS.fork.md` owns the **stock-app rule**.
 
 - A **scoped ref resolves** in every mode
 - A **project ID** is never globally unique, never local
