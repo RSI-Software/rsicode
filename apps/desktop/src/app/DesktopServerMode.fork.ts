@@ -23,7 +23,6 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { forkRuntimeEntryName } from "@t3tools/shared/cliLauncherName.fork";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
-import { compareSemverVersions } from "@t3tools/shared/semver";
 
 import * as DesktopHomeOwner from "../backend/DesktopHomeOwner.ts";
 import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
@@ -244,20 +243,19 @@ export const make = Effect.gen(function* () {
       const app = yield* appCli;
       const cli = yield* runCli(["service", "install"], app).pipe(
         Effect.as(app),
-        // Refused because a newer version is installed, say after a server-only update past the
-        // app: that version runs `up`. Any other failure, a failed upgrade too, is the reason.
+        // Refused (a newer version, a server update still pending) or failed: a service still
+        // installed for this home keeps its own version and runs `up`; the next launch retries.
         Effect.catch((failure) =>
           findService.pipe(
             Effect.flatMap((found) =>
               Option.match(
-                Option.flatMap(found, (service) =>
-                  Option.filter(
-                    service.installedVersion,
-                    (version) => compareSemverVersions(version, environment.appVersion) > 0,
-                  ),
-                ),
+                Option.flatMap(found, (service) => service.installedVersion),
                 {
-                  onSome: (version) => Effect.succeed(runtimeCli(version)),
+                  onSome: (version) =>
+                    logWarning("service install failed; keeping the installed service", {
+                      error: failure.message,
+                      version,
+                    }).pipe(Effect.as(runtimeCli(version))),
                   onNone: () => Effect.fail(failure),
                 },
               ),
