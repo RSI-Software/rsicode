@@ -1,6 +1,6 @@
 ---
 name: upstream-triage
-description: Read upstream pingdotgg/t3code from the rsicode fork without posting to it, in two modes. Triage one symptom felt in the fork build into one upstream citation, one classification of merged, merged but untagged, pending pull request, draft, issue only, or unknown, and one fork action, drafting upstream-facing text only when the human asks. Or survey one fork domain into a dated report that sorts every upstream item into one state and one kind and maps it to one fork follow-up, writing nothing to GitHub. Use when a fork build misbehaves, before filing a fork bug issue, when choosing between a fork fix and a rebase, when re-checking an upstream-watch issue, when asking what upstream is doing in a fork domain, or when an agent is about to write anything aimed at upstream.
+description: Read upstream pingdotgg/t3code from the rsicode fork without posting to it, in two modes. Triage one symptom felt in the fork build into one upstream citation, one classification of merged, merged but untagged, pending pull request, draft, issue only, or unknown, and one fork action, drafting upstream-facing text only once the upstream skill unlocks it. Or survey one fork domain into a dated report that sorts every upstream item into one state and one kind and maps it to one fork follow-up, writing nothing to GitHub. Use when a fork build misbehaves, before filing a fork bug issue, when choosing between a fork fix and a rebase, when re-checking an upstream-watch issue, when asking what upstream is doing in a fork domain, or when an agent is about to write anything aimed at upstream.
 ---
 
 # Upstream triage
@@ -300,8 +300,8 @@ It is a dated snapshot: **the next survey writes a new file**.
 ## Hand upstream-facing text over
 
 **By default, report** only the citation and classification.
-**Draft upstream-facing text only when the human asks**: the `upstream` skill keeps drafts locked until then.
-A requested draft is **produced, never posted**:
+**Draft upstream-facing text only once the `upstream` skill unlocks it**; it owns that gate.
+An unlocked draft is **produced, never posted**:
 
 1. **Write** the full title and body, or comment
 2. **Save** it outside the tracked tree
