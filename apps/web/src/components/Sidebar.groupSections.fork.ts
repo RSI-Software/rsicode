@@ -185,3 +185,11 @@ export function groupNestDropVerbFork(input: {
     dropVerb: input.from === "snoozed" ? "wake" : input.from === "settled" ? "unsettle" : null,
   };
 }
+
+/** Pinned order holds only threads pinned themselves, not members shelved with their parent. */
+export const groupPinnedKeysFork = <T extends { readonly pinnedAt?: string | null }>(
+  pinned: readonly T[],
+  key: (thread: T) => string,
+): { pinnedKeys?: string[] } => ({
+  pinnedKeys: pinned.filter((thread) => thread.pinnedAt != null).map(key),
+});
