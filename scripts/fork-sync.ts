@@ -1177,6 +1177,7 @@ const hookLineCounts = (
     "fork-hook:[[:space:]]*[A-Za-z0-9_-]+/[A-Za-z0-9_-]+",
     ref,
     "--",
+    "AGENTS.md",
     "apps",
     "packages",
   ]);
