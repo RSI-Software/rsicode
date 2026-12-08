@@ -1,31 +1,22 @@
 # Fork delta
 
-Each fork domain's need, shape, retirement condition, and rebase scan.
+Each fork domain: **why it exists**, its **traps**, when it **retires**, and the **upstream paths** it touches.
 [Fork development](./fork-development.md) owns the discipline.
 
 ```bash
-vp run fork:delta           # ledger grouped by domain and tier
 vp run fork:delta --check   # exit 1 on a missing or invalid trailer
-vp run fork:delta --json    # the same ledger for tooling
-vp run fork:delta --inventory --upstream vX.Y.Z # overlap stats per domain
+vp run fork:scan            # every domain's rebase scan against upstream/main
 ```
 
 ## Rebase scans
 
-Each domain's **Rebase scan** table lists the **upstream paths** its commits touch.
+Each domain's **Rebase scan** table lists the **upstream paths** its commits touch; `fork:scan` parses it.
 
-```bash
-vp run fork:scan                    # every domain against live upstream/main
-vp run fork:scan --target vX.Y.Z    # the same walk pinned to a tag
-```
-
-`fork:scan` **fails** when a domain's commits change a file its table omits and **upstream also changed** it.
-Every code span in a Path cell is **one pattern**: `*` stays inside a segment, `**` spans them.
-
-Fork CI runs it as a **blocking** check:
-
-- **Every push**, against its upstream merge base
-- On `sync/candidate`, against the **target tag**
+- **Fails** on an **unlisted path** upstream also changed
+- One **code span** in the Path cell is **one pattern**
+- `*` stays inside a segment; `**` spans them
+- **Blocks** every push, at the merge base
+- On `sync/candidate`, it pins the **target tag**
 
 ## Tiers
 
@@ -35,9 +26,9 @@ Fork CI runs it as a **blocking** check:
 | `qol`    | Polish; the domain works without it      | Reassess individually               |
 | `bugfix` | A defect fix; note upstream reproduction | Dropped once upstream supersedes it |
 
-A `bugfix` upstream reproduces is a **retire candidate**: wait for upstream's fix, then drop it at the next rebase.
-Every signalled commit gets **one retirement outcome** during the rebase.
-The **retire commit itself** records a retirement; no ledger does.
+A `bugfix` upstream reproduces is a **retire candidate**: drop it at the rebase after upstream's fix.
+Every signalled commit gets **one retirement outcome** per rebase.
+The **retire commit** records it; no ledger does.
 
 ## Trailers
 
@@ -48,16 +39,13 @@ The **retire commit itself** records a retirement; no ledger does.
 | `Fork-Upstreamable` | `yes`, `no`             | Every `bugfix`    |
 
 `FORK_DOMAINS` lives in [`scripts/lib/fork-trailers.ts`](../../../scripts/lib/fork-trailers.ts).
-`Fork-Upstreamable: yes` is a **tracking tag**, never authorization to post upstream; `AGENTS.fork.md` owns that rule.
-`vp run fork:delta --check` **enforces** the table on every push; a rebase preserves trailers.
-
-The advisory `rsi Body` workflow runs `--check --squash-body <file>` on the **PR body's final trailer paragraph**, which becomes the squash trailers.
-A trailer carried **only by a branch commit** cannot satisfy it.
+`Fork-Upstreamable: yes` **tracks retirement only**; it never authorizes posting upstream; `AGENTS.fork.md` owns that rule.
+A PR's squash trailers come from the **PR body's last paragraph**; a trailer **only on a branch commit** does not count.
 
 ## Carry cost
 
 Each commit is **retired, reshaped, automated, or accepted**; no gate carries a numeric cap.
-**Accept is never "as-is"**: fork code sits in **fork-only files**, and upstream files carry only **marked hook lines** the walk re-applies.
+**Accept is never "as-is"**: fork code sits in **fork-only files**, and upstream files carry only **marked hook lines** the sync re-applies.
 
 ### Marking a hook
 
@@ -66,9 +54,8 @@ Multi-line JSX takes a **marker pair**: `{/* fork-hook: <domain>/<name> */}` and
 Markdown takes an **HTML comment pair**: `<!-- fork-hook: <domain>/<name> -->` and `<!-- fork-hook-end -->`; the guard does not parse it.
 
 A hook is **exactly one construct**: one import, one call, one `const` from a single fork call, one JSX element, one fork-named property or spread, or one re-export.
-A hook **never removes or modifies an upstream line**, not even to re-indent or substitute one.
-`reapplyHooks` in `scripts/fork-sync.ts` accepts **only a pure insertion**: the fork side minus its marked spans equals the base minus the earlier hooks this commit leaves unchanged.
-Any other shape **stops every sync** touching the file, and the hook guard misses it because it checks only added lines.
+A hook **never removes or modifies an upstream line**, not even to re-indent it.
+`reapplyHooks` in `scripts/fork-sync.ts` accepts **only a pure insertion**; any other shape **stops every sync** touching the file, and the hook guard misses it.
 Move such logic into a **`*.fork.ts` sibling** and leave one marked call.
 
 A trailing marker **covers the whole statement** it closes.
@@ -78,63 +65,25 @@ A trailing marker **covers the whole statement** it closes.
 - **Stops** it ending in `;`, `{`, `,`, or `}`
 - **Stops** it when blank or comment-only
 
-The hook guard, `scripts/lib/fork-hook-guard.ts`, **refuses every added line** outside the span, so comment placement decides:
+The hook guard **refuses every added line** outside the span, so comment placement decides:
 
-| Comment                   | Span                      | Guard   |
-| ------------------------- | ------------------------- | ------- |
-| Above the hook            | starts below the comment  | refuses |
-| Between `=>` and the body | starts at the body        | refuses |
-| Inside the call arguments | open bracket: walk passes | accepts |
+| Comment                   | Guard   |
+| ------------------------- | ------- |
+| Above the hook            | refuses |
+| Between `=>` and the body | refuses |
+| Inside the call arguments | accepts |
 
 ## Domains
 
-A domain is **a reason the fork exists**, not a feature area; each section states its **retirement condition**.
-`FORK_DOMAINS` **lists them**; each has a section below.
-
-## multi-window
-
-**Retired.** The desktop app has **one window**, as upstream; its saved-data shims moved to `distribution`.
-Only **old commit trailers** keep it and `workspaces`: the next fold moves the shims' hunks into `distribution` commits.
-Then delete both sections and both trailer values.
-
-### Rebase scan
-
-| Path                                 | Why it matters                                  |
-| ------------------------------------ | ----------------------------------------------- |
-| `apps/server/src/keybindings.ts`     | Shim hooks; keep them                           |
-| `apps/web/src/composerDraftStore.ts` | Shim hooks; keep them                           |
-| `**`                                 | Retired; keep upstream's side of every conflict |
-
-## workspaces
-
-**Retired.** The per-window project chooser is gone; the sidebar uses upstream's multi-project scope.
-It leaves with [multi-window](#multi-window).
-
-### Rebase scan
-
-| Path                             | Why it matters                                  |
-| -------------------------------- | ----------------------------------------------- |
-| `apps/server/src/keybindings.ts` | Shim hooks; keep them                           |
-| `**`                             | Retired; keep upstream's side of every conflict |
+A domain is **a reason the fork exists**, not a feature area.
+Every domain **with commits on the stack** needs a section below, or `fork:scan` fails.
 
 ## browser-bookmarks
 
-### Need
+Upstream's browser has **no durable bookmarks**; the fork adds global and per-project ones.
+They live **only in a client store**: no server contract, no IPC.
 
-- **Durable** browser **shortcuts**
-- Scoped **per project** and **per profile**
-
-### Shape
-
-- **One global** and **per-project** collections
-- **Star** saves, moves, or removes a page
-- **New tab** lists Project, Global, then recents
-- **Store** normalizes, dedupes, caps, watches
-- **No server** contract and **no IPC**
-
-### Retirement condition
-
-Upstream ships durable bookmarks in both scopes, with equivalent address-field controls and cross-window consistency.
+**Retires when** upstream ships durable bookmarks in both scopes, with equivalent address-field controls, consistent across windows.
 
 ### Rebase scan
 
@@ -146,29 +95,12 @@ Upstream ships durable bookmarks in both scopes, with equivalent address-field c
 
 ## github-issues
 
-### Need
+Upstream owns the **Issues page**, panel, links, and MCP tools; the fork adds **titled chat chips** and keeps **Linear reads** inside the hourly quota.
 
-- **Chat references** read at a glance
-- **Linear reads** within the hourly quota
-- **Links open** where the user chose
+- `issues.summaryFork` **batches** Linear reads
+- A **startup rewrite** fixes retired fork issue links
 
-### Shape
-
-Upstream owns the **Issues page**, side panel, thread links, and MCP tools.
-The fork has **no page of its own**; it adds:
-
-- Titled **chat chips** for GitHub and Linear
-- `issues.summaryFork`: **batches** concurrent Linear summary reads
-- A shared **Linear read cache**
-- Settings for **link destination** and chip style
-- **Agent instructions** to link, prune, write `repo#N`
-- **Linear prompt links** open the `repo` label
-- A **startup rewrite** of retired fork issue links
-
-### Retirement condition
-
-Upstream ships **titled chat chips** for issue and pull request references, backed by a **batched issue summary** read.
-Link settings and agent instructions then move to `upstream-fixes` or go.
+**Retires when** upstream ships titled chat chips backed by a **batched summary read**; link settings and agent instructions then move to `upstream-fixes` or go.
 
 ### Rebase scan
 
@@ -188,23 +120,15 @@ Link settings and agent instructions then move to `upstream-fixes` or go.
 
 ## thread-artifacts
 
-### Need
+Upstream cannot **keep agent-written documents** by their thread, at any host path, live as they change.
 
-- **Keep** agent-written documents by the thread
-- Edits show **without a new message**
-- **Any host path**, scratch folders included
+- T3 **never creates or deletes** the files
+- **Empty `artifacts` is omitted** for stock clients
+- **Only the server** sends `observe`; it never bumps `updatedAt`
+- Watches **parent directories**, for rename-on-save
+- HTML previews are **served raw**
 
-### Shape
-
-Links live **on the thread shell**; T3 **never creates or deletes** the files.
-They ride `thread.metadata-updated`; `artifacts` is **omitted when empty**, so stock clients see no change.
-Clients send `thread.artifact.link` and `unlink`; **only the server** sends `observe`, which never bumps the thread's `updatedAt`.
-`ArtifactWatchReactor.fork.ts` **watches parent directories**, so rename-on-save still reports.
-Previews **reuse the file panel**; HTML is **served raw**, with no `html_render` theme bootstrap.
-
-### Retirement condition
-
-A tagged upstream release links agent-written documents to threads and keeps them current.
+**Retires when** a tagged upstream release links agent-written documents to threads and keeps them current.
 
 ### Rebase scan
 
@@ -219,30 +143,14 @@ A tagged upstream release links agent-written documents to threads and keeps the
 
 ## custom-agents
 
-### Need
+Upstream **exposes models only**; the fork runs a provider's **custom agent** as the main thread.
+The two `*AgentOptions.fork.ts` declare each provider's `agent` option.
 
-- A **custom agent** as the main thread
-- Upstream **exposes models only**
-
-### Shape
-
-Provider model capabilities carry an **`agent` select descriptor**, declared in the two `*AgentOptions.fork.ts`.
-
-| Provider | Inventory                       | Applied as                                     |
-| -------- | ------------------------------- | ---------------------------------------------- |
-| Claude   | Agent SDK initialization result | the `--agent` launch argument                  |
-| Codex    | `<CODEX_HOME>/agents/*.toml`    | `thread/start` or `thread/resume` config layer |
-
-- **Project** beats personal **by name**
-- **Persists** in `modelSelection.options`
+- Claude: the **`--agent` launch argument**
+- Codex: a **config layer** on thread start, resume
 - A **change restarts** the provider session
-- The panel shows **one roster** of child work
 
-An **unsupported provider** reports child detail as unavailable, never an inert row.
-
-### Retirement condition
-
-Upstream discovers and selects provider-native main-thread agents for Claude and Codex, persisting the selection across new and resumed sessions.
+**Retires when** upstream selects provider-native main-thread agents for Claude and Codex, persisted across new and resumed sessions.
 
 ### Rebase scan
 
@@ -251,33 +159,19 @@ Upstream discovers and selects provider-native main-thread agents for Claude and
 | `packages/contracts/src/model.ts`, `packages/shared/src/model.ts`, `packages/contracts/src/environmentHttp.ts`, `packages/contracts/src/providerRuntime.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Shared contracts and wire schemas     |
 | `apps/server/src/provider/ClaudeProvider.ts`, `apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts`, `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts`, `apps/server/src/provider/Drivers/CodexAgents.ts`, `apps/server/src/provider/CodexProvider.ts`, `apps/server/package.json`, `pnpm-lock.yaml`, `apps/server/src/checkpointing/CheckpointDiffQuery.test.ts`, `apps/server/src/project/ProjectSetupScriptRunner.test.ts`, `apps/server/src/provider/Drivers/CodexDriver.ts`, `apps/server/src/provider/ClaudeCapabilitiesProbe.test.ts`, `apps/web/src/keybindings.fork.test.ts`, `apps/web/src/uiStateStore.fork.test.ts`, `apps/server/src/serverRuntimeStartup.test.ts`, `apps/server/src/project/AgentSessionScanner.test.ts` | Shared server and orchestration seams |
 | `apps/web/src/components/chat/ChatComposer.tsx`, `apps/web/src/components/ChatView.tsx`, `apps/web/src/rightPanelStore.ts`, `apps/web/src/components/chat/MessagesTimeline.tsx`, `apps/web/src/rightPanelStore.test.ts`, `apps/web/src/components/chat/composerProviderState.test.tsx`, `apps/web/src/connection/runtime.ts`, `apps/web/src/providerModels.ts`                                                                                                                                                                                                                                                                                                                                                                                              | Shared web surfaces                   |
-| `apps/mobile/src/lib/threadActivity.ts`, `apps/mobile/src/lib/threadActivity.test.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Shared mobile surfaces                |
 | `packages/client-runtime/package.json`, `packages/client-runtime/src/state/orchestration.ts`, `packages/client-runtime/src/state/subagentRuntime.ts`, `packages/client-runtime/src/state/subagentRuntime.test.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Shared packages                       |
 | `docs/user/providers-codex.md`, `docs/user/providers-claude.md`, `README.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Shared tooling, workflows, and docs   |
 
 ## markdown-editing
 
-### Need
+Upstream previews Markdown or shows its source; the fork adds **rich editing** that saves Markdown.
 
-- Upstream has **preview and source**, never rich
-- **Edit rendered**, save Markdown
+- A fork test **pins the `@milkdown/*` set**
+- `@milkdown/react` **pulls in Vue**: never use it
+- Editor imports **stay out of `FilePreviewPanel`**
+- A lockfile repair: **derive it with `vp i`**
 
-### Shape
-
-- **Rich and Source** modes for `.md`
-- **Lazy Milkdown** with GFM and frontmatter
-- **Saves** through the cache and save sessions
-- **Excludes** MDX and truncated files
-- Raw HTML **sanitized**, `@scope`d, contained
-- **Granular `@milkdown/*`** packages only
-
-`richMarkdownDependencies.fork.test.ts` **pins the manifest**; never `@milkdown/react`, which pulls `@milkdown/crepe`, a Vue runtime, and CodeMirror.
-Editor imports and inline rich surfaces **stay out of `FilePreviewPanel`**.
-In a historical repair, **derive the lockfile** from the accepted manifests with `vp i`.
-
-### Retirement condition
-
-Upstream ships rich Markdown editing with safe frontmatter and MDX boundaries, on the existing save path, loading no editor bundle during ordinary browsing.
+**Retires when** upstream ships rich Markdown editing with safe frontmatter and MDX boundaries, on the existing save path, with no editor bundle during ordinary browsing.
 
 ### Rebase scan
 
@@ -291,58 +185,39 @@ Upstream ships rich Markdown editing with safe frontmatter and MDX boundaries, o
 
 ## fork-meta
 
-### Need
+The **fork's own docs, conventions, and tooling**, kept out of feature domains.
+It owns the fork sections of `README.md` and `docs/README.md`, [`AGENTS.fork.md`](../../../AGENTS.fork.md) with its `fork-meta/agents-fork` pointer hook in `AGENTS.md`, the `docs/fork/` pages, `scripts/fork-*.ts`, `showreel/`, the `fork-sync` skill, and the `rsi-*` meta workflows.
 
-- **Fork docs**, conventions, and tooling
-- Keeps **meta out of** a domain
+- **Fork copy** lives in `fork-translations`
+- Upstream catalogs **stay untouched**
+- Upstream-mirrored `.rsi-agent/workflows/` are **pinned copies**
+- Rebased-code workflows **scrub credentials**
 
-### Shape
+See [workflow copies](../operations/fork-sync.md#workflow-copies).
 
-It owns the **fork sections** of `README.md` and `docs/README.md`, plus this document, [Fork development](./fork-development.md), and [Fork sync](../operations/fork-sync.md).
-It owns [`AGENTS.fork.md`](../../../AGENTS.fork.md), the fork's agent rules: `CLAUDE.md` imports it, and the `fork-meta/agents-fork` hook in `AGENTS.md` points to it for harnesses without imports.
-It owns `scripts/fork-*.ts`; each **hand-run one gets** a `fork:*` alias.
-It owns `showreel/`, the README's **showreel video** as a self-contained HyperFrames project, outside the workspace.
-It owns the [`fork-sync`](../../../.agents/skills/fork-sync/SKILL.md) skill and the `rsi-upstream-sync.yml`, `rsi-sync-resolution.yml`, `rsi-actionlint.yml`, and `rsi-pr-title.yml` workflows.
-The PR template's trailer block **points to `FORK_DOMAINS`** for the domain list.
-It owns the **fork catalogs** in `apps/web/src/i18n/fork-translations`; `vp run fork:i18n --write` regenerates them, and upstream catalogs **stay untouched**.
-`.rsi-agent/workflows/*.md` are rsi-agent **copies** of `.macroscope/check-run-agents/`, each **pinned** as a [workflow copy](../operations/fork-sync.md#workflow-copies).
-Every fork workflow checkout that runs rebased code **scrubs its persisted credential** first, as `rsi-upstream-sync.yml` does.
-
-### Retirement condition
-
-Retired with the fork.
+**Retires** with the fork.
 
 ### Rebase scan
 
-| Path                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Why it matters                                                       |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `packages/contracts/src/settings.test.ts`, `apps/web/src/components/ChatView.logic.test.ts`, `apps/web/src/components/Sidebar.logic.test.ts`                                                                                                                                                                                                                                                                                                                                                                                                                      | Shared contracts and wire schemas                                    |
-| `apps/server/src/pullRequest/PullRequestService.test.ts`, `apps/server/src/serverRuntimeStartup.ts`, `apps/server/src/provider/ClaudeCapabilitiesProbe.test.ts`, `apps/server/src/project/RepositoryIdentityResolver.test.ts`, `apps/web/src/localApi.test.ts`, `apps/server/src/workspace/WorkspaceFileSystem.test.ts`, `packages/source-control-github/src/server/GitHubPullRequestApi.ts`, `apps/server/src/workspace/WorkspaceEntries.test.ts`, `apps/server/package.json`, `apps/server/src/usage/UsageService.ts`                                           | Shared server and orchestration seams                                |
-| `apps/web/src/components/RightPanelTabs.test.tsx`, `apps/web/src/keybindings.test.ts`, `apps/web/src/rightPanelStore.test.ts`, `apps/web/src/uiStateStore.test.ts`, `apps/web/src/components/CommandPalette.tsx`, `apps/web/src/components/Sidebar.tsx`, `apps/web/src/routes/_chat.pull-requests.tsx`, `apps/web/src/routes/__root.tsx`, `apps/web/src/components/Sidebar.logic.ts`                                                                                                                                                                              | Shared web surfaces                                                  |
-| `apps/desktop/src/preview/Manager.test.ts`, `apps/desktop/src/updates/DesktopUpdates.test.ts`, `apps/desktop/src/preview/Manager.ts`, `apps/desktop/src/app/DesktopEnvironment.test.ts`, `apps/desktop/src/app/DesktopEnvironment.ts`                                                                                                                                                                                                                                                                                                                             | Shared desktop and Electron seams                                    |
-| `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/README.md`, `package.json`, `vite.config.ts`, `docs/fork/internals/scripts.md`, `docs/internals/00_glossary.md`, `scripts/*.ts`, `.github/workflows/rsi-upstream-sync.yml`, `.github/pull_request_template.md`, `docs/operations/03_release.md`, `docs/operations/00_development.md`, `docs/user/source-control.md`, `docs/user/thread-sidebar.md`, `docs/user/keybindings.md`, `apps/web/src/index.css`, `apps/desktop/src/ssh/DesktopSshPasswordPrompts.test.ts`, `apps/desktop/src/updates/updatesTestHarness.ts` | Shared tooling, workflows, and docs                                  |
-| `apps/server/src/provider/AgentContextBudget.test.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Exact context accounting for the existing fork footprint             |
-| `pnpm-lock.yaml`, `third-party-licenses.config.json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Other shared paths                                                   |
-| `apps/desktop/src/app/DesktopAppIdentity.ts`, `apps/desktop/src/app/DesktopClerk.test.ts`, `apps/desktop/src/app/DesktopConfig.ts`, `apps/desktop/src/ipc/methods/preview*.ts`, `apps/desktop/src/window/*.ts`, `apps/*/vite.config.ts`, `apps/web/src/components/ChatView.tsx`, `apps/web/src/hooks/useThreadActions.ts`, `apps/web/src/state/shell.ts`, `apps/web/src/state/issues.ts`, `apps/web/src/lucideOptimizer.test.ts`                                                                                                                                  | Dev desktop and window seams                                         |
-| `apps/web/src/i18n/translations/*.json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Older commits' catalog keys; `fork-translations` now holds fork copy |
-| `apps/web/src/i18n/initializeI18n.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Loads fork catalogs beside upstream's                                |
+| Path                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Why it matters                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `packages/contracts/src/settings.test.ts`, `apps/web/src/components/ChatView.logic.test.ts`, `apps/web/src/components/Sidebar.logic.test.ts`                                                                                                                                                                                                                                                                                                                                                                                    | Shared contracts and wire schemas                                    |
+| `apps/server/src/pullRequest/PullRequestService.test.ts`, `apps/server/src/serverRuntimeStartup.ts`, `apps/server/src/provider/ClaudeCapabilitiesProbe.test.ts`, `apps/server/src/project/RepositoryIdentityResolver.test.ts`, `apps/server/src/workspace/WorkspaceFileSystem.test.ts`, `packages/source-control-github/src/server/GitHubPullRequestApi.ts`, `apps/server/src/workspace/WorkspaceEntries.test.ts`, `apps/server/package.json`, `apps/server/src/usage/UsageService.ts`                                          | Shared server and orchestration seams                                |
+| `apps/web/src/components/RightPanelTabs.test.tsx`, `apps/web/src/keybindings.test.ts`, `apps/web/src/rightPanelStore.test.ts`, `apps/web/src/uiStateStore.test.ts`, `apps/web/src/components/CommandPalette.tsx`, `apps/web/src/components/Sidebar.tsx`, `apps/web/src/routes/_chat.pull-requests.tsx`, `apps/web/src/routes/__root.tsx`, `apps/web/src/components/Sidebar.logic.ts`                                                                                                                                            | Shared web surfaces                                                  |
+| `apps/desktop/src/preview/Manager.test.ts`, `apps/desktop/src/updates/DesktopUpdates.test.ts`, `apps/desktop/src/preview/Manager.ts`, `apps/desktop/src/app/DesktopEnvironment.test.ts`, `apps/desktop/src/app/DesktopEnvironment.ts`                                                                                                                                                                                                                                                                                           | Shared desktop and Electron seams                                    |
+| `README.md`, `AGENTS.md`, `CLAUDE.md`, `docs/README.md`, `package.json`, `vite.config.ts`, `docs/internals/00_glossary.md`, `scripts/*.ts`, `.github/workflows/rsi-upstream-sync.yml`, `.github/pull_request_template.md`, `docs/operations/03_release.md`, `docs/operations/00_development.md`, `docs/user/source-control.md`, `docs/user/thread-sidebar.md`, `docs/user/keybindings.md`, `apps/web/src/index.css`, `apps/desktop/src/ssh/DesktopSshPasswordPrompts.test.ts`, `apps/desktop/src/updates/updatesTestHarness.ts` | Shared tooling, workflows, and docs                                  |
+| `apps/server/src/provider/AgentContextBudget.test.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Exact context accounting for the existing fork footprint             |
+| `pnpm-lock.yaml`, `third-party-licenses.config.json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Other shared paths                                                   |
+| `apps/desktop/src/app/DesktopAppIdentity.ts`, `apps/desktop/src/app/DesktopClerk.test.ts`, `apps/desktop/src/app/DesktopConfig.ts`, `apps/desktop/src/ipc/methods/preview*.ts`, `apps/desktop/src/window/*.ts`, `apps/*/vite.config.ts`, `apps/web/src/components/ChatView.tsx`, `apps/web/src/hooks/useThreadActions.ts`, `apps/web/src/state/shell.ts`, `apps/web/src/state/issues.ts`, `apps/web/src/lucideOptimizer.test.ts`                                                                                                | Dev desktop and window seams                                         |
+| `apps/web/src/i18n/translations/*.json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Older commits' catalog keys; `fork-translations` now holds fork copy |
+| `apps/web/src/i18n/initializeI18n.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Loads fork catalogs beside upstream's                                |
 
 ## device-auth
 
-### Need
+The fork's device grant and external MCP server are **retired**; older builds **left their tables** behind.
+`ForkSchema.ts` **drops them**; its `Migrations.ts` hooks keep this tag but run the **fork schema pass for every domain**.
 
-- The fork's **device grant and external MCP server** are retired
-- **Older builds** left their tables behind
-
-### Shape
-
-**`ForkSchema.ts` drops** `auth_device_authorizations` and the old MCP tables where an older build made them.
-Headless clients sign in through **upstream's `/mcp`** with a piped code from `t3 auth pairing create --json | jq -r .credential`.
-The `Migrations.ts` hooks keep this domain's tag; they run `ForkSchema.ts` for every fork domain.
-
-### Retirement condition
-
-Every install has run a build that drops the tables.
+**Retires when** every install has run a build that drops the tables.
 
 ### Rebase scan
 
@@ -355,107 +230,48 @@ Every install has run a build that drops the tables.
 
 ## distribution
 
-### Need
+Upstream **releases ship upstream code** on runners the fork lacks; the fork builds and updates **RSI Code** itself.
 
-- Upstream **releases ship upstream code**
-- A **fork build** and update feed
-- The fork **lacks upstream's runners**
+- Fork names: **fork release versions only**
+- Upstream tests **keep T3 Code's names**
+- Agents **always hear RSI Code**
+- Upstream workflows stay **untouched and disabled**
+- `rsi-release.yml` **omits `queue: max`**
+- Pre-RSI nightlies read a **`hyprws-nightly` bridge**
+- **No T3 Connect** in fork builds
+- **Background service** replaces the local switch
+- Two shims **fold saved data** from old windows
 
-### Shape
-
-```text
-.github/workflows/
-├── rsi-ci.yml                     checks, tests, trailers, desktop build
-├── rsi-body.yml                   advisory citation and squash-trailer checks
-├── rsi-release.yml                stable and per-landing prerelease builds
-├── rsi-stable.yml                 cuts and dispatches each stable
-└── rsi-agent-context-budget.yml   upstream's budget check against the PR base
-scripts/
-├── fork-stable-cut.ts                stable commit and tag
-├── fork-release-version.ts           channel metadata and previous tag
-└── build-desktop-artifact.ts         update feed from GITHUB_REPOSITORY
-apps/desktop/src/updates/
-└── updateChannels.fork.ts            nightly tag to the rsi-nightly channel
-apps/desktop/src/app/
-└── DesktopAppImageName.fork.ts       renames a T3 Code AppImage
-assets/rsi/{prod,nightly}/            RSI Code desktop and web icons
-scripts/lib/brand-assets.fork.ts      icon paths over upstream's T3 mark
-apps/web/src/components/
-└── RsiCodeLogo.fork.tsx              monitor glyph and "RSI" in the wordmark
-packages/shared/src/
-├── forkIdentity.ts                   RSI Code names, ids, and the version gate
-├── forkAppLinks.fork.ts              rsicode:// links beside t3code://
-└── legacyDataCopy.fork.ts            one-time copy of T3 Code data
-apps/desktop/src/app/
-├── DesktopIdentity.fork.ts           app name, window class, link scheme
-├── DesktopLegacyData.fork.ts         copies the Electron profile pre-ready
-└── DesktopServerMode.fork.ts         app-managed background service as primary
-apps/server/src/
-├── cliIdentity.fork.ts               rsicode command, service, archives
-├── cliHelpCopy.fork.ts               RSI Code names on every --help page
-├── legacyHome.fork.ts                copies ~/.t3 into ~/.rsicode
-└── keybindings.fork.ts               drops retired window commands
-apps/web/src/
-└── draftBucketMigration.fork.ts      folds per-window drafts
-scripts/
-├── build-desktop-artifact.fork.ts    RSI Code names; Linux packaging
-└── linux-after-pack.fork.ts          own updater cache folder
-```
-
-Fork names apply **only to fork release versions** (`forkIdentityApplies`).
-Source runs, dev builds, and **upstream tests keep T3 Code's names**; fork tests pass a fork version.
-Agent instructions are the exception: every build tells agents they run in RSI Code, T3 Code's fork.
-
-Stable tags are **`vX.Y.Z-rsi.N`**; nightlies are **`vX.Y.Z-rsi-nightly.YYYYMMDD.N`**, and electron-updater reads `rsi-nightly` as the channel.
-Parsing still reads old **`hyprws-nightly`** tags; prune deletes only `rsi-nightly` ones.
-Old **`hyprws-nightly`** builds read the **bridge release**; each nightly points its feed at **its own AppImage**.
-First launch **renames a `T3-Code-*.AppImage`** to the RSI Code name, with its launchers and `t3code:` default; a link keeps the old path working.
-A six-hourly **changed-head check** backs up the per-landing nightly.
-`rsi-release.yml` **omits** upstream's `concurrency.queue: max` and its **release test jobs**; its gate requires a green `rsi CI` push run on the release commit.
-Upstream workflows stay in the tree **untouched and disabled**; [Fork sync](../operations/fork-sync.md) owns the disable step.
-Builds ship **without T3 Connect**, so the MCP wizard hands apps the **environment's own URL** and a sign-in code.
-
-The **Background service** switch **replaces** upstream's local-environment switch, so the desktop always runs a server.
-On, `rsicode.service` is the app's **primary environment**; its bearer comes from the service's own runtime CLI in the **shared home**, so no pairing.
-
-### Retirement condition
-
-Retired with the fork, or when upstream publishes builds the fork can ship unchanged.
-The **saved-data shims**, `keybindings.fork.ts` and `draftBucketMigration.fork.ts`, go **a release after** the fold that drops `multi-window`.
+**Retires** with the fork, or when upstream publishes builds the fork can ship unchanged.
+The saved-data shims, `keybindings.fork.ts` and `draftBucketMigration.fork.ts`, go **a release after** the fold that dropped `multi-window`.
 
 ### Rebase scan
 
-| Path                                                                                                                                                                                                                                                                                                                                                                                   | Why it matters                                     |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `apps/desktop/src/updates/updateChannels.fork.ts`, `docs/fork/user/outside-agents.md`                                                                                                                                                                                                                                                                                                  | Fork-only; a conflict means upstream took the path |
-| `packages/shared/src/forkVersion.ts`, `apps/web/src/versionSkew.fork.ts`, `apps/web/src/versionSkew.fork.test.ts`, `packages/shared/src/cliRelease.fork.test.ts`, `packages/ssh/src/tunnel.fork.test.ts`, `scripts/install.fork.test.ts`, `apps/server/src/cliHelpCopy.fork.ts`, `apps/server/src/cloud/servicePreflight.fork.ts`, `docs/fork/user/install-and-update.md`              | Fork-only; a conflict means upstream took the path |
-| `apps/web/src/versionSkew.ts`, `apps/server/src/cloud/servicePreflight.ts`, `apps/server/src/cli/install.ts`, `apps/server/src/binCli.ts`, `apps/server/src/startupAccess.ts`, `packages/shared/src/cliRelease.ts`, `packages/shared/src/cliRelease.test.ts`, `packages/ssh/src/tunnel.ts`, `packages/ssh/src/tunnel.test.ts`                                                          | Shared server and orchestration seams              |
-| `apps/desktop/src/updates/DesktopUpdates.fork.test.ts`, `apps/desktop/src/updates/DesktopUpdates.ts`, `apps/desktop/src/updates/updatesTestHarness.ts`                                                                                                                                                                                                                                 | Shared desktop and Electron seams                  |
-| `apps/desktop/src/app/DesktopApp.ts`, `apps/desktop/src/backend/DesktopLocalEnvironmentAuth.ts`, `apps/desktop/src/ipc/methods/window.ts`, `apps/desktop/src/ipc/DesktopIpcHandlers.ts`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`, `apps/web/src/components/settings/ConnectionsSettings.tsx`, `packages/contracts/src/ipc.ts`, `knip.jsonc`                          | Server mode: start, primary, bearer, setting row   |
-| `apps/desktop/src/backend/DesktopHomeOwner.ts`                                                                                                                                                                                                                                                                                                                                         | Server mode: home lock check                       |
-| `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/install.sh`, `scripts/resolve-nightly-release.ts`, `scripts/build-desktop-artifact.ts`, `scripts/build-desktop-artifact.test.ts`, `scripts/update-release-package-versions.ts`, `package.json`, `docs/fork/internals/scripts.md`, `README.md`, `docs/README.md`, `docs/user/install.md`, `docs/user/updating.md` | Shared tooling, workflows, and docs                |
-| `scripts/lib/brand-assets.fork.ts`, `apps/web/src/components/RsiCodeLogo.fork.tsx`, `assets/rsi/**`                                                                                                                                                                                                                                                                                    | Fork-only; a conflict means upstream took the path |
-| `scripts/lib/brand-assets.ts`, `scripts/export-brand-icons.ts`, `apps/web/src/components/T3Wordmark.tsx`, `apps/web/src/components/sidebar/SidebarChrome.tsx`, `apps/web/src/components/ui/standalone-page.tsx`                                                                                                                                                                        | Brand icon and wordmark hooks                      |
-| `apps/server/src/keybindings.fork.ts`, `apps/web/src/draftBucketMigration.fork.ts`                                                                                                                                                                                                                                                                                                     | Fork-only; a conflict means upstream took the path |
-| `apps/server/src/keybindings.ts`, `apps/web/src/composerDraftStore.ts`                                                                                                                                                                                                                                                                                                                 | Saved-data shim hooks                              |
-| `apps/server/src/cloud/pinnedRuntime.test.ts`                                                                                                                                                                                                                                                                                                                                          | Authenticated release test fixture                 |
+| Path                                                                                                                                                                                                                                                                                                                                                                      | Why it matters                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `apps/desktop/src/updates/updateChannels.fork.ts`, `docs/fork/user/outside-agents.md`                                                                                                                                                                                                                                                                                     | Fork-only; a conflict means upstream took the path |
+| `packages/shared/src/forkVersion.ts`, `apps/web/src/versionSkew.fork.ts`, `apps/web/src/versionSkew.fork.test.ts`, `packages/shared/src/cliRelease.fork.test.ts`, `packages/ssh/src/tunnel.fork.test.ts`, `scripts/install.fork.test.ts`, `apps/server/src/cliHelpCopy.fork.ts`, `apps/server/src/cloud/servicePreflight.fork.ts`, `docs/fork/user/install-and-update.md` | Fork-only; a conflict means upstream took the path |
+| `apps/web/src/versionSkew.ts`, `apps/server/src/cloud/servicePreflight.ts`, `apps/server/src/cli/install.ts`, `apps/server/src/binCli.ts`, `apps/server/src/startupAccess.ts`, `packages/shared/src/cliRelease.ts`, `packages/shared/src/cliRelease.test.ts`, `packages/ssh/src/tunnel.ts`, `packages/ssh/src/tunnel.test.ts`                                             | Shared server and orchestration seams              |
+| `apps/desktop/src/updates/DesktopUpdates.fork.test.ts`, `apps/desktop/src/updates/DesktopUpdates.ts`, `apps/desktop/src/updates/updatesTestHarness.ts`                                                                                                                                                                                                                    | Shared desktop and Electron seams                  |
+| `apps/desktop/src/app/DesktopApp.ts`, `apps/desktop/src/backend/DesktopLocalEnvironmentAuth.ts`, `apps/desktop/src/ipc/methods/window.ts`, `apps/desktop/src/ipc/DesktopIpcHandlers.ts`, `apps/desktop/src/main.ts`, `apps/desktop/src/preload.ts`, `apps/web/src/components/settings/ConnectionsSettings.tsx`, `packages/contracts/src/ipc.ts`, `knip.jsonc`             | Server mode: start, primary, bearer, setting row   |
+| `apps/desktop/src/backend/DesktopHomeOwner.ts`                                                                                                                                                                                                                                                                                                                            | Server mode: home lock check                       |
+| `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/install.sh`, `scripts/resolve-nightly-release.ts`, `scripts/build-desktop-artifact.ts`, `scripts/build-desktop-artifact.test.ts`, `scripts/update-release-package-versions.ts`, `package.json`, `README.md`, `docs/README.md`, `docs/user/install.md`, `docs/user/updating.md`                      | Shared tooling, workflows, and docs                |
+| `scripts/lib/brand-assets.fork.ts`, `apps/web/src/components/RsiCodeLogo.fork.tsx`, `assets/rsi/**`                                                                                                                                                                                                                                                                       | Fork-only; a conflict means upstream took the path |
+| `scripts/lib/brand-assets.ts`, `scripts/export-brand-icons.ts`, `apps/web/src/components/T3Wordmark.tsx`, `apps/web/src/components/sidebar/SidebarChrome.tsx`, `apps/web/src/components/ui/standalone-page.tsx`                                                                                                                                                           | Brand icon and wordmark hooks                      |
+| `apps/server/src/keybindings.fork.ts`, `apps/web/src/draftBucketMigration.fork.ts`                                                                                                                                                                                                                                                                                        | Fork-only; a conflict means upstream took the path |
+| `apps/server/src/keybindings.ts`, `apps/web/src/composerDraftStore.ts`                                                                                                                                                                                                                                                                                                    | Saved-data shim hooks                              |
+| `apps/server/src/cloud/pinnedRuntime.test.ts`                                                                                                                                                                                                                                                                                                                             | Authenticated release test fixture                 |
 
 ## workspace-files
 
-### Need
+Agents write artifacts into **ignored or shared scratch**; upstream hides gitignored paths with no way to show them.
 
-- Artifacts in **ignored or shared scratch**
-- **Hidden by default**, revealed on demand
+- A **client-local preference** reveals them
+- It **never changes ignore rules**
+- File-read **containment holds**
+- Mobile keeps it in **one fork module**
 
-### Shape
-
-A **client-local preference** includes gitignored paths on demand, exposed in the file-tree toolbar and General settings.
-On mobile, `ignoredWorkspaceFileListing.ts` keeps device state and reveal/reset policy **behind one fork-owned boundary**, never inline in the surfaces.
-Listing ignored paths **never changes ignore rules** or weakens file-read containment.
-
-### Retirement condition
-
-Upstream reveals ignored workspace paths on demand and safely reads explicitly trusted artifact links shared across worktrees.
+**Retires when** upstream reveals ignored paths on demand and safely reads trusted artifact links shared across worktrees.
 
 ### Rebase scan
 
@@ -471,25 +287,14 @@ Upstream reveals ignored workspace paths on demand and safely reads explicitly t
 
 ## thread-ordering
 
-### Need
+Upstream's `activeOrderKey` **has no groups**; the fork groups active threads and returns them to automatic order.
 
-- **Group** related active threads
-- **Return** to automatic order
-- Upstream's `activeOrderKey` **has no groups**
+- Groups live **server-side** in `fork_thread_groups`
+- **Collapsed state** stays per client
+- Groups need the **`threadGroupsFork` capability**
+- Upstream clients **never call** the fork RPCs
 
-### Shape
-
-Grouping uses **sortable-tree depth**; a group may have **one parent row**, which is visual only.
-Each environment's `fork_thread_groups` table is **served by `ThreadGroupsServiceFork`**; clients follow `threadGroups.subscribeFork`.
-**Collapsed state stays per client**; pre-server local groups import once per environment.
-Server thread-title generation **names groups**; a one-member group **dissolves**.
-Scope is **active and pinned threads** of one environment, from any project; a member under a pinned parent **inherits its pin**.
-Agents use **`t3_thread_group_list` and `t3_thread_group_update`**; launches join the caller's group unless `group` says otherwise.
-Only servers **advertising `threadGroupsFork`** show groups; upstream clients never call the fork RPCs.
-
-### Retirement condition
-
-Upstream ships named, server-side thread groups that agents can read and edit, plus a control that returns active threads to automatic order.
+**Retires when** upstream ships named server-side thread groups agents can edit, plus a return to automatic order.
 
 ### Rebase scan
 
@@ -505,23 +310,10 @@ Upstream ships named, server-side thread groups that agents can read and edit, p
 
 ## thread-fork
 
-### Need
+Upstream forks **only from an assistant message**; the fork adds **Fork thread** to the thread menus.
+It dispatches upstream's `thread.fork` from `latest_stable`; `decideForkExecution` picks **native or portable**.
 
-- A thread **continues as a copy**
-- Same **provider instance and native session**
-
-### Shape
-
-**Fork thread** in the sidebar and header menus dispatches V2 `thread.fork` from `latest_stable`, then navigates to the child.
-Upstream forks **only from an assistant message**; the fork adds the thread-level entry.
-`decideForkExecution` in `CommandPolicy.ts` **picks native or portable** fork.
-It works for **any configured provider** with a finished run.
-It is **disabled while busy**: running, waiting, or holding a pending request or queued turn.
-The child is titled **`X (fork)`**; forking a fork does not stack the suffix.
-
-### Retirement condition
-
-A tagged upstream release ships a thread-level fork entry in the thread menu.
+**Retires when** a tagged upstream release ships a thread-level fork entry in the thread menu.
 
 ### Rebase scan
 
@@ -533,22 +325,16 @@ A tagged upstream release ships a thread-level fork entry in the thread menu.
 
 ## upstream-fixes
 
-### Need
-
-- Fixes **belonging to no domain**
-- At the **stack bottom**, each drops alone
-- Upstream fixes it, **the commit goes**
-
-### Shape
+Fixes that **belong to no domain**, at the stack bottom so each **drops alone**.
 
 - **One upstream-native commit** per fix
-- Tagged **`bugfix`**, `Fork-Upstreamable: yes`
-- **Branched from `upstream/main`**, no fork deps
+- `bugfix`, **`Fork-Upstreamable: yes`**
+- **Branched from `upstream/main`**; no fork dependencies
 - **No helpers** shared across fixes
 
 ### Terminal focus contract
 
-Three commits **share one behavior contract** while each still drops alone, so a rebase that drops one **re-checks the other two**:
+Three fixes **share one contract**; a rebase that drops one **re-checks the other two**:
 
 - **Jump, previous/next, palette** keys leave a terminal
 - Other keys **stay in the terminal**
@@ -557,19 +343,18 @@ Three commits **share one behavior contract** while each still drops alone, so a
 - **Return and close** land in the composer
 - The focused pane shows a **static ring**
 
-Proof is `apps/web/src/components/ThreadTerminalDrawer.test.ts`, `ChatView.logic.test.ts`, and a **Chrome pass** on each landing.
+Proof: `ThreadTerminalDrawer.test.ts`, `ChatView.logic.test.ts`, and a **Chrome pass**.
 
 ### MCP thread work
 
 `/mcp` thread reads add **`work`**: background work and native subagent turns that run status misses.
-`until=work` **waits for that work**; a pinned `runId` wait keeps its run outcome.
+`until=work` **waits for that work** and refuses a `runId`; a pinned `runId` wait keeps its run outcome.
 Thread waits also **return once input is needed**.
-`apps/server/src/mcp/McpThreadWork.fork.ts` owns the view; `threadWork.fork.ts` hooks the handlers.
 
 ### Retirement condition
 
-Per commit: upstream ships the fix, and the next rebase drops the commit.
-The domain retires when it is empty.
+**Per commit**: upstream ships the fix, and the next rebase drops it.
+The domain retires **when empty**.
 
 ### Rebase scan
 
@@ -582,32 +367,16 @@ The domain retires when it is empty.
 
 ## worktrunk-hooks
 
-### Need
+Upstream **calls Git directly**; the fork runs a project's `.config/wt.toml` hooks on **create and remove**, as `wt switch --create` does.
 
-- **Parity** with `wt switch --create`
-- `.config/wt.toml` hooks on **create and remove**
-- Upstream **calls Git directly**
+- `worktrunk` stays out of upstream fields: `defaultThreadEnvModeFork` carries it
+- A **gitdir marker** holds the mode, not thread state
+- Without `wt` or `wt.toml`, it **degrades to `worktree`**
+- Worktree **paths stay T3 Code's**
+- Setup **runs once**, from either config
+- A future column uses **`ForkSchema.ts`**
 
-### Shape
-
-`ThreadEnvMode` **gains `worktrunk`**, labelled "New worktrunk"; upstream's `worktree` is untouched.
-`worktrunk` **never crosses the wire**; an optional `defaultThreadEnvModeFork` sibling carries it.
-Events, projection, and `t3.json` **keep the wide mode**; `settings.json` migrates on read.
-The first turn **drops a `t3-worktrunk` marker** in the worktree gitdir; `git worktree remove` deletes it, so no thread or project state records the mode.
-Local VCS status **reports `worktrunk: true`** while the marker exists, which the started thread's composer reads.
-`pre-start` and `post-start` run **before the setup script**; `post-remove` runs in the primary checkout.
-Hooks run **headless** through `wt hook <type> --yes`; a failed create hook lands as error activity.
-The mode **needs `.config/wt.toml` and `wt` on PATH**; without either it degrades to `worktree`.
-A repo with **`.config/wt.toml` defaults to `worktrunk`**, over the global default, unless a project setting or `t3.json` names a mode; MCP launches follow it.
-This repo's **`wt.toml` and `t3.json` both run its setup**; the script **runs once** per worktree, so plain worktrees still get it.
-Pull-request threads and mobile are **unsupported**; mobile maps a `worktrunk` default to a worktree.
-Worktree **paths stay T3 Code's**; the fork never delegates to `wt switch` or `wt remove`.
-The runner, `apps/server/src/worktrunk/`, runs **through `ProcessRunner`** with tmux variables stripped.
-It has **no column**; a future one uses the idempotent `ForkSchema.ts` pattern.
-
-### Retirement condition
-
-Upstream worktree lifecycle exposes create and remove hooks a project can bind shell commands to.
+**Retires when** upstream worktree lifecycle exposes create and remove hooks a project can bind commands to.
 
 ### Rebase scan
 
@@ -622,29 +391,14 @@ Upstream worktree lifecycle exposes create and remove hooks a project can bind s
 
 ## delegated-rounds
 
-### Need
+Upstream cannot give a finished delegated child **a new round**; the fork **continues the same child** across rounds with `continueTaskId`, keeping its context.
 
-- **One delegated child** across rounds
-- Rounds: **brief, findings, reply, ruling**
-- The child **keeps its own context**
+- Each round **reopens the turn item**
+- **Archiving the child releases** it
+- Policy is **one instruction bullet**
+- Tool descriptions **stay upstream**
 
-### Shape
-
-`delegate_task` with **`continueTaskId`** continues a task; the wire carries it as an optional field on `delegated_task.request`.
-Reopening keeps the **same `taskId`** on the current parent run, with delivery reset to pending.
-Each child run yields **one `subagent_result`** while the task runs.
-Each round **opens on the current parent run's cohort**.
-`task_status` reads **the current round's** transfer; upstream `task_cancel` interrupts the active round.
-**Archiving the child releases** it; unarchiving retains it again.
-It **refuses** a busy task or child, a released child, and a foreign task.
-Policy is **one instruction bullet**; tool descriptions stay upstream.
-Later rounds **leave the original timeline node** and the turn item's result as round 1 left them.
-Each round **reopens the turn item**, so the parent shows **Waiting** like a fresh delegation.
-A round whose child run ends before it starts **still counts as that round's result**.
-
-### Retirement condition
-
-Upstream delivers a follow-up to a finished delegated child as its own result: status, parent wake, and cancel (`pingdotgg/t3code#15004`, `pingdotgg/t3code#13490`).
+**Retires when** upstream delivers a follow-up to a finished child as its own result, with status, parent wake, and cancel (`pingdotgg/t3code#15004`, `pingdotgg/t3code#13490`).
 Retention and release stay fork scope until upstream keeps one task across rounds.
 
 ### Rebase scan
@@ -657,27 +411,17 @@ Retention and release stay fork scope until upstream keeps one task across round
 
 ## voice-input
 
-### Need
+Upstream has **no configurable remote transcription**; the fork adds an **OpenAI-compatible remote model** and speaker ducking.
 
-- **Remote transcription** via OpenAI-compatible APIs
-- **Live preview** over OpenAI Realtime
-- **Speaker ducking** while recording on desktop
+- **One more model** on upstream `SpeechService`
+- Stock servers read **`fork/remote` as default**
+- Its settings stay in the **`fork-voice-input` secret**
+- `CloudSpeechProvider` stays **untouched**
+- **Mobile is upstream-owned** and still uses it
+- The host needs **upstream local speech support**
+- Restore **waits for an in-flight duck**, or speakers stay low
 
-### Shape
-
-The remote service is **one more model** on upstream `SpeechService`: `RemoteSpeechModel.fork.ts` wraps the layer, so every client selects and uses it through upstream's voice endpoints.
-Selection is upstream's **`speechModelId`** setting, holding **`fork/remote`**: stock servers read an unknown id as their default model, so this fork value is deliberate; base URL, model, and key stay in the **`fork-voice-input` secret**, behind one fork HTTP route.
-Settings offer it as **"Custom via <environment>"** under Transcribe with, gated on the **`speechRemoteModelFork`** capability; upstream's `CloudSpeechProvider` stays untouched, so no fork literal reaches its cloud path.
-Batch posts the **multipart transcription**; live relays the **PCM stream over Realtime**.
-Upstream **custom words** go out as the `prompt`, then upstream aliases and filler removal run on the result.
-Ducking **hooks upstream's PCM capture**; the desktop bridge restores speakers even when a recording is cancelled before ducking starts.
-**Mobile stays upstream-owned**, and the remote model still works from it.
-The remote model **needs a host upstream's local speech supports**: clients gate voice on `capabilities.voiceTranscription`, set from the host platform.
-
-### Retirement condition
-
-Upstream voice input supports a configurable OpenAI-compatible transcription service.
-Ducking stays fork scope until upstream lowers speaker volume while recording.
+**Retires when** upstream supports a configurable OpenAI-compatible transcription service; ducking stays until upstream lowers speakers while recording.
 
 ### Rebase scan
 
@@ -699,108 +443,45 @@ Ducking stays fork scope until upstream lowers speaker volume while recording.
 
 ## colleague-collab
 
-### Need
-
-- **Share one thread** with a collaborator's app
-- **Own server** via a pairing link, no T3 Connect
-- Shares and stops **reach their sidebar live**
-- The agent sees **who wrote each message**
-- The agent **stays quiet** while people talk
-- Per share, **the host can approve** each message
-- A saved colleague **reads every team project thread**; requests there need approval
-- Colleagues **join team threads**; the host sees them
-
-### Shape
-
+Upstream guests need **approval per message**, over T3 Connect, for 24 hours; the fork shares threads with **colleagues' own servers**, saves them, and opens **team projects**.
 Code says **collaborator**; the subject prefix, tables, and this domain id **keep `colleague`**.
-A pairing link for subject **`colleague:<slug>-<uuid>`** carries only the orchestration read and operate scopes.
-A **typed name is always a new subject**; only a pick under **Shared before** sends a subject and reaches that person's grant.
-Sharing or changing access **needs `access:write` plus that grant**, as any pairing link does; unsharing needs `access:write` alone.
-Its session **never expires on time**: a browser session gets a century, a desktop session renews; unsharing or revoking ends access.
-The link token is **single-use**, so a browser already paired opens the thread without spending it.
-`fork_colleague_shares` holds **one row per subject and thread**, with its `access`.
-`CollaboratorSharesFork.wrapHandlers` **narrows dispatch**, shell, and thread subscriptions in `ws.ts`.
-Shell items carry **`collaboratorFork`**: `send`, `approve`, `frozen`, or `read`, which only an **older host** sends for a team thread; the client keeps it **read-only**.
-`approve` **refuses dispatch**; messages wait in `fork_collaborator_messages` until the host sends.
-A **reply** dispatches the host's text with the message quoted as what it answers, so the agent judges the line as said to that person.
-A shared-thread message tells the agent to answer **`(listening)`** when the line is between people; `forceReplyFork` (the quiet row's **Ask the agent**) forbids it.
-`ProviderEventIngestor` marks that finished reply **`quietFork`**, so every client shows the muted **"Agent stayed quiet"** row; a stock client shows the reply.
-A waiting message **rides upstream's guest-request state** on the host's card, derived client-side from the host's message stream. A requested thread the shells leave out (older settled) is read **by its thread family**, as an open thread's route reads it.
-`send` dispatches **conversation commands only**; managing the thread **and its queue** stays the host's, except that a collaborator **edits or removes their own** queued messages.
-"Own" is the **subject stored on the line's attribution**, never its name; a line from before the subject existed stays the host's.
-A collaborator's copy **hides host-only controls** (editor, scripts, Git, rewind) and labels the host's messages **by name or "the host"**.
-Its thread details still list the thread's **artifacts** and, read-only, **the host and who it is shared with**; `collaborator.subscribeThreadSharesFork` sends a collaborator **no `collaborators` list**.
-**Only the server sets** `context.collaboratorFork`; the agent text names the collaborator.
-Unsharing **re-snapshots the shell**, drops waiting messages, and pauses an open thread stream.
-Drafts live **in memory only**: a heartbeat lasts 5 seconds, unsharing drops it, and **each open composer** holds its own entry, so a person's devices never replace or stop each other's; a draft **untouched for 30 seconds** stops showing.
-A shared draft carries **text and context labels only**, capped in the schema; never diffs, terminal text, or attachment bytes.
-Over HTTP a collaborator reaches **only socket tickets, shared-thread reads, and the signed asset URLs `guardRpc` issued it**; every other endpoint and every media route refuses it.
-`guardRpc` **allows a closed RPC set**; thread reads and asset URLs only where `canRead` holds.
-A collaborator's chat image or video URL needs a **linked artifact** or **an agent reply that shows it**; for a reply, it must be one the timeline shows (not rewound) and name the file's **canonical path as written**, whole or from the root, with no URL syntax; the file it resolves to must have an image or video extension, an image the guest route's type and bytes, and a **Windows host** refuses it; a linked artifact keeps its grant. They still get **no `filesystem:read`**.
-Behind a loopback proxy, `cf-connecting-ip` or `x-forwarded-for` is **recorded as the address**.
-The thread id **rides the pairing URL query**, which pairing ignores; the desktop opens it once paired.
-A **team project** carries `teamFork: true` on its project and shell; a client `project.update` or the agent tool `t3_project_update` sets it, `project.meta-updated` writes `fork_team_projects`, and every project read attaches it. The tool's description tells agents to set it **only when the user asks**.
-Marking takes **sharing rights**: `withTeamProjectScopesFork` adds them to the client update, and `TeamMarkRightsFork` lets the agent mark only when **the host wrote every message** of its run and of each delegating run above it.
-A **saved colleague** is one `fork_colleagues` row **per machine**, keyed by environment: each server keeps **each machine's collaborator grant** as a bearer token in the secret store.
-A subject **repeats** for each machine of one person; `person_id` is a **grouping key only**, never proof.
-Accepting runs **three client calls**: `colleague.inviteFork` (own server), `colleague.saveFork` (the sharer's, as the collaborator), `colleague.connectFork` (own server, with step 1's `grantId`), so **no server reaches the other** to save and **none keeps a pending** invite.
-`colleague.saveFork` then **probes the step 1 grant's address** from the sharer's server, outside the save lock, and answers `returnReachable`; `false` turns the accepter's saved toast into a warning.
-Only a link with a **colleague invite** saves: **every** `colleague.saveFork` needs its token in `fork_colleague_invites` (digest only, 24 hours), which **binds to the first machine** it saves; a retry from that machine reuses it, and a plain share link **saves nothing**.
-The grant `colleague.saveFork` issues is **never wider than the calling session**.
-A colleague's server **mints one-time pairing codes** for its own subject over `/api/fork/colleague/pair-client`, **only for a saved machine's grant**, for the machine `colleague.pairClientFork` names when the colleague has several: the same subject and scopes, so it **never widens** the grant, though it lacks `access:write`.
-A client whose colleague host **refuses its credential** pairs there again the same way: a merge ends the duplicate subject's sessions, but not the grant; a removal revokes the grant, so that pairing fails and the colleague drops.
-Removing **forgets the person**: every machine's row, the subject's sessions, links, and shares; it asks each machine to do the same over `/api/fork/colleague/forget`, and that server asks the person's **other machines**. A step 1 grant not yet saved takes the forget too, so a **late connect** saves nothing.
-A removal is a `fork_colleague_removals` record, written **before** the ask, so a forget that comes back round asks no one: **nothing saves under that subject again**, so an offline machine never brings them back.
-A **lapse drops one machine** only when the grant this server issued it is **gone here**; one sweep runs the check, ends a step 1 grant **no machine saved** within an hour (recorded in `fork_colleague_grants`, since a session's label is client-chosen), and finishes any removal cut short, at **startup**, on `SessionStore` removals, and **every 5 minutes**, so a failed sweep retries and a colleague fault never stops the server. A machine also drops when **its probe there hears it was removed**: the probe names the machine, and their server marks its 401 `removed` only while **its own record** stands in `fork_colleague_removed_machines`, written by a **removal or a lapse** and cleared by any newer save; a join or vouch saves only while **every grant it rests on is live** (its own, its voucher's, the row it replaces), read in its **own write transaction**, so a Revoke from any path, CLI included, lands **before and refuses it**, or after, on a grant the join **already replaced**. A call refused there, or the 5-minute probe, checks it at an address that answers as that machine, so one **revoked** there or **back from offline** after a removal drops too. **Only a removal or lapse** writes that record, so an accept or join under way, a stale grant, a proxy's 401 or 403, silence, or a 500 drops nothing; the next sync replaces a stale grant. That drop **asks again under the lock**, so a record their newer save cleared keeps the row, then revokes and drops **in one uninterruptible step**, so no cut leaves a gone grant the sweep reads as a revoke; a save and its revoke on failure are whole for the same reason. A rejoin whose pending grant that drop ended **saves nothing**, so no sweep reads it as a removal. It takes **only that machine's row** and records nothing here: their record refuses a vouch for it from a save **at or before** the removal, while a sibling machine's **newer save** still joins it back. The session that saved a colleague is the person's, not the machine's. A drop ends **only that machine's grant**: the person's app sessions and shares end with their **last machine**, which records **no removal**.
-**My machines share one person**: `fork_person` holds a random id, and `PersonSyncFork` keeps the **smaller** one.
-Two machines join only with **full-access peer links both ways**, Labs on at both ends, and each **marked "this is my machine"** on the other (`fork_my_machines`, `colleague.markMineFork`); the mark lives **on the link**, in Linked environments and the map, so every way of linking reaches it and it can be undone; a full-access link already acts as the user, so the id the caller names is trusted.
-Each side **pulls** over `/api/fork/person/sync` on start, every 10 minutes (`PeerLinks` has no change stream), on each colleague change, and on each **name a saved colleague machine tells** here; a sync **only adds**.
-That colleague keeps my machine only at their **last accept step**, so a vouch before it is refused; their first name call follows it.
-Every sync **but a pull back**, the re-list included, asks the other machine to **pull back once** (`pullBack`); the pull back asks for none, so both sides sync **within seconds**.
-A colleague machine it lacks, or holds under a **larger subject**, joins through `/api/fork/person/vouch`: the other machine carries a fresh grant to `/api/fork/colleague/add-machine`, **the only save with no invite**, where the colleague **probes it** before filing it: the token must answer as **minted by a join for this server**, and a machine already saved there must answer **at its saved address**; a duplicate subject then merges **in one transaction**: its shares keep **the broader access**, and nothing queued is lost. A colleague who saved two of my machines **apart** merges them the same way: each machine keeps the subject that colleague holds it by, and the one held there under the **larger** subject joins through the other.
-The sync answer carries **the address the other machine reaches the caller at**, so a server behind a proxy offers its public address.
-A removal also records the person's **machines** (`fork_colleague_removed_machines`), so none returns through another of my machines under another subject; a save on any of my machines **after** the removal clears it, so a re-invite on one reaches the others; a join **keeps the save time it came from**, so it never reads as a re-invite.
-A client **joins the lists of all my machines**: a person is **one subject on one server**, joined across servers through a **shared machine**; `person_id` **never groups**.
-It **forgets a colleague's environment** only once **every machine of mine** that listed it answers without it, live or on its next load; one **offline forgets no one**.
-An optional **GitHub login** rides the name exchange beside the name: a label for the picture only, **kept on each row** of theirs and loaded from `github.com/<login>.png`; an answer without one **clears it**.
-Each row records the grant this server issued, so **saving a machine again revokes** the one it replaces; other machines **keep theirs**; a new colleague's subject takes an **environment suffix** when a guest or colleague already uses the name's.
-An environment saved under one subject **refuses a save** under another, so no collaborator evicts another colleague.
-A **saved colleague reads every thread** of a team project, with no share rows: `canRead` is a live hand share, or a `fork_colleagues` subject and a marked project.
-A hand share **wins over team access**; a team thread is `approve`: a direct write is refused, and a request waits for the host under the name in `fork_colleagues`.
-Team access shows **who types, never the draft**: drafts pass only between the host and hand-shared people, stripped per viewer, so a team viewer gets no frame per keystroke.
-`collaborator.subscribePresenceFork` sends **who views or types** in every thread a session reads: hand shares from the live share list, any other thread only if `canRead` passes; it carries **no drafts** and re-sends only on a state change.
-**Joining is a hand share**: `collaborator.setJoinedFork`, or a first request, records an `approve` row the host sees and raises; leaving **deletes the row**, never freezes it, and writes a `system_notice` on the latest run naming who left, which a stock client shows as plain text; a saved colleague leaves a hand share too, which only the host shares again; a one-time guest cannot, as the host could never share with them again.
-Leave is the guest's own act, checked by the host's server, so browsing the host's inbox never disables it.
-`collaborator.subscribeThreadSharesFork` **streams the share list**, so the host's Collaborators panel shows a join live.
-A joined colleague **keeps the thread** after **Team** turns off, as any hand share does.
-The archive RPC lists the **same threads as the shell**, archived; their rows carry no unarchive or delete.
-Project events, thread moves, and saving or forgetting a colleague **recheck team access at once**.
-Every team shell item, detail frame, and command output frame **rechecks the committed rows** before it leaves; command output ends at the first frame without access, hand shares included.
-A failed watcher lists none until it reads fresh marks.
-A shell item with `collaboratorFork` gets a **shared card** in the sidebar, naming the saved colleague on its `environmentId`, or **"Team project"** when its project carries `teamFork`; the list reads colleagues once, never per card.
-The collaborator's app **copies each shared thread** into its own thread cache, one bounded HTTP read per change and only between runs, so it **opens offline** like any cached thread.
-**Fork to my machine** reads the host's **whole history** while it answers, else that copy, and sends the messages to `colleague.forkThreadFork` on **its own server**.
-That server writes them as run-less **`v1_import` history**, so upstream's legacy-import handoff gives the first run's **fresh session** that context; `historyOrigin` stays upstream's.
-The origin rides **`colleagueOriginFork`** on the opening notice; with **no messages**, the thread only links back and says so.
-Images and files **pass through the client**: it fetches each from the host's **signed asset URL** and uploads it here as a **pending upload**, which the fork claims; the notice names what it **could not copy**.
-**Offline is upstream's** `connection.phase !== "connected"`; the banner adds when **that copy** was last **in sync** with the host.
-A send to a saved colleague's thread while **their environment is not connected** waits in `fork_colleague_outbox` on **the sender's own server**.
-The sender's app delivers it **on reconnect**, oldest first per thread, through **the share's normal path**; the host **dedupes resends** by the queued id, and delivery **needs the sender's app open**.
-An agent reads a colleague's threads with **`t3_colleague_threads`** and **`t3_colleague_thread_read`**: this server posts to theirs with the stored grant, and their server answers through **`canRead`** alone, so it **reads what their app shows** and writes nothing.
-**`t3_colleague_thread_send`** needs that read **live**: their server adds the user's **send access**, null for a read-only grant, and the tool refuses without it; a server too old to report it gets an "update" refusal. It then queues in **the same outbox**; the user's app sends it as **the user's own**.
-Only a run **the user drove** may call it (`actsForHost`, as for the team mark; a send from another thread's agent counts only if the user drove that thread too; a run nobody wrote, such as a wake, needs the whole thread to be the user's; a scheduled task or an edited queued message never counts); the host names the line **"<name>'s agent"** from an `agent` claim that can **only lower** the author.
-The sidebar's **inbox switch** filters the **normal list**: **My inbox**, **Shared**, **All**, or **a saved colleague's**; see the [guide](../user/collaborator-sharing.md#switch-inbox).
-My inbox hides **team-only** threads, which the host marks `collaboratorViaTeamFork`; a hand share is mine, so is a joined thread.
-Shared hides rows **per thread**, not per project, so the Working shelf still counts the rows it hides; its Settled shelf **pages no history** and reads each thread I shared **by id**. A colleague's lists every thread my grant reads on their server.
-While I browse theirs, `colleagueInboxAtom` **withholds operate** on their environment through `session.ts`, so their threads open **read-only**.
-A thread they shared **still sends**: `send` directly, `approve` as a request; `readSendPermittedFork` lifts the veto at the two send checks, and their server checks its own.
-A **person mention** is a `person-fork` context record on the message: **the transcript owns it**, and `fork_person_mention_reads` stores **only read receipts**.
-The server **validates each mentioned person** against the thread's shares before the message lands.
-The hook in `packages/shared/src/composerContextReferences.ts` **keeps the record out of provider text**; the agent reads the name.
-A **stock client** shows the record as an **unknown chip**.
-The Load balancing and Pull request sharing lists, the composer's machine picker and Add to machine targets, and automatic draft routing **skip colleague machines** (`useOwnEnvironmentFork`), even ones I also hold a regular pairing to. The composer keeps the thread's current machine, so a draft on a colleague's can move off it.
-Automatic routing also **waits for my colleague lists** (`useOwnCandidatesFork`): until each machine of mine answers, with a list or an error, a colleague machine is unknown, never own.
-It **skips the wait** for a machine of mine that fails its first connect; colleagues this device stored last session stay out until the machine listing them answers.
+[Collaborator sharing](../user/collaborator-sharing.md) owns the behavior.
+
+**Access:**
+
+- `canRead` is the **one read gate**
+- It passes a **hand share** or **team access**
+- Team: a **saved colleague**, a **team project**
+- **Hand shares win**; team threads are `approve`
+- `guardRpc` **allows a closed RPC set**
+- HTTP: tickets, shared reads, **signed assets only**
+- Media needs a **linked artifact**, or a visible agent reply that **embeds it** by its exact **canonical path**, whole or from the root
+- **No `filesystem:read`**, ever
+- **Only the server** sets `context.collaboratorFork`
+- Frames **recheck committed rows** before they leave
+
+**Saving:**
+
+- **Every save** needs an **invite token**
+- A token **binds to one machine**
+- `add-machine` **probes**: the only invite-free save
+- A save **never widens** the calling session's grant
+- `person_id` is **never proof**
+- A **removal record** refuses later saves
+- **Only a removal or lapse** drops a machine
+- A plain 401 or 403, a 500, or silence **drops nothing**
+- A 401 or 403 marked `removed`, from an address that answers as that machine, drops it after a recheck under the lock
+- Drop and revoke run in **one uninterruptible step**
+
+**Drafts and agents:**
+
+- Drafts are **in memory only**: text and labels
+- Team viewers see **who types, never drafts**
+- Mentions stay **out of provider text**
+- Agent sends need a **run the user drove**
+- The `agent` claim can **only lower** the author
+
+Colleague machines **never route** work: `useOwnEnvironmentFork`, `useOwnCandidatesFork`.
 
 ### Retirement condition
 
@@ -814,11 +495,9 @@ Each feature retires **on its own**, once a tagged upstream release covers it:
 | Offline queue               | sends to a **disconnected peer**             |
 | Agent reads                 | agents reading a **peer's threads**          |
 
-Upstream guest links (`pingdotgg/t3code#24104`, tagged since `v0.1.3`) cover **only approve mode**: one guest per thread, a browser page over T3 Connect, the owner always approves, and the link expires in 24 hours.
-Upstream creation also needs **`orchestration:read`** (`pingdotgg/t3code#41742`, `v0.1.12`).
-The other four features ride the **collaborator grant**, so retiring thread sharing first means **rebuilding them on guests** or retiring them too.
+The other four ride the **collaborator grant**: retiring sharing first means **rebuilding them on guests** or retiring them too.
 
-A stock server honours a collaborator session's **read and operate scopes everywhere**, for its century, so **revoke first**, on the fork build:
+A stock server honours a collaborator session's **read and operate scopes**, with **no expiry**, so **revoke first**, on the fork build:
 
 1. **Remove** every saved colleague in Settings
 2. **Revoke** every `colleague:` session
@@ -834,10 +513,7 @@ t3 auth pairing revoke <id>
 vp run fork:i18n --write      # 5: drops the fork's copy keys
 ```
 
-Removing a colleague asks their server to forget, **revokes the grant** it holds there, and deletes its secret.
-`TeamMarkRightsFork` and the **team-mark scopes** go with the hooks.
-The fork tables go **inert**; unspent invites die with `fork_colleague_invites`, which only the fork reads.
-Stored `collaboratorFork`, `forceReplyFork`, `quietFork`, `colleagueOriginFork`, and `teamFork` fields need **no migration**: upstream decoding drops them.
+Fork tables then go **inert**, and stored fork fields need **no migration**: upstream decoding drops them.
 
 ### Rebase scan
 
@@ -893,25 +569,13 @@ Stored `collaboratorFork`, `forceReplyFork`, `quietFork`, `colleagueOriginFork`,
 
 ## citation-annotations
 
-### Need
+Upstream **leaves cited passages unmarked** in the transcript; the fork marks them with numbered, editable comments.
 
-- **Cited passages stay marked** in the transcript
-- **Numbered markers** match the composer chips
-- **Comments show and edit** in place
+- Highlights add **no markdown DOM**
+- Edits **rewrite the composer draft**
+- Repaints run **once per frame**, never continuously
 
-### Shape
-
-One overlay **reads citations from the draft and sent messages**; it never changes message rendering.
-Passages paint through the **CSS Custom Highlight API**, so marking adds **no DOM inside markdown**.
-Markers are **portaled into each cited source** and sit just above the line's end: the content lane clips any gutter.
-Edits and removals **rewrite the active composer draft**, a queued message's edit included, through upstream's citation serializer.
-Repaints run **once per frame** on source mutations and resizes; there is **no continuous animation**.
-In a **shared thread**, others' live drafts carry their citations of that thread whole (`colleague-collab`), so they paint **read-only in a per-name hue**; sent ones name their writer.
-Overlapping passages: the **shortest under the pointer** wins hover, and markers on one line **never overlap**.
-
-### Retirement condition
-
-Upstream keeps cited passages marked in the transcript, with each comment readable and editable there.
+**Retires when** upstream keeps cited passages marked in the transcript, with each comment readable and editable there.
 
 ### Rebase scan
 
@@ -926,26 +590,13 @@ Upstream keeps cited passages marked in the transcript, with each comment readab
 
 ## pr-watch-step
 
-### Need
+`rsi pr watch` must wake by **T3 Code's rule**, which upstream runs **only inside the server**.
+Hidden **`t3 pr-watch-step`** runs one pass, JSON in and out, through `evaluatePullRequestWatch` and `changeLines` **unchanged**.
 
-- **`rsi pr watch`** wakes by T3 Code's rule
-- **One implementation** of the PR watch wake rule
-- Upstream runs it **only inside the server**
+- The caller **keeps `next`** between passes
+- `exhausted`: deliver, then **drop `next`**
 
-### Shape
-
-Hidden **`t3 pr-watch-step`** reads one pass as JSON on stdin and prints JSON on stdout.
-Input: the host `detail` and `remarks` in contract shapes, `now`, and the last pass's `watch`.
-No `watch` **starts one**; that pass is its baseline, as `watch_pull_request` starts the server's.
-Output: `next`, `exhausted`, and `lines`, the server's change lines; empty means no wake.
-The lines skip the server's closing, which tells a T3 thread that T3 wakes it.
-The caller **keeps `next`** between passes, so each new reply wakes once; replies first seen together share one wake.
-`exhausted` true ends the watch: deliver its `lines`, then **stop reusing** that `next`.
-It calls `evaluatePullRequestWatch` and `changeLines` **unchanged**; the caller reads the host.
-
-### Retirement condition
-
-Upstream exposes the PR watch evaluator to callers outside the server.
+**Retires when** upstream exposes the PR watch evaluator to callers outside the server.
 
 ### Rebase scan
 
@@ -958,12 +609,12 @@ Upstream exposes the PR watch evaluator to callers outside the server.
 
 ## Adding a domain
 
-A new domain needs a section with the **same four headings** and a **`FORK_DOMAINS` entry** to carry as `Fork-Domain`.
+A new domain needs a section like those above and a **`FORK_DOMAINS` entry**.
 Answer:
 
 1. What does **upstream not do**, as behavior?
 2. What would upstream **ship to delete it**?
 3. Which **upstream paths** does it touch?
 
-If the third answer is "many files across unrelated systems", it is **probably a bugfix** under `upstream-fixes`.
-Keep its new code **in its own files**, and follow [Extracting a domain](./fork-development.md#extracting-a-domain).
+"Many files across unrelated systems" is **probably a bugfix** under `upstream-fixes`.
+Keep its code **in its own files**; see [Extracting a domain](./fork-development.md#extracting-a-domain).
