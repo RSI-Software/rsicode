@@ -299,7 +299,6 @@ It is a dated snapshot: **the next survey writes a new file**.
 
 ## Hand upstream-facing text over
 
-**By default, report** only the citation and classification.
 **Draft upstream-facing text only once the `upstream` skill unlocks it**; it owns that gate.
 An unlocked draft is **produced, never posted**:
 
