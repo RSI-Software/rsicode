@@ -795,6 +795,10 @@
     "./legacyDataCopy.fork": {
       "types": "./src/legacyDataCopy.fork.ts",
       "import": "./src/legacyDataCopy.fork.ts"
+    },
+    "./legacyService.fork": {
+      "types": "./src/legacyService.fork.ts",
+      "import": "./src/legacyService.fork.ts"
     }
   },
   "scripts": {
