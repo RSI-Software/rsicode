@@ -399,6 +399,7 @@ scripts/
 
 Fork names apply **only to fork release versions** (`forkIdentityApplies`).
 Source runs, dev builds, and **upstream tests keep T3 Code's names**; fork tests pass a fork version.
+Agent instructions are the exception: every build tells agents they run in RSI Code, T3 Code's fork.
 
 Stable tags are **`vX.Y.Z-rsi.N`**; nightlies are **`vX.Y.Z-rsi-nightly.YYYYMMDD.N`**, and electron-updater reads `rsi-nightly` as the channel.
 Parsing still reads old **`hyprws-nightly`** tags; prune deletes only `rsi-nightly` ones.
