@@ -13,6 +13,7 @@ import {
 } from "@t3tools/contracts";
 import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
+import { isForkServiceVersion } from "@t3tools/shared/forkVersion"; // fork-hook: distribution/fleet-target-import
 import { msg, plural, part } from "gt-react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
@@ -90,6 +91,7 @@ export function resolveFleetTargetVersion(
   appTarget: string,
   registryVersion: string | null,
 ): string {
+  if (isForkServiceVersion(appTarget)) return appTarget; // fork-hook: distribution/fleet-target
   return registryVersion !== null &&
     cliReleaseChannelOf(registryVersion) === cliReleaseChannelOf(appTarget) &&
     compareSemverVersions(registryVersion, appTarget) > 0
