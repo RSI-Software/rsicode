@@ -203,6 +203,7 @@ if [ -z "$version" ]; then
     while [ -z "$version" ] && [ "$page" -le 10 ]; do
       fetch "https://api.github.com/repos/${repo}/releases?per_page=100&page=${page}" "$tmp_index"
       version="$(sed -n "s/.*\"tag_name\": *\"${tag_pattern}\".*/\1/p" "$tmp_index" | head -n 1)"
+      version="$(sed -n "s/.*\"tag_name\": *\"${tag_pattern}\".*/\1/p" "$tmp_index" | sort -t. -k1,1n -k2,2n -k3,3n -k4,4n -k5,5n | tail -n 1)"  # fork-hook: distribution/install-newest-nightly
       grep -q '"tag_name"' "$tmp_index" || break
       page=$((page + 1))
     done
