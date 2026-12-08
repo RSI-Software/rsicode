@@ -1151,6 +1151,7 @@ export type DesktopThreadNotificationEvent =
     };
 
 export interface DesktopBridge {
+  serverModeFork?: import("./serverMode.fork.ts").DesktopServerModeBridgeFork | undefined; // fork-hook: distribution/server-mode-bridge
   voiceDuckingFork?: import("./voiceDucking.fork.ts").VoiceDuckingBridgeFork; // fork-hook: voice-input/ducking-bridge
   isCustomFrontend?: () => boolean;
   restoreBundledFrontend?: () => Promise<void>;
