@@ -728,6 +728,7 @@ it.effect("a run's delegated work excludes an earlier run's tasks, not a later r
             Effect.succeed({
               thread: { id: threadId, projectId, deletedAt: null },
               runs: [run(earlierRunId, 1), run(runId, 2), run(monitorRunId, 3)],
+              runtimeRequests: [], // fork-hook: upstream-fixes/thread-wait-fixtures
               messages: [monitorNotice],
               subagents: [{ runId: earlierRunId, status: "running" }],
               providerThreads: [],
