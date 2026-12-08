@@ -780,10 +780,10 @@ it("refuses a session's hand-off while the local fork:ci battery is red on its t
 
 it("names a hook the tip carries fewer marked lines of, unless a tip commit retires it", () => {
   withFixture(CLEAN, (f) => {
-    const write = (lines: ReadonlyArray<string>, message: string): string => {
-      NodeFS.mkdirSync(NodePath.join(f.root, "apps"), { recursive: true });
-      NodeFS.writeFileSync(NodePath.join(f.root, "apps", "a.ts"), lines.join("\n"));
-      f.git(["add", "apps"], f.root);
+    const write = (lines: ReadonlyArray<string>, message: string, file = "apps/a.ts"): string => {
+      NodeFS.mkdirSync(NodePath.dirname(NodePath.join(f.root, file)), { recursive: true });
+      NodeFS.writeFileSync(NodePath.join(f.root, file), lines.join("\n"));
+      f.git(["add", "--force", file], f.root);
       f.git(["commit", "--quiet", "-m", message], f.root);
       return f.git(["rev-parse", "HEAD"], f.root);
     };
@@ -801,6 +801,10 @@ it("names a hook the tip carries fewer marked lines of, unless a tip commit reti
     write(kept, message);
     const rebased = write(["a();"], "drop the last");
     assert.deepStrictEqual(lostHooks(realRunner, f.root, landed, rebased), ["d/call (1→0)"]);
+
+    const agents = write(["<!-- fork-hook: m/agents -->"], "agents hook", "AGENTS.md");
+    const dropped = write(["# T3 Code"], "drop agents hook", "AGENTS.md");
+    assert.include(lostHooks(realRunner, f.root, agents, dropped), "m/agents (1→0)");
   });
 });
 
