@@ -1075,7 +1075,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const savedThreadGroupsFork = threadGroupsFork.useThreadGroupStoreFork(
     (store) => store.threadGroups,
   ); // fork-hook: thread-ordering/group-state
-  const threadGroups = threadGroupsFork.visibleLegacyThreadGroupsFork(
+  const legacyThreadGroups = threadGroupsFork.visibleLegacyThreadGroupsFork(
     savedThreadGroupsFork,
     serverConfigs,
   ); // fork-hook: thread-ordering/group-mode
@@ -1574,17 +1574,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       scopedProjectGroups.length > 0,
       colleagueInboxFork.teamProjectKeys,
     ), // fork-hook: colleague-collab/inbox-empty-folders
-    threadGroups, // fork-hook: thread-ordering/group-working-input
+    threadGroups: legacyThreadGroups, // fork-hook: thread-ordering/group-working-input
   });
   const threadGroupKey = (thread: EnvironmentThreadShell) =>
     scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)); // fork-hook: thread-ordering/group-key
   const shelvedParentKeysFork = new Set([...pinnedThreads, ...snoozedThreads].map(threadGroupKey)); // fork-hook: thread-ordering/group-section-owners
-  const inboxGroupsFork = threadGroups.filter(
+  const inboxGroupsFork = legacyThreadGroups.filter(
     (group) => !shelvedParentKeysFork.has(group.parentThreadId),
   ); // fork-hook: thread-ordering/group-section-owners
   const snoozeOwnersFork = inheritedSidebarSnoozeOwnersFork(
     snoozedThreads,
-    threadGroups,
+    legacyThreadGroups,
     (thread) => effectiveSnoozed(thread, { now: snoozeNow }),
   ); // fork-hook: thread-ordering/group-snooze-owners
   const activeThreadGroups = sidebarThreadGroupLayoutFork(
@@ -1593,14 +1593,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threadGroupKey,
   ); // fork-hook: thread-ordering/group-layout
   const pinnedThreadGroups = sidebarThreadGroupLayoutFork(
-    anchorSidebarGroupsFork(pinnedThreads, threadGroups, threadGroupKey),
-    threadGroups,
+    anchorSidebarGroupsFork(pinnedThreads, legacyThreadGroups, threadGroupKey),
+    legacyThreadGroups,
     threadGroupKey,
     true,
   ); // fork-hook: thread-ordering/group-pinned-layout
   const snoozedThreadGroupsFork = sidebarThreadGroupLayoutFork(
-    anchorSidebarGroupsFork(visibleSnoozedThreads, threadGroups, threadGroupKey),
-    threadGroups,
+    anchorSidebarGroupsFork(visibleSnoozedThreads, legacyThreadGroups, threadGroupKey),
+    legacyThreadGroups,
     threadGroupKey,
     true,
   ); // fork-hook: thread-ordering/group-snoozed-layout
@@ -2903,7 +2903,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     snoozingThreadKeysRef.current.add(threadKey);
     const coSnoozingKeys = groupSnoozeCarryKeysFork(
       threadKey,
-      threadGroups,
+      legacyThreadGroups,
       threadByKeyRef.current,
       opts.coSnoozingKeys,
     ); // fork-hook: thread-ordering/group-snooze-navigation
@@ -3417,7 +3417,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           (activeThreadKeys.includes(threadKey) || activeGroupByThreadKey.has(threadKey)) &&
           threadGroupsFork.canGroupThreadsFork([threadKey]) &&
           canOperateThreads([thread])
-            ? threadGroupsFork.environmentThreadGroupsFork(threadGroups, thread.environmentId)
+            ? threadGroupsFork.environmentThreadGroupsFork(legacyThreadGroups, thread.environmentId)
             : []; // fork-hook: thread-ordering/group-menu-state
         const currentGroup = legacyGroupsFork.find((group) => group.threadIds.includes(threadKey)); // fork-hook: thread-ordering/group-menu-state
         const membershipItems = buildThreadGroupMembershipContextMenuItems({
