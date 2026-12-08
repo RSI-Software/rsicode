@@ -127,39 +127,35 @@ export const make = Effect.gen(function* () {
       version,
       forkRuntimeEntryName(version, environment.platform),
     );
-  const runCli = Effect.fn("DesktopServerModeFork.runCli")(function* (
-    args: ReadonlyArray<string>,
-    cli: string,
-  ) {
-    return yield* Effect.scoped(
-      Effect.gen(function* () {
-        const handle = yield* spawner.spawn(
-          ChildProcess.make(cli, [...args, "--base-dir", environment.baseDir], {
-            stdin: "ignore",
-          }),
-        );
-        const [stdout, stderr, exitCode] = yield* Effect.all(
-          [
-            handle.stdout.pipe(Stream.decodeText(), Stream.mkString),
-            handle.stderr.pipe(Stream.decodeText(), Stream.mkString),
-            handle.exitCode,
-          ],
-          { concurrency: "unbounded" },
-        );
-        if (exitCode !== 0) {
-          return yield* new DesktopServerModeErrorFork({
-            message: stderr.trim() || stdout.trim() || `${args.join(" ")} exited with ${exitCode}`,
-          });
-        }
-        return stdout;
-      }),
-    ).pipe(
-      Effect.catchTags({
-        PlatformError: (cause) =>
-          Effect.fail(new DesktopServerModeErrorFork({ message: cause.message })),
-      }),
-    );
-  });
+  const runCli = Effect.fn("DesktopServerModeFork.runCli")(
+    function* (args: ReadonlyArray<string>, cli: string) {
+      const handle = yield* spawner.spawn(
+        ChildProcess.make(cli, [...args, "--base-dir", environment.baseDir], {
+          stdin: "ignore",
+        }),
+      );
+      const [stdout, stderr, exitCode] = yield* Effect.all(
+        [
+          handle.stdout.pipe(Stream.decodeText(), Stream.mkString),
+          handle.stderr.pipe(Stream.decodeText(), Stream.mkString),
+          handle.exitCode,
+        ],
+        { concurrency: "unbounded" },
+      );
+      // stderr is the CLI's own reason for the user; stdout may hold an issued token.
+      if (exitCode !== 0) {
+        return yield* new DesktopServerModeErrorFork({
+          message: stderr.trim() || `${args[0]} exited with ${exitCode}`,
+        });
+      }
+      return stdout;
+    },
+    Effect.scoped,
+    Effect.catchTags({
+      PlatformError: (cause) =>
+        Effect.fail(new DesktopServerModeErrorFork({ message: cause.message })),
+    }),
+  );
 
   // The one detector: an installed unit for this home (stopped or starting too), or a running
   // service. Network access comes from the CLI, which parses service.env as the server does.
@@ -168,8 +164,11 @@ export const make = Effect.gen(function* () {
     // No installed build, so nothing can have set up a service.
     if (!environment.isPackaged) return Option.none();
     const status = yield* runCli(["status", "--json"], yield* appCli).pipe(
-      Effect.flatMap(decodeStatus),
-      Effect.mapError((cause) => new DesktopServerModeErrorFork({ message: cause.message })),
+      Effect.flatMap((text) =>
+        decodeStatus(text).pipe(
+          Effect.mapError((cause) => new DesktopServerModeErrorFork({ message: cause.message })),
+        ),
+      ),
     );
     const unit = status.service.installed && status.service.otherBaseDir === null;
     if (!unit && Option.isNone(yield* runningService)) return Option.none();
@@ -180,7 +179,7 @@ export const make = Effect.gen(function* () {
         : Option.none(),
       lan: lan.hostOverride === null ? lan.enabled : !isLocalLoopbackHost(lan.hostOverride),
     });
-  });
+  }).pipe(Effect.withSpan("DesktopServerModeFork.findService"));
 
   // Polls the lock, so a restart's old record never counts.
   const awaitService = Effect.gen(function* () {
@@ -195,6 +194,7 @@ export const make = Effect.gen(function* () {
       orElse: () =>
         Effect.fail(new DesktopServerModeErrorFork({ message: "The service did not start." })),
     }),
+    Effect.withSpan("DesktopServerModeFork.awaitService"),
   );
 
   const isAccepted = (url: URL, token: string) =>
@@ -209,6 +209,7 @@ export const make = Effect.gen(function* () {
         Effect.flatMap(HttpClientResponse.schemaBodyJson(SessionState)),
         Effect.map((session) => session.authenticated),
         Effect.orElseSucceed(() => false),
+        Effect.withSpan("DesktopServerModeFork.isAccepted"),
       );
 
   // Reuses the saved session while the service accepts it, so launches do not pile up sessions.
@@ -292,7 +293,7 @@ export const make = Effect.gen(function* () {
     if (yield* fs.exists(modePath).pipe(Effect.orElseSucceed(() => true))) return Option.none();
     const found = yield* findService.pipe(Effect.orElseSucceed(() => Option.none()));
     return Option.map(found, (service) => service.lan);
-  });
+  }).pipe(Effect.withSpan("DesktopServerModeFork.adopt"));
 
   const setMode = Effect.fn("DesktopServerModeFork.setMode")(function* (
     mode: DesktopServerModeFork,
