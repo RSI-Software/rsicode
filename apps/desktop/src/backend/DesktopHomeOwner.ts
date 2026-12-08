@@ -282,3 +282,5 @@ export const serviceOwnedHomePrompt = (): Electron.MessageBoxOptions => ({
   defaultId: TURN_OFF_LOCAL_ENVIRONMENT_RESPONSE,
   cancelId: 1,
 });
+
+export { isHomeOwnershipLocked as isHomeOwnershipLockedFork }; // fork-hook: distribution/server-mode-lock
