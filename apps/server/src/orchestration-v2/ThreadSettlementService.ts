@@ -357,6 +357,31 @@ export const make = Effect.gen(function* () {
         isAutoSettlementCandidate(thread, nowMs),
     );
 
+    // Runs per settling candidate; the sweep owns the span.
+    const dispatchAutoSettle = Effect.fnUntraced(function* (
+      thread: (typeof candidates)[number],
+      settledAt?: DateTime.Utc,
+    ) {
+      // thread.settle refuses a queued message at any age; skip rather than retry every sweep.
+      const { runs } = yield* projections.getThreadRecords(thread.id, ["runs"], {
+        runStatuses: ["queued"],
+      });
+      const { queuedMessageExists } = yield* Orchestrator.readQueuedRunsForSettle(
+        projections,
+        thread.id,
+        runs,
+      );
+      if (queuedMessageExists) return;
+      const uuid = yield* random.uuidV4();
+      yield* orchestrator.dispatch({
+        type: "thread.auto-settle",
+        commandId: CommandId.make(`server:auto-settle:${thread.id}:${uuid}`),
+        threadId: thread.id,
+        snapshotAt: thread.updatedAt,
+        ...(settledAt === undefined ? {} : { settledAt }),
+      });
+    });
+
     // Runs per candidate thread, thousands per sweep on busy servers; the sweep owns the span.
     const settleThread = Effect.fnUntraced(
       function* (thread: (typeof candidates)[number], pullRequest: SettlementPullRequest | null) {
@@ -366,13 +391,7 @@ export const make = Effect.gen(function* () {
           // The store returns a subagent once its parent is done, or once its own run ended and
           // the parent holds its result. A task delegated from a linked environment has no parent
           // here, so it settles once its own work is done. Neither runs its own lookup.
-          const uuid = yield* random.uuidV4();
-          yield* orchestrator.dispatch({
-            type: "thread.auto-settle",
-            commandId: CommandId.make(`server:auto-settle:${thread.id}:${uuid}`),
-            threadId: thread.id,
-            snapshotAt: thread.updatedAt,
-          });
+          yield* dispatchAutoSettle(thread);
           return null;
         }
         // thread.auto-settle does not recheck settings, so read them per decision; reads are cached.
@@ -392,14 +411,7 @@ export const make = Effect.gen(function* () {
         if (settledAt === null) return thread;
         // A terminal still running a program keeps its thread open; a later sweep settles it.
         if (yield* terminals.hasActiveSubprocess({ threadId: thread.id })) return null;
-        const uuid = yield* random.uuidV4();
-        yield* orchestrator.dispatch({
-          type: "thread.auto-settle",
-          commandId: CommandId.make(`server:auto-settle:${thread.id}:${uuid}`),
-          threadId: thread.id,
-          snapshotAt: thread.updatedAt,
-          settledAt,
-        });
+        yield* dispatchAutoSettle(thread, settledAt);
         return null;
       },
       (effect, thread) =>
