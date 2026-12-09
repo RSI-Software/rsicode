@@ -788,6 +788,10 @@
       "types": "./src/legacyDataCopy.fork.ts",
       "import": "./src/legacyDataCopy.fork.ts"
     },
+    "./devSeedSource.fork": {
+      "types": "./src/devSeedSource.fork.ts",
+      "import": "./src/devSeedSource.fork.ts"
+    },
     "./legacyService.fork": {
       "types": "./src/legacyService.fork.ts",
       "import": "./src/legacyService.fork.ts"
