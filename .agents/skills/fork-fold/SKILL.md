@@ -1,6 +1,6 @@
 ---
 name: fork-fold
-description: Fold the RSI-Software/rsicode ahead commits to one PR-sized intent each: list the stack, write a plan, replay it, prove it, hand it off through the fork-sync marker. Use inside a fork-sync session after a green run, or when fork-sync points here.
+description: Fold the RSI-Software/rsicode ahead commits to one PR-sized intent each: list the stack, write a plan, replay it, prove it, hand it off through the fork-sync marker. Use on an `rsi refold` issue, or when fork-sync points here.
 ---
 
 # Fork fold
