@@ -407,5 +407,13 @@
   "e837dc30703d4a7b": "Chat: Focus Composer",
   "1cf8e98bf433a2ab": "collègues enregistrés personnes fils partagés retirer collaborateur nom affiché",
   "6ec350207d0e7033": "Accueil RSI Code",
-  "4bb3d77eb970e76e": ["Demandé par ", ["name"]]
+  "4bb3d77eb970e76e": ["Demandé par ", ["name"]],
+  "2ce5b3e03ea5738a": [
+    "Le modèle de génération de texte n'a pas répondu en ",
+    ["seconds"],
+    " secondes."
+  ],
+  "be480f05966baf72": "Impossible de régénérer le nom",
+  "03125f6be88c213e": "Impossible de regrouper ces fils",
+  "5e26502f17e720a4": "Régénérer le nom"
 }
