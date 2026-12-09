@@ -3,15 +3,6 @@
    index.css follows upstream text. Overrides use bumped specificity because the
    imported sheet precedes the upstream rules it beats. */
 
-/* rich-markdown: the editor root, a Tailwind utility so the class-name lint
-   knows it. Its milkdown mount fills the scroll area; the prose rules stay in
-   components/files/markdown-rich-editor.css. */
-@utility t3-markdown-editor {
-  & .milkdown {
-    min-height: 100%;
-  }
-}
-
 /* markdown-editing: `==text==` and `<mark>` in the rich editor and the file preview. */
 :is(.t3-markdown-editor__prose, .chat-markdown) mark {
   border-radius: 0.15rem;
