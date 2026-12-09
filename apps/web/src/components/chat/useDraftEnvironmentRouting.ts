@@ -48,6 +48,7 @@ import { trackPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
 import { vcsEnvironment } from "../../state/vcs";
 import { readInitialBranchRefs } from "../../state/queries";
 import { resolveDefaultWorktreeBaseBranch } from "../BranchToolbar.logic";
+import { isWorktreeEnvMode } from "@t3tools/shared/threadEnvMode.fork"; // fork-hook: worktrunk-hooks/routing-env-mode-import
 import { seedDraftModelSelection } from "../../lib/seedDraftModelSelection";
 import { draftFanoutSelectionsAtom } from "./chatViewSend";
 
@@ -93,7 +94,7 @@ function readDestinationWorkspace(draft: DraftSessionState, projectRef: ScopedPr
 
 // The base a new worktree starts from follows the draft to another machine when it exists there.
 function worktreeBase(draft: DraftSessionState) {
-  return draft.envMode === "worktree" && draft.worktreePath === null ? draft.branch : null;
+  return isWorktreeEnvMode(draft.envMode) && draft.worktreePath === null ? draft.branch : null; // fork-hook: worktrunk-hooks/routing-worktree-base
 }
 
 function changesProject(draft: DraftSessionState, projectRef: ScopedProjectRef) {
@@ -247,7 +248,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       !shouldBalance &&
       (!isGitRepo ||
         activeProjectIsScratch ||
-        originalDraft.envMode !== "worktree" ||
+        !isWorktreeEnvMode(originalDraft.envMode) || // fork-hook: worktrunk-hooks/routing-first-send-base
         originalDraft.worktreePath !== null ||
         originalDraft.branch !== null)
     )
@@ -260,7 +261,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
         latestDraft === originalDraft ||
         // The picker may fill an empty base while any of the routing reads are pending.
         // A local pick also switches to manual. Accept that only when staying on this machine.
-        (originalDraft.envMode === "worktree" &&
+        (isWorktreeEnvMode(originalDraft.envMode) &&
           originalDraft.branch === null &&
           latestDraft?.branch != null &&
           shallow(latestDraft, {
@@ -270,7 +271,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
               !shouldBalance && latestDraft.environmentSelection === "manual"
                 ? "manual"
                 : (originalDraft.environmentSelection ?? "auto"),
-          }));
+          })); // fork-hook: worktrunk-hooks/routing-picker-base-fill
       return mountedRoutingScope.current === scope &&
         current.input.draftId === draftId &&
         current.input.activeProjectKey === activeProjectKey &&
@@ -335,7 +336,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       const projectRef = scopeProjectRef(target.environmentId, target.projectId);
       const moved = changesProject(originalDraft, projectRef);
       const workspace = moved ? await readDestinationWorkspace(originalDraft, projectRef) : {};
-      const isWorktree = (workspace.envMode ?? originalDraft.envMode) === "worktree";
+      const isWorktree = isWorktreeEnvMode(workspace.envMode ?? originalDraft.envMode); // fork-hook: worktrunk-hooks/routing-reads-worktree-base
       const branch =
         isWorktree && (moved || originalDraft.branch === null)
           ? await readWorktreeBase(projectRef, originalDraft.branch)
@@ -420,10 +421,9 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
               latest.branch !== base
             )
               return;
-            const branch =
-              (resolvedWorkspace.envMode ?? draft.envMode) !== "worktree"
-                ? null
-                : (resolvedBase ?? base);
+            const branch = isWorktreeEnvMode(resolvedWorkspace.envMode ?? draft.envMode)
+              ? (resolvedBase ?? base)
+              : null; // fork-hook: worktrunk-hooks/routing-auto-base
             if (branch !== base)
               setDraftThreadContext(draftId, { environmentSelection: "auto", branch });
           },
@@ -607,7 +607,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       const keptBase =
         moved &&
         resolvedBase !== null &&
-        (workspace.envMode ?? currentDraft.envMode) === "worktree" &&
+        isWorktreeEnvMode(workspace.envMode ?? currentDraft.envMode) && // fork-hook: worktrunk-hooks/routing-manual-base
         worktreeBase(currentDraft) === base
           ? { branch: resolvedBase }
           : {};
