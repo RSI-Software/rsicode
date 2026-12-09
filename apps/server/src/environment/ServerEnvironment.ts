@@ -239,6 +239,7 @@ export const make = Effect.gen(function* () {
       collaboratorSharesFeedFork: true, // fork-hook: colleague-collab/server-shares-feed-capability
       collaboratorLeaveFork: true, // fork-hook: colleague-collab/server-leave-capability
       speechRemoteModelFork: true, // fork-hook: voice-input/server-environment-capability
+      releaseLookupFork: true, // fork-hook: distribution/release-lookup-capability
       issues: true,
       linkedThreadRefreshes: true,
       issueLinkedThreads: true,

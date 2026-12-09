@@ -86,6 +86,7 @@ import {
 } from "../rpc/client.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import { followStreamInEnvironment } from "./runtime.ts";
+import { npmReleaseRequestFork } from "./npmRelease.fork.ts"; // fork-hook: distribution/release-lookup-flag-import
 import {
   applyServerConfigProjection,
   reuseUnchanged,
@@ -2270,6 +2271,7 @@ export function createServerEnvironmentAtoms<R, E>(
     npmRelease: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:npm-release",
       tag: WS_METHODS.serverGetNpmRelease,
+      ...npmReleaseRequestFork, // fork-hook: distribution/release-lookup-flag
       staleTimeMs: 60_000,
       refreshIntervalMs: 5 * 60_000,
     }),
