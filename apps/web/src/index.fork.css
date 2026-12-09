@@ -4,10 +4,10 @@
    imported sheet precedes the upstream rules it beats. */
 
 /* rich-markdown: the editor root, a Tailwind utility so the class-name lint
-   knows it. Its milkdown mount fills the scroll area; the prose rules stay in
+   knows it. Its Tiptap mount fills the scroll area; the prose rules stay in
    components/files/markdown-rich-editor.css. */
 @utility t3-markdown-editor {
-  & .milkdown {
+  & > div {
     min-height: 100%;
   }
 }

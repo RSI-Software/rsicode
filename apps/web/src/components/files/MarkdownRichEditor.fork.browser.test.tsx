@@ -131,3 +131,85 @@ describe("rich Markdown editor raw HTML", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+describe("rich Markdown editor GitHub syntax", () => {
+  it("renders alerts, math, emoji, highlights, chips, and HTML containers", async () => {
+    const onChange = vi.fn();
+    const onOpenFile = vi.fn();
+    await using screen = await render(
+      <MarkdownRichEditor
+        value={[
+          "> [!WARNING]",
+          "> Read **this**.",
+          "",
+          "[README](../README.md) $x^2$ costs $5 and \\$6, ==marked== a == b :rocket: at 10:30:00",
+          "",
+          "$$",
+          "\\frac{",
+          "$$",
+          "",
+          "<details open>\n<summary>More</summary>\n\n**Inside**\n\n</details>",
+          "",
+          '<form action="/away">\n<a href="/away">Away</a>\n\nInside form\n\n</form>',
+          "",
+          "<kbd>Ctrl</kbd> <kbd>",
+          "",
+        ].join("\n")}
+        onChange={onChange}
+        onSave={() => undefined}
+        cwd="/workspace"
+        relativePath="docs/GUIDE.md"
+        onOpenFile={onOpenFile}
+        theme="dark"
+        wordWrap
+        imageUrl={async () => null}
+      />,
+      { router: false },
+    );
+    const { container } = screen;
+    const alert = await vi.waitFor(() => {
+      const element = container.querySelector('blockquote[data-alert="warning"]');
+      expect(element).not.toBeNull();
+      return element!;
+    });
+    expect(alert.querySelector('[contenteditable="false"]')?.textContent).toBe("Warning");
+    expect(alert.querySelector("svg")).not.toBeNull();
+    expect(alert.querySelector("strong")?.textContent).toBe("this");
+
+    const paragraph = container.querySelector(".ProseMirror > p")!;
+    expect(paragraph.querySelectorAll(".t3-markdown-editor__math--inline")).toHaveLength(1);
+    expect(paragraph.textContent).toContain("costs $5 and $6");
+    expect(paragraph.querySelector("mark")?.textContent).toBe("marked");
+    expect(paragraph.textContent).toContain("a == b");
+    expect(paragraph.querySelector('[data-emoji="rocket"]')?.textContent).toBe("🚀");
+    expect(paragraph.textContent).toContain("10:30:00");
+
+    const chip = paragraph.querySelector<HTMLAnchorElement>('a[data-file-path="README.md"]');
+    chip?.click();
+    expect(onOpenFile).toHaveBeenCalledWith("README.md");
+
+    const details = container.querySelector(".t3-markdown-editor__html details[open]");
+    expect(details?.querySelector('summary[contenteditable="false"]')?.textContent).toBe("More");
+    expect(details?.querySelector("strong")?.textContent).toBe("Inside");
+
+    const form = container.querySelector(".t3-markdown-editor__html form");
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    const submit = new SubmitEvent("submit", { bubbles: true, cancelable: true });
+    form?.querySelector("a")?.dispatchEvent(click);
+    form?.dispatchEvent(submit);
+    expect([click.defaultPrevented, submit.defaultPrevented]).toEqual([true, true]);
+
+    const inline = [...container.querySelectorAll('[data-type="htmlInline"]')];
+    expect(
+      inline.map((island) => island.querySelector("kbd")?.textContent ?? island.textContent),
+    ).toEqual(["Ctrl", "<kbd>"]);
+
+    await vi.waitFor(() => {
+      expect(container.querySelector(".t3-markdown-editor__math--inline .katex")).not.toBeNull();
+      expect(
+        container.querySelector(".t3-markdown-editor__math--block .is-invalid"),
+      ).not.toBeNull();
+    });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
