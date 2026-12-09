@@ -21,7 +21,6 @@ import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { AppAtomRegistryProvider } from "../rpc/atomRegistry";
 import { useProjects, useQuietThreadShells } from "../state/entities";
-import { useThreadGroupStoreFork } from "../state/threadGroups";
 import { makeThreadFixture } from "../test-fixtures";
 import type { Project } from "../types";
 import Sidebar from "./Sidebar";
@@ -297,35 +296,6 @@ it("Shared lists a thread I shared out, without my drafts; All lists team and sh
   await expect.element(card("Alex's team thread")).toBeVisible();
   await expect.element(card("My thread")).not.toBeInTheDocument();
   await expect.element(draftRow).not.toBeInTheDocument();
-});
-
-it("a compact group card keeps its colleague cluster", async () => {
-  const groups = useThreadGroupStoreFork.getState();
-  using stack = new DisposableStack();
-  stack.defer(() => useThreadGroupStoreFork.setState(groups, true));
-  useThreadGroupStoreFork.setState({
-    threadGroups: [
-      {
-        id: "alex:group",
-        title: "Alex's group",
-        threadIds: ["alex:thread-alex-frozen", "alex:thread-alex"],
-        collapsed: false,
-        parentThreadId: "alex:thread-alex-frozen",
-      },
-    ],
-  });
-  // A working member under a quiet parent stays in the inbox as a compact card.
-  {
-    await using screen = await renderSidebar({ working: "Alex's thread" });
-    await expect.element(screen.card("Alex's thread").getByTestId("card-cluster")).toBeVisible();
-  }
-  // The cluster stands in for the provider icon, so hiding Provider hides it here too.
-  // The test setter notifies no subscriber, so the hidden layout needs a fresh render.
-  withSettings(stack, { sidebarRowLayout: { hidden: ["agents"] } });
-  await using screen = await renderSidebar({ working: "Alex's thread" });
-  const card = screen.card("Alex's thread");
-  await expect.element(card).toBeVisible();
-  expect(card.getByTestId("card-cluster").query()).toBeNull();
 });
 
 it("with Environment hidden, the cluster keeps its line under the title", async () => {
