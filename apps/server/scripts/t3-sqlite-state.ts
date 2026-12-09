@@ -15,6 +15,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { Argument, Command, Flag } from "effect/cli";
 
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import { refuseForkLiveDatabase } from "./migrate-dev-db.fork.ts"; // fork-hook: distribution/sqlite-state-import
 
 export const SqliteStateOperation = Schema.Literals(["query", "exec"]);
 export type SqliteStateOperation = typeof SqliteStateOperation.Type;
@@ -199,6 +200,7 @@ export const runSqliteState = Effect.fn("runSqliteState")(function* (
     if (canonicalBaseDir === canonicalSharedHome) {
       return yield* new SqliteStateSharedHomeMutationError();
     }
+    yield* refuseForkLiveDatabase(databasePath); // fork-hook: distribution/sqlite-state-guard
   }
 
   const program = Effect.gen(function* () {

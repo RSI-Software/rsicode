@@ -23,6 +23,7 @@ import { ChildProcess } from "effect/process";
 
 import { defaultDevMemoryLimitBytes, enforceDevMemoryLimit } from "./lib/dev-memory-limit.ts";
 import { isolateDevAgentHomes } from "./lib/dev-agent-home.fork.ts"; // fork-hook: fork-meta/dev-runner-agent-home-import
+import { forkDevRunnerSeedSource, FORK_SEED_DESCRIPTION } from "@t3tools/shared/devSeedSource.fork"; // fork-hook: distribution/dev-seed-import
 import { acquireDevRunnerLock } from "./lib/dev-runner-lock.ts";
 import { type DevShareError, shareDevServer, unshareDevServer } from "./lib/dev-share.ts";
 import { loadRepoEnv } from "./lib/public-config.ts";
@@ -680,6 +681,7 @@ const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (i
       }
     }
     const source = path.join(yield* HostProcess.HomeDirectory, ".t3", "userdata", "statev2.sqlite");
+    const forkSeedSource = forkDevRunnerSeedSource(source); // fork-hook: distribution/dev-seed-source
     // A V1 state.sqlite counts as data too: the server imports it only while
     // statev2.sqlite is missing, so seeding would hide it.
     if (
@@ -687,6 +689,7 @@ const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (i
       !(yield* exists(path.join(stateDir, "statev2.sqlite"))) &&
       !(yield* exists(path.join(stateDir, "state.sqlite")))
     ) {
+      const source = yield* forkSeedSource(); // fork-hook: distribution/dev-seed
       const info = yield* fs.stat(source).pipe(Effect.option);
       if (Option.isSome(info)) {
         if (Number(info.value.size) > LARGE_DEV_DATABASE_BYTES) {
@@ -1096,6 +1099,7 @@ const devRunnerCli = Command.make("dev-runner", {
     Flag.withDescription(
       "Seed an empty worktree database from ~/.t3 on first start (read-only, via migrate-dev-db) if the source is at most 500 MiB. On by default; --no-seed or T3CODE_DEV_SEED=0 skips it.",
     ),
+    Flag.withDescription(FORK_SEED_DESCRIPTION), // fork-hook: distribution/dev-seed-help
     Flag.withFallbackConfig(optionalBooleanConfig("T3CODE_DEV_SEED")),
   ),
   built: Flag.Boolean("built").pipe(
