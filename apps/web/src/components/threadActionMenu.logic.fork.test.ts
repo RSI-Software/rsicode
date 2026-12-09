@@ -5,6 +5,7 @@ import { ProviderDriverKind, ProviderInstanceId, RunId } from "@t3tools/contract
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  buildSidebarThreadMenuItems,
   buildThreadActionMenuItems,
   type ThreadActionMenuState,
 } from "./threadActionMenu.logic.ts";
@@ -117,34 +118,37 @@ describe("collaboratorShareMenuItems", () => {
 });
 
 describe("colleagueForkMenuItemsFork", () => {
-  it("keeps Fork here and Leave enabled without operate, as both are the guest's own acts", () => {
-    const items = buildThreadActionMenuItems({
-      canOperate: false,
-      colleagueForkFork: true,
-      leaveFork: true,
-      branch: null,
-      projectFilter: null,
-      isPinned: false,
-      isSettled: false,
-      autoSettleEnabled: true,
-      isSnoozed: false,
-      canSnoozeNow: true,
-      isRegeneratingTitle: false,
-      isRunning: false,
-      hasCompletedRun: true,
-      supports: {
-        settlement: true,
-        autoSettleOptOut: true,
-        snooze: true,
-        pinning: true,
-        titleRegeneration: true,
-      },
-      snoozePresets: [],
-    });
-    for (const id of ["fork-to-my-machine", "leave-thread"]) {
-      const item = items.find((candidate) => candidate.id === id);
-      expect(item).toBeDefined();
-      expect(item?.disabled).not.toBe(true);
-    }
-  });
+  it.each([buildThreadActionMenuItems, buildSidebarThreadMenuItems])(
+    "%s keeps Fork here and Leave enabled without operate",
+    (buildMenu) => {
+      const items = buildMenu({
+        canOperate: false,
+        colleagueForkFork: true,
+        leaveFork: true,
+        branch: null,
+        confirmsDelete: false,
+        isPinned: false,
+        isSettled: false,
+        autoSettleEnabled: true,
+        isSnoozed: false,
+        canSnoozeNow: true,
+        isRegeneratingTitle: false,
+        isRunning: false,
+        hasCompletedRun: true,
+        supports: {
+          settlement: true,
+          autoSettleOptOut: true,
+          snooze: true,
+          pinning: true,
+          titleRegeneration: true,
+        },
+        snoozePresets: [],
+      });
+      for (const id of ["fork-to-my-machine", "leave-thread"]) {
+        const item = items.find((candidate) => candidate.id === id);
+        expect(item).toBeDefined();
+        expect(item?.disabled).not.toBe(true);
+      }
+    },
+  );
 });
