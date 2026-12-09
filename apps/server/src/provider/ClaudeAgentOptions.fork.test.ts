@@ -60,6 +60,7 @@ it("adds discovered Claude agents to every model", () => {
       id: "agent",
       label: "Agent",
       type: "select",
+      customAgentFork: true,
       description: "Run this thread as a Claude custom agent.",
       options: [
         {

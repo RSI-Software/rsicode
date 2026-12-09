@@ -68,7 +68,19 @@ describe("getComposerProviderState plan agent", () => {
     const state = getComposerProviderState({ ...input, provider: OPENCODE_PROVIDER });
     expect(state.modelOptionsForDispatch).toEqual(selections(["agent", "build"]));
     expect(
-      getComposerProviderState({ ...input, provider: PROVIDER }).modelOptionsForDispatch,
+      getComposerProviderState({
+        ...input,
+        provider: PROVIDER,
+        models: modelWith([
+          {
+            ...selectDescriptor("agent", [
+              { id: "default", label: "Default", isDefault: true },
+              { id: "plan", label: "Plan" },
+            ]),
+            customAgentFork: true,
+          },
+        ]),
+      }).modelOptionsForDispatch,
     ).toEqual(selections(["agent", "plan"]));
   });
   it("drops the OpenCode agent descriptor entirely when plan is the only option", () => {

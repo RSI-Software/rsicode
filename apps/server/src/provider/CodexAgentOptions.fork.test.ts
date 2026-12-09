@@ -41,6 +41,7 @@ it("adds discovered Codex agents to every model", () => {
       id: "agent",
       label: "Agent",
       type: "select",
+      customAgentFork: true,
       description: "Run this thread as a Codex custom agent.",
       options: [
         {

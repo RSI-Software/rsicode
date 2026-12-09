@@ -41,7 +41,10 @@ export function withCodexAgentOptions(
   return models.map((model) => ({
     ...model,
     capabilities: createModelCapabilities({
-      optionDescriptors: [...(model.capabilities?.optionDescriptors ?? []), agentDescriptor],
+      optionDescriptors: [
+        ...(model.capabilities?.optionDescriptors ?? []),
+        { ...agentDescriptor, customAgentFork: true },
+      ],
     }),
   }));
 }
