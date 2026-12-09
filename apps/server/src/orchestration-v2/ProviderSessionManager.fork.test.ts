@@ -795,3 +795,54 @@ it.effect("ProviderSessionManagerV2 deferred teardown skips a same-thread replac
     );
   }),
 );
+
+// fork-hook: upstream-fixes/remote-child-subagent-scope-test
+it.effect("ProviderSessionManagerV2 marks MCP credentials of remote delegated children", () =>
+  Effect.gen(function* () {
+    const state = yield* Ref.make<TestProviderRuntimeState>({
+      closeCount: 0,
+      unloadedNativeThreadIds: [],
+      interruptedTurnIds: [],
+    });
+    const effect = Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const registry = yield* McpSessionRegistry.McpSessionRegistry;
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("thread-p-sm-fork-remote-child");
+      const providerSessionId = yield* idAllocator.allocate.providerSession({
+        providerInstanceId: instanceId,
+        threadId,
+      });
+      const created = yield* makeThreadCreatedEvent({ idAllocator, threadId, now });
+      yield* eventSink.write({
+        events: [
+          {
+            ...created,
+            payload: {
+              ...created.payload,
+              delegatedFrom: {
+                environmentId: EnvironmentId.make("environment-remote-parent"),
+                threadId: ThreadId.make("thread-p-sm-fork-remote-parent"),
+                title: "Remote parent",
+              },
+            },
+          },
+        ],
+      });
+      yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
+
+      const token = (yield* mcpSessions.read(threadId))?.authorizationHeader.replace(
+        /^Bearer\s+/,
+        "",
+      );
+      assert.isDefined(token);
+      assert.isTrue((yield* registry.resolve(token!))?.thread.subagent);
+      yield* manager.close(providerSessionId);
+    });
+
+    yield* effect.pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1_000 })));
+  }),
+);
