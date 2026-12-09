@@ -1517,6 +1517,7 @@ export const ServerNpmReleaseInput = Schema.Struct({
     Schema.isMaxLength(64),
     Schema.isPattern(/^(?:latest|nightly|\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/),
   ),
+  forkRelease: Schema.optionalKey(Schema.Literal(true)), // fork-hook: distribution/release-lookup-flag
 });
 export type ServerNpmReleaseInput = typeof ServerNpmReleaseInput.Type;
 
