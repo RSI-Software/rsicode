@@ -18,7 +18,11 @@ import {
   waitForChildShellFork,
 } from "../state/threadFork.fork";
 
-export { forkInFlight, forkRefInFlightFork, readForkProviderFork } from "../state/threadFork.fork";
+import { forkThreadMenuStateFork } from "../components/threadActionMenu.logic.fork";
+import { readForkProviderFork } from "../state/threadFork.fork";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+
+export { forkRefInFlightFork, readForkProviderFork } from "../state/threadFork.fork";
 export {
   forkThreadMenuStateFork,
   forkThreadStateTailFork,
@@ -137,4 +141,19 @@ export function useThreadForkDispatchFork(): (threadRef: ScopedThreadRef) => Pro
       navigate: (options) => router.navigate(options),
       forkThread,
     });
+}
+
+/** Fork: the sidebar row menu's Fork entry state and its dispatch, behind one hook. */
+export function useSidebarThreadForkFork() {
+  const dispatch = useThreadForkDispatchFork();
+  return {
+    menuState: (threadRef: ScopedThreadRef, thread: EnvironmentThreadShell) =>
+      forkThreadMenuStateFork(
+        readForkProviderFork(threadRef, thread),
+        forkInFlight(scopedThreadKey(threadRef)),
+        thread,
+        new Date().toISOString(),
+      ),
+    dispatch,
+  };
 }
