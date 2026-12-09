@@ -24,6 +24,7 @@ import {
   type OrchestrationV2ProviderThread,
   type OrchestrationV2Run,
   type OrchestrationV2TurnItem,
+  isDelegatedAppThread, // fork-hook: upstream-fixes/remote-child-subagent-scope-import
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerSettings as ServerSettingsValue } from "@t3tools/contracts/settings";
@@ -945,7 +946,7 @@ export const layerWithOptions = (
               capabilities.add("background-wait");
             }
             const subagent = yield* projectionStore.getThread(threadId).pipe(
-              Effect.map((thread) => thread.lineage.relationshipToParent === "subagent"),
+              Effect.map(isDelegatedAppThread), // fork-hook: upstream-fixes/remote-child-subagent-scope
               Effect.orElseSucceed(() => false),
             );
             const existing = yield* mcpSessions.read(threadId);
