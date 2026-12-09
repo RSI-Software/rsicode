@@ -7,7 +7,7 @@ description: Sync RSI-Software/rsicode with upstream: rebase onto a release tag,
 
 A human session and an rsi-agent job follow one procedure; only the [hand-off](#hand-off) differs.
 A session rebases; the [land run](../../../docs/fork/operations/fork-sync.md#the-land-run) lands, after `rsi CI` passes on `sync/candidate`.
-**A rerun of the same command is always the next move.**
+**Stopped? A rerun of the same command is always the next move.**
 
 ## Run
 
@@ -50,10 +50,8 @@ A moved trunk keeps the lease: the run carries new trunk commits at the end.
 
 1. **Run** `vp run fork:sync [<tag>]`
 2. Stopped: **[resolve](#resolve)**, then rerun
-3. `rebased`: **commit [tip work](#tip-work)**, rerun
-4. Green, with budget left: **[fold](#fold)**, rerun
-5. **Record [decisions](#decisions)**, then rerun once
-6. **[Hand off](#hand-off)** the marker
+3. `rebased`: **commit [tip work](#tip-work)**, record [decisions](#decisions), rerun once
+4. **[Hand off](#hand-off)** the marker
 
 **Never** `git rebase --continue`, `git cherry-pick --continue`, or script a resolver: the rerun applies every automatic resolver.
 
@@ -99,6 +97,8 @@ Adaptation the candidate needs (build or test fixes, ports) **commits at the tip
   - The guard reads **each commit alone**
 - Comment-only line: **never** in an upstream file
   - Move the code into a **`.fork.ts` helper**
+- Fork copy: **`vp run fork:i18n --write`**
+  - **Never** edit upstream's `i18n/translations`
 - Unmarked fork line: the **fixup marks** it
   - Replayed commit: **[replay fresh](#replay-fresh)**
 - Lost hook: **restore it** at the tip
@@ -151,7 +151,8 @@ The next marker carries them; the land run files them as one issue.
 
 ## Fold
 
-After a green run, **fold the stack** in the kept worktree per [fork-fold](../fork-fold/SKILL.md); **skip it** when the budget is short.
+**Only on an `rsi refold` issue**, or when a human asks: fold the stack in the kept worktree per [fork-fold](../fork-fold/SKILL.md).
+A sync fix **never folds** unasked: the refold after each stable cut tidies the stack.
 
 **Trunk already has the tag:** run with **`--refold`** both times; the land run takes a refold marker, same tree as its lease.
 An **`rsi refold` issue** follows each stable cut: refold with the whole budget, or hand off nothing when no fold earns it.
@@ -180,7 +181,9 @@ git rev-parse '<tag>^{commit}'   # prerequisites: ["<sha>"]
 ### Trial
 
 A [trial](../../../docs/fork/operations/fork-sync.md#trial-run) job's brief names **`--trial <name>`**: pass it to every `fork:sync`, and touch no `rsi` or `sync/*`.
+Its report and marker sit under **`trial/<name>/`**: `.t3/fork-sync/trial/<name>/<tag>.json`, `refs/fork-sync/trial/<name>/resolution`; point `HEAD` there, and rsi-agent pushes it to `trial/<name>/resolution`.
 Candidate CI judges; there is no local `fork:ci`.
+Before every trial hand-off, **`vp run typecheck`** and test each package your resolutions or tip work touched: a red candidate costs a whole fix round.
 
 ## Red candidate
 
@@ -227,8 +230,7 @@ The kept worktree is **the only other checkout**; never clone, copy, add one, or
 **Budget:** the `timeout` in `.rsi-agent/workflows/fork-sync.md`; **a killed job saves nothing**.
 
 - Clock: **`date -u`** at start and at every stop
-- Fold: start one only with **25+ minutes left**
-- Work: **to the wrap-up steer**; never stop early
+- Green marker handed off: **stop**; else work on
 - Steer, or 10 minutes left: **wrap up**
   1. **Commit** tip work; record [decisions](#decisions)
   2. **One rerun**; it writes the marker before `check`
