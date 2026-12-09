@@ -168,7 +168,6 @@ import {
   type SidebarRowLine,
   type SidebarRowToken,
 } from "./sidebarRowLayout";
-import { COMPACT_GROUP_ROW_LAYOUT_FORK, groupRowLayoutFork } from "./SidebarThreadRow.fork"; // fork-hook: thread-ordering/group-compact-layout-import
 import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
@@ -641,16 +640,9 @@ export function SortableThreadRow(
         ? asLaunchingThread(liveThread)
         : liveThread;
   const cardFork = useThreadWithCollaboratorRequestsFork(thread); // fork-hook: colleague-collab/sidebar-row-requests
-  const layoutFork = groupRowLayoutFork(rowProps, cardFork); // fork-hook: thread-ordering/group-compact-layout-row
-  if (cardFork !== thread || layoutFork !== rowProps.layout)
+  if (cardFork !== thread)
     return (
-      <SidebarThreadRow
-        key={rowProps.variant}
-        {...rowProps}
-        layout={layoutFork}
-        thread={cardFork}
-        sortable={bag}
-      />
+      <SidebarThreadRow key={rowProps.variant} {...rowProps} thread={cardFork} sortable={bag} />
     ); // fork-hook: colleague-collab/sidebar-row-requests-return
   // Keyed by variant so a card/slim switch remounts the row.
   return <SidebarThreadRow key={rowProps.variant} {...rowProps} thread={thread} sortable={bag} />;
@@ -707,9 +699,6 @@ function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; className: 
 }
 
 type SidebarThreadRowProps = {
-  grouped?: boolean | undefined; // fork-hook: thread-ordering/group-member-prop
-  groupParent?: boolean | undefined; // fork-hook: thread-ordering/group-parent-prop
-  groupCompact?: boolean | undefined; // fork-hook: thread-ordering/group-compact-prop
   sharedByFork?: SharedCardFork | undefined; // fork-hook: colleague-collab/shared-card-prop
   sharingFork?: SharedCardFork | undefined; // fork-hook: colleague-collab/shared-card-prop
   thread: SidebarThreadSummary;
@@ -958,7 +947,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   const isUnread = hasUnseenCompletion({ ...thread, lastVisitedAt });
   const status = resolveThreadListRowStatus({ ...thread, lastVisitedAt });
-  const groupCompactFork = props.layout === COMPACT_GROUP_ROW_LAYOUT_FORK; // fork-hook: thread-ordering/group-compact-layout
   const lastVisitedDate = lastVisitedAt === undefined ? null : parseTimestampDate(lastVisitedAt);
   const wokeAtDate = props.wokeAt === null ? null : parseTimestampDate(props.wokeAt);
   const isWoke =
@@ -1725,11 +1713,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         return (
           <>
             {title}
-            {
-              groupCompactFork &&
-                clusterFork.shown &&
-                clusterFork.render(providerIcon) /* fork-hook: colleague-collab/card-cluster */
-            }
             {isRegeneratingTitle ? (
               <span role="status" className="sr-only">
                 <T>Regenerating title</T>
@@ -1799,7 +1782,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           hasContent: (token) => nodeFor(token) !== null,
         },
   );
-  if (variant === "card" && !groupCompactFork && artifactBadgeFork) {
+  if (variant === "card" && artifactBadgeFork) {
     resolvedLines.bottom = resolvedLines.bottom ?? [];
   } // fork-hook: thread-artifacts/thread-artifact-badge
   const middleFolds = resolvedLines.middle === null;
@@ -1828,7 +1811,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     >
       {
         !inFolderVariant &&
-          !groupCompactFork &&
           artifactBadgeFork /* fork-hook: thread-artifacts/thread-artifact-badge */
       }
       {renderLine("bottom", tokensFor("bottom"))}
@@ -1930,7 +1912,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
                 outline ? "ps-3" : inFolder && "ps-9",
-                props.grouped && "ml-2 border-l border-sidebar-border/70 pl-1.5", // fork-hook: thread-ordering/group-snoozed-rail
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -2168,8 +2149,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       // that have not rendered yet, so a hint off by a pixel lands it a pixel short per row above.
       className={cn(
         "list-none py-0.5 [content-visibility:auto]",
-        props.grouped && "ml-2 border-l border-sidebar-border/70 pl-1.5", // fork-hook: thread-ordering/group-member-rail
-        props.groupParent && "-mt-px rounded-lg rounded-tl-none bg-sidebar-row-hover/60", // fork-hook: thread-ordering/group-parent-surface
         sortable?.isDragging && "relative z-20",
         props.dragInGroup && "ps-5",
       )}

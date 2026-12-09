@@ -54,7 +54,7 @@ It runs **beside stock T3 Code**; for nightly, pipe to `T3CODE_CHANNEL=nightly s
 | ----------------------------------------- | ---------------------------------------- |
 | [Colleague sharing][collaborator-sharing] | My team in one thread                    |
 | [Cited passages][citation-annotations]    | See who quoted what                      |
-| [Thread groups][thread-ordering]          | Related work stays together              |
+| [Thread group extras][thread-ordering]    | Drag to group; AI group names            |
 | [Fork a thread][thread-fork]              | Try another path with its context        |
 | [Delegated rounds][delegated-rounds]      | One child keeps its context              |
 | [Custom agents][custom-agents]            | My own agent runs the thread             |
@@ -71,7 +71,7 @@ It runs **beside stock T3 Code**; for nightly, pipe to `T3CODE_CHANNEL=nightly s
 
 [collaborator-sharing]: docs/fork/user/collaborator-sharing.md
 [citation-annotations]: docs/fork/internals/fork-delta.md#citation-annotations
-[thread-ordering]: docs/fork/internals/fork-delta.md#thread-ordering
+[thread-ordering]: docs/fork/user/thread-groups.md
 [thread-fork]: docs/fork/internals/fork-delta.md#thread-fork
 [delegated-rounds]: docs/fork/internals/fork-delta.md#delegated-rounds
 [custom-agents]: docs/fork/internals/fork-delta.md#custom-agents

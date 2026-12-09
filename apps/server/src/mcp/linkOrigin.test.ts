@@ -484,17 +484,11 @@ it.layer(Layer.provideMerge(layerTools, layerOrchestration))("work a link starts
           Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
         );
 
+      // Off: no offered tool names groups, a direct call finds no tool, and a launch groups nothing.
       const whileOff = yield* offered(agent(false));
       assert.isTrue(whileOff.some((tool) => tool.name === "t3_thread_organize"));
-      const hideLegacyLaunchFieldFork = (tool: (typeof whileOff)[number]) => {
-        if (tool.name !== "create_threads" && tool.name !== "t3_thread_launch") return tool;
-        const { group, ...properties } = tool.inputSchema.properties ?? {};
-        assert.include(JSON.stringify(group), "t3_thread_group_list");
-        return { ...tool, inputSchema: { ...tool.inputSchema, properties } };
-      }; // fork-hook: thread-ordering/test-native-group-schemas
       assert.deepEqual(
         whileOff
-          .map(hideLegacyLaunchFieldFork) // fork-hook: thread-ordering/test-native-group-schemas
           .filter((tool) =>
             /group/i.test(JSON.stringify([tool.name, tool.description, tool.inputSchema])),
           )
