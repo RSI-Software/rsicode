@@ -7,10 +7,8 @@ import { CollaboratorSharesFork } from "./collaborator/CollaboratorShares.fork.t
 import { ColleaguesFork } from "./collaborator/Colleagues.fork.ts";
 import { PersonSyncFork } from "./collaborator/PersonSync.fork.ts";
 import { ColleagueThreadForkFork } from "./collaborator/ColleagueThreadFork.fork.ts";
-import * as ThreadGroups from "./orchestration-v2/ThreadGroupsService.fork.ts";
 
 export const layerUnusedWsRpcServicesFork = Layer.mergeAll(
-  Layer.mock(ThreadGroups.ThreadGroupsServiceFork)({}),
   Layer.mock(ColleaguesFork)({}),
   Layer.mock(PersonSyncFork)({}),
   Layer.mock(ColleagueThreadForkFork)({}),
