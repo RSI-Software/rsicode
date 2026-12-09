@@ -104,7 +104,7 @@ GitHub settings below are **applied by hand**; nothing changes them unattended.
 
 ### Bot token
 
-Each sync job **mints an hour-long `rsi-software-agent` token** from the `HYPRWS_SYNC_APP_KEY` secret, in the `hyprws-sync` environment **only `rsi` deploys** to.
+Each sync job **mints an hour-long `rsi-software-agent` token** from the `RSI_SYNC_APP_KEY` secret, in the `rsi-sync` environment **only `rsi` deploys** to.
 Rulesets **let the app bypass** the PR rule, and only its push starts `rsi CI` on the candidate.
 **Never widen** the job's `GITHUB_TOKEN`.
 
