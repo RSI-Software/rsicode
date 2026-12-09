@@ -62,6 +62,7 @@ import {
   ORCHESTRATION_PROTOCOL_VERSION_TEXT,
 } from "./environment.ts";
 import {
+  DpopFailureReason,
   AuthSessionId,
   ForwardCompatibleOptional,
   ThreadId,
