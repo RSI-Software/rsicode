@@ -1,5 +1,6 @@
 // Fork-only: the one seam `Sidebar.tsx` takes fork features through. Each domain keeps its code in
 // its own `*.fork` files; this file only composes them, so retiring a domain deletes its lines here.
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
@@ -36,10 +37,33 @@ function inboxListsOf(input: object): InboxListsFork | undefined {
   return input.inboxListsFork as InboxListsFork;
 }
 
-/** Passes the inbox filter from the sidebar's thread input on to its partition input. */
+/** The keys of threads whose pin the inbox view hides, which the sidebar's input carries untyped. */
+function pinHiddenOf(input: object): ReadonlySet<string> | undefined {
+  if (!("pinHiddenFork" in input) || !(input.pinHiddenFork instanceof Set)) return undefined;
+  return input.pinHiddenFork as ReadonlySet<string>;
+}
+
+/** Passes the inbox filter and hidden pins from the sidebar's thread input to its partition input. */
 export const inboxListsPassFork = (input: object) => {
   const inboxListsFork = inboxListsOf(input);
-  return inboxListsFork === undefined ? {} : { inboxListsFork };
+  const pinHiddenFork = pinHiddenOf(input);
+  return {
+    ...(inboxListsFork !== undefined && { inboxListsFork }),
+    ...(pinHiddenFork !== undefined && { pinHiddenFork }),
+  };
+};
+
+/** The threads a drag may move: none whose pin the inbox view hides. */
+export const draggableThreadsFork = <T extends EnvironmentThreadShell>(
+  input: object,
+  threads: readonly T[],
+): readonly T[] => {
+  const hidden = pinHiddenOf(input);
+  return hidden === undefined
+    ? threads
+    : threads.filter(
+        (thread) => !hidden.has(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))),
+      );
 };
 
 /** The thread list's fork inputs: the inbox filter, and collaborator requests lifted to Active. */

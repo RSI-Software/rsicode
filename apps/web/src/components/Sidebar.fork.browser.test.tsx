@@ -1,3 +1,4 @@
+import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
   type ClientSettings,
@@ -21,7 +22,7 @@ import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { AppAtomRegistryProvider } from "../rpc/atomRegistry";
 import { readLocalApi } from "../localApi";
-import { useProjects, useQuietThreadShells } from "../state/entities";
+import { useProjects, useQuietThreadShells, useServerConfigs } from "../state/entities";
 import { readEnvironmentScope } from "../state/session";
 import { makeThreadFixture } from "../test-fixtures";
 import type { Project } from "../types";
@@ -183,7 +184,12 @@ async function renderSidebar({ working }: { working?: string } = {}) {
       projectId: ProjectId.make("project-mine-team"),
       id: ThreadId.make("thread-mine-team"),
     },
-    { ...thread("mine", "My shared thread"), id: ThreadId.make("thread-mine-shared") },
+    {
+      ...thread("mine", "My shared thread"),
+      id: ThreadId.make("thread-mine-shared"),
+      pinnedAt: "2026-01-01T00:00:00.000Z",
+      pinOrderKey: "a0",
+    },
     { ...thread("mine", "My guest-link thread"), id: ThreadId.make("thread-mine-guest") },
     thread("alex", "Alex's thread", "approve"),
     teamThread,
@@ -271,7 +277,11 @@ it("shared cards carry no mark; the hover card says who has it", async () => {
   await expect.element(screen.getByText("Sam", { exact: true })).toBeVisible();
 });
 
-it("Shared lists a thread I shared out, without my drafts; All lists team and shared threads, without my other threads and drafts", async () => {
+it("Shared lists a thread I shared out, without my drafts or my pin to pin or unpin; All lists team and shared threads, without my other threads and drafts", async () => {
+  const show = vi.fn().mockResolvedValue(null);
+  vi.mocked(readLocalApi).mockReturnValue({
+    contextMenu: { show },
+  } as unknown as ReturnType<typeof readLocalApi>);
   const drafts = useComposerDraftStore.getState();
   using stack = new DisposableStack();
   stack.defer(() => useComposerDraftStore.setState(drafts, true));
@@ -282,6 +292,15 @@ it("Shared lists a thread I shared out, without my drafts; All lists team and sh
     { threadId: ThreadId.make("private-draft-thread"), createdAt: "2026-01-02T00:00:00.000Z" },
   );
   drafts.setPrompt(draftId, "Private draft");
+  vi.mocked(useServerConfigs).mockReturnValue(
+    new Map([
+      [
+        EnvironmentId.make("mine"),
+        { environment: { capabilities: {} } } as unknown as EnvironmentServerConfig,
+      ],
+    ]),
+  );
+  stack.defer(() => vi.mocked(useServerConfigs).mockReset());
   await using screen = await renderSidebar();
   const draftRow = screen.getByTestId("sidebar-draft-row");
   const { card } = screen;
@@ -291,11 +310,27 @@ it("Shared lists a thread I shared out, without my drafts; All lists team and sh
     await screen.getByRole("option", { name, exact: true }).click();
   };
 
+  const menuIds = async (title: string) => {
+    show.mockClear();
+    const row = card(title).element();
+    await act(() => {
+      row.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }),
+      );
+    });
+    await vi.waitFor(() => expect(show).toHaveBeenCalled());
+    return (show.mock.calls[0]![0] as readonly { readonly id: string }[]).map((item) => item.id);
+  };
+
   await expect.element(card("My thread")).toBeVisible();
   await expect.element(draftRow).toBeInTheDocument();
   await expect.element(card("Alex's team thread")).not.toBeInTheDocument();
+  expect(await menuIds("My shared thread")).toContain("unpin");
   await view("Shared");
   await expect.element(card("My shared thread")).toBeVisible();
+  const sharedMenu = await menuIds("My shared thread");
+  expect(sharedMenu).not.toContain("pin");
+  expect(sharedMenu).not.toContain("unpin");
   await expect.element(card("My thread")).not.toBeInTheDocument();
   await expect.element(draftRow).not.toBeInTheDocument();
   await view("All");
