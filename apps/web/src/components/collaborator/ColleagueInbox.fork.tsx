@@ -4,6 +4,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ThreadSearchScope } from "@t3tools/client-runtime/state/thread-search";
 import { resolveOlderSettledScopes } from "@t3tools/client-runtime/state/thread-list";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ArrowLeftRightIcon, InboxIcon, LayersIcon } from "lucide-react";
@@ -26,6 +27,7 @@ import {
   inboxProjectKeysFork,
   type InboxThreadFork,
   type InboxViewFork,
+  inboxEmptyFoldersFork,
   inboxListsDraftFork,
   inboxListsThreadFork,
   inboxSearchScopeFork,
@@ -77,7 +79,7 @@ const NO_MACHINES: ReadonlySet<EnvironmentId> = new Set();
  * The list keeps every thread, so the Working shelf sees rows the view hides. Shared reads each
  * thread I shared by id, so shells that leave older settled threads out still list it.
  */
-export function useInboxSidebarThreadsFork<
+function useInboxSidebarThreadsFork<
   T extends InboxSidebarThreadFork & CollaboratorRequestShellFork,
 >(
   { view, teamProjectKeys }: Pick<ColleagueInboxFork, "view" | "teamProjectKeys">,
@@ -118,17 +120,36 @@ export function useInboxSearchScopeFork<T extends InboxSidebarThreadFork>(
   return inboxSearchScopeFork(projectScoped, inbox.view, projects, listed);
 }
 
-/** The sidebar's project scope as the inbox view narrows it, so Settled follows it; spread over upstream's. */
-export const useInboxProjectKeysFork = (
-  inbox: { readonly browsing: unknown; readonly browsed: ReadonlySet<EnvironmentId> },
-  scopedProjectKeys: ReadonlySet<string> | null,
-): { scopedProjectKeys?: ReadonlySet<string> | null } => ({
-  scopedProjectKeys: inboxProjectKeysFork(
+/**
+ * The sidebar list input the inbox view overrides: its project scope (so Settled follows it),
+ * threads, and empty folders. Spread over upstream's.
+ */
+export function useInboxSidebarListFork(
+  inbox: ColleagueInboxFork,
+  input: {
+    readonly threads: readonly EnvironmentThreadShell[];
+    readonly scopedProjectKeys: ReadonlySet<string> | null;
+    readonly projectScoped: boolean;
+  },
+) {
+  const scopedProjectKeys = inboxProjectKeysFork(
     inbox.browsing === null ? NO_MACHINES : inbox.browsed,
-    scopedProjectKeys,
+    input.scopedProjectKeys,
     useProjects(),
-  ),
-});
+  );
+  // Optional, so the spread overrides upstream's own `scopedProjectKeys` without a duplicate key.
+  const scope: { readonly scopedProjectKeys?: ReadonlySet<string> | null } = { scopedProjectKeys };
+  return {
+    ...scope,
+    ...useInboxSidebarThreadsFork(inbox, input.threads),
+    ...inboxEmptyFoldersFork(
+      inbox.view,
+      scopedProjectKeys,
+      input.projectScoped,
+      inbox.teamProjectKeys,
+    ),
+  };
+}
 
 /**
  * The Settled shelf's scopes: none in Shared, Team projects in All, so it pages and counts no
