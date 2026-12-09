@@ -5,16 +5,10 @@ description: Fold the RSI-Software/rsicode ahead commits to one PR-sized intent 
 
 # Fork fold
 
-Keep each ahead commit one PR-sized intent, so a seam conflicts once per replay, not once per commit.
+Fold ahead commits by the [fold rule](../../../docs/fork/internals/fork-development.md#fold-to-stay-tight).
 The agent picks the folds; `scripts/fork-fold.ts` only lists, applies, and proves.
-It never writes `rsi`: the fold lands through the [fork-sync](../fork-sync/SKILL.md) marker, so the land run stays the only trunk writer.
-
-## Scope
-
-| Noise                                    | Owner                                  |
-| ---------------------------------------- | -------------------------------------- |
-| A `fixup! <subject>` landing or sync tip | `fork:sync`, folded at the next rebase |
-| Ordinary commits, now landed             | This skill                             |
+It never writes `rsi`: the fold lands through the [fork-sync](../fork-sync/SKILL.md) marker.
+`fixup!` commits are not this skill's: `fork:sync` folds them at the next rebase.
 
 ## Run
 
@@ -28,7 +22,7 @@ git checkout --detach <tip>
 ```
 
 1. List: **domains, files**, stack positions
-2. Plan: **`../fold.tsv`**; [fold rule](#fold-rule)
+2. Plan: **`../fold.tsv`**; see [plan](#plan)
 3. Apply: **prints `<tip>`**; moves no ref
 4. Prove: **`<old>`** is the unfolded `HEAD`
 5. Move: **detach** the kept worktree at `<tip>`
@@ -36,19 +30,9 @@ git checkout --detach <tip>
 
 [handoff]: ../fork-sync/SKILL.md#hand-off
 
-`apply` replays with merge-tree; from the first refused block the rest of the plan finishes as one autosquashed rebase in a worktree under the git common dir.
-At each stop, resolve there and rerun the same apply command.
-The fold is tree-equal, so the move changes nothing on disk.
-The land run gates the folded tip like any sync tip: candidate CI, then the [expected-old lease][lease].
-An apply stop or failed proof moves nothing: hand off the unfolded marker.
-
-A conflict on a path the stack base lacks is fork-owned: `apply` resolves it to the old head, or drops it when the head lacks it.
-Only upstream-owned conflicts stop, since only they recur on a rebase.
-A middle commit may then hold a fork-owned file's final form early; only the tip is tested.
-
-A fold is tree-equal but rewrites commit boundaries: the release delta revision changes, and a nightly may republish the same tree.
-
-[lease]: ../../../docs/fork/operations/fork-sync.md#model
+The fold is **tree-equal**, so it needs no retest and the move changes nothing on disk.
+`apply` stops only on **upstream-owned conflicts**; resolve in the worktree it names and rerun the same command.
+**An apply stop or failed proof moves nothing**: hand off the unfolded marker.
 
 For JSON, run `node scripts/fork-fold.ts list --json`; `vp run` prints a banner first.
 
@@ -67,45 +51,9 @@ One line per output commit: member shas, tab-separated, in stack order.
 - Order: **line order** is the new stack order
 - One bare member: message **kept verbatim**
 - Fold: **lead prose**, merged trailers
-- Every other member **trailer kept**
-- `Squashes:` **each member's** PR references
+- A `RSI-Software/rsicode#N` field: **backfills a link**
+- A `Fork-Domain:` field: **sets the domain**
+- Mixed-domain line: **needs `Fork-Domain`**
 
-A `RSI-Software/rsicode#N` field attaches that PR link to the lead's `Squashes:` line; a lone member then renders as a fold.
-Backfill a link an earlier fold lost this way.
-
-A `Fork-Domain: <domain>` field sets the commit's domain, from `FORK_DOMAINS`; a lone member then renders as a fold.
-Move a misfiled commit to its owner this way.
-
-## Fold rule
-
-A feature **absorbs its fixes** and resolutions.
-Fold by [owning intent or cancellation](../../../docs/fork/internals/fork-development.md#fold-to-stay-tight), never by domain alone.
-A mixed-domain line **needs a `Fork-Domain` field**: the fold keeps one domain, so name the owner.
-A fix folds with its retire commit this way.
-
-## Prove
-
-A tree-equal fold needs no retest.
-`prove` also refuses:
-
-| Commit | Refused when                              |
-| ------ | ----------------------------------------- |
-| Any    | it drops a PR link                        |
-| New    | it cites a sha `<old>` never names        |
-| New    | it names no `<old>` member                |
-| New    | it touches a path no member touched       |
-| Old    | no new commit owns it                     |
-| Old    | it splits and some owner does not cite it |
-
-## Stops
-
-| Output                          | Move                               |
-| ------------------------------- | ---------------------------------- |
-| `stopped: <sha> <subject>`      | Resolve in the worktree; rerun     |
-| `plan does not cover the stack` | Fix the listed shas                |
-| `prove` fails                   | Fix the plan, or hand off unfolded |
-
-## Cadence
-
-Every sync session with budget left after a green run.
-A partial plan is fine: single-member lines keep their commits, so each sync tightens the stack further.
+A fix folds with its retire commit.
+A partial plan is fine: each sync tightens the stack further.
