@@ -289,4 +289,4 @@ Then verify narrowly and stop:
 - **Record** adopt, adapt, or reject
 
 The verdict goes on the fork issue.
-The trial branch stays local, is never pushed to `pingdotgg/t3code`, and anything worth telling upstream becomes a saved suggestion for the human.
+The trial branch stays local, is never pushed to `pingdotgg/t3code`, and anything worth telling upstream follows [the hand-over](../SKILL.md#hand-upstream-facing-text-over).
