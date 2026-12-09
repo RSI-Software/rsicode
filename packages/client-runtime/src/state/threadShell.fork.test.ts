@@ -1,4 +1,9 @@
-import { EnvironmentId, ThreadId, type OrchestrationV2ShellSnapshot } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  RunId,
+  ThreadId,
+  type OrchestrationV2ShellSnapshot,
+} from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
@@ -11,10 +16,16 @@ import { createEnvironmentThreadShellAtoms } from "./threadShell.ts";
 const environmentId = EnvironmentId.make("environment-v2");
 
 function makeHarness(count: number) {
-  const threads = Array.from({ length: count }, (_, index) => ({
-    ...v2ThreadShell,
-    id: ThreadId.make(`thread-${index}`),
-  }));
+  const threads = Array.from({ length: count }, (_, index) => {
+    const runId = RunId.make(`run-${index}`);
+    return {
+      ...v2ThreadShell,
+      id: ThreadId.make(`thread-${index}`),
+      status: "running" as const,
+      activeRunId: runId,
+      latestRunId: runId,
+    };
+  });
   const connectionPhaseAtom = Atom.family((_environmentId: EnvironmentId) =>
     Atom.make<EnvironmentConnectionPhase>("connected"),
   );
@@ -71,15 +82,15 @@ function makeHarness(count: number) {
 }
 
 describe("quiet thread shell list", () => {
-  it("rebuilds once, not once per thread, when every thread changes", () => {
+  it("notifies once when reconnect or a snapshot changes all running threads", () => {
     using harness = makeHarness(3);
     harness.registry.set(harness.connectionPhaseAtom, "reconnecting");
     expect(harness.notified.count).toBe(1);
     expect(
       harness.registry
         .get(harness.shells.quietThreadShellsAtom)
-        .every((thread) => thread.connectionPhase === "reconnecting"),
-    ).toBe(true);
+        .map((thread) => thread.connectionPhase),
+    ).toEqual(["reconnecting", "reconnecting", "reconnecting"]);
 
     harness.notified.count = 0;
     const replaced = harness.threads.map((thread) => ({ ...thread, title: "Replaced" }));
