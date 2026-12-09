@@ -720,14 +720,13 @@ export type RegenerationRoute =
   | {
       readonly path: string;
       readonly merge: typeof mergeLicenseLists;
-      /** The key the merge unions entries on, as the runbook and report rows name it. */
+      /** The key the merge unions entries on, as report rows name it. */
       readonly by: string;
     };
 
 /**
  * Every generated path the stop loop regenerates, in run order: the lockfile
- * first. The Regenerable files table in docs/fork/operations/fork-sync.md
- * lists the same rows.
+ * first.
  */
 export const REGENERATION_ROUTES: ReadonlyArray<RegenerationRoute> = [
   { path: "pnpm-lock.yaml", generator: ["install", "--lockfile-only"], from: "worktree" },
@@ -743,7 +742,7 @@ export const REGENERATION_ROUTES: ReadonlyArray<RegenerationRoute> = [
   },
 ];
 
-export const resolverText = (route: RegenerationRoute): string =>
+const resolverText = (route: RegenerationRoute): string =>
   "generator" in route ? commandText("vp", route.generator) : `merge by ${route.by}`;
 
 /**
