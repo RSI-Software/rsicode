@@ -58,7 +58,6 @@ import * as SourceControlRepositoryService from "../../../sourceControl/SourceCo
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as LaunchNotices from "../../LaunchNotices.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
-import { ThreadLaunchGroupFork } from "@t3tools/contracts"; // fork-hook: thread-ordering/mcp-launch-group-import
 
 const shared = {
   success: Project,
@@ -234,7 +233,6 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
         description: "Fresh t3_attachment_prepare_upload ids, not sent ones.",
       }),
     ),
-    group: Schema.optional(ThreadLaunchGroupFork), // fork-hook: thread-ordering/mcp-launch-group
     outputSchema: Schema.optional(
       Schema.Record(Schema.String, Schema.Json).annotate({
         description: "As in `t3_thread_send`. Needs `message`.",
