@@ -42,6 +42,13 @@ With `origin` on the mirror, use `src` instead of `gh`. PRs into `main` still me
 - To hot reload a trusted worktree in the desktop app you already have open, run `vp run dev:web` in that worktree and paste its **Local** URL into **View → Use Custom Frontend…**. This starts only Vite. The checkout needs the desktop frontend plugin in its Vite config and a compatible desktop bridge and server API. Leave T3 Connect settings unset to inherit the desktop build’s public configuration. See [custom frontends](../user/custom-frontends.md) for LAN and Tailscale setup, verification and recovery.
 - Pass flags directly after the task name (e.g. `vp run dev --home-dir /tmp/t3code-dev`, `--browser`).
 - **State and ports:** Linked worktrees default to `<worktree>/.t3/userdata` (outranking `T3CODE_HOME`) and seed on first start from a read-only snapshot of `~/.t3/userdata/statev2.sqlite` when it is at most 500 MiB (`--no-seed` or `T3CODE_DEV_SEED=0` skips; `vp run migrate-dev-db` refreshes manually). Plain clones and the main checkout default to `~/.t3/dev`. Never point a dev server at `~/.t3/userdata`. Read actual ports from `[dev-runner]` output (`T3CODE_PORT_OFFSET` / `T3CODE_DEV_INSTANCE` override).
+
+<!-- fork-hook: distribution/dev-seed-docs -->
+
+- **RSI Code:** where `~/.rsicode` exists, the first-start seed reads only its live `userdata/statev2.sqlite`, never `~/.t3`. `migrate-dev-db` defaults to it, and the dev database scripts refuse to write it. Never point a dev server at `~/.rsicode/userdata` either.
+
+<!-- fork-hook-end -->
+
 - **Agent homes:** Worktree dev servers run Claude from `<worktree>/.t3/claude` (claude.ai connectors off) and Codex from `<worktree>/.t3/codex` (ChatGPT apps off), with none of your MCP servers, plugins, hooks, or instructions. Each start copies only your sign-in, never a refresh token: Claude's OAuth access token, `apiKeyHelper`, and `ANTHROPIC_*` settings env; Codex's `auth.json`, `model_provider`, and `[model_providers]`. To test with your own setup, set the provider's home path in the dev server's settings. When the copied token expires, restart dev. With no file login to copy (macOS Keychain, Codex keyring), sign in once in the dev home: `CLAUDE_CONFIG_DIR=<worktree>/.t3/claude claude auth login` or `CODEX_HOME=<worktree>/.t3/codex codex login`.
 - **Resource monitor:** First start builds `native/resource-monitor` via Cargo when missing; without Rust, dev starts without process telemetry.
 - **Sharing:** `vp run dev --share` exposes the web port over Tailscale and prints a pairing URL. Add `--built` to serve `apps/web/dist` via `vp build --watch` (no HMR, faster over slow links). Never set `VITE_HTTP_URL` or `VITE_WS_URL` in dev—Vite proxies `/api` and `/ws` single-origin.
