@@ -4327,6 +4327,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               <SidebarSortableContext
                 items={sidebarListItems}
                 enabled={!isContextDrag}
+                {...(projectFolders === null &&
+                dragState?.activeSection === "working" &&
+                !dragState.contextDrag
+                  ? { enabled: true }
+                  : {})} /* fork-hook: thread-ordering/group-working-drop-preview */
                 settledOrder={draggedSettledOrder}
                 settledExpanded={settledShelfExpanded}
                 settledVisibleCount={settledVisibleCount}
