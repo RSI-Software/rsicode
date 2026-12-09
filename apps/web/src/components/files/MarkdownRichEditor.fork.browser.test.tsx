@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
@@ -71,6 +72,27 @@ describe("rich Markdown editor disk changes", () => {
       expect(onChange).toHaveBeenLastCalledWith("agent line\n\n# Title\n\nalpha\n"),
     );
   });
+});
+
+// RSI-2178: StrictMode builds two editors, and the first edit rewrote every block after it.
+it("an edit under StrictMode changes only its line", async () => {
+  const file = "alpha\n\n[ref]: https://example.org\n\nSee [ref].\n";
+  const onChange = vi.fn();
+  await using screen = await render(<StrictMode>{editor(file, onChange)}</StrictMode>, {
+    router: false,
+  });
+  const prose = await vi.waitFor(() => {
+    const element = screen.container.querySelector<HTMLElement>(".ProseMirror");
+    expect(element?.textContent).toContain("alpha");
+    return element!;
+  });
+  const paragraph = [...prose.querySelectorAll("p")].find((p) => p.textContent === "alpha")!;
+  prose.focus();
+  getSelection()!.collapse(paragraph.firstChild, "alpha".length);
+  await userEvent.keyboard("X");
+  await vi.waitFor(() =>
+    expect(onChange).toHaveBeenLastCalledWith(file.replace("alpha", "alphaX")),
+  );
 });
 
 describe("rich Markdown editor raw HTML", () => {
