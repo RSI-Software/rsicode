@@ -11,6 +11,7 @@ import { m, type MessageResolver } from "../i18n/messages";
 import { environmentSummaries } from "./presentation";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
 import { serverEnvironment } from "./server";
+import { releaseLookupUnsupportedFork } from "./npmRelease.fork"; // fork-hook: distribution/release-lookup-capability-import
 
 const isServerNpmReleaseError = Schema.is(ServerNpmReleaseError);
 
@@ -20,6 +21,8 @@ function unsupportedLookup(config: ServerConfig | null): ServerNpmReleaseError |
       reason: m(msg("Connect to this server to check releases.")),
     });
   }
+  if (config.environment.capabilities.releaseLookupFork !== true)
+    return releaseLookupUnsupportedFork(); // fork-hook: distribution/release-lookup-capability
   return config.environment.capabilities.npmReleaseLookup === true
     ? null
     : new ServerNpmReleaseError({
