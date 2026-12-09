@@ -258,6 +258,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   collaboratorSharesFeedFork: Schema.optionalKey(Schema.Boolean), // fork-hook: colleague-collab/shares-feed-capability
   collaboratorLeaveFork: Schema.optionalKey(Schema.Boolean), // fork-hook: colleague-collab/leave-capability
   speechRemoteModelFork: Schema.optionalKey(Schema.Boolean), // fork-hook: voice-input/environment-capability
+  releaseLookupFork: Schema.optionalKey(Schema.Boolean), // fork-hook: distribution/release-lookup-capability
   /** Max count-windowed stream chunks a single WebSocket Ack releases when `?ackWindow=<n>` is set. */
   wsAckWindow: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
 });
