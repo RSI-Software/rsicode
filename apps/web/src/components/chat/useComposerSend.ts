@@ -123,6 +123,7 @@ import {
 } from "./composerSend.logic";
 import { useMultipleModelSend } from "./useMultipleModelSend";
 import { worktrunkBootstrapFork, worktrunkDispatchFork } from "./useComposerSend.fork"; // fork-hook: worktrunk-hooks/send-bootstrap-import
+import { isWorktreeEnvMode } from "@t3tools/shared/threadEnvMode.fork"; // fork-hook: worktrunk-hooks/send-repo-probe-import
 import { forceReplyMessageFork, takeForceReplyFork } from "../collaborator/sendMenu.fork"; // fork-hook: colleague-collab/send-force-import
 import { readSendPermittedFork } from "../collaborator/collaboratorAccess.fork"; // fork-hook: colleague-collab/send-inbox-import
 import { shareMentionedColleaguesFork } from "../collaborator/colleagueShare.fork"; // fork-hook: colleague-collab/mention-share-import
@@ -1063,7 +1064,7 @@ export function useComposerSend(input: ComposerSendInput) {
     let projectIsGitRepo = knownIsGitRepo ?? true;
     if (
       knownIsGitRepo === undefined &&
-      sendEnvMode === "worktree" &&
+      isWorktreeEnvMode(sendEnvMode) && // fork-hook: worktrunk-hooks/send-repo-probe
       !activeThreadBranch &&
       !activeThread.worktreePath &&
       !activeProjectIsScratch
