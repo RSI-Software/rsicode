@@ -127,7 +127,8 @@ const InlineMath = Node.create({
         find: /(?:^|[^$\\])\$([^\s$](?:[^$]*[^\s$])?)\$$/,
         handler: ({ state, range, match }) => {
           const tex = match[1]!;
-          const from = range.to - tex.length - 2;
+          // The range holds the match minus the closing `$` being typed; keep its leading character.
+          const from = range.from + match[0].length - tex.length - 2;
           state.tr.replaceWith(from, range.to, this.type.create(null, state.schema.text(tex)));
         },
       }),

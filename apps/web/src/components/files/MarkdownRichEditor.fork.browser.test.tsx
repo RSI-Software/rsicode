@@ -204,12 +204,16 @@ describe("rich Markdown editor GitHub syntax", () => {
       inline.map((island) => island.querySelector("kbd")?.textContent ?? island.textContent),
     ).toEqual(["Ctrl", "<kbd>"]);
 
-    await vi.waitFor(() => {
-      expect(container.querySelector(".t3-markdown-editor__math--inline .katex")).not.toBeNull();
-      expect(
-        container.querySelector(".t3-markdown-editor__math--block .is-invalid"),
-      ).not.toBeNull();
-    });
+    // KaTeX is a lazy chunk; a loaded test runner can take seconds to fetch it.
+    await vi.waitFor(
+      () => {
+        expect(container.querySelector(".t3-markdown-editor__math--inline .katex")).not.toBeNull();
+        expect(
+          container.querySelector(".t3-markdown-editor__math--block .is-invalid"),
+        ).not.toBeNull();
+      },
+      { timeout: 10_000 },
+    );
     expect(onChange).not.toHaveBeenCalled();
   });
 });

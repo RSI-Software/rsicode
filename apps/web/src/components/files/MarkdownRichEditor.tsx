@@ -3,7 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { resolvePierreIconColor } from "~/components/chat/PierreEntryIcon";
 import { useFileEditorSaveShortcutFork } from "./fileEditorSaveShortcut.fork";
-import { markdownEditorExtensions, markdownManager } from "./markdownEditorExtensions.fork";
+import { markdownManager } from "./markdownEditorExtensions.fork";
+import { markdownEditorExtensions } from "./markdownEditorViews.fork";
 import type { WorkspaceImageUrl } from "./markdownImages.fork";
 import { markdownSource } from "./markdownSource.fork";
 import "./markdown-rich-editor.css";

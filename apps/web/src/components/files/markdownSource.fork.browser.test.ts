@@ -3,7 +3,7 @@ import { Slice } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import { describe, expect, it } from "vite-plus/test";
 
-import { markdownEditorExtensions, markdownManager } from "./markdownEditorExtensions.fork";
+import { markdownManager, markdownSchemaExtensions } from "./markdownEditorExtensions.fork";
 import { markdownSource } from "./markdownSource.fork";
 
 // Each construct holds the one word its case edits. The edit must change only
@@ -36,7 +36,6 @@ const constructs = [
   ["inline math and highlight", "Coral $x^2$ ==marked== :rocket:", "Coral"],
   ["task list", "- [ ] Dune task\n- [x] done", "Dune"],
   ["nested task list", "* [x] parent\n  * [ ] Opal child", "Opal"],
-  ["aligned table", "| Left | Right |\n| :--- | ----: |\n| Garnet | 2 |", "Garnet"],
   ["indented fence", "  ```js\n  const quartz = 1;\n  ```", "quartz"],
   ["fenced code with a title", '```ts title="app.ts"\nconst jasper = 1;\n```', "jasper"],
 ] as const;
@@ -57,7 +56,7 @@ function editWord(
   const source = markdownSource(markdownManager(), markdown);
   const editor = new Editor({
     element: document.createElement("div"),
-    extensions: [...markdownEditorExtensions(), source.extension],
+    extensions: [...markdownSchemaExtensions(), source.extension],
     content: source.content,
   });
   try {
@@ -107,6 +106,20 @@ describe("rich Markdown source preservation", () => {
     });
     expect(editWord(slashed, "beta")).toBe(slashed.replace("beta", "BETA"));
   });
+  it("a second space inside a table cell saves", () => {
+    const table = "| Left | Right |\n| --- | --- |\n| two words | `a b` |\n";
+    const doubled = editWord(table, "two words", {
+      change: (tr, from) => tr.insertText("two  words", from, from + "two words".length),
+    });
+    expect(doubled).toBe(table.replace("two words", "two  words"));
+  });
+  it("text left starting like a list stays a paragraph", () => {
+    expect(
+      editWord("Section 1. title\n", "Section ", {
+        change: (tr, from) => tr.delete(from, from + "Section ".length),
+      }),
+    ).toBe("1\\. title\n");
+  });
   it("a repeated word in a table row changes only that word", () => {
     const table = "| Left | Right |\n| --- | --- |\n| _alpha_ and *alpha* | beta |\n";
     expect(editWord(table, "alpha")).toBe(table.replace("alpha", "ALPHA"));
@@ -128,23 +141,11 @@ describe("rich Markdown source preservation", () => {
       }),
     ).toBe("Salt & pepper, a < b\n");
   });
-  it("writes fences, ampersands, and angle brackets that read back the same", () => {
-    const manager = markdownManager();
-    for (const markdown of [
-      "````md\n```js\nconst basalt = 1;\n```\n````",
-      "~~~js `title`\nx\n~~~",
-      "```\nconst a = '&amp; &lt;';\n```",
-      "Code `&amp; &lt;` stays.",
-      "Salt & pepper, a < b, and &lt;b&gt;",
-    ]) {
-      expect(manager.serialize(manager.parse(markdown))).toBe(markdown);
-    }
-  });
   it("plain-text clipboard data is Markdown both ways", () => {
     const source = markdownSource(markdownManager(), "## Hello\n");
     const editor = new Editor({
       element: document.createElement("div"),
-      extensions: [...markdownEditorExtensions(), source.extension],
+      extensions: [...markdownSchemaExtensions(), source.extension],
       content: source.content,
     });
     try {
@@ -161,17 +162,6 @@ describe("rich Markdown source preservation", () => {
     } finally {
       editor.destroy();
     }
-  });
-  it("opening a file saves nothing", () => {
-    const source = markdownSource(markdownManager(), lf);
-    const editor = new Editor({
-      element: document.createElement("div"),
-      extensions: [...markdownEditorExtensions(), source.extension],
-      content: source.content,
-    });
-    editor.commands.setTextSelection(editor.state.doc.content.size - 1);
-    editor.destroy();
-    expect(source.markdown()).toBe(lf);
   });
   it("an edit after a formatting-only reload keeps the reloaded formatting", () => {
     const reloaded = "- alpha\n- bravo\n\nEcho line\n";

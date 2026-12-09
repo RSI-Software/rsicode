@@ -1,32 +1,36 @@
-import { type AnyExtension, Extension, Node, type NodeViewRenderer } from "@tiptap/core";
-import { CodeBlock } from "@tiptap/extension-code-block";
-import { Paragraph } from "@tiptap/extension-paragraph";
-import { Image } from "@tiptap/extension-image";
-import { renderTableToMarkdown, Table, TableKit } from "@tiptap/extension-table";
-import { TaskItem } from "@tiptap/extension-task-item";
-import { TaskList } from "@tiptap/extension-task-list";
-import { MarkdownManager } from "@tiptap/markdown";
+import { type AnyExtension, Extension, type NodeViewRenderer } from "@tiptap/core";
 import type { Mark, Node as ProseNode } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { type NodeViewProps, ReactNodeViewRenderer } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
-import { Marked, type marked } from "marked";
+import {
+  NodeViewContent,
+  NodeViewWrapper,
+  type NodeViewProps,
+  ReactNodeViewRenderer,
+} from "@tiptap/react";
+import { useGT } from "gt-react";
+import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { ComposerCodeBlockNodeView } from "~/components/chat/ComposerCodeBlockNodeView";
+import { ComposerCodeBlockLanguagePicker } from "~/components/chat/ComposerCodeBlockLanguagePicker";
+import { MarkdownCodeBlockFrame } from "~/components/chat/MarkdownCodeBlock";
+import { extractFenceTitle } from "~/components/chat/MarkdownCodeBlock.logic";
 import { resolvePierreIconColor } from "~/components/chat/PierreEntryIcon";
 import { composerCodeBlockHighlight } from "~/components/composerCodeBlockHighlight";
-import { languageOfInfoString } from "~/composer-code-languages";
+import { Button } from "~/components/ui/button";
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { languageOfInfoString, withInfoStringLanguage } from "~/composer-code-languages";
+import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
+import { useRenderedAppearance } from "~/hooks/useTheme";
 import { resolveDiffThemeName } from "~/lib/diffRendering";
 import { ensurePierreIconSprite, resolvePierreIconForEntry } from "~/pierre-icons";
 import { colorSwatchStyle } from "./colorSwatch.fork";
+import { markdownSchemaExtensions } from "./markdownEditorExtensions.fork";
 import {
   documentDirectory,
   resolveWorkspaceImage,
   type WorkspaceImageUrl,
 } from "./markdownImages.fork";
-import { richSyntaxExtensions } from "./markdownRichSyntax.fork";
 import { renderMermaid } from "./markdownMermaid.fork";
 import { resolveRichMarkdownEditorLinkMeta } from "./richMarkdownEditorLinks";
 
@@ -39,140 +43,24 @@ export type MarkdownEditorPresentation = () => {
   readonly imageUrl: WorkspaceImageUrl;
 };
 
-// YAML frontmatter has no Markdown syntax of its own; without a node, its fences read as rules.
-const Frontmatter = Node.create({
-  name: "frontmatter",
-  group: "block",
-  content: "text*",
-  marks: "",
-  code: true,
-  defining: true,
-  parseHTML: () => [{ tag: "pre[data-frontmatter]", preserveWhitespace: "full" }],
-  renderHTML: () => [
-    "pre",
-    { "data-frontmatter": "true", class: "t3-markdown-frontmatter" },
-    ["code", {}, 0],
-  ],
-  markdownTokenizer: {
-    name: "frontmatter",
-    level: "block",
-    start: () => -1,
-    tokenize: (src, tokens) => {
-      if (tokens.length > 0) return undefined;
-      const match = /^---\n([\s\S]*?)\n---[ \t]*(?:\n|$)/.exec(src);
-      return match ? { type: "frontmatter", raw: match[0], text: match[1] ?? "" } : undefined;
-    },
-  },
-  parseMarkdown: (token, h) =>
-    h.createNode("frontmatter", {}, token.text ? [h.createTextNode(token.text)] : []),
-  renderMarkdown: (node, h) => `---\n${h.renderChildren(node.content ?? [])}\n---`,
-});
-
-// Tiptap unwraps a lone image into a block node, which this inline-image schema cannot hold.
-const InlineImageParagraph = Paragraph.extend({
-  parseMarkdown: (token, h) =>
-    token.tokens?.length === 1 && token.tokens[0]!.type === "image"
-      ? h.createNode("paragraph", undefined, h.parseInline(token.tokens))
-      : Paragraph.config.parseMarkdown!(token, h),
-});
-
-// Tiptap's fence reader drops indented fences, and its writer always fences with three
-// backticks, so code holding a fence would split on the next read.
-const FileCodeBlock = CodeBlock.extend({
-  parseMarkdown: (token, h) =>
-    h.createNode(
-      "codeBlock",
-      { language: token.lang || null },
-      token.text ? [h.createTextNode(token.text)] : [],
-    ),
-  renderMarkdown: (node, h) => {
-    const code = h.renderChildren(node.content ?? []);
-    const info = String(node.attrs?.["language"] ?? "");
-    // A backtick fence cannot carry backticks in its info string.
-    const mark = info.includes("`") ? "~" : "`";
-    const runs = code.match(mark === "`" ? /`+/g : /~+/g) ?? [];
-    const fence = mark.repeat(Math.max(2, ...runs.map((run) => run.length)) + 1);
-    // An info string led by the fence character would lengthen the fence.
-    return `${fence}${info.startsWith(mark) ? " " : ""}${info}\n${code}\n${fence}`;
-  },
-});
-
-// Tiptap's table writer leaves `|` in a cell bare, which splits the cell on the next read.
-const PipeSafeTable = Table.extend({
-  renderMarkdown: (node, h) =>
-    renderTableToMarkdown(node, {
-      ...h,
-      renderChildren: (...args) =>
-        // A pipe after an odd run of backslashes is already escaped.
-        h
-          .renderChildren(...args)
-          .replace(/(\\*)\|/g, (pipe, slashes: string) =>
-            slashes.length % 2 ? pipe : `${slashes}\\|`,
-          ),
+/** The file editor's schema with its views: chips, images, code blocks, diagrams, swatches. */
+export function markdownEditorExtensions(options: MarkdownEditorPresentation): AnyExtension[] {
+  return markdownSchemaExtensions({
+    codeBlock: ReactNodeViewRenderer(CodeBlockView, {
+      // Header clicks would move ProseMirror's selection, as in the chat box.
+      stopEvent: ({ event }) =>
+        event.target instanceof Element &&
+        event.target.closest(
+          ".chat-markdown-codeblock-header, .t3-markdown-editor__codeblock-diagram",
+        ) !== null,
     }),
-});
-
-/** Parses and writes Markdown with the editor's schema, outside any editor. */
-export function markdownManager(): MarkdownManager {
-  const manager = new MarkdownManager({
-    // Extensions register their tokenizers on this instance; the shared `marked` would collect them.
-    marked: new Marked({ gfm: true }) as unknown as typeof marked,
-    extensions: markdownEditorExtensions(),
+    image: imageView(options),
+    rich: options,
+    extensions: [
+      presentationPlugins(options),
+      composerCodeBlockHighlight({ resolveTheme: () => resolveDiffThemeName(options().theme) }),
+    ],
   });
-  // The text writer (`encodeTextForMarkdown`) turns every `&` and `<` into an entity, so typing
-  // `A & B` saves `A &amp; B`; keep only those that would read back as an entity or a tag.
-  const writer = manager as unknown as { encodeTextForMarkdown: (...args: unknown[]) => string };
-  const encode = writer.encodeTextForMarkdown.bind(manager);
-  writer.encodeTextForMarkdown = (text, ...rest) => {
-    const encoded = encode(text, ...rest);
-    // Code comes back unchanged; its `&amp;` is literal text.
-    if (encoded === text) return encoded;
-    return encoded.replace(/&amp;(?!#?\w+;)/g, "&").replace(/&lt;(?![A-Za-z/!?])/g, "<");
-  };
-  return manager;
-}
-
-/** The file editor's schema, and its views when given props: the chat box's Tiptap engine plus file-only syntax. */
-export function markdownEditorExtensions(options?: MarkdownEditorPresentation): AnyExtension[] {
-  return [
-    StarterKit.configure({
-      // Markdown has no underline; an empty trailing paragraph would be an edit on open.
-      underline: false,
-      trailingNode: false,
-      link: { openOnClick: false },
-      codeBlock: false,
-      paragraph: false,
-    }),
-    InlineImageParagraph,
-    options
-      ? FileCodeBlock.extend({
-          addNodeView: () =>
-            ReactNodeViewRenderer(CodeBlockView, {
-              stopEvent: ({ event }) =>
-                event.target instanceof Element &&
-                (event.target.closest(".chat-markdown-codeblock-header") !== null ||
-                  event.target.closest(".t3-markdown-editor__codeblock-diagram") !== null),
-            }),
-        })
-      : FileCodeBlock,
-    Frontmatter,
-    ...richSyntaxExtensions(options),
-    TableKit.configure({ table: false }),
-    PipeSafeTable.configure({ resizable: false }),
-    TaskList,
-    TaskItem.configure({ nested: true }),
-    options
-      ? Image.configure({ inline: true }).extend({ addNodeView: () => imageView(options) })
-      : Image.configure({ inline: true }),
-    ...(options
-      ? [
-          presentationPlugins(options),
-          composerCodeBlockHighlight({
-            resolveTheme: () => resolveDiffThemeName(options().theme),
-          }),
-        ]
-      : []),
-  ];
 }
 
 function MermaidPreview({ source }: { readonly source: string }) {
@@ -201,14 +89,76 @@ function MermaidPreview({ source }: { readonly source: string }) {
   );
 }
 
-/** The chat box's code block, with a live diagram under Mermaid source. */
-function CodeBlockView(props: NodeViewProps) {
-  const language = languageOfInfoString(String(props.node.attrs["language"] ?? ""));
+/**
+ * The chat box's code block frame, language picker and highlighting, plus what a file shows that
+ * a draft does not: its fence title, a Copy button, and a live diagram under Mermaid source.
+ */
+function CodeBlockView({ node, editor, getPos, updateAttributes }: NodeViewProps) {
+  const gt = useGT();
+  const theme = useRenderedAppearance();
+  const { copyToClipboard, isCopied } = useCopyToClipboard({ timeout: 1200 });
+  const info = typeof node.attrs["language"] === "string" ? node.attrs["language"] : "";
+  const language = languageOfInfoString(info);
+  const fenceTitle = extractFenceTitle(info.trim().slice(language.length).trim());
+  const copyLabel = isCopied ? gt`Copied` : gt`Copy code`;
+
+  const changeLanguage = (next: string) => {
+    updateAttributes({ language: withInfoStringLanguage(info, next) });
+    const position = getPos();
+    if (typeof position === "number") {
+      editor
+        .chain()
+        .focus(position + 1 + node.content.size)
+        .run();
+    }
+  };
+
   return (
-    <>
-      <ComposerCodeBlockNodeView {...props} />
-      {language === "mermaid" ? <MermaidPreview source={props.node.textContent} /> : null}
-    </>
+    <MarkdownCodeBlockFrame
+      as={NodeViewWrapper}
+      language={language || "text"}
+      fenceTitle={fenceTitle}
+      theme={theme}
+      headerProps={{ contentEditable: false }}
+      {...(fenceTitle
+        ? {}
+        : {
+            title: (
+              <ComposerCodeBlockLanguagePicker
+                language={language}
+                theme={theme}
+                disabled={!editor.isEditable}
+                onChange={changeLanguage}
+              />
+            ),
+          })}
+      actions={
+        <SharedTooltipTrigger
+          label={copyLabel}
+          render={
+            <Button
+              type="button"
+              variant="ghost-muted"
+              size="icon-xs"
+              onClick={() => copyToClipboard(node.textContent)}
+              aria-label={copyLabel}
+            />
+          }
+        >
+          {isCopied ? <CheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
+        </SharedTooltipTrigger>
+      }
+    >
+      <div className="chat-markdown-shiki">
+        <pre className="max-w-full overflow-x-auto px-3 pt-1 pb-2">
+          <NodeViewContent<"code">
+            as="code"
+            className="block min-h-[1lh] font-mono whitespace-pre-wrap text-inherit [overflow-wrap:anywhere]"
+          />
+        </pre>
+      </div>
+      {language === "mermaid" ? <MermaidPreview source={node.textContent} /> : null}
+    </MarkdownCodeBlockFrame>
   );
 }
 
