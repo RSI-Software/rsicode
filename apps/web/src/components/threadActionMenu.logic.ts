@@ -5,6 +5,7 @@ import { msg } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
 
 import { resetOrderMenuItems } from "./threadActionMenu.logic.fork"; // fork-hook: thread-ordering/reset-order-items-import
+import { sidebarThreadMenuItemsFork } from "./threadActionMenu.logic.fork"; // fork-hook: fork-meta/sidebar-menu-items-import
 import type { ForkableThreadProviderState } from "./threadActionMenu.logic.fork"; // fork-hook: thread-fork/menu-state-type-import
 import { forkThreadMenuItems } from "./threadActionMenu.logic.fork"; // fork-hook: thread-fork/menu-items-import
 import { collaboratorShareMenuItems } from "./threadActionMenu.logic.fork"; // fork-hook: colleague-collab/menu-items-import
@@ -390,7 +391,9 @@ export function buildSidebarThreadMenuItems(
   state: SidebarThreadMenuState,
   resolve: MessageResolver = m,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  const menuFork = sidebarThreadMenuItemsFork(state, resolve); // fork-hook: fork-meta/sidebar-menu-items
   const status: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
+    ...menuFork.status, // fork-hook: fork-meta/sidebar-menu-status
     ...(state.supports.pinning
       ? [
           state.isPinned
@@ -434,6 +437,7 @@ export function buildSidebarThreadMenuItems(
       : []),
   ];
   const organize: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
+    ...menuFork.organize, // fork-hook: fork-meta/sidebar-menu-organize
     ...(state.grouped !== undefined
       ? [
           {
@@ -465,6 +469,7 @@ export function buildSidebarThreadMenuItems(
       : []),
   ];
   const handOff: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
+    ...menuFork.handOff, // fork-hook: fork-meta/sidebar-menu-handoff
     ...(state.canContinueElsewhere
       ? [
           {
