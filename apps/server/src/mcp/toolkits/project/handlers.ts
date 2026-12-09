@@ -64,7 +64,6 @@ import { ThreadToolkit } from "../thread/tools.ts";
 import { ProjectToolkit } from "./tools.ts";
 import { withWorktrunkLaunchFork } from "./worktrunkLaunch.fork.ts"; // fork-hook: worktrunk-hooks/wt-toml-launch-import
 import { requireTeamMarkRightsFork } from "./teamMark.fork.ts"; // fork-hook: colleague-collab/team-project-mcp-rights-import
-import { placeLaunchedThreadsFork, prepareLaunchGroupFork } from "../threadGroups/handlers.fork.ts"; // fork-hook: thread-ordering/mcp-launch-group-import
 
 const isAboveCeilingError = Schema.is(OrchestratorRuntimeModeAboveCeilingError);
 
@@ -496,7 +495,6 @@ const launchesThread = McpToolAccess.startsThreads(
               Effect.orElseSucceed(() => runtimeMode),
             )
           : runtimeMode;
-      const joinGroup = yield* prepareLaunchGroupFork(caller?.id, input.group); // fork-hook: thread-ordering/mcp-launch-group
       if (!replaying) {
         const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
         startedRuntimeMode = yield* resolveRuntimeMode(startedRuntimeMode, input.runtimeMode, {
@@ -563,7 +561,6 @@ const launchesThread = McpToolAccess.startsThreads(
           }
           return unavailable();
         }),
-        placeLaunchedThreadsFork(joinGroup), // fork-hook: thread-ordering/mcp-launch-group
       );
       const thread = result.projection.thread;
       const run = result.projection.runs.find((run) => run.userMessageId === messageId);

@@ -117,8 +117,6 @@ function threadRaisedHandWhileSnoozed(shell: ThreadSnoozeShell): boolean {
   );
 }
 
-export { threadRaisedHandWhileSnoozed }; // fork-hook: thread-ordering/group-snooze-attention-export
-
 // V2 runtime.updatedAt includes metadata writes, not just failures.
 // Legacy sessions only expose the runtime timestamp.
 function failureEdgeAt(shell: ThreadSnoozeShell): string | null | undefined {
