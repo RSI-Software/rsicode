@@ -156,9 +156,13 @@ export function markdownSource(manager: MarkdownManager, initial: string) {
     return [{ nodes, text: body, gap: text ? gap : "\n" }];
   }
 
-  const anchor = (markdown: string, doc: Node) => {
+  // The document `blocks` hold nodes of. Every editor built with this extension
+  // anchors on creation (StrictMode builds two), so an edit re-anchors to its own.
+  let anchored: Node | undefined;
+  const anchor = (doc: Node) => {
     eol = markdown.includes("\r\n") ? "\r\n" : "\n";
     blocks = assign(parsed, doc.content.content);
+    anchored = doc;
   };
 
   const holds = (block: Block, nodes: readonly Node[], at: number) =>
@@ -220,6 +224,7 @@ export function markdownSource(manager: MarkdownManager, initial: string) {
     if (last && tailGap !== undefined)
       replacement[replacement.length - 1] = { ...last, gap: tailGap };
     blocks = [...next, ...replacement, ...blocks.slice(end)];
+    anchored = doc;
     return blocks.map((block) => block.text + block.gap).join("");
   }
 
@@ -295,11 +300,15 @@ export function markdownSource(manager: MarkdownManager, initial: string) {
             },
           },
           view: (view) => {
-            anchor(markdown, view.state.doc);
+            anchor(view.state.doc);
             return {
               update(view, previousState) {
-                if (loading) return;
-                if (!view.state.doc.eq(previousState.doc)) markdown = edit(view.state.doc);
+                if (loading || view.state.doc.eq(previousState.doc)) return;
+                if (previousState.doc !== anchored) {
+                  ({ blocks: parsed, links } = parseMarkdownBlocks(manager, markdown));
+                  anchor(previousState.doc);
+                }
+                markdown = edit(view.state.doc);
               },
             };
           },
@@ -336,7 +345,7 @@ export function markdownSource(manager: MarkdownManager, initial: string) {
       } finally {
         loading = false;
       }
-      anchor(file, view.state.doc);
+      anchor(view.state.doc);
     },
   };
 }
@@ -359,10 +368,11 @@ function keepTable(source: string, normal: string, next: string): string[] {
   const options = rows!.map((row, index) => {
     const [was, now] = [squash(before![index]!), squash(after![index]!)];
     if (was === now) return [row];
-    const candidates = keepSource(row, was, now);
+    const candidates = keepSource(row, was, now, false);
     return candidates.length ? candidates : [now];
   });
   // Each variant takes every changed row's k-th candidate; the caller verifies them.
+  // An extra left-only candidate in one row would shift that pairing, so rows skip it.
   const variants = Math.max(...options.map((row) => row.length));
   return Array.from({ length: variants }, (_, k) =>
     options.map((row) => row[Math.min(k, row.length - 1)]).join("\n"),
@@ -371,9 +381,9 @@ function keepTable(source: string, normal: string, next: string): string[] {
 
 // Replays the edit of the serialized block onto its source: the changed span,
 // located by the shortest context around it that occurs once in the source.
-// No or right-only context finds a span next to syntax the source writes another way.
+// One-sided context finds a span next to syntax the source writes another way.
 // The caller verifies each candidate; a repeated span adds each place, nearest first.
-function keepSource(source: string, normal: string, next: string): string[] {
+function keepSource(source: string, normal: string, next: string, leftOnly = true): string[] {
   if (source === normal) return [next];
   let prefix = 0;
   while (prefix < normal.length && normal[prefix] === next[prefix]) prefix++;
@@ -390,21 +400,22 @@ function keepSource(source: string, normal: string, next: string): string[] {
     source.slice(0, start) +
     next.slice(prefix, next.length - suffix) +
     source.slice(start + end - prefix);
-  let unique: string | undefined;
-  search: for (let context = 0; context <= normal.length; context++) {
-    let found = false;
-    for (const from of [Math.max(0, prefix - context), prefix]) {
-      const probe = normal.slice(from, Math.min(normal.length, end + context));
-      const at = source.indexOf(probe);
-      if (at < 0) continue;
-      found = true;
-      if (source.indexOf(probe, at + 1) < 0) {
-        unique = replay(at + prefix - from);
-        break search;
+  // The shortest context, from these sides, that occurs once in the source.
+  const unique = (sides: readonly (readonly [left: boolean, right: boolean])[]) => {
+    for (let context = 0; context <= normal.length; context++) {
+      let found = false;
+      for (const [left, right] of sides) {
+        const from = left ? Math.max(0, prefix - context) : prefix;
+        const probe = normal.slice(from, right ? Math.min(normal.length, end + context) : end);
+        const at = source.indexOf(probe);
+        if (at < 0) continue;
+        found = true;
+        if (source.indexOf(probe, at + 1) < 0) return [replay(at + prefix - from)];
       }
+      if (!found) return [];
     }
-    if (!found) break;
-  }
+    return [];
+  };
   // A unique context can still land on the wrong copy of a repeated span.
   const span = normal.slice(prefix, end);
   const places: number[] = [];
@@ -415,5 +426,14 @@ function keepSource(source: string, normal: string, next: string): string[] {
     .toSorted((a, b) => Math.abs(a - prefix) - Math.abs(b - prefix))
     .slice(0, 3)
     .map(replay);
-  return [...new Set(unique === undefined ? nearest : [unique, ...nearest])];
+  return [
+    ...new Set([
+      ...unique([
+        [true, true],
+        [false, true],
+      ]),
+      ...nearest,
+      ...(leftOnly ? unique([[true, false]]) : []),
+    ]),
+  ];
 }
