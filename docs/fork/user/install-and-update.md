@@ -45,7 +45,7 @@ An old rsi or hyprws build **moves over whole**: paired apps **stay paired**, an
 
 ## Update
 
-**Update**, at the bottom of the sidebar, updates the app, servers, and providers; on a server, run `rsicode update`.
+**Update**, at the bottom of the sidebar, updates the app and your own servers and providers; on a server, run `rsicode update`.
 An old rsi or hyprws app offered **no update**? Install RSI Code **fresh**.
 
 - **Stable** follows each **upstream stable**
