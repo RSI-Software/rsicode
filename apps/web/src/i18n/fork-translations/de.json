@@ -401,5 +401,13 @@
   "e837dc30703d4a7b": "Chat: Focus Composer",
   "1cf8e98bf433a2ab": "gespeicherte kollegen kolleginnen personen geteilte threads entfernen mitarbeitende collaborator anzeigename",
   "6ec350207d0e7033": "RSI-Code-Startseite",
-  "4bb3d77eb970e76e": ["Angefragt von ", ["name"]]
+  "4bb3d77eb970e76e": ["Angefragt von ", ["name"]],
+  "2ce5b3e03ea5738a": [
+    "Das Textgenerierungsmodell hat nicht innerhalb von ",
+    ["seconds"],
+    " Sekunden geantwortet."
+  ],
+  "be480f05966baf72": "Name konnte nicht neu erzeugt werden",
+  "03125f6be88c213e": "Diese Threads konnten nicht gruppiert werden",
+  "5e26502f17e720a4": "Namen neu erzeugen"
 }

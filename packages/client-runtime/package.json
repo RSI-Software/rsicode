@@ -400,10 +400,6 @@
       "types": "./src/state/pullRequests.ts",
       "default": "./src/state/pullRequests.ts"
     },
-    "./state/thread-groups-fork": {
-      "types": "./src/state/threadGroups.fork.ts",
-      "default": "./src/state/threadGroups.fork.ts"
-    },
     "./state/project-grouping": {
       "types": "./src/state/projectGrouping.ts",
       "default": "./src/state/projectGrouping.ts"
@@ -503,6 +499,10 @@
     "./state/workspace": {
       "types": "./src/state/workspace.ts",
       "default": "./src/state/workspace.ts"
+    },
+    "./state/thread-group-title-fork": {
+      "types": "./src/state/threadGroupTitleHttp.ts",
+      "default": "./src/state/threadGroupTitleHttp.ts"
     },
     "./state/thread-groups": {
       "types": "./src/state/threadGroups.ts",
