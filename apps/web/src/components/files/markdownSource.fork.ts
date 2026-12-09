@@ -52,11 +52,15 @@ function toNodes(manager: MarkdownManager, lexer: unknown, tokens: readonly unkn
   }
 }
 
-/** Lexes `markdown` with the file's reference map already known, so no definition is re-read. */
+/**
+ * Lexes `markdown` with the file's reference map already known, so no definition is re-read.
+ * The lexer reads `\r\n` as `\n`; `lf` is the text its token spans cover.
+ */
 function lex(manager: MarkdownManager, markdown: string, links: Links = {}) {
   const lexer = new manager.instance.Lexer(manager.instance.defaults);
   Object.assign(lexer.tokens.links, links);
-  return { lexer, tokens: lexer.lex(markdown.replaceAll("\r\n", "\n")) };
+  const lf = markdown.replaceAll("\r\n", "\n");
+  return { lexer, lf, tokens: lexer.lex(lf) };
 }
 
 /**
@@ -65,9 +69,8 @@ function lex(manager: MarkdownManager, markdown: string, links: Links = {}) {
  * rest of the file stays byte-identical, line endings included.
  */
 function parseMarkdownBlocks(manager: MarkdownManager, markdown: string): Stretches {
-  // The lexer reads `\r\n` as `\n`; slices come from `markdown` so mixed endings survive.
-  const lf = markdown.replaceAll("\r\n", "\n");
-  const { lexer, tokens } = lex(manager, lf);
+  // Slices come from `markdown`, not `lf`, so mixed line endings survive.
+  const { lexer, lf, tokens } = lex(manager, markdown);
   const links = { ...tokens.links };
   const nodes = (list: readonly unknown[]) => toNodes(manager, lexer, list);
   if (tokens.map((token) => token.raw).join("") !== lf) {

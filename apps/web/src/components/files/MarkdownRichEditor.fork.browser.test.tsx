@@ -217,3 +217,24 @@ describe("rich Markdown editor GitHub syntax", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+describe("rich Markdown editor diagrams", () => {
+  it("clicking a Mermaid diagram puts the caret at the end of its source", async () => {
+    await using screen = await render(
+      editor("```mermaid\nflowchart LR\n  A --> B\n```\n\nAfter\n", vi.fn()),
+      { router: false },
+    );
+    const diagram = await vi.waitFor(() => {
+      const element = screen.container.querySelector(".t3-markdown-editor__codeblock-diagram");
+      expect(element).not.toBeNull();
+      return element!;
+    });
+    diagram.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => {
+      const selection = window.getSelection();
+      const code = screen.container.querySelector(".chat-markdown-codeblock code");
+      expect(code?.contains(selection?.anchorNode ?? null)).toBe(true);
+      expect(selection?.anchorOffset).toBe(selection?.anchorNode?.textContent?.length);
+    });
+  });
+});

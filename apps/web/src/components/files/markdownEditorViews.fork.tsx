@@ -63,7 +63,13 @@ export function markdownEditorExtensions(options: MarkdownEditorPresentation): A
   ];
 }
 
-function MermaidPreview({ source }: { readonly source: string }) {
+function MermaidPreview({
+  source,
+  onEdit,
+}: {
+  readonly source: string;
+  readonly onEdit: () => void;
+}) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [invalid, setInvalid] = useState(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- draws the diagram into a DOM node Mermaid owns; typing waits for a pause.
@@ -84,6 +90,11 @@ function MermaidPreview({ source }: { readonly source: string }) {
     <div
       ref={ref}
       contentEditable={false}
+      // Clicking the diagram edits its source, as the text cursor promises.
+      onMouseDown={(event) => {
+        event.preventDefault();
+        onEdit();
+      }}
       className={`t3-markdown-editor__codeblock-diagram${invalid ? " is-invalid" : ""}`}
     />
   );
@@ -102,8 +113,7 @@ function CodeBlockView({ node, editor, getPos, updateAttributes }: NodeViewProps
   const fenceTitle = extractFenceTitle(info.trim().slice(language.length).trim());
   const copyLabel = isCopied ? gt`Copied` : gt`Copy code`;
 
-  const changeLanguage = (next: string) => {
-    updateAttributes({ language: withInfoStringLanguage(info, next) });
+  const focusEnd = () => {
     const position = getPos();
     if (typeof position === "number") {
       editor
@@ -111,6 +121,10 @@ function CodeBlockView({ node, editor, getPos, updateAttributes }: NodeViewProps
         .focus(position + 1 + node.content.size)
         .run();
     }
+  };
+  const changeLanguage = (next: string) => {
+    updateAttributes({ language: withInfoStringLanguage(info, next) });
+    focusEnd();
   };
 
   return (
@@ -157,7 +171,9 @@ function CodeBlockView({ node, editor, getPos, updateAttributes }: NodeViewProps
           />
         </pre>
       </div>
-      {language === "mermaid" ? <MermaidPreview source={node.textContent} /> : null}
+      {language === "mermaid" ? (
+        <MermaidPreview source={node.textContent} onEdit={focusEnd} />
+      ) : null}
     </MarkdownCodeBlockFrame>
   );
 }
