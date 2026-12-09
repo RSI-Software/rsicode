@@ -34,7 +34,7 @@ const useServedMentions = createMergedEnvironmentQueryFork(
 export function useMentionsFork() {
   const configs = useServerConfigs();
   const targets = [...configs]
-    .filter(([, config]) => config.environment?.capabilities.mentionsFork === true)
+    .filter(([, config]) => config.environment?.capabilities?.mentionsFork === true)
     .map(([environmentId]) => ({ environmentId, input: {} }));
   return new Map(useServedMentions(targets).values);
 }
