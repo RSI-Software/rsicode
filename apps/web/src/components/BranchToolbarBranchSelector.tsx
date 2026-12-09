@@ -278,7 +278,10 @@ export function BranchToolbarBranchSelector({
   // The server sets started threads' branches; defaulting here would detach the agent from its worktree.
   const threadStarted = serverSession !== null;
   const needsDefaultWorktreeBaseBranch =
-    !threadStarted && effectiveEnvMode === "worktree" && !activeWorktreePath && !activeThreadBranch;
+    !threadStarted &&
+    isWorktreeEnvMode(effectiveEnvMode) &&
+    !activeWorktreePath &&
+    !activeThreadBranch; // fork-hook: worktrunk-hooks/default-base-loads-refs
   const shouldLoadBranches = isBranchMenuOpen || needsDefaultWorktreeBaseBranch;
 
   const branchStatusQuery = useEnvironmentQuery(
@@ -390,9 +393,9 @@ export function BranchToolbarBranchSelector({
     branchCwd !== null &&
     resolvedActiveBranch !== null &&
     listedActiveBranch === null &&
-    effectiveEnvMode === "worktree" &&
+    isWorktreeEnvMode(effectiveEnvMode) &&
     !activeWorktreePath &&
-    startFromOrigin;
+    startFromOrigin; // fork-hook: worktrunk-hooks/remote-base-check
   const activeBranchRefQuery = useEnvironmentQuery(
     needsRemoteBranchCheck
       ? vcsEnvironment.listRefs({
