@@ -94,6 +94,33 @@ describe("rich Markdown source preservation", () => {
       }),
     ).toBe(table.replace("Garnet", "Garnet stone"));
   });
+  // The first row's place is found only by its left side; the second's only by its right.
+  it.each([
+    ["- apple\n\n- grape\n\n- lime\n", "grape", "grape".length, "grapes"],
+    ["- *a*foo and _a_ bar bag\n\n- end\n", " bar", 0, "! bar"],
+  ])("a letter typed in loose list %j keeps it loose", (list, word, offset, typed) => {
+    const type = (tr: Transaction, from: number) =>
+      tr.insert(from + offset, tr.doc.type.schema.text(typed.replace(word, "")));
+    expect(editWord(list, word, { change: type })).toBe(list.replace(word, typed));
+  });
+  it("a two-row table edit keeps the table's padding", () => {
+    const table =
+      "| Head   | Other |\n| ------ | ----- |\n| a_a_   | x     |\n| _a_*a* | y     |\n";
+    const paste = (tr: Transaction) => {
+      const { schema } = tr.doc.type;
+      const cells: Record<string, [number, number]> = {};
+      tr.doc.descendants((node, at) => {
+        if (node.type.name === "paragraph")
+          cells[node.textContent] = [at + 1, at + node.nodeSize - 1];
+      });
+      return tr
+        .replaceWith(...cells["aa"]!, schema.text("Za", [schema.marks.italic!.create()]))
+        .replaceWith(...cells["a_a_"]!, schema.text("Z_a_"));
+    };
+    expect(editWord(table, "Head", { change: paste })).toBe(
+      table.replace("a_a_", "Z_a_").replace("_a_*a*", "_Z_*a*"),
+    );
+  });
   it("a pipe typed into a table cell stays in that cell", () => {
     const table = "| Left | Right |\n| --- | --- |\n| Garnet | beta |\n";
     const saved = editWord(table, "Garnet", {
