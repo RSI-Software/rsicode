@@ -14,20 +14,26 @@ import { expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
 
-import { render } from "../../test/render";
+import { act, render } from "../../test/render";
 import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { AppAtomRegistryProvider } from "../rpc/atomRegistry";
+import { readLocalApi } from "../localApi";
 import { useProjects, useQuietThreadShells } from "../state/entities";
+import { readEnvironmentScope } from "../state/session";
 import { makeThreadFixture } from "../test-fixtures";
 import type { Project } from "../types";
 import Sidebar from "./Sidebar";
+import { openColleagueForkDialogFork } from "./collaborator/colleagueForkDialogState.fork";
 import type { SharedWithFork } from "./collaborator/colleagueShare.fork";
 import { SidebarProvider } from "./ui/sidebar";
 
 vi.mock("../state/entities", { spy: true });
+vi.mock("../localApi", { spy: true });
+vi.mock("../state/session", { spy: true });
+vi.mock("./collaborator/colleagueForkDialogState.fork", { spy: true });
 vi.mock("../hooks/useHandleNewThread", { spy: true });
 vi.mock("../hooks/useThreadRouteTarget", { spy: true });
 vi.mock("./sidebar/SidebarChrome", () => ({
@@ -317,4 +323,26 @@ it("a folder row says who is there, as a card does", async () => {
   const row = screen.getByTestId("sidebar-row-folder").filter({ hasText: "Alex's thread" }).first();
 
   await expect.element(row).toHaveAccessibleDescription(/Sam Patel mentioned you/);
+});
+
+it("Fork to my machine opens its dialog without operate permission on the host", async () => {
+  vi.mocked(readEnvironmentScope).mockReturnValue(false);
+  vi.mocked(openColleagueForkDialogFork).mockImplementation(() => {});
+  vi.mocked(readLocalApi).mockReturnValue({
+    contextMenu: { show: vi.fn().mockResolvedValue("fork-to-my-machine") },
+    dialogs: { confirm: vi.fn() },
+  } as unknown as ReturnType<typeof readLocalApi>);
+  await using screen = await renderSidebar();
+  const row = screen.card("Alex's thread").element();
+  await act(() => {
+    row.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }),
+    );
+  });
+
+  await vi.waitFor(() =>
+    expect(openColleagueForkDialogFork).toHaveBeenCalledWith(
+      expect.objectContaining({ threadId: "thread-alex" }),
+    ),
+  );
 });
