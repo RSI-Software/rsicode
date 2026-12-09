@@ -85,10 +85,10 @@ export function MarkdownRichEditor({
   return (
     <div
       ref={rootRef}
-      className="t3-markdown-editor min-h-0 flex-1 overflow-y-auto bg-background"
+      className="group/markdown-editor min-h-0 flex-1 overflow-y-auto bg-background"
       data-word-wrap={wordWrap ? "true" : "false"}
     >
-      <EditorContent editor={editor} />
+      <EditorContent className="min-h-full" editor={editor} />
     </div>
   );
 }

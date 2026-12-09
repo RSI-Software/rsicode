@@ -45,22 +45,22 @@ export type MarkdownEditorPresentation = () => {
 
 /** The file editor's schema with its views: chips, images, code blocks, diagrams, swatches. */
 export function markdownEditorExtensions(options: MarkdownEditorPresentation): AnyExtension[] {
-  return markdownSchemaExtensions({
-    codeBlock: ReactNodeViewRenderer(CodeBlockView, {
-      // Header clicks would move ProseMirror's selection, as in the chat box.
-      stopEvent: ({ event }) =>
-        event.target instanceof Element &&
-        event.target.closest(
-          ".chat-markdown-codeblock-header, .t3-markdown-editor__codeblock-diagram",
-        ) !== null,
+  return [
+    ...markdownSchemaExtensions({
+      codeBlock: ReactNodeViewRenderer(CodeBlockView, {
+        // Header clicks would move ProseMirror's selection, as in the chat box.
+        stopEvent: ({ event }) =>
+          event.target instanceof Element &&
+          event.target.closest(
+            ".chat-markdown-codeblock-header, .t3-markdown-editor__codeblock-diagram",
+          ) !== null,
+      }),
+      image: imageView(options),
+      rich: options,
     }),
-    image: imageView(options),
-    rich: options,
-    extensions: [
-      presentationPlugins(options),
-      composerCodeBlockHighlight({ resolveTheme: () => resolveDiffThemeName(options().theme) }),
-    ],
-  });
+    presentationPlugins(options),
+    composerCodeBlockHighlight({ resolveTheme: () => resolveDiffThemeName(options().theme) }),
+  ];
 }
 
 function MermaidPreview({ source }: { readonly source: string }) {
@@ -153,7 +153,7 @@ function CodeBlockView({ node, editor, getPos, updateAttributes }: NodeViewProps
         <pre className="max-w-full overflow-x-auto px-3 pt-1 pb-2">
           <NodeViewContent<"code">
             as="code"
-            className="block min-h-[1lh] font-mono whitespace-pre-wrap text-inherit [overflow-wrap:anywhere]"
+            className="block min-h-[1lh] font-mono whitespace-pre-wrap text-inherit [overflow-wrap:anywhere] group-data-[word-wrap=false]/markdown-editor:whitespace-pre group-data-[word-wrap=false]/markdown-editor:[overflow-wrap:normal]"
           />
         </pre>
       </div>

@@ -80,8 +80,10 @@ const FileCodeBlock = CodeBlock.extend({
   },
 });
 
-// Stands in for a space inside a cell while Tiptap's table writer collapses whitespace.
-const KEPT_SPACE = "";
+// Stand in for a space inside a cell while Tiptap's table writer collapses whitespace; a real
+// KEPT character in the text travels as KEPT + LITERAL so it survives the swap back.
+const KEPT = "\uE001";
+const LITERAL = "\uE002";
 
 // Tiptap's table writer leaves `|` in a cell bare, which splits the cell on the next read, and
 // collapses every run of spaces in a cell, so `two  words` or a code span's spacing never saves.
@@ -96,8 +98,9 @@ const FileTable = Table.extend({
           .replace(/(\\*)\|/g, (pipe, slashes: string) =>
             slashes.length % 2 ? pipe : `${slashes}\\|`,
           )
-          .replace(/(?<=\S) {2,}(?=\S)/g, (run) => ` ${KEPT_SPACE.repeat(run.length - 1)}`),
-    }).replaceAll(KEPT_SPACE, " "),
+          .replaceAll(KEPT, KEPT + LITERAL)
+          .replace(/(?<=\S) {2,}(?=\S)/g, (run) => ` ${KEPT.repeat(run.length - 1)}`),
+    }).replace(/\uE001(\uE002)?/g, (_, literal?: string) => (literal ? KEPT : " ")),
 });
 
 /** Views the editor mounts; without them the schema parses and writes Markdown headlessly. */
@@ -105,7 +108,6 @@ export interface MarkdownViews {
   readonly codeBlock: NodeViewRenderer;
   readonly image: NodeViewRenderer;
   readonly rich: RichSyntaxPresentation;
-  readonly extensions: readonly AnyExtension[];
 }
 
 /** The file editor's schema: the chat box's Tiptap engine plus file-only syntax. */
@@ -130,7 +132,6 @@ export function markdownSchemaExtensions(views?: MarkdownViews): AnyExtension[] 
     views
       ? Image.configure({ inline: true }).extend({ addNodeView: () => views.image })
       : Image.configure({ inline: true }),
-    ...(views?.extensions ?? []),
   ];
 }
 

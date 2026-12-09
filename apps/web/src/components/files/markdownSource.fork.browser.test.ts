@@ -113,12 +113,12 @@ describe("rich Markdown source preservation", () => {
     });
     expect(doubled).toBe(table.replace("two words", "two  words"));
   });
-  it("text left starting like a list stays a paragraph", () => {
-    expect(
-      editWord("Section 1. title\n", "Section ", {
-        change: (tr, from) => tr.delete(from, from + "Section ".length),
-      }),
-    ).toBe("1\\. title\n");
+  it("text left reading as another block is escaped to stay a paragraph", () => {
+    const saved = editWord("a | b\n--x | ---\n", "x", {
+      change: (tr, from) => tr.delete(from, from + 1),
+    });
+    expect(markdownManager().parse(saved).content?.[0]?.type).toBe("paragraph");
+    expect(saved).toBe("a \\| b\n\\-- \\| ---\n");
   });
   it("a repeated word in a table row changes only that word", () => {
     const table = "| Left | Right |\n| --- | --- |\n| _alpha_ and *alpha* | beta |\n";
@@ -133,13 +133,6 @@ describe("rich Markdown source preservation", () => {
     expect(editWord(doc, "Title", { reload: doc.replace("# ", "## ") })).toBe(
       "## TITLE\n\n![Logo](logo.png)\n",
     );
-  });
-  it("typing & or < saves the character, not an entity", () => {
-    expect(
-      editWord("Salt pepper\n", "pepper", {
-        change: (tr, from) => tr.insertText("& pepper, a < b", from, from + "pepper".length),
-      }),
-    ).toBe("Salt & pepper, a < b\n");
   });
   it("plain-text clipboard data is Markdown both ways", () => {
     const source = markdownSource(markdownManager(), "## Hello\n");

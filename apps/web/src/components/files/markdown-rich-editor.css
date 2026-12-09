@@ -324,12 +324,6 @@
   cursor: text;
 }
 
-/* The chat box's code block always wraps; the file panel's word-wrap toggle decides here. */
-.t3-markdown-editor[data-word-wrap="false"] .chat-markdown-codeblock code {
-  white-space: pre;
-  overflow-wrap: normal;
-}
-
 .t3-markdown-editor__prose sup[data-type="footnoteReference"] {
   color: var(--primary);
   font-size: 0.75em;

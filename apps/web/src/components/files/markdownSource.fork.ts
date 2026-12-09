@@ -1,4 +1,5 @@
 import { Extension, type JSONContent } from "@tiptap/core";
+import type { Links as MarkedLinks } from "marked";
 import type { MarkdownManager } from "@tiptap/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { Slice } from "@tiptap/pm/model";
@@ -21,10 +22,12 @@ interface Parsed {
 
 const space = /^([\s\S]*?)(\s*)$/;
 
+type Links = MarkedLinks;
+
 interface Stretches {
   readonly blocks: readonly Parsed[];
-  /** Every reference definition in the file, nested ones too, as Markdown lines. */
-  readonly definitions: readonly string[];
+  /** Every reference definition in the file, nested ones too. */
+  readonly links: Links;
 }
 
 // The manager's token converter (`parseTokens`, @tiptap/markdown MarkdownManager.ts:367) is
@@ -35,6 +38,27 @@ interface TokenConverter {
   activeParseLexer: unknown;
 }
 
+/** Nodes for already-lexed tokens; blank lines are spacing, not empty paragraphs. */
+function toNodes(manager: MarkdownManager, lexer: unknown, tokens: readonly unknown[]) {
+  const converter = manager as unknown as TokenConverter;
+  const previous = converter.activeParseLexer;
+  converter.activeParseLexer = lexer;
+  try {
+    return converter
+      .parseTokens(tokens)
+      .filter((node) => node.type !== "paragraph" || (node.content?.length ?? 0) > 0);
+  } finally {
+    converter.activeParseLexer = previous;
+  }
+}
+
+/** Lexes `markdown` with the file's reference map already known, so no definition is re-read. */
+function lex(manager: MarkdownManager, markdown: string, links: Links = {}) {
+  const lexer = new manager.instance.Lexer(manager.instance.defaults);
+  Object.assign(lexer.tokens.links, links);
+  return { lexer, tokens: lexer.lex(markdown.replaceAll("\r\n", "\n")) };
+}
+
 /**
  * Splits Markdown into its top-level stretches, each holding the nodes its own tokens make, so
  * nodes line up with their source. Every edit then rewrites only the stretches it touched; the
@@ -43,28 +67,12 @@ interface TokenConverter {
 function parseMarkdownBlocks(manager: MarkdownManager, markdown: string): Stretches {
   // The lexer reads `\r\n` as `\n`; slices come from `markdown` so mixed endings survive.
   const lf = markdown.replaceAll("\r\n", "\n");
-  const lexer = new manager.instance.Lexer(manager.instance.defaults);
-  const tokens = lexer.lex(lf);
-  const definitions = Object.entries(tokens.links).map(
-    ([label, { href, title }]) =>
-      `[${label}]: <${href}>${title ? ` "${title.replaceAll('"', '\\"')}"` : ""}`,
-  );
-  const converter = manager as unknown as TokenConverter;
-  const nodes = (list: readonly unknown[]) => {
-    const previous = converter.activeParseLexer;
-    converter.activeParseLexer = lexer;
-    try {
-      return converter.parseTokens(list).filter(
-        // Blank lines inside a stretch are its own spacing, not empty paragraphs.
-        (node) => node.type !== "paragraph" || (node.content?.length ?? 0) > 0,
-      );
-    } finally {
-      converter.activeParseLexer = previous;
-    }
-  };
+  const { lexer, tokens } = lex(manager, lf);
+  const links = { ...tokens.links };
+  const nodes = (list: readonly unknown[]) => toNodes(manager, lexer, list);
   if (tokens.map((token) => token.raw).join("") !== lf) {
     const [, text = "", gap = ""] = space.exec(markdown) ?? [];
-    return { blocks: [{ text, gap, content: nodes(tokens) }], definitions };
+    return { blocks: [{ text, gap, content: nodes(tokens) }], links };
   }
   let source = 0;
   const original = (raw: string) => {
@@ -89,8 +97,20 @@ function parseMarkdownBlocks(manager: MarkdownManager, markdown: string): Stretc
     blocks.push({ text, gap, content: token.type === "def" ? [] : nodes([token]) });
   }
   if (lead) blocks.unshift({ text: "", gap: lead, content: [] });
-  return { blocks, definitions };
+  return { blocks, links };
 }
+
+// The tree of node types, without text or attributes.
+const shape = (node: JSONContent): string =>
+  `${node.type}(${(node.content ?? []).map(shape).join(",")})`;
+
+// Text whose line starts, or whose pipes, would read back as another block: each opener escaped.
+const escapeOpeners = (text: string) =>
+  text
+    .replace(/^([ \t]*)(?:(\d{1,9})([.)])|([!-/:-@[-`{-~]))/gm, (_, indent, digits, dot, mark) =>
+      digits ? `${indent}${digits}\\${dot}` : `${indent}\\${mark}`,
+    )
+    .replace(/(?<!\\)\|/g, "\\|");
 
 const markdownDocument = (blocks: readonly Parsed[]): JSONContent => ({
   type: "doc",
@@ -101,7 +121,7 @@ const markdownDocument = (blocks: readonly Parsed[]): JSONContent => ({
 // lines. A candidate that does not parse back to the edited nodes falls back to
 // the serializer's form.
 export function markdownSource(manager: MarkdownManager, initial: string) {
-  let { blocks: parsed, definitions } = parseMarkdownBlocks(manager, initial);
+  let { blocks: parsed, links } = parseMarkdownBlocks(manager, initial);
   let markdown = initial;
   let blocks: Block[] = [];
   let eol = "\n";
@@ -202,24 +222,31 @@ export function markdownSource(manager: MarkdownManager, initial: string) {
 
   function rewrite(touched: readonly Block[], added: readonly Node[]) {
     const normal = serialize(added);
+    const expected = added.map((node) => shape(node.toJSON() as JSONContent)).join();
+    // Any text saved must read back as the edited nodes: same tree, same Markdown.
+    const fits = (text: string) => {
+      const { lexer, tokens } = lex(manager, text, links);
+      const nodes = toNodes(manager, lexer, tokens);
+      const written = manager.serialize({ type: "doc", content: nodes }).replace(/^\n+|\n+$/g, "");
+      return nodes.map(shape).join() === expected && written === normal;
+    };
     const removed = touched.filter((block) => block.nodes.length > 0);
-    if (removed.length === 0) return toEol(normal);
-    const original = removed.map((block, index) =>
-      index < removed.length - 1 ? block.text + block.gap : block.text,
-    );
     const previous = removed.flatMap((block) => block.nodes);
     const table = [...previous, ...added].every((node) => node.type.name === "table");
-    const candidates = (table ? keepTable : keepSource)(
-      original.join(""),
-      toEol(serialize(previous)),
-      toEol(normal),
-    );
-    // A candidate needs the file's reference definitions to parse.
-    const parsesBack = (candidate: string) =>
-      manager
-        .serialize(manager.parse([candidate, ...definitions].join("\n\n").replaceAll("\r\n", "\n")))
-        .replace(/^\n+|\n+$/g, "") === normal;
-    return candidates.find(parsesBack) ?? toEol(normal);
+    const candidates = removed.length
+      ? (table ? keepTable : keepSource)(
+          removed
+            .map((block, index) =>
+              index < removed.length - 1 ? block.text + block.gap : block.text,
+            )
+            .join(""),
+          toEol(serialize(previous)),
+          toEol(normal),
+        )
+      : [];
+    const plain = added.every((node) => node.type.name === "paragraph");
+    const fallbacks = plain ? [normal, escapeOpeners(normal)] : [normal];
+    return [...candidates, ...fallbacks.map(toEol)].find(fits) ?? toEol(normal);
   }
 
   let loading = false;
@@ -287,7 +314,7 @@ export function markdownSource(manager: MarkdownManager, initial: string) {
     /** Shows new file contents without treating them as an edit. */
     load(file: string, view: EditorView) {
       markdown = file;
-      ({ blocks: parsed, definitions } = parseMarkdownBlocks(manager, file));
+      ({ blocks: parsed, links } = parseMarkdownBlocks(manager, file));
       const { tr } = view.state;
       const next = tr.doc.type.schema.nodeFromJSON(markdownDocument(parsed));
       // Replace only the changed range, so the cursor and earlier undo steps map

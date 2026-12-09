@@ -21,6 +21,22 @@ describe("rich Markdown codec", () => {
     }
   });
 
+  it("escapes text that would read back as a list", () => {
+    const manager = markdownManager();
+    const doc = {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "1. title" }] }],
+    };
+    expect(manager.serialize(doc)).toBe("1\\. title");
+  });
+
+  it("keeps a table cell's inner spaces and private-use characters", () => {
+    const manager = markdownManager();
+    const written = manager.serialize(manager.parse("| a\uE001b | c  d |\n| --- | --- |"));
+    expect(written).toContain("a\uE001b");
+    expect(written).toContain("c  d");
+  });
+
   it("ends a footnote where GitHub does", () => {
     const doc = markdownManager().parse(
       "[^1]: Yes, a note\nthat wraps.\n\n  \tMore of it.\n- not the note\n",
