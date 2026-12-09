@@ -38,6 +38,7 @@ export class SpeakerDuckingFork {
     return [...this.sessions.values()].filter((session) => session.ids.includes(id));
   }
 
+  // One queue for every call: a restore that ran beside an in-flight duck would leave speakers low.
   private enqueue<A>(run: () => Promise<A>): Promise<A> {
     const result = this.queue.then(run);
     this.queue = result.catch(() => {});
