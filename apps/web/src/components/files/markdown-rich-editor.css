@@ -82,7 +82,11 @@
   margin-block: 0.15rem;
 }
 
-.t3-markdown-editor__prose li[data-item-type="task"] {
+.t3-markdown-editor__prose ul[data-type="taskList"] {
+  padding-left: 0.2rem;
+}
+
+.t3-markdown-editor__prose ul[data-type="taskList"] > li {
   list-style: none;
   display: grid;
   grid-template-columns: 1rem minmax(0, 1fr);
@@ -90,19 +94,19 @@
   column-gap: 0.55rem;
 }
 
-.t3-markdown-editor__prose li[data-item-type="task"] > input[type="checkbox"] {
+.t3-markdown-editor__prose ul[data-type="taskList"] > li > label input {
   width: 1rem;
   height: 1rem;
-  margin: 0.24rem 0 0 -1.55rem;
+  margin-top: 0.24rem;
   cursor: pointer;
   accent-color: var(--primary);
 }
 
-.t3-markdown-editor__prose li[data-item-type="task"] > div {
+.t3-markdown-editor__prose ul[data-type="taskList"] > li > div {
   min-width: 0;
 }
 
-.t3-markdown-editor__prose li[data-item-type="task"] > div > p {
+.t3-markdown-editor__prose ul[data-type="taskList"] > li > div > p {
   margin-block: 0;
 }
 
@@ -175,76 +179,6 @@
   background: var(--code-background);
 }
 
-.t3-markdown-editor__codeblock {
-  overflow: hidden;
-  margin-block: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 0.65rem;
-  background: var(--code-background);
-}
-
-.t3-markdown-editor__codeblock-header {
-  display: flex;
-  min-height: 2rem;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.3rem 0.45rem 0.2rem 0.75rem;
-  color: var(--muted-foreground);
-  user-select: none;
-}
-
-.t3-markdown-editor__codeblock-language {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-  gap: 0.4rem;
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-}
-
-.t3-markdown-editor__codeblock-language svg {
-  width: 0.875rem;
-  height: 0.875rem;
-  flex: none;
-}
-
-.t3-markdown-editor__codeblock-copy {
-  border-radius: 0.35rem;
-  padding: 0.2rem 0.45rem;
-  color: inherit;
-  cursor: pointer;
-  font-size: 0.6875rem;
-}
-
-.t3-markdown-editor__codeblock-copy:hover,
-.t3-markdown-editor__codeblock-copy:focus-visible {
-  background: var(--accent);
-  color: var(--foreground);
-  outline: none;
-}
-
-.t3-markdown-editor__codeblock pre {
-  overflow-x: auto;
-  margin: 0;
-  padding: 0.75rem 0.9rem 0.9rem;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  line-height: 1.55;
-}
-
-.t3-markdown-editor[data-word-wrap="true"] .t3-markdown-editor__codeblock pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.t3-markdown-editor__codeblock code {
-  display: block;
-  padding: 0;
-  background: transparent;
-}
-
 .t3-markdown-editor__prose table {
   width: 100%;
   border-collapse: collapse;
@@ -290,47 +224,6 @@
   font-size: 0.8em;
 }
 
-.t3-markdown-editor__prose sup[data-type="footnote_reference"] {
-  color: var(--primary);
-  font-size: 0.75em;
-}
-
-.t3-markdown-editor__prose sup[data-type="footnote_reference"]::before {
-  content: "[";
-}
-
-.t3-markdown-editor__prose sup[data-type="footnote_reference"]::after {
-  content: "]";
-}
-
-.t3-markdown-editor__prose dl[data-type="footnote_definition"] {
-  display: flex;
-  gap: 0.5rem;
-  margin-block: 0.25rem;
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-}
-
-.t3-markdown-editor__prose dl[data-type="footnote_definition"] > dt {
-  flex: none;
-  font-family: var(--font-mono);
-  user-select: none;
-}
-
-.t3-markdown-editor__prose dl[data-type="footnote_definition"] > dt::after {
-  content: ".";
-}
-
-.t3-markdown-editor__prose dl[data-type="footnote_definition"] > dd {
-  min-width: 0;
-  margin: 0;
-}
-
-.t3-markdown-editor__prose dl[data-type="footnote_definition"] > dd > p {
-  margin-block: 0;
-}
-
-.t3-markdown-editor__html.ProseMirror-selectednode,
 .t3-markdown-editor__html--inline.ProseMirror-selectednode {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -425,12 +318,38 @@
   margin-top: 0.25rem;
 }
 
-.t3-markdown-editor__codeblock--diagram:not(.is-editing, :has(> .is-invalid)) > pre {
-  display: none;
-}
-
 .t3-markdown-editor__codeblock-diagram {
   padding: 0.75rem;
   overflow-x: auto;
   cursor: text;
+}
+
+.t3-markdown-editor__prose sup[data-type="footnoteReference"] {
+  color: var(--primary);
+  font-size: 0.75em;
+}
+
+.t3-markdown-editor__prose sup[data-type="footnoteReference"]::before {
+  content: "[";
+}
+
+.t3-markdown-editor__prose sup[data-type="footnoteReference"]::after {
+  content: "]";
+}
+
+.t3-markdown-editor__prose [data-type="footnoteDefinition"] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.5rem;
+  margin-block: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.t3-markdown-editor__footnote-label::after {
+  content: ":";
+}
+
+.t3-markdown-editor__footnote-body > p {
+  margin-block: 0;
 }

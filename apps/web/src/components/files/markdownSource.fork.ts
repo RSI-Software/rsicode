@@ -1,8 +1,10 @@
-import { editorViewCtx, parserCtx, schemaCtx, serializerCtx } from "@milkdown/core";
-import type { Ctx } from "@milkdown/ctx";
-import type { Node } from "@milkdown/prose/model";
-import { Plugin } from "@milkdown/prose/state";
-import { $prose, $remark } from "@milkdown/utils";
+import { Extension, type JSONContent } from "@tiptap/core";
+import type { Links as MarkedLinks } from "marked";
+import type { MarkdownManager } from "@tiptap/markdown";
+import type { Node } from "@tiptap/pm/model";
+import { Slice } from "@tiptap/pm/model";
+import { Plugin } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
 
 // One top-level stretch of the file. `nodes` is empty for source the editor
 // never shows (link definitions), so it survives every edit around it.
@@ -12,82 +14,157 @@ interface Block {
   gap: string;
 }
 
-interface ParsedTree {
-  readonly children: ReadonlyArray<{
-    readonly position?: { start: { offset?: number }; end: { offset?: number } };
-  }>;
+interface Parsed {
+  readonly text: string;
+  readonly gap: string;
+  readonly content: readonly JSONContent[];
 }
 
-const space = /^(\s*)([\s\S]*?)(\s*)$/;
+const space = /^([\s\S]*?)(\s*)$/;
+
+type Links = MarkedLinks;
+
+interface Stretches {
+  readonly blocks: readonly Parsed[];
+  /** Every reference definition in the file, nested ones too. */
+  readonly links: Links;
+}
+
+// The manager's token converter (`parseTokens`, @tiptap/markdown MarkdownManager.ts:367) is
+// private; calling it on tokens from one document-wide lex resolves every reference link and
+// lexes the file once, where parsing each stretch alone would lex it once per stretch.
+interface TokenConverter {
+  parseTokens(tokens: readonly unknown[]): JSONContent[];
+  activeParseLexer: unknown;
+}
+
+/** Nodes for already-lexed tokens; blank lines are spacing, not empty paragraphs. */
+function toNodes(manager: MarkdownManager, lexer: unknown, tokens: readonly unknown[]) {
+  const converter = manager as unknown as TokenConverter;
+  const previous = converter.activeParseLexer;
+  converter.activeParseLexer = lexer;
+  try {
+    return converter
+      .parseTokens(tokens)
+      .filter((node) => node.type !== "paragraph" || (node.content?.length ?? 0) > 0);
+  } finally {
+    converter.activeParseLexer = previous;
+  }
+}
+
+/**
+ * Lexes `markdown` with the file's reference map already known, so no definition is re-read.
+ * The lexer reads `\r\n` as `\n`; `lf` is the text its token spans cover.
+ */
+function lex(manager: MarkdownManager, markdown: string, links: Links = {}) {
+  const lexer = new manager.instance.Lexer(manager.instance.defaults);
+  Object.assign(lexer.tokens.links, links);
+  const lf = markdown.replaceAll("\r\n", "\n");
+  return { lexer, lf, tokens: lexer.lex(lf) };
+}
+
+/**
+ * Splits Markdown into its top-level stretches, each holding the nodes its own tokens make, so
+ * nodes line up with their source. Every edit then rewrites only the stretches it touched; the
+ * rest of the file stays byte-identical, line endings included.
+ */
+function parseMarkdownBlocks(manager: MarkdownManager, markdown: string): Stretches {
+  // Slices come from `markdown`, not `lf`, so mixed line endings survive.
+  const { lexer, lf, tokens } = lex(manager, markdown);
+  const links = { ...tokens.links };
+  const nodes = (list: readonly unknown[]) => toNodes(manager, lexer, list);
+  if (tokens.map((token) => token.raw).join("") !== lf) {
+    const [, text = "", gap = ""] = space.exec(markdown) ?? [];
+    return { blocks: [{ text, gap, content: nodes(tokens) }], links };
+  }
+  let source = 0;
+  const original = (raw: string) => {
+    let end = source;
+    for (let index = 0; index < raw.length; index++, end++) {
+      if (raw[index] === "\n" && markdown[end] === "\r") end++;
+    }
+    const slice = markdown.slice(source, end);
+    source = end;
+    return slice;
+  };
+  const blocks: Parsed[] = [];
+  let lead = "";
+  for (const token of tokens) {
+    const [, text = "", gap = ""] = space.exec(original(token.raw)) ?? [];
+    if (!text) {
+      if (blocks.length)
+        blocks[blocks.length - 1] = { ...blocks.at(-1)!, gap: blocks.at(-1)!.gap + gap };
+      else lead += gap;
+      continue;
+    }
+    blocks.push({ text, gap, content: token.type === "def" ? [] : nodes([token]) });
+  }
+  if (lead) blocks.unshift({ text: "", gap: lead, content: [] });
+  return { blocks, links };
+}
+
+// The tree of node types, without text or attributes.
+const shape = (node: JSONContent): string =>
+  `${node.type}(${(node.content ?? []).map(shape).join(",")})`;
+
+// Text whose line starts, or whose pipes, would read back as another block: each opener escaped.
+const escapeOpeners = (text: string) =>
+  text
+    .replace(/^([ \t]*)(?:(\d{1,9})([.)])|([!-/:-@[-`{-~]))/gm, (_, indent, digits, dot, mark) =>
+      digits ? `${indent}${digits}\\${dot}` : `${indent}\\${mark}`,
+    )
+    .replace(/(?<!\\)\|/g, "\\|");
+
+const markdownDocument = (blocks: readonly Parsed[]): JSONContent => ({
+  type: "doc",
+  content: blocks.flatMap((block) => block.content),
+});
 
 // An edit rewrites only the top-level blocks it touched, keeping their untouched
-// lines; the rest of the file stays byte-identical. A candidate that does not
-// parse back to the edited nodes falls back to the serializer's form.
-export function markdownSource(publish: (markdown: string) => void) {
-  let parsed: { tree: ParsedTree; markdown: string } | undefined;
+// lines. A candidate that does not parse back to the edited nodes falls back to
+// the serializer's form.
+export function markdownSource(manager: MarkdownManager, initial: string) {
+  let { blocks: parsed, links } = parseMarkdownBlocks(manager, initial);
+  let markdown = initial;
   let blocks: Block[] = [];
   let eol = "\n";
-  let loading = false;
 
-  // Registered after every other remark plugin, so it sees the tree the
-  // ProseMirror doc is built from. Serializing never runs transformers.
-  const capture = $remark("markdownSourceCapture", () => () => (tree, file) => {
-    parsed = { tree: tree as unknown as ParsedTree, markdown: String(file.value) };
-  });
+  const toEol = (text: string) => text.replaceAll("\n", eol);
+  const serialize = (nodes: readonly Node[]) =>
+    manager
+      .serialize({ type: "doc", content: nodes.map((node) => node.toJSON() as JSONContent) })
+      .replace(/^\n+|\n+$/g, "");
 
-  const serialize = (ctx: Ctx, nodes: readonly Node[]) =>
-    ctx
-      .get(serializerCtx)(ctx.get(schemaCtx).topNodeType.create(null, nodes))
-      .replace(/\n$/, "")
-      .replace(/\r?\n/g, eol);
-
-  function anchor(ctx: Ctx, doc: Node) {
-    const markdown = parsed?.markdown ?? serialize(ctx, doc.content.content);
-    eol = markdown.includes("\r\n") ? "\r\n" : "\n";
-    blocks = split(markdown, doc.content.content);
-  }
-
-  // One block per top-level node, when the last parse of `markdown` lines up with `nodes`.
-  function split(markdown: string, nodes: readonly Node[]): Block[] {
-    const children = parsed?.markdown === markdown ? parsed.tree.children : [];
-    const ranges = children.map((child) => [
-      child.position?.start.offset ?? Number.NaN,
-      child.position?.end.offset ?? Number.NaN,
-    ]);
+  // Hands the parsed stretches their nodes; any mismatch keeps the file as one stretch.
+  function assign(stretches: readonly Parsed[], nodes: readonly Node[]): Block[] {
+    let at = 0;
+    const assigned = stretches.map((block) => {
+      const own = nodes.slice(at, at + block.content.length);
+      at += block.content.length;
+      return { nodes: own, text: block.text, gap: block.gap };
+    });
     const aligned =
-      children.length === nodes.length &&
-      ranges.every(
-        ([start = Number.NaN, end = Number.NaN], index) =>
-          start <= end &&
-          start >= (ranges[index - 1]?.[1] ?? 0) &&
-          nodes[index]!.type.spec.parseMarkdown?.match(children[index] as never),
+      at === nodes.length &&
+      assigned.every((block, index) =>
+        block.nodes.every(
+          (node, offset) => node.type.name === stretches[index]!.content[offset]!.type,
+        ),
       );
-    if (!aligned) {
-      const [, body = "", gap = ""] = /^([\s\S]*?)(\s*)$/.exec(markdown) ?? [];
-      return [{ nodes, text: body, gap: markdown ? gap : eol }];
-    }
-    const result: Block[] = [];
-    // Whitespace between blocks is their gap; anything else is source-only.
-    const between = (from: number, to: number, gap: (lead: string) => void) => {
-      const [, lead = "", source = "", trail = ""] = space.exec(markdown.slice(from, to)) ?? [];
-      gap(source ? lead : lead + trail);
-      if (source) result.push({ nodes: [], text: source, gap: trail });
-    };
-    between(0, ranges[0]?.[0] ?? 0, (lead) => {
-      if (lead) result.push({ nodes: [], text: lead, gap: "" });
-    });
-    ranges.forEach(([start = 0, end = 0], index) => {
-      const block: Block = { nodes: [nodes[index]!], text: markdown.slice(start, end), gap: "" };
-      result.push(block);
-      between(end, ranges[index + 1]?.[0] ?? markdown.length, (lead) => (block.gap = lead));
-    });
-    return result;
+    if (aligned) return assigned;
+    const text = stretches.map((block) => block.text + block.gap).join("");
+    const [, body = "", gap = ""] = space.exec(text) ?? [];
+    return [{ nodes, text: body, gap: text ? gap : "\n" }];
   }
+
+  const anchor = (markdown: string, doc: Node) => {
+    eol = markdown.includes("\r\n") ? "\r\n" : "\n";
+    blocks = assign(parsed, doc.content.content);
+  };
 
   const holds = (block: Block, nodes: readonly Node[], at: number) =>
     at >= 0 && block.nodes.every((node, offset) => nodes[at + offset] === node);
 
-  function edit(ctx: Ctx, doc: Node) {
+  function edit(doc: Node) {
     const nodes = doc.content.content;
     let start = 0;
     let cursor = 0;
@@ -109,10 +186,12 @@ export function markdownSource(publish: (markdown: string) => void) {
     const added = nodes.slice(cursor, tail);
     const replacement = touched.filter((block) => block.nodes.length === 0);
     if (added.length > 0) {
-      const text = rewrite(ctx, touched, added);
+      const text = rewrite(touched, added);
       // Split a multi-node change (Enter, paste) so a later keystroke rewrites one node.
-      if (added.length > 1) ctx.get(parserCtx)(text);
-      const parts = added.length > 1 ? split(text, added) : [{ nodes: added, text, gap: "" }];
+      const parts =
+        added.length > 1
+          ? assign(parseMarkdownBlocks(manager, text).blocks, added)
+          : [{ nodes: added, text, gap: "" }];
       parts[parts.length - 1]!.gap = eol + eol;
       replacement.unshift(...parts);
     }
@@ -129,7 +208,7 @@ export function markdownSource(publish: (markdown: string) => void) {
     const removed = touched.flatMap((block) => block.nodes);
     const retyped = (from?: Node, to?: Node) => !!from && !!to && from.type !== to.type;
     // Gaps are whitespace, so two line breaks hold a blank line, spaces and all.
-    const blank = (gap: string) => (gap.split(eol).length > 2 ? gap : eol + eol);
+    const blank = (gap: string) => (gap.split("\n").length > 2 ? gap : eol + eol);
     const before = next.at(-1);
     if (before && retyped(removed[0], added[0])) {
       next[next.length - 1] = { ...before, gap: blank(before.gap) };
@@ -144,72 +223,158 @@ export function markdownSource(publish: (markdown: string) => void) {
     return blocks.map((block) => block.text + block.gap).join("");
   }
 
-  function rewrite(ctx: Ctx, touched: readonly Block[], added: readonly Node[]) {
-    const normal = serialize(ctx, added);
+  function rewrite(touched: readonly Block[], added: readonly Node[]) {
+    const normal = serialize(added);
+    const expected = added.map((node) => shape(node.toJSON() as JSONContent)).join();
+    // Any text saved must read back as the edited nodes: same tree, same Markdown.
+    const fits = (text: string) => {
+      const { lexer, tokens } = lex(manager, text, links);
+      const nodes = toNodes(manager, lexer, tokens);
+      const written = manager.serialize({ type: "doc", content: nodes }).replace(/^\n+|\n+$/g, "");
+      return nodes.map(shape).join() === expected && written === normal;
+    };
     const removed = touched.filter((block) => block.nodes.length > 0);
-    if (removed.length === 0) return normal;
-    const original = removed.map((block, index) =>
-      index < removed.length - 1 ? block.text + block.gap : block.text,
-    );
-    const candidate = keepSource(
-      original.join(""),
-      serialize(
-        ctx,
-        removed.flatMap((block) => block.nodes),
-      ),
-      normal,
-    );
-    if (candidate === normal) return normal;
-    // Definitions live in source-only blocks; the candidate needs them to parse.
-    const definitions = blocks.flatMap((block) => (block.nodes.length ? [] : [block.text]));
-    const reparsed = ctx.get(parserCtx)([candidate, ...definitions].join(eol + eol));
-    return reparsed && serialize(ctx, reparsed.content.content) === normal ? candidate : normal;
+    const previous = removed.flatMap((block) => block.nodes);
+    const table = [...previous, ...added].every((node) => node.type.name === "table");
+    const candidates = removed.length
+      ? (table ? keepTable : keepSource)(
+          removed
+            .map((block, index) =>
+              index < removed.length - 1 ? block.text + block.gap : block.text,
+            )
+            .join(""),
+          toEol(serialize(previous)),
+          toEol(normal),
+        )
+      : [];
+    const plain = added.every((node) => node.type.name === "paragraph");
+    const fallbacks = plain ? [normal, escapeOpeners(normal)] : [normal];
+    return [...candidates, ...fallbacks.map(toEol)].find(fits) ?? toEol(normal);
   }
 
-  const track = $prose(
-    (ctx) =>
-      new Plugin({
-        view: (view) => {
-          anchor(ctx, view.state.doc);
-          return {
-            update(view, previousState) {
-              if (loading) anchor(ctx, view.state.doc);
-              else if (!view.state.doc.eq(previousState.doc)) publish(edit(ctx, view.state.doc));
+  let loading = false;
+  const extension = Extension.create({
+    name: "markdownSource",
+    addProseMirrorPlugins() {
+      return [
+        new Plugin({
+          props: {
+            // Plain-text clipboard data is Markdown both ways, except inside code.
+            clipboardTextParser: (text, _context, _plain, view) => {
+              const doc = view.state.schema.nodeFromJSON(manager.parse(text));
+              return Slice.maxOpen(doc.content);
             },
-          };
-        },
-      }),
-  );
+            clipboardTextSerializer: (slice, view) => {
+              // Unstyled text from inside one block copies as the text the user sees.
+              let content = slice.content;
+              let depth = 0;
+              while (
+                content.childCount === 1 &&
+                !content.firstChild!.isTextblock &&
+                depth < slice.openStart
+              ) {
+                content = content.firstChild!.content;
+                depth++;
+              }
+              const block = content.childCount === 1 ? content.firstChild! : null;
+              let plain = !!block?.isTextblock && depth < slice.openStart && depth < slice.openEnd;
+              block?.forEach((node) => {
+                if (!node.isText || node.marks.length > 0) plain = false;
+              });
+              if (plain) return block!.textContent;
+              const first = slice.content.firstChild;
+              const doc = view.state.schema.topNodeType.createAndFill(
+                null,
+                first?.isInline
+                  ? view.state.schema.nodes["paragraph"]!.create(null, slice.content)
+                  : slice.content,
+              );
+              return doc
+                ? serialize(doc.content.content)
+                : slice.content.textBetween(0, slice.content.size, "\n");
+            },
+          },
+          view: (view) => {
+            anchor(markdown, view.state.doc);
+            return {
+              update(view, previousState) {
+                if (loading) return;
+                if (!view.state.doc.eq(previousState.doc)) markdown = edit(view.state.doc);
+              },
+            };
+          },
+        }),
+      ];
+    },
+  });
 
   return {
-    plugins: [capture, track].flat(),
+    extension,
+    /** The file as of the last edit or load. */
+    markdown: () => markdown,
+    /** The document the editor opens with. */
+    content: markdownDocument(parsed),
     /** Shows new file contents without treating them as an edit. */
-    load: (markdown: string) => (ctx: Ctx) => {
-      const view = ctx.get(editorViewCtx);
-      const { doc, tr } = view.state;
-      const next = ctx.get(parserCtx)(markdown);
+    load(file: string, view: EditorView) {
+      markdown = file;
+      ({ blocks: parsed, links } = parseMarkdownBlocks(manager, file));
+      const { tr } = view.state;
+      const next = tr.doc.type.schema.nodeFromJSON(markdownDocument(parsed));
       // Replace only the changed range, so the cursor and earlier undo steps map
       // through it; out of history, so Ctrl+Z never reverts the disk change.
-      const start = doc.content.findDiffStart(next.content);
+      const start = tr.doc.content.findDiffStart(next.content);
       if (start !== null) {
-        let { a: endA, b: endB } = doc.content.findDiffEnd(next.content)!;
+        let { a: endA, b: endB } = tr.doc.content.findDiffEnd(next.content)!;
         const overlap = Math.max(0, start - Math.min(endA, endB));
         endA += overlap;
         endB += overlap;
         tr.replace(start, endA, next.slice(start, endB));
       }
       loading = true;
-      view.dispatch(tr.setMeta("addToHistory", false));
-      loading = false;
+      try {
+        view.dispatch(tr.setMeta("addToHistory", false));
+      } finally {
+        loading = false;
+      }
+      anchor(file, view.state.doc);
     },
   };
 }
 
+// The serializer pads every column to its widest cell, so one longer cell
+// rewrites every row; compare rows without padding and keep untouched ones.
+function keepTable(source: string, normal: string, next: string): string[] {
+  // Only padding differs between writes: trim each cell, keep the spaces inside it.
+  const squash = (row: string) =>
+    row
+      .trim()
+      .split(/(?<!\\)\|/)
+      .map((cell) => cell.trim().replace(/^(:?)-{3,}(:?)$/, "$1---$2"))
+      .join(" | ")
+      .trim();
+  const [rows, before, after] = [source, normal, next].map((text) => text.split("\n"));
+  if (rows!.length !== before!.length || before!.length !== after!.length) {
+    return keepSource(source, normal, next);
+  }
+  const options = rows!.map((row, index) => {
+    const [was, now] = [squash(before![index]!), squash(after![index]!)];
+    if (was === now) return [row];
+    const candidates = keepSource(row, was, now);
+    return candidates.length ? candidates : [now];
+  });
+  // Each variant takes every changed row's k-th candidate; the caller verifies them.
+  const variants = Math.max(...options.map((row) => row.length));
+  return Array.from({ length: variants }, (_, k) =>
+    options.map((row) => row[Math.min(k, row.length - 1)]).join("\n"),
+  );
+}
+
 // Replays the edit of the serialized block onto its source: the changed span,
 // located by the shortest context around it that occurs once in the source.
-// Right-only context finds a span after syntax the source writes another way.
-function keepSource(source: string, normal: string, next: string): string {
-  if (source === normal) return next;
+// No or right-only context finds a span next to syntax the source writes another way.
+// The caller verifies each candidate; a repeated span adds each place, nearest first.
+function keepSource(source: string, normal: string, next: string): string[] {
+  if (source === normal) return [next];
   let prefix = 0;
   while (prefix < normal.length && normal[prefix] === next[prefix]) prefix++;
   let suffix = 0;
@@ -221,7 +386,12 @@ function keepSource(source: string, normal: string, next: string): string {
     suffix++;
   }
   const end = normal.length - suffix;
-  for (let context = 1; context <= normal.length; context++) {
+  const replay = (start: number) =>
+    source.slice(0, start) +
+    next.slice(prefix, next.length - suffix) +
+    source.slice(start + end - prefix);
+  let unique: string | undefined;
+  search: for (let context = 0; context <= normal.length; context++) {
     let found = false;
     for (const from of [Math.max(0, prefix - context), prefix]) {
       const probe = normal.slice(from, Math.min(normal.length, end + context));
@@ -229,15 +399,21 @@ function keepSource(source: string, normal: string, next: string): string {
       if (at < 0) continue;
       found = true;
       if (source.indexOf(probe, at + 1) < 0) {
-        const start = at + prefix - from;
-        return (
-          source.slice(0, start) +
-          next.slice(prefix, next.length - suffix) +
-          source.slice(start + end - prefix)
-        );
+        unique = replay(at + prefix - from);
+        break search;
       }
     }
-    if (!found) return next;
+    if (!found) break;
   }
-  return next;
+  // A unique context can still land on the wrong copy of a repeated span.
+  const span = normal.slice(prefix, end);
+  const places: number[] = [];
+  for (let at = span ? source.indexOf(span) : -1; at >= 0; at = source.indexOf(span, at + 1)) {
+    places.push(at);
+  }
+  const nearest = places
+    .toSorted((a, b) => Math.abs(a - prefix) - Math.abs(b - prefix))
+    .slice(0, 3)
+    .map(replay);
+  return [...new Set(unique === undefined ? nearest : [unique, ...nearest])];
 }
