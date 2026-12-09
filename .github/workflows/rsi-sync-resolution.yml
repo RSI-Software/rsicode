@@ -4,7 +4,7 @@ name: rsi sync resolution
 # own definition (docs/fork/operations/fork-sync.md#the-land-run). A push runs
 # the workflow files of the pushed commit; a marker's tree is its lease's, a
 # trunk tree, so this file is always one the trunk carried. The job holds no
-# secret and only dispatches on rsi, the one ref the hyprws-sync
+# secret and only dispatches on rsi, the one ref the rsi-sync
 # environment deploys to; the dispatched run queues behind any sync in flight.
 #
 # A job that ends without a push (failed, blocked, unchanged) leaves only its
