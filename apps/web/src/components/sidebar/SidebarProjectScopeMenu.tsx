@@ -27,6 +27,7 @@ import { ProjectFavicon } from "../ProjectFavicon";
 import { isProjectPinShortcut, ProjectPinButton } from "../ProjectPinButton";
 import { ADD_PROJECT_SCOPE_ITEM_VALUE, reduceSidebarProjectScopeMenuState } from "../Sidebar.logic";
 import { useVirtualizedCombobox, VirtualizedComboboxList } from "../VirtualizedComboboxList";
+import { TeamProjectMarkFork } from "../collaborator/TeamProject.fork"; // fork-hook: colleague-collab/team-project-mark-import
 import { Button } from "../ui/button";
 import {
   Combobox,
@@ -355,6 +356,9 @@ export function SidebarProjectScopeMenu({
                 >
                   <FolderPlusIcon className="size-4 shrink-0" />
                   <span className="min-w-0 truncate text-sm">{label}</span>
+                  {/* fork-hook: colleague-collab/team-project-mark */}
+                  <TeamProjectMarkFork project={project} />
+                  {/* fork-hook-end */}
                   {/* Keeps "Add project" as tall as the project rows. */}
                   <span className="ml-auto size-7 shrink-0 sm:size-6" />
                 </ComboboxItem>
