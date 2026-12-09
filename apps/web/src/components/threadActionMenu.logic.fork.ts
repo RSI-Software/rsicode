@@ -9,7 +9,11 @@ import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../i18n/messages";
 import { colleagueShareMenuIdFork } from "./collaborator/colleagueShare.logic.fork.ts";
-import type { ThreadActionMenuId, ThreadActionMenuState } from "./threadActionMenu.logic.ts";
+import type {
+  SidebarThreadMenuState,
+  ThreadActionMenuId,
+  ThreadActionMenuState,
+} from "./threadActionMenu.logic.ts";
 
 /**
  * Fork: the way back from a manual order key to automatic ordering.
@@ -142,6 +146,22 @@ export function colleagueForkMenuItemsFork(
   return state.colleagueForkFork === true
     ? [{ id: "fork-to-my-machine", label: resolve(msg("Fork to my machine…")), icon: "git-fork" }]
     : [];
+}
+
+export function sidebarThreadMenuItemsFork(
+  state: SidebarThreadMenuState,
+  resolve: MessageResolver,
+) {
+  const textOnly = ({ icon: _icon, ...item }: ContextMenuItem<ThreadActionMenuId>) => item;
+  return {
+    status: leaveMenuItemsFork(state, resolve).map(textOnly),
+    organize: resetOrderMenuItems(state).map(textOnly),
+    handOff: [
+      ...forkThreadMenuItems(state),
+      ...colleagueForkMenuItemsFork(state, resolve),
+      ...collaboratorShareMenuItems(state, resolve),
+    ].map(textOnly),
+  };
 }
 
 /** Fork (colleague-collab): leave a thread someone else hosts, where its Settle would sit. */
