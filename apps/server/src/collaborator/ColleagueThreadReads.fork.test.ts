@@ -57,6 +57,8 @@ database((it) => {
           const found = yield* reads.list("colleague:alex", { query: "timeout" });
           assert.deepStrictEqual(ids(found), [shared]);
           assert.strictEqual(found.threads[0]?.match?.snippet, "login timeout");
+          // The host's pin stays in the host's inbox.
+          assert.isFalse(found.threads[0]?.pinned);
 
           const read = yield* reads.read("colleague:alex", { threadId: shared }, true);
           // A team thread takes approval; a grant that only reads may not send at all.
