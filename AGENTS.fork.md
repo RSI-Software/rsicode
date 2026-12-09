@@ -32,6 +32,8 @@ Upstream edits stay **narrow extension hooks**; `fork:ci` **overrides the upstre
 
 **Fork copy:** web keys live in `apps/web/src/i18n/fork-translations`; run `vp run fork:i18n --write`, never `i18n:generate` in `apps/web`.
 
+**PRs:** the RSI `pr` skill decides who opens and watches PRs; it overrides AGENTS.md Pull requests.
+
 **Mobile:** we ship no mobile build; skip `apps/mobile` in the surface walk.
 Fork server and contract changes must stay usable from the stock upstream app, which simply lacks fork features.
 
