@@ -2,7 +2,7 @@
 const forkContextOverhead = {
   claudeSystemAppendBytes: 1390,
   codexAdditionalContextBytes: 1388,
-  mcpToolListJsonBytes: 6452,
+  mcpToolListJsonBytes: 3994,
 };
 
 export function subtractForkContextOverhead(measured: typeof forkContextOverhead): void {
