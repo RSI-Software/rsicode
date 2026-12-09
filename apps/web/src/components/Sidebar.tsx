@@ -215,13 +215,7 @@ import {
 } from "../threadPopoutStore";
 import { attemptResetThreadOrderFork } from "../hooks/useThreadActions.fork"; // fork-hook: thread-ordering/reset-order-action-import
 import { ThreadGroupDropMonitorFork, takeThreadGroupDropFork } from "./sidebar/threadGroups.fork"; // fork-hook: thread-ordering/group-drop-import
-import {
-  forkInFlight,
-  forkThreadMenuStateFork,
-  forkThreadStateTailFork, // fork-hook: thread-fork/sidebar-state-import
-  readForkProviderFork,
-  useThreadForkDispatchFork,
-} from "../hooks/useThreadActionMenu.fork"; // fork-hook: thread-fork/sidebar-import
+import { useSidebarThreadForkFork } from "../hooks/useThreadActionMenu.fork"; // fork-hook: thread-fork/sidebar-import
 import {
   applySidebarThreadDrop,
   groupSidebarThreadsByProject,
@@ -1893,7 +1887,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     })();
   };
   const attemptResetOrder = attemptResetThreadOrderFork(reorderActiveThreadOrClear); // fork-hook: thread-ordering/reset-order-action
-  const forkThreadDispatch = useThreadForkDispatchFork(); // fork-hook: thread-fork/sidebar-dispatch-hook
+  const threadForkFork = useSidebarThreadForkFork(); // fork-hook: thread-fork/sidebar-dispatch-hook
   const attemptUnsnooze = (threadRef: ScopedThreadRef) => {
     void (async () => {
       const result = await unsnoozeThread(threadRef);
@@ -3202,11 +3196,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               canRename: !fromSearch,
               canPopout: threadPopoutWindowsEnabled && threadPopoutsSupported,
               isPoppedOut: wasPoppedOut,
-              fork: forkThreadMenuStateFork(
-                readForkProviderFork(threadRef, thread),
-                forkInFlight(threadKey),
-                ...forkThreadStateTailFork(thread, new Date().toISOString()), // fork-hook: thread-fork/sidebar-state
-              ),
+              fork: threadForkFork.menuState(threadRef, thread), // fork-hook: thread-fork/sidebar-state
               ...colleagueMenuFork.props, // fork-hook: colleague-collab/sidebar-menu-props
               supports: {
                 settlement: configLoaded,
@@ -3349,7 +3339,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           }
           case "fork":
-            return forkThreadDispatch(threadRef); // fork-hook: thread-fork/sidebar-dispatch
+            return threadForkFork.dispatch(threadRef); // fork-hook: thread-fork/sidebar-dispatch
           case "reset-order":
             return attemptResetOrder(threadRef); // fork-hook: thread-ordering/reset-order-dispatch
           case "rename":
