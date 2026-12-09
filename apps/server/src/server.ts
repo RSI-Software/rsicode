@@ -77,6 +77,7 @@ import * as IssueTrackerConnections from "./issue/IssueTrackerConnections.ts";
 import * as IssueTrackerBindings from "./persistence/IssueTrackerBindings.ts";
 import * as IssueTrackerRegistry from "./issue/IssueTrackerRegistry.ts";
 import * as ArtifactWatchReactorFork from "./artifacts/ArtifactWatchReactor.fork.ts"; // fork-hook: thread-artifacts/server-artifact-watch-import
+import * as ThreadGroupsAdoptionFork from "./orchestration-v2/ThreadGroupsAdoption.fork.ts"; // fork-hook: thread-ordering/server-group-adoption-import
 import * as SqlitePersistence from "./persistence/Sqlite.ts";
 import * as PullRequestFilesViewed from "./persistence/PullRequestFilesViewed.ts";
 import * as PullRequestReviewGuides from "./persistence/PullRequestReviewGuides.ts";
@@ -185,7 +186,6 @@ import * as VcsProvisioningService from "./vcs/VcsProvisioningService.ts";
 import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
 import * as ProjectCloneTracker from "./project/ProjectCloneTracker.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
-import * as ThreadGroupsFork from "./orchestration-v2/ThreadGroupsService.fork.ts"; // fork-hook: thread-ordering/server-thread-groups-import
 import * as ColleaguesFork from "./collaborator/Colleagues.fork.ts"; // fork-hook: colleague-collab/server-shares-import
 import * as PersonSyncFork from "./collaborator/PersonSync.fork.ts"; // fork-hook: colleague-collab/server-person-sync-import
 import * as ColleagueThreadFork from "./collaborator/ColleagueThreadFork.fork.ts"; // fork-hook: colleague-collab/server-thread-fork-import
@@ -842,10 +842,10 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   ReplayMarkers.layer,
   Layer.effectDiscard(ProjectSettingsOverrideSweep.sweep),
   ArtifactWatchReactorFork.layer, // fork-hook: thread-artifacts/server-artifact-watch-reactor
-  ThreadGroupsFork.layer, // fork-hook: thread-ordering/server-thread-groups-service
   ColleaguesFork.layer, // fork-hook: colleague-collab/server-shares-service
   PersonSyncFork.layerFork, // fork-hook: colleague-collab/server-person-sync
   ColleagueThreadFork.layer, // fork-hook: colleague-collab/server-thread-fork-service
+  ThreadGroupsAdoptionFork.layer, // fork-hook: thread-ordering/server-group-adoption
 ).pipe(
   Layer.provideMerge(layerOrchestrationApplication),
   // One hub, which the feeders above and the workflow store inside the runtime publish to.
