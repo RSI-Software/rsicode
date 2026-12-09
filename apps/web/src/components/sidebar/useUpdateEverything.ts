@@ -3,7 +3,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { connectionErrorText } from "@t3tools/client-runtime/connection";
 import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts";
 import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
-import { isForkServiceVersion } from "@t3tools/shared/forkVersion"; // fork-hook: distribution/fleet-target-skip-lookup-import
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Atom } from "effect/reactivity";
 
@@ -90,7 +89,6 @@ export function useUpdateEverything(
   const registry = useAtomValue(
     lookUpNewest &&
       localUpdateVersion !== null &&
-      !isForkServiceVersion(localUpdateVersion) && // fork-hook: distribution/fleet-target-skip-lookup
       cliReleaseChannelOf(APP_VERSION) !== "preview" &&
       machines.every((machine) => machine.serverConfig?.managedPolicy === undefined)
       ? npmReleaseAtom(desktopUpdateChannelOf(APP_VERSION))
