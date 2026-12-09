@@ -217,12 +217,11 @@ jobs:
               );
               return;
             }
-            // A nightly tagged before the rename carries its green run as `hyprws CI`.
             const conclusion = await github.paginate(
               github.rest.actions.listWorkflowRunsForRepo,
               { ...context.repo, head_sha: releaseSha, event: 'push', per_page: 100 },
             ).then((runs) =>
-              runs.find((run) => ['rsi CI', 'hyprws CI'].includes(run.name) && run.head_sha === releaseSha)?.conclusion ?? null,
+              runs.find((run) => run.name === 'rsi CI' && run.head_sha === releaseSha)?.conclusion ?? null,
             );
             core.info(`release sha: ${releaseSha}; rsi tip: ${trunkTip}; rsi CI: ${conclusion ?? 'missing'}`);
             let first;
