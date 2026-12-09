@@ -200,7 +200,6 @@ import {
   ReviewDiffPreviewResult,
 } from "./review.ts";
 import { KeybindingsConfigError } from "./keybindings.ts";
-import { threadGroupsRpcFork } from "./rpc.fork.ts"; // fork-hook: thread-ordering/thread-groups-rpc-import
 import { collaboratorRpcFork } from "./rpc.fork.ts"; // fork-hook: colleague-collab/rpc-import
 import { pullRequestAttachmentRpcFork } from "./rpc.fork.ts"; // fork-hook: upstream-fixes/pr-attachment-rpc-import
 import { issueSummaryRpcFork } from "./rpc.fork.ts"; // fork-hook: github-issues/issue-summary-rpc-import
@@ -711,7 +710,6 @@ export const WS_METHODS = {
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
 
-  ...threadGroupsRpcFork.methodNames, // fork-hook: thread-ordering/thread-groups-rpc-methods
   ...collaboratorRpcFork.methodNames, // fork-hook: colleague-collab/rpc-methods
   pullRequestsList: "pullRequests.list",
   pullRequestsListStats: "pullRequests.listStats",
@@ -2815,7 +2813,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerReportClientActivityRpc,
   WsCloudGetRelayClientStatusRpc,
   WsCloudInstallRelayClientRpc,
-  ...threadGroupsRpcFork.rpcs, // fork-hook: thread-ordering/thread-groups-rpc-group
   ...collaboratorRpcFork.rpcs, // fork-hook: colleague-collab/rpc-group
   WsPullRequestsListRpc,
   WsPullRequestsListStatsRpc,

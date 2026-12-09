@@ -35,6 +35,7 @@ import {
   UngroupIcon,
 } from "lucide-react";
 import { cn } from "~/lib/utils";
+import { RegenerateThreadGroupNameItemFork } from "./threadGroups.fork"; // fork-hook: thread-ordering/group-regenerate-name-import
 import {
   animateSidebarLayoutChanges,
   resolveSidebarFolderDot,
@@ -452,6 +453,9 @@ export function SidebarThreadGroup(props: {
             <PencilIcon />
             <T>Rename group</T>
           </MenuItem>
+          {/* fork-hook: thread-ordering/group-regenerate-name */}
+          <RegenerateThreadGroupNameItemFork group={group} disabled={!props.canEdit} />
+          {/* fork-hook-end */}
           <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit("dissolve")}>
             <UngroupIcon />
             <T>Ungroup threads</T>
