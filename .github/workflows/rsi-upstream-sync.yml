@@ -15,7 +15,7 @@ name: rsi upstream sync
 # the worktree setup and regenerators run rebased code, and the driver scrubs
 # those keys from everything it spawns there. The same token checks out the
 # trunk; the scrub step below removes it before any rebased code can run. The
-# app key lives in the hyprws-sync environment, which deploys only to rsi: a
+# app key lives in the rsi-sync environment, which deploys only to rsi: a
 # run started from any other ref never sees it.
 #
 # rsi-agent's workflow heartbeat dispatches this every 15 min; GitHub drops
@@ -46,7 +46,7 @@ concurrency:
 jobs:
   mirror:
     name: Mirror main
-    environment: hyprws-sync
+    environment: rsi-sync
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -58,7 +58,7 @@ jobs:
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: Iv23liKrLhGco8XykVzC # rsi-software-agent
-          private-key: ${{ secrets.HYPRWS_SYNC_APP_KEY }}
+          private-key: ${{ secrets.RSI_SYNC_APP_KEY }}
           permission-contents: write
           permission-workflows: write
 
@@ -106,7 +106,7 @@ jobs:
     name: Sync
     needs: [mirror]
     if: needs.mirror.outputs.repeat != 'true'
-    environment: hyprws-sync
+    environment: rsi-sync
     runs-on: ubuntu-latest
     # The driver waits up to an hour on rsi CI for the candidate.
     timeout-minutes: 90
@@ -122,7 +122,7 @@ jobs:
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: Iv23liKrLhGco8XykVzC # rsi-software-agent
-          private-key: ${{ secrets.HYPRWS_SYNC_APP_KEY }}
+          private-key: ${{ secrets.RSI_SYNC_APP_KEY }}
           permission-actions: write
           permission-contents: write
           permission-workflows: write
