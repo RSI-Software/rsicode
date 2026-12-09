@@ -50,3 +50,4 @@ export const newGroupFor = (
   canShareGroup(thread)
     ? { id: NodeCrypto.randomUUID(), name: groupName(thread.title) }
     : undefined;
+export { groupName }; // fork-hook: thread-ordering/group-name-export
