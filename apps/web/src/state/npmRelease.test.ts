@@ -39,6 +39,7 @@ const configFor = (environmentId: EnvironmentId | null, supported = true) =>
       capabilities: {
         repositoryIdentity: true,
         ...(supported ? { npmReleaseLookup: true } : {}),
+        ...(supported ? { releaseLookupFork: true } : {}), // fork-hook: distribution/release-lookup-capability
       },
     },
     auth: {
