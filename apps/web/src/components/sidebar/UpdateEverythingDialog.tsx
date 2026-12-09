@@ -6,6 +6,7 @@ import { msg, T, useGT, useMessages, plural, part, Var } from "gt-react";
 import { Fragment, type RefObject, useRef } from "react";
 
 import { environmentThreadShells } from "~/state/threads";
+import { APP_BASE_NAME } from "~/branding"; // fork-hook: distribution/update-dialog-app-name-import
 import {
   AlertDialog,
   AlertDialogClose,
@@ -166,7 +167,9 @@ function UpdateEverythingDialogContent({
               </T>
             ) : (
               <>
-                T3 Code <span className="font-mono text-xs">{version}</span>
+                {/* fork-hook: distribution/update-dialog-app-name */}
+                {APP_BASE_NAME} <span className="font-mono text-xs">{version}</span>
+                {/* fork-hook-end */}
               </>
             )}
             {version !== null && providerCount > 0 ? " · " : null}
@@ -206,7 +209,9 @@ function UpdateEverythingDialogContent({
                   <span role="columnheader">
                     <T>Machine</T>
                   </span>
-                  <span role="columnheader">T3 Code</span>
+                  {/* fork-hook: distribution/update-dialog-app-column */}
+                  <span role="columnheader">{APP_BASE_NAME}</span>
+                  {/* fork-hook-end */}
                   <span role="columnheader">
                     <T>Providers</T>
                   </span>
