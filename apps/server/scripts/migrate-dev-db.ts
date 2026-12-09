@@ -21,6 +21,7 @@ import * as ProjectionStore from "../src/orchestration-v2/ProjectionStore.ts";
 import { rebuildMessageSearch } from "../src/orchestration-v2/messageSearchIndex.ts";
 import { runMigrations } from "../src/persistence/Migrations.ts";
 import * as MigrateDevDbFork from "./migrate-dev-db.fork.ts"; // fork-hook: distribution/migrate-dev-db-import
+import { devSeedSource } from "@t3tools/shared/devSeedSource.fork"; // fork-hook: distribution/migrate-dev-db-source-import
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
@@ -808,7 +809,7 @@ export const migrateDevDbCommand = Command.make(
         threadsPerProject,
         baseDir: Option.getOrUndefined(baseDir),
         source: Option.getOrUndefined(source),
-        ...(yield* MigrateDevDbFork.forkDevDbSource(source)), // fork-hook: distribution/migrate-dev-db-source
+        ...(Option.isNone(source) && { source: yield* devSeedSource() }), // fork-hook: distribution/migrate-dev-db-source
       });
       yield* Console.log("");
       yield* Console.log(

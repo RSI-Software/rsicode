@@ -22,26 +22,46 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layerDigest))(
         const live = path.join(home, ".rsicode");
         const liveDatabase = path.join(live, "userdata", "statev2.sqlite");
         yield* fs.makeDirectory(path.dirname(liveDatabase), { recursive: true });
+        const options = { sharedHome: path.join(home, ".t3") };
+        const refused = <A, E extends { readonly _tag: string }, R>(
+          effect: Effect.Effect<A, E, R>,
+        ) =>
+          effect.pipe(
+            Effect.flip,
+            Effect.map((error) => error._tag),
+            Effect.provideService(HostProcess.HomeDirectory, home),
+          );
+
+        // Before the live database exists, a dangling link would create it.
+        const dangling = path.join(home, "dangling.sqlite");
+        yield* fs.symlink(liveDatabase, dangling);
+        const beforeLive = yield* refused(dropResumableFamilies(dangling, options));
+        // `hop/..` is the live userdata directory, not `home`.
+        yield* fs.makeDirectory(path.join(live, "userdata", "nest"));
+        yield* fs.symlink(path.join(".rsicode", "userdata", "nest"), path.join(home, "hop"));
+        const relative = path.join(home, "relative.sqlite");
+        yield* fs.symlink("hop/../statev2.sqlite", relative);
+        const beforeLiveRelative = yield* refused(dropResumableFamilies(relative, options));
+        assert.isFalse(yield* fs.exists(liveDatabase));
+
         yield* fs.writeFileString(liveDatabase, "");
         const alias = path.join(home, "alias");
         yield* fs.symlink(live, alias);
-        const link = path.join(home, "linked.sqlite");
-        yield* fs.link(liveDatabase, link);
-        const options = { sharedHome: path.join(home, ".t3") };
-
+        const hardLink = path.join(home, "linked.sqlite");
+        yield* fs.link(liveDatabase, hardLink);
         const refusals = yield* Effect.all([
-          runMigrateDevDb(
-            { baseDir: alias, source: link, projects: 1, threadsPerProject: 1 },
-            options,
-          ).pipe(Effect.flip),
-          dropResumableFamilies(link, options).pipe(Effect.flip),
-          runSqliteState({ operation: "exec", baseDir: alias, sql: "SELECT 1" }, options).pipe(
-            Effect.flip,
+          refused(
+            runMigrateDevDb(
+              { baseDir: alias, source: hardLink, projects: 1, threadsPerProject: 1 },
+              options,
+            ),
           ),
-        ]).pipe(Effect.provideService(HostProcess.HomeDirectory, home));
+          refused(dropResumableFamilies(hardLink, options)),
+          refused(runSqliteState({ operation: "exec", baseDir: live, sql: "SELECT 1" }, options)),
+        ]);
         assert.deepStrictEqual(
-          refusals.map((error) => error._tag),
-          ["ForkLiveHomeError", "ForkLiveHomeError", "ForkLiveHomeError"],
+          [beforeLive, beforeLiveRelative, ...refusals],
+          Array.from({ length: 5 }, () => "ForkLiveHomeError"),
         );
       }).pipe(Effect.scoped),
     );

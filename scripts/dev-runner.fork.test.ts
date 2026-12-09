@@ -5,6 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NetService from "@t3tools/shared/Net";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import * as ConfigProvider from "effect/ConfigProvider";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -49,14 +50,14 @@ const spawnedEnv = (input: {
   readonly ambient?: Record<string, string>;
   readonly home?: string;
   readonly seed?: boolean;
-  readonly onSpawn?: (args: ReadonlyArray<string>) => void;
+  readonly spawned?: Array<ReadonlyArray<string>>;
 }) =>
   Effect.gen(function* () {
     let captured: Record<string, string | undefined> | undefined;
     const spawner = ChildProcessSpawner.make((command) => {
-      input.onSpawn?.((command as unknown as { readonly args: ReadonlyArray<string> }).args);
       captured = (command as { readonly options?: { readonly env?: Record<string, string> } })
         .options?.env;
+      input.spawned?.push((command as unknown as { readonly args: ReadonlyArray<string> }).args);
       return Effect.succeed(exitedProcess);
     });
     yield* runDevRunnerWithInput({
@@ -116,29 +117,24 @@ it.layer(NodeServices.layer)("dev-runner (fork)", (it) => {
       assert.isUndefined(env.T3CODE_HOME);
     }),
   );
-  it.effect("seeds an empty worktree from RSI Code's live data, never ~/.t3", () =>
-    Effect.gen(function* () {
-      const cwd = yield* makeWorktree;
-      const home = NodePath.join(cwd, "home");
-      const live = (dir: string) => NodePath.join(home, dir, "userdata", "statev2.sqlite");
-      for (const dir of [".t3", ".rsicode"]) {
-        NodeFS.mkdirSync(NodePath.dirname(live(dir)), { recursive: true });
-        NodeFS.writeFileSync(live(dir), "");
-      }
-      const sources: Array<string | undefined> = [];
-      yield* spawnedEnv({
-        cwd,
-        home,
-        seed: true,
-        onSpawn: (args) => {
-          // Leaves the worktree database missing, as a failed seed would.
-          if (args.some((arg) => arg.endsWith("migrate-dev-db.ts"))) {
-            sources.push(args[args.indexOf("--source") + 1]);
-          }
-        },
-      });
-      assert.deepStrictEqual(sources, [live(".rsicode")]);
-    }).pipe(Effect.scoped),
+  it.effect.skipIf(!symlinksSupported)(
+    "a dangling ~/.rsicode never seeds from ~/.t3 and never stops startup",
+    () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeWorktree;
+        const home = NodePath.join(cwd, "home");
+        NodeFS.mkdirSync(NodePath.join(home, ".t3", "userdata"), { recursive: true });
+        NodeFS.writeFileSync(NodePath.join(home, ".t3", "userdata", "statev2.sqlite"), "");
+        NodeFS.symlinkSync(NodePath.join(cwd, "unmounted"), NodePath.join(home, ".rsicode"));
+        for (const seed of [false, true]) {
+          const spawned: Array<ReadonlyArray<string>> = [];
+          yield* spawnedEnv({ cwd, home, seed, spawned });
+          assert.isTrue(spawned.length > 0);
+          assert.isFalse(
+            spawned.some((args) => args.some((arg) => arg.endsWith("migrate-dev-db.ts"))),
+          );
+        }
+      }).pipe(Effect.scoped),
   );
   it.effect("a worktree ignores the live install's ambient T3CODE_PORT; --port still wins", () =>
     Effect.gen(function* () {
