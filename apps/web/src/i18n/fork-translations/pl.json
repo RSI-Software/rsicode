@@ -418,5 +418,9 @@
   "e837dc30703d4a7b": "Czat: Ustaw fokus na polu wiadomości",
   "1cf8e98bf433a2ab": "zapisani koledzy osoby udostępnione wątki usuń współpracownika wyświetlana nazwa",
   "6ec350207d0e7033": "Strona główna RSI Code",
-  "4bb3d77eb970e76e": ["Poprosił(a) ", ["name"]]
+  "4bb3d77eb970e76e": ["Poprosił(a) ", ["name"]],
+  "2ce5b3e03ea5738a": ["Model generowania tekstu nie odpowiedział w ciągu ", ["seconds"], " s."],
+  "be480f05966baf72": "Nie udało się ponownie wygenerować nazwy",
+  "03125f6be88c213e": "Nie udało się zgrupować tych wątków",
+  "5e26502f17e720a4": "Wygeneruj ponownie nazwę"
 }

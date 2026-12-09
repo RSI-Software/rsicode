@@ -240,6 +240,7 @@ import {
   threadPopoutsSupported,
 } from "../threadPopoutStore";
 import { attemptResetThreadOrderFork } from "../hooks/useThreadActions.fork"; // fork-hook: thread-ordering/reset-order-action-import
+import { ThreadGroupDropMonitorFork, takeThreadGroupDropFork } from "./sidebar/threadGroups.fork"; // fork-hook: thread-ordering/group-drop-import
 import {
   forkInFlight,
   forkThreadMenuStateFork,
@@ -2590,6 +2591,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         });
   const handleThreadDragEnd = (event: DragEndEvent) => {
     if (projectFolders !== null) return;
+    if (takeThreadGroupDropFork(event)) return; // fork-hook: thread-ordering/group-drop
     // dnd-kit publishes `over` in an effect, one commit behind the measured collisions.
     const overId = event.collisions?.[0]?.id ?? event.over?.id;
     const planned = overId === undefined ? null : planDrop(String(event.active.id), String(overId));
@@ -4076,6 +4078,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               onDragOver={handleThreadDragOver}
               onDragEnd={handleThreadDragEnd}
             >
+              {/* fork-hook: thread-ordering/group-drop-monitor */}
+              <ThreadGroupDropMonitorFork />
+              {/* fork-hook-end */}
               <SidebarSortableContext
                 items={sidebarListItems}
                 enabled={!isContextDrag}
