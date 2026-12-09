@@ -27,7 +27,7 @@ New to T3 Code? Start with the **[User Guide & Index](./user/README.md)** for ho
 
 <!-- fork-hook: fork-meta/user-docs -->
 
-- RSI Code: [Install and update](./fork/user/install-and-update.md) · [Collaborator sharing](./fork/user/collaborator-sharing.md) · [Thread artifacts](./fork/user/thread-artifacts.md) · [Browser bookmarks](./fork/user/browser.md) · [Workspace files](./fork/user/workspace-files.md) · [Edit Markdown visually](./fork/user/markdown-editing.md)
+- RSI Code: [Install and update](./fork/user/install-and-update.md) · [Collaborator sharing](./fork/user/collaborator-sharing.md) · [Thread artifacts](./fork/user/thread-artifacts.md) · [Browser bookmarks](./fork/user/browser.md) · [Workspace files](./fork/user/workspace-files.md) · [Edit Markdown visually](./fork/user/markdown-editing.md) · [Thread groups](./fork/user/thread-groups.md)
 
 <!-- fork-hook-end -->
 

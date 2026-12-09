@@ -2,7 +2,6 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { type CollaboratorMessageFork, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { regroupSidebarSectionsFork } from "../Sidebar.groupSections.fork";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import {
   collaboratorRequestKeyFork,
@@ -79,31 +78,13 @@ describe("collaborator requests on the host's sidebar", () => {
     }
   });
 
-  it("a request lifts its thread out of Working after regrouping, group and all", () => {
+  it("a request lifts its running thread out of Working", () => {
     const running = { settledOverride: null, settledAt: null };
-    const parent = thread("parent", running);
-    const child = thread("child");
     const other = thread("other", running);
-    const group = {
-      id: "host:g",
-      title: "G",
-      threadIds: ["host:parent", "host:child"],
-      parentThreadId: "host:parent",
-      collapsed: false,
-    };
-    // Sidebar.tsx's order: the shelves, then regrouping, then the lift.
-    const partition = (active: EnvironmentThreadShell[], working: EnvironmentThreadShell[]) => {
-      regroupSidebarSectionsFork(active, working, [group], [], true);
-      liftCollaboratorRequestsFork(active, working, [group]);
-      return [active.map((t) => t.id), working.map((t) => t.id)];
-    };
-
-    // A requested child stays in Active though its working parent regroups it onto the shelf.
-    const asked = withCollaboratorRequestsFork(child, [request("child")]);
-    expect(partition([asked], [parent, other])).toEqual([["child"], ["parent", "other"]]);
-
-    // A requested running parent brings its group to Active.
-    const askedParent = withCollaboratorRequestsFork(parent, [request("parent")]);
-    expect(partition([child], [askedParent, other])).toEqual([["child", "parent"], ["other"]]);
+    const asked = withCollaboratorRequestsFork(thread("asked", running), [request("asked")]);
+    const active: EnvironmentThreadShell[] = [];
+    const working = [asked, other];
+    liftCollaboratorRequestsFork(active, working);
+    expect([active.map((t) => t.id), working.map((t) => t.id)]).toEqual([["asked"], ["other"]]);
   });
 });

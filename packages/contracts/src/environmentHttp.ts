@@ -105,7 +105,7 @@ import { Project, ProjectMutation, ProjectSnapshot } from "./project.ts";
 import {
   ThreadGroupTitleGenerationInput,
   ThreadGroupTitleGenerationResult,
-} from "./threadGroups.fork.ts"; // fork-hook: thread-ordering/group-title-contract-import
+} from "./threadGroupTitle.fork.ts"; // fork-hook: thread-ordering/group-title-contract-import
 import {
   PullRequestDiffInput,
   PullRequestDiffResult,

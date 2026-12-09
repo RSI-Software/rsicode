@@ -397,5 +397,9 @@
   "e837dc30703d4a7b": "Chat: Focus Composer",
   "1cf8e98bf433a2ab": "colegas salvos pessoas threads compartilhadas remover colaborador nome de exibição",
   "6ec350207d0e7033": "Início do RSI Code",
-  "4bb3d77eb970e76e": ["Pedido de ", ["name"]]
+  "4bb3d77eb970e76e": ["Pedido de ", ["name"]],
+  "2ce5b3e03ea5738a": ["O modelo de geração de texto não respondeu em ", ["seconds"], " segundos."],
+  "be480f05966baf72": "Não foi possível gerar o nome novamente",
+  "03125f6be88c213e": "Não foi possível agrupar estes threads",
+  "5e26502f17e720a4": "Gerar nome novamente"
 }

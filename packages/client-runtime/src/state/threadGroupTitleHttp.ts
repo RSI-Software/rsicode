@@ -1,19 +1,26 @@
 import { THREAD_GROUP_TITLE_CLIENT_TIMEOUT_MS_FORK as DEFAULT_THREAD_GROUP_TITLE_TIMEOUT_MS } from "@t3tools/contracts"; // fork-hook: thread-ordering/title-budget
-import type {
-  ThreadGroupTitleGenerationInput,
-  ThreadGroupTitleGenerationResult,
+import {
+  EnvironmentId,
+  type ThreadGroupTitleGenerationInput,
+  type ThreadGroupTitleGenerationResult,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import { HttpClient } from "effect/http";
+import type { Atom } from "effect/reactivity";
 
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
 import type { PreparedConnection } from "../connection/model.ts";
+import type { EnvironmentRegistry } from "../connection/registry.ts";
+import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import { ManagedRelayDpopSigner } from "../relay/managedRelay.ts";
 import type { RemoteEnvironmentRequestError } from "../rpc/http.ts";
 import { executeAuthenticatedEnvironmentHttpRequest } from "./environmentHttpAuth.ts";
+import { createEnvironmentCommand } from "./runtime.ts";
 
 export const fetchEnvironmentThreadGroupTitle = Effect.fn(
   "clientRuntime.state.fetchEnvironmentThreadGroupTitle",
@@ -71,3 +78,35 @@ export const threadGroupTitleLoaderLayer: Layer.Layer<
     });
   }),
 );
+
+/** @public Required to name the error in consumers' inferred environment results. */
+export class ThreadGroupTitleConnectionNotReadyError extends Schema.TaggedError<ThreadGroupTitleConnectionNotReadyError>()(
+  "ThreadGroupTitleConnectionNotReadyError",
+  { environmentId: EnvironmentId },
+) {
+  override get message() {
+    return `The HTTP connection to environment ${this.environmentId} is not ready.`;
+  }
+}
+
+/** Titles a group with the environment's text-generation model (thread-ordering fork). */
+export function createThreadGroupTitleCommand<R, E>(
+  runtime: Atom.AtomRuntime<EnvironmentRegistry | ThreadGroupTitleLoader | R, E>,
+) {
+  return createEnvironmentCommand(runtime, {
+    label: "environment-data:thread-groups:generate-title",
+    execute: Effect.fn("threadGroupTitle.execute")(function* (
+      input: ThreadGroupTitleGenerationInput,
+      _registry: unknown,
+      environmentId: EnvironmentId,
+    ) {
+      const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
+      const loader = yield* ThreadGroupTitleLoader;
+      const prepared = yield* SubscriptionRef.get(supervisor.prepared);
+      if (Option.isNone(prepared)) {
+        return yield* new ThreadGroupTitleConnectionNotReadyError({ environmentId });
+      }
+      return yield* loader.generate(prepared.value, input);
+    }),
+  });
+}
