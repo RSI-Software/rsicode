@@ -30,6 +30,7 @@ import {
   inboxEmptyFoldersFork,
   inboxListsDraftFork,
   inboxListsThreadFork,
+  inboxPinsFork,
   inboxSearchScopeFork,
   sharedInboxAvailableFork,
   teamProjectKeysFork,
@@ -69,13 +70,16 @@ type ColleagueInboxFork = ReturnType<typeof useColleagueInboxFork>;
 
 interface InboxSidebarThreadFork extends InboxThreadFork {
   readonly id: ThreadId;
+  readonly pinnedAt: string | null;
+  readonly pinOrderKey: string | null;
 }
 
 const NOT_SHARED: ReadonlyMap<string, unknown> = new Map();
 const NO_MACHINES: ReadonlySet<EnvironmentId> = new Set();
 
 /**
- * The sidebar list's `threads` with their waiting requests, and which of them the inbox view lists.
+ * The sidebar list's `threads` with their waiting requests and my pins only in My inbox, and which
+ * of them the inbox view lists.
  * The list keeps every thread, so the Working shelf sees rows the view hides. Shared reads each
  * thread I shared by id, so shells that leave older settled threads out still list it.
  */
@@ -86,7 +90,8 @@ function useInboxSidebarThreadsFork<
   threads: readonly T[],
 ): { readonly threads?: readonly T[]; readonly inboxListsFork?: (thread: T) => boolean } {
   useMentionedFamiliesFork(threads);
-  const listed = useThreadsWithCollaboratorRequestsFork(threads);
+  const requested = useThreadsWithCollaboratorRequestsFork(threads);
+  const listed = inboxPinsFork(view, requested);
   const sharedWith = useAtomValue(sharedWithAtomFork);
   useThreadFamiliesFork(view === "shared" || view === "all" ? sharedWith : NOT_SHARED, threads);
   const lists = useInboxListsFork({ view, teamProjectKeys });

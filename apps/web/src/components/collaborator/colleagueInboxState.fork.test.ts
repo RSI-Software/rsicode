@@ -21,6 +21,7 @@ import {
   inboxEmptyFoldersFork,
   inboxListsDraftFork,
   inboxListsThreadFork,
+  inboxPinsFork,
   inboxSearchScopeFork,
   type InboxViewFork,
   provideColleaguePeopleFork,
@@ -186,6 +187,12 @@ it("My inbox drops team-only threads; Shared keeps hand shares either way and no
   expect(titles("shared")).toEqual(["shared out", "shared in"]);
   expect(titles("all")).toEqual(["mine team", "shared out", "shared in", "frozen", "team only"]);
   expect(titles(alex)).toBeUndefined();
+  // My pins order My inbox alone.
+  const pinned = [{ pinnedAt: "2026-01-01T00:00:00.000Z", pinOrderKey: "a0" }];
+  expect(inboxPinsFork("mine", pinned)).toBe(pinned);
+  for (const view of ["shared", "all", alex] as const) {
+    expect(inboxPinsFork(view, pinned)).toEqual([{ pinnedAt: null, pinOrderKey: null }]);
+  }
   // All searches only what it lists, so private titles never fill the server's older-title batch.
   const listedInAll = threads.filter(inboxListsThreadFork("all", sharedOut, team)!);
   expect(inboxSearchScopeFork(false, "all", projects, listedInAll)).toEqual({
