@@ -20,7 +20,6 @@ import * as ColleagueThreadFork from "./collaborator/ColleagueThreadFork.fork.ts
 import * as PersonSync from "./collaborator/PersonSync.fork.ts";
 import * as IssueService from "./issue/IssueService.ts";
 import { RpcInstrumentation } from "./observability/RpcInstrumentation.ts";
-import * as ThreadGroups from "./orchestration-v2/ThreadGroupsService.fork.ts";
 import * as PullRequestService from "./pullRequest/PullRequestService.ts";
 import type { WsConnectionContext } from "./ws.ts";
 
@@ -76,7 +75,6 @@ export const makeWsRpcHandlersFork = Effect.fn("makeWsRpcHandlersFork")(function
 }) {
   const pullRequests = yield* PullRequestService.PullRequestService;
   const issues = yield* IssueService.IssueService;
-  const threadGroups = yield* ThreadGroups.ThreadGroupsServiceFork;
   const collaborators = yield* CollaboratorShares.CollaboratorSharesFork;
   const colleagues = yield* Colleagues.ColleaguesFork;
   const colleagueThreads = yield* ColleagueThreadFork.ColleagueThreadForkFork;
@@ -85,8 +83,6 @@ export const makeWsRpcHandlersFork = Effect.fn("makeWsRpcHandlersFork")(function
     "pullRequests.createAttachmentUploadUrl": (input) =>
       pullRequests.createAttachmentUploadUrl(input),
     "pullRequests.uploadAttachment": (input) => pullRequests.uploadAttachment(input),
-    "threadGroups.subscribeFork": () => threadGroups.changes,
-    "threadGroups.mutateFork": (mutation) => threadGroups.mutate(mutation),
     "collaborator.shareThreadFork": (input) => collaborators.share(input),
     "collaborator.subscribeThreadSharesFork": (input) =>
       colleagues.threadShares(input.threadId, session.subject),

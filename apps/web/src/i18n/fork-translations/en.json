@@ -386,5 +386,13 @@
   "e837dc30703d4a7b": "Chat: Focus Composer",
   "1cf8e98bf433a2ab": "saved colleagues people shared threads remove collaborator display name",
   "6ec350207d0e7033": "RSI Code home",
-  "4bb3d77eb970e76e": ["Requested by ", ["name"]]
+  "4bb3d77eb970e76e": ["Requested by ", ["name"]],
+  "2ce5b3e03ea5738a": [
+    "The text generation model did not answer within ",
+    ["seconds"],
+    " seconds."
+  ],
+  "be480f05966baf72": "Could not regenerate the name",
+  "03125f6be88c213e": "Could not group these threads",
+  "5e26502f17e720a4": "Regenerate name"
 }

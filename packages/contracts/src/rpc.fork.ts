@@ -69,38 +69,6 @@ export const pullRequestAttachmentRpcFork = {
   ] as const,
 };
 
-// Server-side sidebar thread groups (thread-ordering); the schemas and the one
-// mutation reducer live in `threadGroups.fork.ts`.
-import {
-  ThreadGroupErrorFork,
-  ThreadGroupMutationFork,
-  ThreadGroupsSnapshotFork,
-} from "./threadGroups.fork.ts";
-
-/**
- * Spread into the upstream `WS_METHODS` collection and `WsRpcGroup` through the
- * marked hooks in `rpc.ts` (`thread-ordering/thread-groups-rpc-*`).
- */
-export const threadGroupsRpcFork = {
-  methodNames: {
-    threadGroupsSubscribeFork: "threadGroups.subscribeFork",
-    threadGroupsMutateFork: "threadGroups.mutateFork",
-  } as const,
-  rpcs: [
-    Rpc.make("threadGroups.subscribeFork", {
-      payload: Schema.Struct({}),
-      success: ThreadGroupsSnapshotFork,
-      error: EnvironmentAuthorizationError,
-      stream: true,
-    }),
-    Rpc.make("threadGroups.mutateFork", {
-      payload: ThreadGroupMutationFork,
-      success: ThreadGroupsSnapshotFork,
-      error: Schema.Union([ThreadGroupErrorFork, EnvironmentAuthorizationError]),
-    }),
-  ] as const,
-};
-
 // Collaborators (colleague-collab): share one thread through a pairing link.
 import {
   CollaboratorAccessErrorFork,
@@ -352,6 +320,5 @@ export const collaboratorRpcFork = {
 export const wsRpcsFork = [
   ...pullRequestAttachmentRpcFork.rpcs,
   ...issueSummaryRpcFork.rpcs,
-  ...threadGroupsRpcFork.rpcs,
   ...collaboratorRpcFork.rpcs,
 ] as const;

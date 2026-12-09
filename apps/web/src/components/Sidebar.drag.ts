@@ -8,11 +8,6 @@ import {
   type SidebarListMarker,
   type SidebarSection,
 } from "./Sidebar.logic";
-import {
-  projectSidebarThreadGroupSpansFork,
-  projectSidebarWorkingGroupDropFork,
-  recordSidebarProjectedLayoutFork,
-} from "./SidebarThreadGroup.span"; // fork-hook: thread-ordering/group-span-projection-import
 
 const stationary = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
 const hidden = { ...stationary, scaleY: 0 };
@@ -112,8 +107,6 @@ export function createSidebarCollisionDetection(
   options: {
     items?: readonly SidebarListItem[];
     activationY?: number | null;
-    nestingFork?: boolean; // fork-hook: thread-ordering/group-nesting-collision
-    groupSlotValidTargetFork?: (id: string) => boolean | undefined; // fork-hook: thread-ordering/group-drag-valid
   } = {},
 ): CollisionDetection {
   const validity = new Map<string, boolean>();
@@ -136,14 +129,10 @@ export function createSidebarCollisionDetection(
       ?.getBoundingClientRect();
     let nearest: string | number | undefined;
     const valid = (id: string) => {
-      const groupSlotValidFork = options.groupSlotValidTargetFork?.(id); // fork-hook: thread-ordering/group-drag-valid
-      if (groupSlotValidFork !== undefined) return groupSlotValidFork; // fork-hook: thread-ordering/group-drag-valid-branch
       const known = validity.get(id) ?? isValidTarget(id);
       validity.set(id, known);
       return known;
     };
-    if (options.nestingFork)
-      return closestCenter(args).filter((collision) => valid(String(collision.id))); // fork-hook: thread-ordering/group-nesting-collision
     if (items && source?.kind === "group")
       return [{ id: groupDragOver(items, source, args, valid) }];
     if (items && pointer && boundary && source && divider >= 0) {
@@ -208,12 +197,6 @@ export function createSidebarSortingStrategy(input: {
   function project({ rects, activeIndex, overIndex }: Layout) {
     const active = items[activeIndex];
     const over = items[overIndex] ?? active;
-    const workingGroupDropFork = projectSidebarWorkingGroupDropFork(items, {
-      rects,
-      activeIndex,
-      overIndex,
-    }); // fork-hook: thread-ordering/group-working-drop-preview
-    if (workingGroupDropFork !== undefined) return workingGroupDropFork; // fork-hook: thread-ordering/group-working-drop-preview
     if (!active || active.kind === "marker" || !over || !rects[0]) return [];
     const target = resolveSidebarDropTarget(items, active.key, sidebarListItemId(over));
     if (!target) return [];
@@ -327,7 +310,6 @@ export function createSidebarSortingStrategy(input: {
     }
     marker("settled-header");
     section("settled");
-    projectSidebarThreadGroupSpansFork(projected, { items, activeIndex, overIndex, rects }); // fork-hook: thread-ordering/group-span-projection
     const heights = projected.map((item) => {
       const index = indices.get(sidebarListItemId(item));
       const rect = index === undefined ? undefined : rects[index];
@@ -379,7 +361,6 @@ export function createSidebarSortingStrategy(input: {
       if (index !== undefined && rect) result[index] = offsetBy(top - rect.top);
       top += heights[projectedIndex]! + 1;
     }
-    recordSidebarProjectedLayoutFork(items, projected, heights, result); // fork-hook: thread-ordering/group-drop-layout
     result[activeIndex] = stationary;
     return result;
   }
