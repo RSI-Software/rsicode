@@ -86,15 +86,6 @@ const FORK_TABLES = [
   `CREATE INDEX IF NOT EXISTS fork_person_mention_messages_idx
     ON orchestration_v2_projection_messages (created_at)
     WHERE role = 'user' AND instr(payload_json, '"person-fork"') > 0`,
-  // Sidebar thread groups for the thread-ordering domain, in sidebar order.
-  // Members are a JSON array of thread ids; a thread is in at most one group.
-  `CREATE TABLE IF NOT EXISTS fork_thread_groups (
-    group_id TEXT PRIMARY KEY,
-    position INTEGER NOT NULL,
-    title TEXT NOT NULL,
-    thread_ids_json TEXT NOT NULL,
-    parent_thread_id TEXT
-  )`,
   // Threads shared with a collaborator's pairing subject for the colleague-collab domain.
   `CREATE TABLE IF NOT EXISTS fork_colleague_shares (
     subject TEXT NOT NULL,
