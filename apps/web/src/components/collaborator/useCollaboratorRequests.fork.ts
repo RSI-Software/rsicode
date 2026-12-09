@@ -36,7 +36,7 @@ const useServedMessages = createMergedEnvironmentQueryFork(
 function useCollaboratorRequestsFork() {
   const configs = useServerConfigs();
   const targets = [...configs]
-    .filter(([, config]) => config.environment?.capabilities.collaboratorsFork === true)
+    .filter(([, config]) => config.environment?.capabilities?.collaboratorsFork === true)
     .map(([environmentId]) => ({ environmentId, input: {} }));
   return groupCollaboratorRequestsFork(new Map(useServedMessages(targets).values));
 }
