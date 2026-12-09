@@ -57,7 +57,7 @@ export function resolveRichMarkdownPreviewMode(input: {
   readonly readOnly: boolean;
 }): RichMarkdownPreviewMode {
   const isMarkdown = input.relativePath !== null && isMarkdownPreviewFile(input.relativePath);
-  // Milkdown's Markdown parser cannot safely preserve JSX nodes. MDX stays on
+  // The rich editor's Markdown parser cannot safely preserve JSX nodes. MDX stays on
   // the rendered preview surface rather than crossing the rich editor. Host
   // files are read-only, so their toggle must not advertise an editing mode.
   // A truncated read renders read-only on upstream's surface: saving it would drop the tail.
