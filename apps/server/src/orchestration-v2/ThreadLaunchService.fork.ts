@@ -96,7 +96,16 @@ export const makeThreadWorktreeIntegrationsFork = Effect.gen(function* () {
       }
     }
     if (failure === undefined) return;
-    yield* tracker.stage(input.threadId, "checkout", { status: "warning", detail: failure });
+    const checkout = (yield* tracker.get(input.threadId))?.stages.find(
+      (stage) => stage.id === "checkout",
+    );
+    yield* tracker.stage(input.threadId, "checkout", {
+      status: "warning",
+      detail:
+        checkout?.status === "warning" && checkout.detail
+          ? `${checkout.detail} ${failure}`
+          : failure,
+    });
     yield* persistFailure(input.threadId, failure);
   });
 
