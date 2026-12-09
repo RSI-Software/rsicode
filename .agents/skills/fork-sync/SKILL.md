@@ -51,7 +51,7 @@ A moved trunk keeps the lease: the run carries new trunk commits at the end.
 1. **Run** `vp run fork:sync [<tag>]`
 2. Stopped: **[resolve](#resolve)**, then rerun
 3. `rebased`: **commit [tip work](#tip-work)**, rerun
-4. Green, with budget left: **[fold](#fold)**, rerun
+4. Green, in a session: **[fold](#fold)**, rerun; a job skips it
 5. **Record [decisions](#decisions)**, then rerun once
 6. **[Hand off](#hand-off)** the marker
 
@@ -151,7 +151,8 @@ The next marker carries them; the land run files them as one issue.
 
 ## Fold
 
-After a green run, **fold the stack** in the kept worktree per [fork-fold](../fork-fold/SKILL.md); **skip it** when the budget is short.
+After a green run in a session, **fold the stack** in the kept worktree per [fork-fold](../fork-fold/SKILL.md).
+A job folds **only on an `rsi refold` issue**.
 
 **Trunk already has the tag:** run with **`--refold`** both times; the land run takes a refold marker, same tree as its lease.
 An **`rsi refold` issue** follows each stable cut: refold with the whole budget, or hand off nothing when no fold earns it.
@@ -227,8 +228,8 @@ The kept worktree is **the only other checkout**; never clone, copy, add one, or
 **Budget:** the `timeout` in `.rsi-agent/workflows/fork-sync.md`; **a killed job saves nothing**.
 
 - Clock: **`date -u`** at start and at every stop
-- Fold: start one only with **25+ minutes left**
-- Work: **to the wrap-up steer**; never stop early
+- Green rerun: **hand off now** and end the job
+- Red: work **to the wrap-up steer**; never stop early
 - Steer, or 10 minutes left: **wrap up**
   1. **Commit** tip work; record [decisions](#decisions)
   2. **One rerun**; it writes the marker before `check`
