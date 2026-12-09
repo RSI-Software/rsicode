@@ -140,7 +140,7 @@ describe("rich Markdown task saves", () => {
     await using screen = await render(markdownPreview(false));
     const checkbox = screen.getByRole("checkbox");
     await expect.element(checkbox).not.toBeChecked();
-    await expect.element(screen.getByRole("listitem")).toHaveAttribute("data-item-type", "task");
+    await expect.element(screen.getByRole("listitem")).toHaveAttribute("data-checked", "false");
     using _timers = fakeTimers();
     await act(async () => checkbox.click());
     await vi.advanceTimersByTimeAsync(500);
