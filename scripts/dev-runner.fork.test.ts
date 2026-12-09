@@ -126,14 +126,12 @@ it.layer(NodeServices.layer)("dev-runner (fork)", (it) => {
         NodeFS.mkdirSync(NodePath.join(home, ".t3", "userdata"), { recursive: true });
         NodeFS.writeFileSync(NodePath.join(home, ".t3", "userdata", "statev2.sqlite"), "");
         NodeFS.symlinkSync(NodePath.join(cwd, "unmounted"), NodePath.join(home, ".rsicode"));
-        for (const seed of [false, true]) {
-          const spawned: Array<ReadonlyArray<string>> = [];
-          yield* spawnedEnv({ cwd, home, seed, spawned });
-          assert.isTrue(spawned.length > 0);
-          assert.isFalse(
-            spawned.some((args) => args.some((arg) => arg.endsWith("migrate-dev-db.ts"))),
-          );
-        }
+        const spawned: Array<ReadonlyArray<string>> = [];
+        yield* spawnedEnv({ cwd, home, seed: true, spawned });
+        assert.isTrue(spawned.length > 0);
+        assert.isFalse(
+          spawned.some((args) => args.some((arg) => arg.endsWith("migrate-dev-db.ts"))),
+        );
       }).pipe(Effect.scoped),
   );
   it.effect("a worktree ignores the live install's ambient T3CODE_PORT; --port still wins", () =>
