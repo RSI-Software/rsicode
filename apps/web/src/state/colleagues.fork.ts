@@ -379,6 +379,17 @@ export const useOwnEnvironmentsFork = <T extends { readonly environmentId: Envir
   );
 };
 
+/**
+ * Keeps only `own` machines, in place: upstream builds a `const`. A plain call, not a hook, so the
+ * React Compiler counts it as building `machines` and rebuilds them when `own` changes.
+ */
+export const keepOwnMachinesFork = (
+  machines: { readonly environmentId: EnvironmentId }[],
+  own: ReturnType<typeof useOwnEnvironmentFork>,
+) => {
+  machines.splice(0, machines.length, ...machines.filter(own));
+};
+
 /** Whether Environments lists a machine: a saved colleague's lives under them; a share host stays. */
 export const useListedEnvironmentFork = () => {
   const colleagueMachines = useAtomValue(colleagueMachineIdsAtomFork);
