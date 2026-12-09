@@ -397,5 +397,13 @@
   "e837dc30703d4a7b": "Chat: Focus Composer",
   "1cf8e98bf433a2ab": "colegas guardados personas hilos compartidos quitar colaborador nombre visible",
   "6ec350207d0e7033": "Inicio de RSI Code",
-  "4bb3d77eb970e76e": ["Solicitado por ", ["name"]]
+  "4bb3d77eb970e76e": ["Solicitado por ", ["name"]],
+  "2ce5b3e03ea5738a": [
+    "El modelo de generación de texto no respondió en ",
+    ["seconds"],
+    " segundos."
+  ],
+  "be480f05966baf72": "No se pudo regenerar el nombre",
+  "03125f6be88c213e": "No se pudieron agrupar estos hilos",
+  "5e26502f17e720a4": "Regenerar nombre"
 }
