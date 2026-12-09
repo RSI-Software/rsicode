@@ -109,29 +109,15 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import { confirmWorktreeBatchFork } from "./sidebar/deleteWorktreeBatch.fork"; // fork-hook: upstream-fixes/batch-worktree-confirm-import
-import { openCollaboratorShareDialog } from "./collaborator/collaboratorShareDialogState.fork"; // fork-hook: colleague-collab/sidebar-dispatch-import
-import {
-  dispatchColleagueShareFork,
-  collaboratorShareOfferedFork,
-  loadColleagueShareTargetsFork,
-} from "./collaborator/colleagueShare.fork"; // fork-hook: colleague-collab/sidebar-colleague-menu-import
-import {
-  canForkColleagueThreadFork,
-  openColleagueForkDialogFork,
-} from "./collaborator/colleagueForkDialogState.fork"; // fork-hook: colleague-collab/sidebar-fork-menu-import
-import { canLeaveThreadFork } from "./collaborator/leaveThread.fork"; // fork-hook: colleague-collab/sidebar-leave-menu-import
-import { collaboratorRowControlsFork } from "./collaborator/collaboratorAccess.fork"; // fork-hook: colleague-collab/sidebar-row-controls-import
-import { useSharedCardPropsFork } from "./collaborator/SharedThreadCard.fork"; // fork-hook: colleague-collab/shared-card-import
-import { useMentionRouteFork } from "./collaborator/MentionAttention.fork"; // fork-hook: colleague-collab/mention-open-import
 import {
   ColleagueInboxSwitchFork,
-  useColleagueInboxFork,
-  useInboxProjectKeysFork,
+  loadSidebarThreadMenuFork,
+  TeamProjectMarkFork,
   useInboxSearchScopeFork,
-  useInboxSidebarThreadsFork,
-} from "./collaborator/ColleagueInbox.fork"; // fork-hook: colleague-collab/inbox-import
-import { inboxEmptyFoldersFork } from "./collaborator/colleagueInboxState.fork"; // fork-hook: colleague-collab/inbox-empty-folders-import
-import { useInboxSettledShelfFork } from "./collaborator/ColleagueInbox.fork"; // fork-hook: colleague-collab/inbox-settled-import
+  useInboxSettledShelfFork,
+  useInboxSidebarListFork,
+  useSidebarColleagueCollabFork,
+} from "./collaborator/SidebarSeam.fork"; // fork-hook: colleague-collab/sidebar-seam-import
 import { isElectron } from "../env";
 import {
   resolveShortcutCommand,
@@ -304,7 +290,6 @@ import { SidebarPointerSensor } from "./Sidebar.pointer";
 import { createSidebarListMotion } from "./Sidebar.motion";
 import { createSidebarShiftGuard } from "./Sidebar.shiftGuard";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "./Sidebar.snooze";
-import { TeamProjectMarkFork } from "./collaborator/TeamProject.fork"; // fork-hook: colleague-collab/team-project-mark-import
 import { useStableCallback } from "../hooks/useStableCallback";
 import {
   resolveSidebarRouteReveal,
@@ -1117,7 +1102,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectDisplayNameByKey,
     projectIconFallbacksByKey,
   } = useSidebarLookups(excludedEnvironmentIds);
-  const sharedCardPropsFork = useSharedCardPropsFork(); // fork-hook: colleague-collab/shared-card
   const delegatedUnderParent = useDelegatedUnderParent();
   const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebarMobile();
@@ -1225,7 +1209,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const projectGroupsRef = useRef(projectGroups);
   const persistedProjectScopeKeys = useUiStateStore((store) => store.sidebarProjectScopeKeys);
   const setPersistedProjectScopeKeys = useUiStateStore((store) => store.setSidebarProjectScopeKeys);
-  const colleagueInboxFork = useColleagueInboxFork(); // fork-hook: colleague-collab/inbox
+  const colleagueCollabFork = useSidebarColleagueCollabFork(); // fork-hook: colleague-collab/sidebar-seam
   const allProjectSnapshotsReady = useAllEnvironmentProjectSnapshotsReady();
   const allProjectConfigsReady = useAtomValue(environmentProjects.projectConfigsReadyAtom);
   // Hold dropped rows until server placement is confirmed; block another pickup from replacing the hold.
@@ -1459,7 +1443,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
-  const inboxScopeFork = useInboxProjectKeysFork(colleagueInboxFork, scopedProjectKeys); // fork-hook: colleague-collab/inbox-project-keys
   const searchEnvironmentLabels =
     environmentLabelById.size > 1
       ? Object.fromEntries(
@@ -1476,7 +1459,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ...(searchEnvironmentLabels === undefined
       ? {}
       : { environmentLabels: searchEnvironmentLabels }),
-    ...useInboxSearchScopeFork(colleagueInboxFork, listedThreads, scopedProjectGroups.length > 0), // fork-hook: colleague-collab/inbox-search
+    ...useInboxSearchScopeFork(
+      colleagueCollabFork.inbox,
+      listedThreads,
+      scopedProjectGroups.length > 0,
+    ), // fork-hook: colleague-collab/inbox-search
   });
   const routeDraftIdForRows = routeTarget?.kind === "draft" ? routeTarget.draftId : null;
   const draftTerminalLabels = useDraftTerminalLabels();
@@ -1615,14 +1602,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   } = useSidebarThreads({
     projectScopeKey,
     scopedProjectKeys,
-    ...inboxScopeFork, // fork-hook: colleague-collab/inbox-project-keys-pass
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
     renamingRow:
       renamingThreadKey === null ? null : { key: renamingThreadKey, section: renamingSection },
     threads: listedThreads,
-    ...useInboxSidebarThreadsFork(colleagueInboxFork, listedThreads), // fork-hook: colleague-collab/sidebar-requests
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
@@ -1634,12 +1619,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       : null,
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
-    ...inboxEmptyFoldersFork(
-      colleagueInboxFork.view,
-      inboxScopeFork.scopedProjectKeys ?? null,
-      scopedProjectGroups.length > 0,
-      colleagueInboxFork.teamProjectKeys,
-    ), // fork-hook: colleague-collab/inbox-empty-folders
+    ...useInboxSidebarListFork(colleagueCollabFork.inbox, {
+      threads: listedThreads,
+      scopedProjectKeys,
+      projectScoped: scopedProjectGroups.length > 0,
+    }), // fork-hook: colleague-collab/inbox-list
   });
 
   const setThreadGroups = useSetThreadGroups();
@@ -1827,7 +1811,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return mapping;
   })();
 
-  const mentionRouteFork = useMentionRouteFork(); // fork-hook: colleague-collab/mention-open
   const navigateToThread = (threadRef: ScopedThreadRef, state?: HistoryState) => {
     if (useThreadSelectionStore.getState().selectedThreadKeys.size > 0) {
       clearSelection();
@@ -1838,7 +1821,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return router.navigate({
       to: "/$environmentId/$threadId",
       params: buildThreadRouteParams(threadRef),
-      ...mentionRouteFork(threadRef), // fork-hook: colleague-collab/mention-open
+      ...colleagueCollabFork.mentionRoute(threadRef), // fork-hook: colleague-collab/mention-open
       ...(state ? { state } : {}),
     });
   };
@@ -2767,7 +2750,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ([draftKey, session]) =>
           session.promotedTo == null &&
           !excludedEnvironmentIds.has(session.environmentId) &&
-          colleagueInboxFork.listsDraft(session) && // fork-hook: colleague-collab/inbox-drafts-count
+          colleagueCollabFork.inbox.listsDraft(session) && // fork-hook: colleague-collab/inbox-drafts-count
           (scopedProjectKeys === null ||
             scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)) &&
           (draftTerminalLabel(session, draftTerminalLabels) !== null ||
@@ -3725,7 +3708,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           (thread.lastVisitedAt === undefined || canOperate);
         // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
         const wasPoppedOut = isThreadPoppedOut(threadRef);
-        const colleaguesFork = await loadColleagueShareTargetsFork(threadRef); // fork-hook: colleague-collab/sidebar-colleague-menu-state
+        const colleagueMenuFork = await loadSidebarThreadMenuFork(threadRef, thread); // fork-hook: colleague-collab/sidebar-menu-state
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             buildSidebarThreadMenuItems(
@@ -3773,10 +3756,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 forkInFlight(threadKey),
                 ...forkThreadStateTailFork(thread, new Date().toISOString()), // fork-hook: thread-fork/sidebar-state
               ),
-              canShareWithCollaboratorFork: collaboratorShareOfferedFork(threadRef.environmentId), // fork-hook: colleague-collab/menu-share-state
-              colleaguesFork, // fork-hook: colleague-collab/sidebar-colleague-menu-state
-              colleagueForkFork: canForkColleagueThreadFork(thread), // fork-hook: colleague-collab/sidebar-fork-menu-state
-              leaveFork: canLeaveThreadFork(thread), // fork-hook: colleague-collab/sidebar-leave-menu-state
+              ...colleagueMenuFork.props, // fork-hook: colleague-collab/sidebar-menu-props
                 supports: {
                   settlement: configLoaded,
                   snooze: configLoaded,
@@ -3794,8 +3774,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
-        const colleagueShare = dispatchColleagueShareFork(threadRef, clicked.value, colleaguesFork); // fork-hook: colleague-collab/sidebar-colleague-menu-dispatch
-        if (colleagueShare !== false) return colleagueShare; // fork-hook: colleague-collab/sidebar-colleague-menu-dispatch
+        if (colleagueMenuFork.dispatch(clicked.value)) return; // fork-hook: colleague-collab/sidebar-menu-dispatch
         if (
           threadActionRequiresOperate(clicked.value) &&
           !checkThreadOperations([thread], isThreadTriageAction(clicked.value), messages)
@@ -3894,10 +3873,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "continue-elsewhere":
             openThreadHandoffDialog(threadRef);
             return;
-          case "share-collaborator": // fork-hook: colleague-collab/sidebar-dispatch
-            return openCollaboratorShareDialog(threadRef); // fork-hook: colleague-collab/sidebar-dispatch
-          case "fork-to-my-machine": // fork-hook: colleague-collab/sidebar-fork-menu-dispatch
-            return openColleagueForkDialogFork(threadRef); // fork-hook: colleague-collab/sidebar-fork-menu-dispatch
+          case "share-collaborator":
+            return colleagueMenuFork.share(); // fork-hook: colleague-collab/sidebar-dispatch
           case "regenerate-title": {
             if (isRegeneratingTitle) return;
             const toast = titleRegenerationToast(
@@ -4132,7 +4109,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     <SidebarFolderDrop>
       <SidebarChromeHeader isElectron={isElectron} />
       {/* fork-hook: colleague-collab/inbox-switch */}
-      <ColleagueInboxSwitchFork inbox={colleagueInboxFork} />
+      <ColleagueInboxSwitchFork inbox={colleagueCollabFork.inbox} />
       {/* fork-hook-end */}
       <SidebarContent
         ref={sidebarContentRef}
@@ -4484,9 +4461,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           snoozeSupported={serverConfigs.has(thread.environmentId)}
                           pinningSupported={serverConfigs.has(thread.environmentId)}
                           multiplePullRequestsSupported={serverConfigs.has(thread.environmentId)}
-                          {...collaboratorRowControlsFork(
+                          {...colleagueCollabFork.rowProps(
                             thread,
-                          )} /* fork-hook: colleague-collab/sidebar-row-controls */
+                            projectByKey.get(`${thread.environmentId}:${thread.projectId}`),
+                          )} /* fork-hook: colleague-collab/sidebar-row-props */
                           isPinned={thread.pinnedAt != null}
                           dropVerb={
                             dragState?.activeKey === threadKey
@@ -4512,10 +4490,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           environmentMachine={
                             environmentMachineById.get(thread.environmentId) ?? "server"
                           }
-                          {...sharedCardPropsFork(
-                            thread,
-                            projectByKey.get(`${thread.environmentId}:${thread.projectId}`),
-                          )} /* fork-hook: colleague-collab/shared-card */
                           project={
                             projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null
                           }
