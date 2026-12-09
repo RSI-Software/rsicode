@@ -80,6 +80,7 @@ import {
 } from "../rpc/client.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import { mSource, msg, select, type Msg } from "gt-i18n";
+import { npmReleaseRequestFork } from "./npmRelease.fork.ts"; // fork-hook: distribution/release-lookup-flag-import
 import type { M } from "gt-i18n";
 import { bumpMcpGatewayRevision, mcpGatewayRevision } from "./mcpGatewayRevision.ts";
 
@@ -1649,6 +1650,7 @@ export function createServerEnvironmentAtoms<R, E>(
     npmRelease: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:npm-release",
       tag: WS_METHODS.serverGetNpmRelease,
+      ...npmReleaseRequestFork, // fork-hook: distribution/release-lookup-flag
       staleTimeMs: 60_000,
       refreshIntervalMs: 5 * 60_000,
     }),
