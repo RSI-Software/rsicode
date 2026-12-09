@@ -1,6 +1,6 @@
 ---
 name: upstream-triage
-description: Read upstream pingdotgg/t3code from the rsicode fork without posting to it, in two modes. Triage one symptom felt in the fork build into one upstream citation, one classification of merged, merged but untagged, pending pull request, draft, issue only, or unknown, and one fork action, handing every upstream-facing sentence to the human as a saved suggestion. Or survey one fork domain into a dated report that sorts every upstream item into one state and one kind and maps it to one fork follow-up, writing nothing to GitHub. Use when a fork build misbehaves, before filing a fork bug issue, when choosing between a fork fix and a rebase, when re-checking an upstream-watch issue, when asking what upstream is doing in a fork domain, or when an agent is about to write anything aimed at upstream.
+description: Read upstream pingdotgg/t3code from the rsicode fork without posting to it, in two modes. Triage one symptom felt in the fork build into one upstream citation, one classification of merged, merged but untagged, pending pull request, draft, issue only, or unknown, and one fork action, drafting upstream-facing text only once the upstream skill unlocks it. Or survey one fork domain into a dated report that sorts every upstream item into one state and one kind and maps it to one fork follow-up, writing nothing to GitHub. Use when a fork build misbehaves, before filing a fork bug issue, when choosing between a fork fix and a rebase, when re-checking an upstream-watch issue, when asking what upstream is doing in a fork domain, or when an agent is about to write anything aimed at upstream.
 ---
 
 # Upstream triage
@@ -13,7 +13,7 @@ Two modes share the hunt commands, the class vocabulary, the citation format, an
 - Triage: **one symptom**; one citation, class, action
 - Survey: **one fork domain**; one dated report
 
-Both end at [the suggestion hand-over](#hand-upstream-facing-text-over) and obey [the read-only boundary](#read-only-boundary).
+Both end at [the hand-over](#hand-upstream-facing-text-over) and obey [the read-only boundary](#read-only-boundary).
 
 ## Frame the symptom
 
@@ -92,7 +92,7 @@ No upstream tag carries it; **never name a tag that does not exist**.
 
 A watch is an `upstream-watch` fork issue with the citation, its state and dates, and what the fork does meanwhile.
 A trial **rebases the PR head onto `rsi`** in its own worktree, per [the reference](references/upstream-search.md#trial-a-pending-pull-request), and records **adopt, adapt, or reject** on the fork issue.
-**Never push** a trial branch near upstream or comment on the PR; findings become a suggestion.
+**Never push** a trial branch near upstream or comment on the PR; findings stay on the fork issue.
 
 ### Draft
 
@@ -110,13 +110,12 @@ Re-check reclassifies: **ready** becomes PR pending, **closed unmerged** issue o
 
 **File or update** an `upstream-watch` fork issue carrying the citation.
 **Fix in the fork only when it blocks work**: `Fork-Domain: upstream-fixes`, `Fork-Tier: bugfix`, `Fork-Upstreamable: yes`, small enough to drop when upstream lands its own.
-When the fork's reproduction adds something, **draft a comment** for the human.
+When the fork's reproduction adds something, **say so** in the report.
 
 ### Unknown
 
 **Fix under `upstream-fixes`** when it blocks work.
 Otherwise file with class `unknown`, `Upstream: none found`, and **the exact phrases searched**, so the next pass repeats them.
-Then **draft an upstream bug report** for the human.
 
 ## File the fork issue
 
@@ -135,14 +134,8 @@ Fork action: rebase target, watch, trial, or fork fix, with how it gets verified
 **Every upstream number is a code span**: `` `pingdotgg/t3code#4379` ``.
 A bare number or plain URL **fires a cross-reference** upstream, a post the fork never meant.
 
-File through the **`linear` skill**, as the user, in team `RSI`:
-
-1. **Search** by repo label and symptom words
-2. Match: **update its body**; never file a replacement
-3. No match: **`save_issue`**, state **Triage**
-
-Labels per the `linear` skill: Type **`Bug`**, repo **`RSI-Software/rsicode`**.
-Priority **High only when it blocks work**.
+The **`linear` skill owns filing**: when, state, and labels.
+A match **updates its body**; never file a replacement.
 
 An `upstream-watch` issue is one whose body says **`Fork action: watch`**; Linear has no such label.
 It covers the classes that wait: **PR pending**, **draft**, **issue only**.
@@ -306,7 +299,8 @@ It is a dated snapshot: **the next survey writes a new file**.
 
 ## Hand upstream-facing text over
 
-Anything aimed at upstream is **produced, never posted**:
+**Draft upstream-facing text only once the `upstream` skill unlocks it**; it owns that gate.
+An unlocked draft is **produced, never posted**:
 
 1. **Write** the full title and body, or comment
 2. **Save** it outside the tracked tree
@@ -354,7 +348,7 @@ A REST call is a read in **exactly two shapes**:
 
 ### Fork writes
 
-**Linear `save_issue` is the only write** triage makes; a survey makes none.
+**A Linear issue is the only write** triage makes; a survey makes none.
 Local and safe: `wt switch`, `wt list`, `wt remove`, `jq`, `git rev-parse`, `git rebase`.
 **A trial worktree is never pushed.**
 
