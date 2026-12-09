@@ -99,16 +99,7 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import { confirmWorktreeBatchFork } from "./sidebar/deleteWorktreeBatch.fork"; // fork-hook: upstream-fixes/batch-worktree-confirm-import
-import {
-  ColleagueInboxSwitchFork,
-  loadSidebarThreadMenuFork,
-  TeamProjectMarkFork,
-  useInboxSearchScopeFork,
-  useInboxSettledShelfFork,
-  useInboxSidebarListFork,
-  useSidebarColleagueCollabFork,
-} from "./collaborator/SidebarSeam.fork"; // fork-hook: colleague-collab/sidebar-seam-import
+import * as sidebarFork from "./Sidebar.fork"; // fork-hook: fork-meta/sidebar-seam-import
 import { isElectron } from "../env";
 import {
   resolveShortcutCommand,
@@ -119,7 +110,6 @@ import {
 } from "../keybindings";
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { isMacPlatform } from "~/lib/utils";
-import { liftCollaboratorRequestsFork } from "./collaborator/collaboratorRequests.logic.fork"; // fork-hook: colleague-collab/sidebar-requests-active-import
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
@@ -210,9 +200,6 @@ import {
 } from "./threadActionMenu.logic";
 import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "../threadPopoutStore";
 import { popOutThread } from "../threadPopoutActions";
-import { attemptResetThreadOrderFork } from "../hooks/useThreadActions.fork"; // fork-hook: thread-ordering/reset-order-action-import
-import { ThreadGroupDropMonitorFork, takeThreadGroupDropFork } from "./sidebar/threadGroups.fork"; // fork-hook: thread-ordering/group-drop-import
-import { useSidebarThreadForkFork } from "../hooks/useThreadActionMenu.fork"; // fork-hook: thread-fork/sidebar-import
 import {
   applySidebarThreadDrop,
   groupSidebarThreadsByProject,
@@ -442,7 +429,6 @@ interface SidebarThreadPartitionInput {
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly optimisticDrop: SidebarOptimisticDrop | null;
   readonly workingShelfEnabled: boolean;
-  readonly inboxListsFork?: ((thread: EnvironmentThreadShell) => boolean) | undefined; // fork-hook: colleague-collab/inbox-lists
   /** Boring mode: folders list active threads by the user's latest message. */
   readonly sortActiveBySend: boolean;
   // Snooze wakes, the queued-turn grace and the Working shelf's exit grace depend
@@ -493,7 +479,6 @@ function useSidebarThreads(input: {
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly routeRowThreadKey: string | null;
   readonly departingThreadKey: string | null;
-  readonly inboxListsFork?: ((thread: EnvironmentThreadShell) => boolean) | undefined; // fork-hook: colleague-collab/inbox-lists
   // Set in boring mode: the project groups to fold active threads into, in order.
   readonly folderGroups: readonly SidebarProjectSnapshot[] | null;
   // Keeps folders with no active threads, so a project the user filtered to or pinned can start one.
@@ -563,7 +548,7 @@ function useSidebarThreads(input: {
     optimisticDrop,
     workingShelfEnabled,
     sortActiveBySend: folderGroups !== null,
-    inboxListsFork: input.inboxListsFork, // fork-hook: colleague-collab/inbox-lists
+    ...sidebarFork.inboxListsPassFork(input), // fork-hook: colleague-collab/inbox-lists-pass
     clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
@@ -577,7 +562,7 @@ function useSidebarThreads(input: {
     }),
     expanded: settledShelfExpanded,
     visibleCount: settledVisibleCount,
-    ...useInboxSettledShelfFork({
+    ...sidebarFork.useInboxSettledShelfFork({
       environmentIds: [...serverConfigs.keys()],
       scopedProjectKeys,
     }), // fork-hook: colleague-collab/inbox-settled
@@ -735,8 +720,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     sortActiveBySend,
     isWorking: inboxObservation.isWorking,
     inboxReturnAt: inboxObservation.returnedAt,
-    includeThreadFork: input.inboxListsFork, // fork-hook: colleague-collab/inbox-lists
-    adjustSectionsFork: ({ active, working }) => liftCollaboratorRequestsFork(active, working), // fork-hook: colleague-collab/sidebar-requests-active
+    ...sidebarFork.partitionThreadListFork(input), // fork-hook: colleague-collab/inbox-lists-partition
     overrideThread:
       optimisticDrop === null
         ? undefined
@@ -1024,7 +1008,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     reorderPinnedThread,
     reorderActiveThread,
     markThreadUnread,
-    reorderActiveThreadOrClear, // fork-hook: thread-ordering/reset-order-clear
     archiveThread,
     deleteThread,
     collectOrphanedWorktreePathsForThreads, // fork-hook: upstream-fixes/batch-worktree-collector
@@ -1104,7 +1087,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const projectGroupsRef = useRef(projectGroups);
   const persistedProjectScopeKeys = useUiStateStore((store) => store.sidebarProjectScopeKeys);
   const setPersistedProjectScopeKeys = useUiStateStore((store) => store.setSidebarProjectScopeKeys);
-  const colleagueCollabFork = useSidebarColleagueCollabFork(); // fork-hook: colleague-collab/sidebar-seam
+  const colleagueCollabFork = sidebarFork.useSidebarFork(); // fork-hook: fork-meta/sidebar-seam-hook
   const allProjectSnapshotsReady = useAllEnvironmentProjectSnapshotsReady();
   const allProjectConfigsReady = useAtomValue(environmentProjects.projectConfigsReadyAtom);
   // Hold dropped rows until server placement is confirmed; block another pickup from replacing the hold.
@@ -1289,7 +1272,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ...(searchEnvironmentLabels === undefined
       ? {}
       : { environmentLabels: searchEnvironmentLabels }),
-    ...useInboxSearchScopeFork(
+    ...sidebarFork.useInboxSearchScopeFork(
       colleagueCollabFork.inbox,
       listedThreads,
       scopedProjectGroups.length > 0,
@@ -1429,7 +1412,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       : null,
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
-    ...useInboxSidebarListFork(colleagueCollabFork.inbox, {
+    ...sidebarFork.useInboxSidebarListFork(colleagueCollabFork.inbox, {
       threads: listedThreads,
       scopedProjectKeys,
       projectScoped: scopedProjectGroups.length > 0,
@@ -1875,8 +1858,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       }
     })();
   };
-  const attemptResetOrder = attemptResetThreadOrderFork(reorderActiveThreadOrClear); // fork-hook: thread-ordering/reset-order-action
-  const threadForkFork = useSidebarThreadForkFork(); // fork-hook: thread-fork/sidebar-dispatch-hook
   const attemptUnsnooze = (threadRef: ScopedThreadRef) => {
     void (async () => {
       const result = await unsnoozeThread(threadRef);
@@ -2574,7 +2555,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         });
   const handleThreadDragEnd = (event: DragEndEvent) => {
     if (projectFolders !== null) return;
-    if (takeThreadGroupDropFork(event)) return; // fork-hook: thread-ordering/group-drop
+    if (sidebarFork.takeThreadGroupDropFork(event)) return; // fork-hook: thread-ordering/group-drop
     // dnd-kit publishes `over` in an effect, one commit behind the measured collisions.
     const overId = event.collisions?.[0]?.id ?? event.over?.id;
     const planned = overId === undefined ? null : planDrop(String(event.active.id), String(overId));
@@ -3073,7 +3054,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         )
       )
         return;
-      const worktreeBatchFork = await confirmWorktreeBatchFork(
+      const worktreeBatchFork = await sidebarFork.confirmWorktreeBatchFork(
         collectOrphanedWorktreePathsForThreads(
           threadKeys.flatMap((threadKey) => {
             const thread = threadByKeyRef.current.get(threadKey);
@@ -3209,7 +3190,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         );
         // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
         const wasPoppedOut = isThreadPoppedOut(threadRef);
-        const colleagueMenuFork = await loadSidebarThreadMenuFork(threadRef, thread); // fork-hook: colleague-collab/sidebar-menu-state
+        const menuFork = await colleagueCollabFork.loadThreadMenu(threadRef, thread); // fork-hook: fork-meta/sidebar-seam-menu-state
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             buildSidebarThreadMenuItems({
@@ -3229,7 +3210,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               isRegeneratingTitle,
               isRunning: !threadRuntimeCanArchive(thread.runtime),
               hasCompletedRun: canMarkLatestRunUnread(thread.latestRun),
-              hasManualOrder: thread.activeOrderKey != null, // fork-hook: thread-ordering/reset-order-state
               canShareWithGuest: appAtomRegistry.get(
                 canShareWithGuestAtom(threadRef.environmentId),
               ),
@@ -3245,8 +3225,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ...(threadKey === routeThreadKey
                 ? { shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command) }
                 : {}),
-              fork: threadForkFork.menuState(threadRef, thread), // fork-hook: thread-fork/sidebar-state
-              ...colleagueMenuFork.props, // fork-hook: colleague-collab/sidebar-menu-props
+              ...menuFork.props, // fork-hook: fork-meta/sidebar-seam-menu-props
               supports: {
                 settlement: configLoaded,
                 snooze: configLoaded,
@@ -3261,7 +3240,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
-        if (colleagueMenuFork.dispatch(clicked.value)) return; // fork-hook: colleague-collab/sidebar-menu-dispatch
+        if (menuFork.dispatch(clicked.value, () => checkThreadOperations([thread], false))) return; // fork-hook: fork-meta/sidebar-seam-menu-dispatch
         if (
           threadActionRequiresOperate(clicked.value) &&
           !checkThreadOperations([thread], isThreadTriageAction(clicked.value))
@@ -3326,10 +3305,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             }
             return;
           }
-          case "fork":
-            return threadForkFork.dispatch(threadRef); // fork-hook: thread-fork/sidebar-dispatch
-          case "reset-order":
-            return attemptResetOrder(threadRef); // fork-hook: thread-ordering/reset-order-dispatch
           case "rename":
             startThreadRename(threadRef, thread.title);
             return;
@@ -3342,8 +3317,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "continue-elsewhere":
             openThreadHandoffDialog(threadRef);
             return;
-          case "share-collaborator":
-            return colleagueMenuFork.share(); // fork-hook: colleague-collab/sidebar-dispatch
           case "regenerate-title": {
             if (isRegeneratingTitle) return;
             const toast = titleRegenerationToast([
@@ -3570,7 +3543,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     <SidebarFolderDrop>
       <SidebarChromeHeader isElectron={isElectron} />
       {/* fork-hook: colleague-collab/inbox-switch */}
-      <ColleagueInboxSwitchFork inbox={colleagueCollabFork.inbox} />
+      <sidebarFork.ColleagueInboxSwitchFork inbox={colleagueCollabFork.inbox} />
       {/* fork-hook-end */}
       <SidebarContent
         ref={sidebarContentRef}
@@ -3758,7 +3731,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               onDragEnd={handleThreadDragEnd}
             >
               {/* fork-hook: thread-ordering/group-drop-monitor */}
-              <ThreadGroupDropMonitorFork />
+              <sidebarFork.ThreadGroupDropMonitorFork active={projectFolders === null} />
               {/* fork-hook-end */}
               <SidebarSortableContext
                 items={sidebarListItems}
