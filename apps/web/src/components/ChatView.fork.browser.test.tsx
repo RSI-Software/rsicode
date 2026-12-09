@@ -1,11 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import {
-  IssueTrackerKind,
-  RunId,
-  WS_METHODS,
-  type IssueRef,
-  type IssueSummary,
-} from "@t3tools/contracts";
+import { IssueTrackerKind, WS_METHODS, type IssueRef, type IssueSummary } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -22,7 +16,6 @@ import {
   ENVIRONMENT_ID,
   PROJECT_ID,
   answerRpc,
-  assistantItem,
   installFakeEnvironment,
   threadWithHistory,
   type FakeDriver,
@@ -46,14 +39,12 @@ it("a Linear chip shows its live title up front and keeps it past the hover card
   using _style = { [Symbol.dispose]: () => style.remove() };
   const thread = threadWithHistory("linear-chip", 1);
   const url = "https://linear.app/example/issue/WEB-125";
-  const runId = RunId.make("linear-chip-run-0");
   using _environment = installFakeEnvironment([
     {
       ...thread,
-      items: [
-        thread.items[0]!,
-        assistantItem(thread.id, runId, "linear-chip-answer", 1, `See [WEB-125](${url}).`),
-      ],
+      items: thread.items.map((item) =>
+        item.type === "assistant_message" ? { ...item, text: `See [WEB-125](${url}).` } : item,
+      ),
     },
   ]);
   using _connections = answerRpc(WS_METHODS.issueTrackersList, () =>
