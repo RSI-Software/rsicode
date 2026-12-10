@@ -182,8 +182,6 @@
   "cc61c0e08d01bcfe": "All",
   "aaae00a58a23ebc4": "Switch inbox",
   "dc793c7b8cba8092": "Colleagues",
-  "da45823b2a30c060": "Which machine keeps this colleague?",
-  "90f05080bac39d7d": "Several of your machines can keep colleagues. New ones are saved on the one you pick.",
   "33375d7faf57ac9c": "Name this colleague",
   "927cb92cad327f12": "Colleague name",
   "3e23ada1ea0b2fc3": "What colleagues see you as. Empty, it is your git user.name.",
@@ -215,13 +213,13 @@
   "1ba8aff404c3d47a": "Add back",
   "7fade2c759adc13c": "Active now",
   "3553f50660917b75": ["Last active ", ["time"]],
-  "93192586e6f2beab": [
+  "1bbde858df8eed69": [
     "Remove ",
     ["name"],
-    " from this machine?\nThey lose every thread it shares with them, on every machine of theirs, and each one is asked to forget it. Your other machines that saved ",
-    ["name"],
-    " keep sharing until you remove them there too."
+    "?\nThey lose every thread you share with them, on every machine of theirs, and each one is asked to forget you."
   ],
+  "daa03169ff2f970b": ["Not removed on ", ["machines"]],
+  "15ab8c179971cca9": [["name"], " still has access there. Try Remove again."],
   "61eb4b3061c7057d": ["Removed ", ["name"]],
   "578be8bd46845ebd": "Their machines that answered forgot you too.",
   "eae57913e137282e": ["Removed here; no machine of ", ["name"], "'s confirmed"],
@@ -231,11 +229,8 @@
   "586c5d81aa0f9329": ["Reads all threads in team projects: ", ["projects"]],
   "b5cc93367b16a722": ["Threads shared with ", ["name"]],
   "46295e23baa3af8a": "Remove",
-  "6a80f3a09295fb1c": "Save new colleagues here",
-  "559ed569d865be93": "New colleagues are saved on one of your machines.",
-  "239cc55d0f32eb63": "Use this machine",
-  "f991d7ef25b2894b": "Loading colleagues…",
-  "b148d7136141f428": "No machine of yours that keeps colleagues is connected. Connect one with full access.",
+  "e4f371d8f09c18d0": "Saving colleagues needs full access to your machine.",
+  "22eca2997cd739e7": [["name"], " runs a T3 Code version that cannot save colleagues."],
   "0c27ae59d8fb5e92": [
     "Cannot reach ",
     ["machine"],
@@ -248,6 +243,7 @@
     " is off in Environments. Colleague links show once you turn it on."
   ],
   "375503bb9855e7d5": ["Could not load your colleagues: ", ["error"]],
+  "f991d7ef25b2894b": "Loading colleagues…",
   "5f31184c44519403": "Colleagues appear here once someone accepts your colleague invite.",
   "d53647871c8ac6cf": "No copy on this device",
   "68b337fca949d7de": "The host stopped sharing this thread. A copy is kept only on devices that opened it before.",
@@ -316,11 +312,8 @@
   "d4650e1f6bdff5ec": "It shows in their sidebar now. No link needed.",
   "7718ad6e99798c10": ["Could not stop sharing with ", ["name"]],
   "8426aee5a9d2ad4b": ["Could not save ", ["name"], " as a colleague"],
-  "272ea2df723bf64f": "Pick a machine to keep them, then try again.",
   "a333a601374a1a11": "Your machines did not answer in time.",
-  "e4f371d8f09c18d0": "Saving colleagues needs full access to your machine.",
   "16dc3cb09afb9295": [["name"], " did not answer in time."],
-  "22eca2997cd739e7": [["name"], " runs a T3 Code version that cannot save colleagues."],
   "9ab4050f79328337": ["Saved ", ["name"], ", but they can't reach you"],
   "cd3c20e4f70563d3": [
     ["name"],
@@ -363,17 +356,6 @@
     ["path"],
     ", which is not on your PATH yet. Add its folder to your PATH to run `rsicode`."
   ],
-  "d74e38ffba922d90": ["Marked ", ["target"], " as yours on ", ["source"], " only"],
-  "1ffaa1098e017461": [
-    "On ",
-    ["target"],
-    ", open Linked environments and mark ",
-    ["source"],
-    " as yours too."
-  ],
-  "8d8843e389ad7655": [["target"], " is my machine"],
-  "7a9f012d1991e03e": [["target"], " does not mark ", ["source"], " as yours yet."],
-  "340cc84f2e30b134": "Marked on each other with full access both ways, both machines share your colleagues.",
   "a50a9eb54d8162f6": "Not available with the background service.",
   "cc3baf68a69621fd": "Agents keep running after you close the app.",
   "39a9998fcd4ea9a7": [
