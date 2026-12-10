@@ -127,7 +127,12 @@ const snapshot = () =>
   ({
     kind: "snapshot",
     snapshot: {
-      threads: [shared, other].map((id) => ({ id, projectId: projectOf[id] })),
+      threads: [shared, other].map((id) => ({
+        id,
+        projectId: projectOf[id],
+        pinnedAt: "2026-01-01T00:00:00.000Z",
+        pinOrderKey: "a0",
+      })),
       archivedThreads: [],
       projects: [{ id: sharedProject }, { id: otherProject }],
     },
@@ -241,6 +246,16 @@ database("CollaboratorSessionFork", (it) => {
         const afterShare = yield* Queue.take(items);
         assert.deepStrictEqual(visibleThreads(afterShare), [shared]);
         assert.deepStrictEqual(visibleProjects(afterShare), [sharedProject]);
+        // The host's pins stay in the host's inbox.
+        assert.deepStrictEqual(
+          afterShare.kind === "snapshot"
+            ? afterShare.snapshot.threads.map(({ pinnedAt, pinOrderKey }) => [
+                pinnedAt,
+                pinOrderKey,
+              ])
+            : [],
+          [[null, null]],
+        );
         // A project metadata refresh carries no threads; it keeps the visible projects, and
         // names no hidden project's root.
         yield* Queue.offer(shellEvents.queue, {
