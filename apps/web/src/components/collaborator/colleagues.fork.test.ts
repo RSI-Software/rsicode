@@ -1,39 +1,37 @@
 import {
-  AuthAccessReadScope,
   ColleagueNotInvitedErrorFork,
   ColleagueRemovedErrorFork,
   EnvironmentId,
 } from "@t3tools/contracts";
-import * as Cause from "effect/Cause";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { environmentCatalog } from "~/connection/catalog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { colleaguesAtom, useOwnCandidatesFork } from "~/state/colleagues.fork";
+import { colleagueNamesAtomFork, environmentKindFork, useMineFork } from "~/state/colleagues.fork";
 import { environmentPresentations } from "~/state/presentation";
-import { environmentSession } from "~/state/session";
 import { toastManager } from "../ui/toast";
 import { removedEverywhereFork, useSaveColleagueFork } from "./colleagues.fork";
 
 const hookRegistry = vi.hoisted(() => ({ current: null as AtomRegistry.AtomRegistry | null }));
 vi.hoisted(() => {
-  // Bob's machine, as this device stored it last session; read once as the window starts.
+  // An upgraded device: Bob's machine is in its last stored colleague list, with no kind kept yet.
   const storage = Object.create({
     getItem(this: Record<string, string>, key: string) {
       return Object.hasOwn(this, key) ? this[key] : null;
     },
+    setItem(this: Record<string, string>, key: string, value: string) {
+      this[key] = value;
+    },
   });
-  storage["t3code:colleagues-fork:mine"] = JSON.stringify([
-    { environmentId: "bob", name: "Bob", server: "mine" },
-  ]);
+  storage["t3code:colleagues-fork:mine"] = JSON.stringify([{ environmentId: "bob", name: "Bob" }]);
   vi.stubGlobal("localStorage", storage);
   vi.stubGlobal("window", {
     localStorage: storage,
     addEventListener() {},
     removeEventListener() {},
+    dispatchEvent() {},
   });
 });
 vi.mock("@effect/atom-react", async (original) => ({
@@ -76,54 +74,47 @@ it("no environment of mine that can save keeps the paired invite for a retry", a
 
 const MINE = EnvironmentId.make("mine");
 const ALICE = EnvironmentId.make("alice");
-const session = Atom.make(
-  AsyncResult.success({ authenticated: true, permissions: [AuthAccessReadScope] }),
-);
 const BOB = EnvironmentId.make("bob");
-const ownCandidates = (
-  colleagues: AsyncResult.AsyncResult<unknown, never>,
-  phase = "connected",
-  candidates = [MINE, ALICE],
-) => {
-  const presentation = Atom.make({
-    connection: { phase },
-    serverConfig: { environment: { capabilities: { colleaguesFork: true } } },
-  });
-  using _session = vi
-    .spyOn(environmentSession, "sessionStateAtom")
-    .mockReturnValue(session as never);
+
+// Before: whether a machine was a colleague's came from colleague lists, so an unloaded list made
+// Bob's attached machine count as mine. Its kind is kept on the device and needs no list. Alice's
+// machine, removed from this device but still peer-linked, was mine too.
+it("an attached or loaded colleague machine is never mine, before any colleague list loads", () => {
   using _presentation = vi
     .spyOn(environmentPresentations, "presentationAtom")
-    .mockReturnValue(presentation as never);
+    .mockReturnValue(Atom.make(null) as never);
   hookRegistry.current = AtomRegistry.make({
     initialValues: [
       [
         environmentCatalog.catalogValueAtom,
-        { isReady: true, entries: new Map([[MINE, { target: { label: "Mine" } }]]) },
+        {
+          isReady: true,
+          entries: new Map([
+            [MINE, { target: { label: "Mine" } }],
+            [BOB, { target: { label: "Bob" } }],
+          ]),
+        },
       ],
-      [colleaguesAtom(MINE), colleagues],
+      [colleagueNamesAtomFork, new Map([[ALICE, "Alice"]])],
     ] as never,
   });
-  useOwnCandidatesFork(candidates);
+  const mine = useMineFork();
   hookRegistry.current.dispose();
   hookRegistry.current = null;
-  return candidates;
-};
-
-// Before: an unloaded colleague list read as "no colleagues", so a draft could route to Alice's machine.
-// A list that errors has answered, so it never holds routing shut.
-it("automatic routing takes no machine until my colleague lists load", () => {
-  expect(ownCandidates(AsyncResult.initial())).toEqual([]);
-  expect(
-    ownCandidates(AsyncResult.success([{ subject: "alice", name: "Alice", environmentId: ALICE }])),
-  ).toEqual([MINE]);
-  expect(ownCandidates(AsyncResult.failure(Cause.die("down")))).toEqual([MINE, ALICE]);
+  expect([MINE, BOB, ALICE].filter((environmentId) => mine({ environmentId }))).toEqual([MINE]);
 });
 
-// Before: a machine of mine failing its first connect read as "no colleagues", unlocking Bob's.
-it("a colleague machine stored last session stays out of routing while my list machine is down", () => {
-  expect(ownCandidates(AsyncResult.initial(), "reconnecting", [MINE, BOB])).toEqual([MINE]);
-  expect(ownCandidates(AsyncResult.success([]), "connected", [MINE, BOB])).toEqual([MINE, BOB]);
+// Before: a stored share host stayed not mine after a full-access re-pair, and hid a colleague's
+// loaded name on a client that cannot write the name back. A signed-out session made it mine.
+it("a stored share host is mine on a full-access session, and a loaded name wins over it", () => {
+  const full = { authenticated: true, permissions: ["access:write"] } as never;
+  const shared = { authenticated: true, collaboratorFork: true } as never;
+  expect(environmentKindFork(null, undefined, full)).toBeUndefined();
+  expect(environmentKindFork(null, undefined, { authenticated: false } as never)).toBeNull();
+  expect(environmentKindFork(null, "Bob", shared)).toBe("Bob");
+  expect(environmentKindFork(null, undefined, null)).toBeNull();
+  expect(environmentKindFork(null, undefined, shared)).toBeNull();
+  expect(environmentKindFork("Bob", "Robert", full)).toBe("Bob");
 });
 
 // Before: any not-invited refusal, such as a spent grant, removed the colleague on my holder, and
