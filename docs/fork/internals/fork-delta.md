@@ -328,8 +328,12 @@ Code says **collaborator**; the subject prefix, tables, and this domain id **kee
 - A token **binds to one machine**
 - `add-machine` **probes**: the only invite-free save
 - A save **never widens** the calling session's grant
-- `person_id` is **never proof**
+- Mine: **environments my app added**, unmarked
+- **My app copies** colleagues to each of mine
+- A copy joins **one subject per person** there
 - A **removal record** refuses later saves
+- A removal **at or after** a copy's save wins
+- Every machine refused so: the holder **removes them**
 - **Only a removal or lapse** drops a machine
 - A plain 401, 403, 500, or silence **drops nothing**
 - A 401 or 403 marked `removed` **drops it**
