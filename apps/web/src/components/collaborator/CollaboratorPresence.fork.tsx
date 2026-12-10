@@ -74,7 +74,7 @@ const threadPresenceAtom = Atom.family((key: string) => {
  */
 export function useThreadPresenceFork(environmentId: EnvironmentId, threadId: ThreadId) {
   const served =
-    useServerConfigs().get(environmentId)?.environment?.capabilities.collaboratorsFork === true;
+    useServerConfigs().get(environmentId)?.environment?.capabilities?.collaboratorsFork === true;
   return useAtomValue(
     served ? threadPresenceAtom(JSON.stringify([environmentId, threadId])) : NO_PEOPLE_ATOM,
   );
@@ -126,7 +126,7 @@ export function CollaboratorTypingFork({
   readonly draftTarget: ComposerThreadTarget;
 }) {
   const served =
-    useServerConfigs().get(thread.environmentId)?.environment?.capabilities.collaboratorsFork ===
+    useServerConfigs().get(thread.environmentId)?.environment?.capabilities?.collaboratorsFork ===
     true;
   return served && typingServedFork(thread.collaboratorFork) ? (
     <ThreadTyping
