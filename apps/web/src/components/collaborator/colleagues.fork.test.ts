@@ -1,10 +1,8 @@
 import {
-  AuthAccessReadScope,
   ColleagueNotInvitedErrorFork,
   ColleagueRemovedErrorFork,
   EnvironmentId,
 } from "@t3tools/contracts";
-import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
@@ -12,23 +10,20 @@ import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { environmentCatalog } from "~/connection/catalog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { colleaguesAtom, useOwnCandidatesFork } from "~/state/colleagues.fork";
+import { colleaguesAtom, useMineFork } from "~/state/colleagues.fork";
 import { environmentPresentations } from "~/state/presentation";
-import { environmentSession } from "~/state/session";
 import { toastManager } from "../ui/toast";
 import { removedEverywhereFork, useSaveColleagueFork } from "./colleagues.fork";
 
 const hookRegistry = vi.hoisted(() => ({ current: null as AtomRegistry.AtomRegistry | null }));
 vi.hoisted(() => {
-  // Bob's machine, as this device stored it last session; read once as the window starts.
+  // Bob's machine, marked his as it attached in an earlier session.
   const storage = Object.create({
     getItem(this: Record<string, string>, key: string) {
       return Object.hasOwn(this, key) ? this[key] : null;
     },
   });
-  storage["t3code:colleagues-fork:mine"] = JSON.stringify([
-    { environmentId: "bob", name: "Bob", server: "mine" },
-  ]);
+  storage["t3code:colleague-environments-fork"] = JSON.stringify({ bob: "Bob" });
   vi.stubGlobal("localStorage", storage);
   vi.stubGlobal("window", {
     localStorage: storage,
@@ -76,54 +71,33 @@ it("no environment of mine that can save keeps the paired invite for a retry", a
 
 const MINE = EnvironmentId.make("mine");
 const ALICE = EnvironmentId.make("alice");
-const session = Atom.make(
-  AsyncResult.success({ authenticated: true, permissions: [AuthAccessReadScope] }),
-);
 const BOB = EnvironmentId.make("bob");
-const ownCandidates = (
-  colleagues: AsyncResult.AsyncResult<unknown, never>,
-  phase = "connected",
-  candidates = [MINE, ALICE],
-) => {
-  const presentation = Atom.make({
-    connection: { phase },
-    serverConfig: { environment: { capabilities: { colleaguesFork: true } } },
-  });
-  using _session = vi
-    .spyOn(environmentSession, "sessionStateAtom")
-    .mockReturnValue(session as never);
+
+// Before: whether a machine was a colleague's came from colleague lists, so an unloaded list made
+// Bob's attached machine count as mine. Its kind, kept as it attached, needs no list.
+it("an attached colleague machine is never mine, before any colleague list loads", () => {
   using _presentation = vi
     .spyOn(environmentPresentations, "presentationAtom")
-    .mockReturnValue(presentation as never);
+    .mockReturnValue(Atom.make(null) as never);
   hookRegistry.current = AtomRegistry.make({
     initialValues: [
       [
         environmentCatalog.catalogValueAtom,
-        { isReady: true, entries: new Map([[MINE, { target: { label: "Mine" } }]]) },
+        {
+          isReady: true,
+          entries: new Map([
+            [MINE, { target: { label: "Mine" } }],
+            [BOB, { target: { label: "Bob" } }],
+          ]),
+        },
       ],
-      [colleaguesAtom(MINE), colleagues],
+      [colleaguesAtom(MINE), AsyncResult.initial()],
     ] as never,
   });
-  useOwnCandidatesFork(candidates);
+  const mine = useMineFork();
   hookRegistry.current.dispose();
   hookRegistry.current = null;
-  return candidates;
-};
-
-// Before: an unloaded colleague list read as "no colleagues", so a draft could route to Alice's machine.
-// A list that errors has answered, so it never holds routing shut.
-it("automatic routing takes no machine until my colleague lists load", () => {
-  expect(ownCandidates(AsyncResult.initial())).toEqual([]);
-  expect(
-    ownCandidates(AsyncResult.success([{ subject: "alice", name: "Alice", environmentId: ALICE }])),
-  ).toEqual([MINE]);
-  expect(ownCandidates(AsyncResult.failure(Cause.die("down")))).toEqual([MINE, ALICE]);
-});
-
-// Before: a machine of mine failing its first connect read as "no colleagues", unlocking Bob's.
-it("a colleague machine stored last session stays out of routing while my list machine is down", () => {
-  expect(ownCandidates(AsyncResult.initial(), "reconnecting", [MINE, BOB])).toEqual([MINE]);
-  expect(ownCandidates(AsyncResult.success([]), "connected", [MINE, BOB])).toEqual([MINE, BOB]);
+  expect([MINE, BOB].filter((environmentId) => mine({ environmentId }))).toEqual([MINE]);
 });
 
 // Before: any not-invited refusal, such as a spent grant, removed the colleague on my holder, and

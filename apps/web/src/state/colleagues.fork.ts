@@ -305,63 +305,72 @@ export const namedIdentitiesAtomFork = Atom.make((get) => {
       }));
 });
 
-/** Saved colleagues' machines; each lives under its person in Colleagues. Stable while they hold. */
-const colleagueMachineIdsAtomFork = Atom.make((get): ReadonlySet<EnvironmentId> => {
-  const ids = new Set(get(colleagueNamesAtomFork).keys());
-  const previous = Option.getOrNull(get.self<ReadonlySet<EnvironmentId>>());
-  return previous !== null && sameSet(ids, previous) ? previous : ids;
-});
-
-/**
- * The environments that belong to a colleague: each one saved here, and each this app reaches with
- * a share link's session, as its server says; a pairing with the same scopes stays mine. Saved
- * ones count while offline too. Stable while they hold.
- */
-export const colleagueEnvironmentIdsAtomFork = Atom.make((get): ReadonlySet<EnvironmentId> => {
-  const ids = new Set(get(colleagueMachineIdsAtomFork));
-  for (const { environmentId } of get(environmentSummaries.identitiesAtom)) {
-    if (isCollaboratorSessionFork(get(environmentSession.sessionStateValueAtom(environmentId)))) {
-      ids.add(environmentId);
-    }
+const COLLEAGUE_ENVIRONMENTS_KEY = "t3code:colleague-environments-fork";
+// Each colleague environment in this device's catalog: its person's name, or null for a share host.
+const ColleagueEnvironments = Schema.Record(EnvironmentId, Schema.NullOr(Schema.String));
+type ColleagueEnvironments = typeof ColleagueEnvironments.Type;
+const readColleagueEnvironments = (): ColleagueEnvironments =>
+  readLocalStorageValue(COLLEAGUE_ENVIRONMENTS_KEY, {}, ColleagueEnvironments);
+const storedColleagueEnvironmentsAtom = Atom.make((get) => {
+  if (typeof window !== "undefined") {
+    get.addFinalizer(
+      subscribeLocalStorageKey(COLLEAGUE_ENVIRONMENTS_KEY, () =>
+        get.setSelf(readColleagueEnvironments()),
+      ),
+    );
   }
-  const previous = Option.getOrNull(get.self<ReadonlySet<EnvironmentId>>());
-  return previous !== null && sameSet(ids, previous) ? previous : ids;
-});
+  return readColleagueEnvironments();
+}).pipe(Atom.keepAlive, Atom.withLabel("colleague-environments:stored"));
 
-/** Whether a machine is mine; a colleague's refuses my thread starts and PR requests. */
-export const useOwnEnvironmentFork = () => {
-  const colleagues = useAtomValue(colleagueEnvironmentIdsAtomFork);
-  return (environment: { readonly environmentId: EnvironmentId }) =>
-    !colleagues.has(environment.environmentId);
-};
-
-/** `environments` that are mine, plus `current` even if it is a colleague's, so it still shows. */
-export const useOwnEnvironmentsFork = <T extends { readonly environmentId: EnvironmentId }>(
-  environments: readonly T[],
-  current: EnvironmentId | undefined,
+/**
+ * Records environments' kind as they connect: a colleague's under their name (null for a share
+ * host); one left out is mine. Kept on this device, so it never waits on a colleague list.
+ */
+export const setColleagueEnvironmentsFork = (
+  update: (current: ColleagueEnvironments) => ColleagueEnvironments,
 ) => {
-  const own = useOwnEnvironmentFork();
-  return environments.filter(
-    (environment) => own(environment) || environment.environmentId === current,
-  );
+  const current = readColleagueEnvironments();
+  const next = update(current);
+  const keys = Object.keys(next) as EnvironmentId[];
+  if (keys.length === Object.keys(current).length && keys.every((id) => current[id] === next[id]))
+    return;
+  writeLocalStorageValue(COLLEAGUE_ENVIRONMENTS_KEY, next, {}, ColleagueEnvironments);
 };
 
 /**
- * Keeps only `own` machines, in place: upstream builds a `const`. A plain call, not a hook, so the
- * React Compiler counts it as building `machines` and rebuilds them when `own` changes.
+ * The kind of each environment that is not mine: the colleague's name it was attached under, or
+ * null for a share host. Its session also says so, for one connected before kinds were kept.
+ * Every "my environments" list reads this one map. Stable while the kinds hold.
  */
-export const keepOwnMachinesFork = (
-  machines: { readonly environmentId: EnvironmentId }[],
-  own: ReturnType<typeof useOwnEnvironmentFork>,
-) => {
-  machines.splice(0, machines.length, ...machines.filter(own));
+export const colleagueEnvironmentsAtomFork = Atom.make(
+  (get): ReadonlyMap<EnvironmentId, string | null> => {
+    const stored = get(storedColleagueEnvironmentsAtom);
+    const next = new Map<EnvironmentId, string | null>();
+    for (const { environmentId } of get(environmentSummaries.identitiesAtom)) {
+      const person = stored[environmentId];
+      if (person !== undefined) next.set(environmentId, person);
+      else if (
+        isCollaboratorSessionFork(get(environmentSession.sessionStateValueAtom(environmentId)))
+      )
+        next.set(environmentId, null);
+    }
+    const previous = Option.getOrNull(get.self<ReadonlyMap<EnvironmentId, string | null>>());
+    return previous !== null && sameMap(next, previous) ? previous : next;
+  },
+).pipe(Atom.withLabel("colleague-environments"));
+
+/** Whether an environment is mine; `current` stays in, so a colleague's open thread still shows. */
+export const useMineFork = (current?: EnvironmentId) => {
+  const colleagues = useAtomValue(colleagueEnvironmentsAtomFork);
+  return (environment: { readonly environmentId: EnvironmentId }) =>
+    !colleagues.has(environment.environmentId) || environment.environmentId === current;
 };
 
-/** Whether Environments lists a machine: a saved colleague's lives under them; a share host stays. */
+/** Whether Environments lists a machine: mine, or a share host, which has no person to sit under. */
 export const useListedEnvironmentFork = () => {
-  const colleagueMachines = useAtomValue(colleagueMachineIdsAtomFork);
+  const colleagues = useAtomValue(colleagueEnvironmentsAtomFork);
   return (environment: { readonly environmentId: EnvironmentId }) =>
-    !colleagueMachines.has(environment.environmentId);
+    (colleagues.get(environment.environmentId) ?? null) === null;
 };
 
 // The device's last colleague list, so an app closed during a removal still forgets them.
@@ -400,46 +409,3 @@ export const startupColleagues = (() => {
     return [];
   }
 })();
-
-/**
- * Whether every machine of mine that lists colleagues has answered once, with a list or an error;
- * until then none is known.
- */
-const colleagueListsReadyAtomFork = Atom.make((get) => {
-  const lists = get(myColleagueListsAtomFork);
-  return (
-    get(environmentCatalog.catalogValueAtom).isReady &&
-    [...get(colleagueReadersAtomFork)].every(
-      ([server, reader]) =>
-        reader === "no" ||
-        lists.some((list) => list.server === server) ||
-        (reader === "yes" && AsyncResult.isFailure(get(colleaguesAtom(server)))),
-    )
-  );
-}).pipe(Atom.withLabel("colleague-lists:ready"));
-
-/**
- * Drops colleague machines from automatic routing's candidates, in place: upstream builds a `const`.
- * Empties them until my colleague lists load; the draft keeps its machine meanwhile. A machine
- * this device last stored as a colleague's stays dropped until the machine of mine listing it
- * answers, so one down at startup unlocks none.
- */
-export const useOwnCandidatesFork = (candidates: EnvironmentId[]) => {
-  const own = useOwnEnvironmentFork();
-  const colleaguesReady = useAtomValue(colleagueListsReadyAtomFork);
-  const lists = useAtomValue(myColleagueListsAtomFork);
-  if (!colleaguesReady) {
-    candidates.splice(0);
-    return;
-  }
-  const unanswered = new Set(
-    startupColleagues
-      .filter(({ server }) => server !== undefined && !lists.some((list) => list.server === server))
-      .map((colleague) => colleague.environmentId),
-  );
-  for (let index = candidates.length - 1; index >= 0; index--) {
-    const environmentId = candidates[index];
-    if (environmentId !== undefined && (!own({ environmentId }) || unanswered.has(environmentId)))
-      candidates.splice(index, 1);
-  }
-};

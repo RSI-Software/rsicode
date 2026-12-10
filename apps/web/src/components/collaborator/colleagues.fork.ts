@@ -34,6 +34,7 @@ import {
   startupColleagues,
   removeColleagueMachineFork,
   removedColleagueMachinesAtomFork,
+  setColleagueEnvironmentsFork,
   colleagueAttachFailuresAtomFork,
   colleagueKeepersAtomFork,
   colleaguePeopleAtomFork,
@@ -346,6 +347,10 @@ function AttachColleagues() {
       return false;
     }
     setAttachFailure(colleague.environmentId, null);
+    setColleagueEnvironmentsFork((current) => ({
+      ...current,
+      [colleague.environmentId]: colleague.name,
+    }));
     return true;
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pairs the external environment catalog with saved colleagues: adds new ones, forgets removed ones.
@@ -373,6 +378,17 @@ function AttachColleagues() {
           [server, new Set(colleagues.map((colleague) => colleague.environmentId))] as const,
       ),
     ]);
+    // Each colleague machine in the catalog is theirs from now on, whatever later lists say.
+    setColleagueEnvironmentsFork((current) => ({
+      ...current,
+      ...Object.fromEntries(
+        people.flatMap((person) =>
+          person.machines
+            .filter((machine) => known.has(machine.environmentId))
+            .map((machine) => [machine.environmentId, person.name]),
+        ),
+      ),
+    }));
     void attachColleagues({ colleagues: machines, known, refused, retry, attach });
     // Removed from this device: dropped here, so a pairing that lands after Remove goes too.
     for (const { environmentId } of allMachines) {
@@ -540,6 +556,16 @@ function CopyColleagues() {
  */
 export function ColleaguesAttachSyncFork() {
   const keepers = useAtomValue(colleagueKeepersAtomFork);
+  const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an environment gone from the catalog drops its kind, so pairing it again later starts as mine.
+  useEffect(() => {
+    if (!catalog.isReady) return;
+    setColleagueEnvironmentsFork((current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(([id]) => catalog.entries.has(EnvironmentId.make(id))),
+      ),
+    );
+  }, [catalog]);
   return createElement(
     Fragment,
     null,

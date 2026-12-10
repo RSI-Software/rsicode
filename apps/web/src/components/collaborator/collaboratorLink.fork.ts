@@ -26,6 +26,7 @@ import { requestConfirmDialog } from "../../confirmDialog";
 import { connectPairing } from "../../connection/onboarding";
 import { resolvePrimaryEnvironmentHttpUrl } from "../../environments/primary";
 import * as PrimaryEnvironmentHttpLayer from "../../environments/primary/httpLayer";
+import { setColleagueEnvironmentsFork } from "../../state/colleagues.fork";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -106,6 +107,10 @@ export function useCollaboratorLinkPairingFork() {
       return true;
     }
     paired.add(pairingUrl);
+    setColleagueEnvironmentsFork((current) => ({
+      ...current,
+      [result.value]: current[result.value] ?? null,
+    }));
     if (invite && sharerName) void saveColleague(result.value, invite, sharerName);
     if (!threadId) return true;
     toastManager.add({
