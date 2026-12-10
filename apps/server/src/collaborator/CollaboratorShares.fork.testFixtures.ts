@@ -94,6 +94,8 @@ export const threadShell = (id: ThreadId): OrchestrationV2ThreadShell => ({
   settledAt: null,
   lastVisitedAt: null,
   deletedAt: null,
+  // The host pinned every thread; a colleague never sees it.
+  pinnedAt: now,
   ...(artifactsOf[id] === undefined
     ? {}
     : {

@@ -769,7 +769,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
           },
   });
   const draggableThreadKeys = resolveSidebarReorderableThreadKeys({
-    threads: partition.visibleThreads,
+    threads: sidebarFork.draggableThreadsFork(input, partition.visibleThreads), // fork-hook: colleague-collab/inbox-pins-drag
     serverConfigs,
     connectedEnvironmentIds: input.connectedEnvironmentIds,
   });
@@ -2182,7 +2182,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ? {
             viewport,
             top: viewport.scrollTop,
-            labelHeight: labelHeight * (activeSection === "pinned" ? 1 : 2),
+            labelHeight: labelHeight * colleagueCollabFork.pinsLabels(activeSection), // fork-hook: colleague-collab/inbox-pins-label
             outside: false,
           }
         : null;
@@ -2387,6 +2387,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const planDrop = (activeKey: string, overId: string) => {
     const target = resolveSidebarDropTarget(sidebarListItems, activeKey, overId);
     if (target === null) return null;
+    if (target.section === "pinned" && !colleagueCollabFork.pins) return null; // fork-hook: colleague-collab/inbox-pins-drop
     const outline = groupOutlines.get(activeKey);
     if (outline) {
       const pinned = target.section === "pinned";
@@ -3165,7 +3166,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 settlement: configLoaded,
                 autoSettleOptOut: supportsAutoSettleOptOut,
                 snooze: configLoaded,
-                pinning: configLoaded,
+                pinning: configLoaded && colleagueCollabFork.pins, // fork-hook: colleague-collab/inbox-pins-menu
                 titleRegeneration: configLoaded,
               },
               snoozePresets,
@@ -3930,6 +3931,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               ) &&
                               canOperateThreads(pinTargets)
                             }
+                            {...colleagueCollabFork.groupProps} // fork-hook: colleague-collab/inbox-pins-group
                             onPin={pinThreadGroup}
                             contextDrag={isContextDrag}
                             draggable={
@@ -4064,7 +4066,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key="pinned-header"
                               marker="pinned-header"
                               label={gt({ context: "sidebar section" })`Pinned`}
-                              visible={from !== null}
+                              visible={from !== null && colleagueCollabFork.pins} // fork-hook: colleague-collab/inbox-pins-header
                               isDropTarget={dragTargetSection === "pinned"}
                             />,
                           );
