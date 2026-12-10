@@ -2,6 +2,7 @@ import { type ColleagueFork, EnvironmentId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  colleagueCopiesFork,
   colleagueMachineLabelFork,
   colleaguePeopleFork,
   keptColleagueListsFork,
@@ -25,6 +26,59 @@ const row = (
 });
 const shape = (people: ReturnType<typeof colleaguePeopleFork>) =>
   people.map((person) => [person.name, person.machines.map((m) => m.environmentId).toSorted()]);
+
+// Before: a colleague saved on one of my environments stayed missing on the others (RSI-2198).
+it("copies each colleague to every environment of mine that answered without them, one machine first", () => {
+  const b = EnvironmentId.make("my-b");
+  const logan = {
+    server: mine.a,
+    colleagues: [row("logan-1", "Logan", "logan"), row("logan-pod", "Logan", "logan")],
+  };
+  const plan = (copying?: Parameters<typeof colleagueCopiesFork>[2]) =>
+    colleagueCopiesFork(
+      [logan, { server: b, colleagues: [] }, { server: mine.c, colleagues: [], retained: true }],
+      new Set([mine.a, b, mine.c]),
+      copying,
+    ).map(({ to, from, colleague }) => [to, from, colleague.environmentId]);
+  // One of Logan's machines goes first; the other waits for the subject its copy saves on b.
+  const [first, ...rest] = plan();
+  expect([first?.[0], first?.[1], rest]).toEqual([b, mine.a, []]);
+  const other = first?.[2] === "logan-1" ? "logan-pod" : "logan-1";
+  // That machine offline: the other goes in its place, not after it answers.
+  expect(plan((_, machine) => (machine === first?.[2] ? "waiting" : undefined))).toEqual([
+    [b, mine.a, other],
+  ]);
+  // Its copy still running: the other's retry waits for its subject.
+  expect(plan((_, machine) => (machine === other ? "running" : undefined))).toEqual([]);
+});
+
+it("copies under the subject the target holds that person by, never another person's", () => {
+  const copies = colleagueCopiesFork(
+    [
+      {
+        server: mine.a,
+        colleagues: [
+          row("logan-1", "Logan", "logan"),
+          row("logan-2", "Logan", "logan"),
+          row("sam-1", "Sam", "sam"),
+        ],
+      },
+      // Another Sam holds `sam` here; Logan goes by `logan-2nd`.
+      {
+        server: mine.c,
+        colleagues: [row("logan-1", "Logan", "logan-2nd"), row("sam-9", "Sam", "sam")],
+      },
+    ],
+    new Set([mine.a, mine.c]),
+  );
+  expect(
+    copies.map(({ to, colleague, subject }) => [to, colleague.environmentId, subject]),
+  ).toEqual([
+    [mine.a, "sam-9", undefined],
+    [mine.c, "logan-2", "logan-2nd"],
+    [mine.c, "sam-1", undefined],
+  ]);
+});
 
 describe("colleaguePeopleFork", () => {
   it("shows a person once, their machines joined across my machines", () => {
@@ -76,10 +130,10 @@ describe("colleaguePeopleFork", () => {
     expect(outage.map((list) => list.retained === true)).toEqual([false, true]);
   });
 
-  it("keeps people apart when only a subject string or a claimed person id matches", () => {
+  it("keeps people apart when only a subject string matches", () => {
     const people = colleaguePeopleFork([
-      { server: mine.a, colleagues: [row("sam-1", "Sam", "sam", { personId: "p" })] },
-      { server: mine.c, colleagues: [row("sam-2", "Sam", "sam", { personId: "p" })] },
+      { server: mine.a, colleagues: [row("sam-1", "Sam", "sam")] },
+      { server: mine.c, colleagues: [row("sam-2", "Sam", "sam")] },
     ]);
     expect(shape(people)).toEqual([
       ["Sam", ["sam-1"]],
