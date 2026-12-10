@@ -4,7 +4,7 @@ import { AuthSourceControlWriteScope, resolveEnvironmentMachineKind } from "@t3t
 
 import type { EnvironmentOption } from "../components/BranchToolbar.logic";
 import { useEnvironments } from "../state/environments";
-import { useOwnEnvironmentFork } from "../state/colleagues.fork"; // fork-hook: colleague-collab/own-add-targets-import
+import { useMineFork } from "../state/colleagues.fork"; // fork-hook: colleague-collab/own-add-targets-import
 import { useEnvironmentsWithScope } from "../state/session";
 
 export type AddProjectTarget = Pick<EnvironmentOption, "environmentId" | "label" | "machine">;
@@ -20,7 +20,7 @@ export function useAddProjectTargets(
 ): readonly AddProjectTarget[] {
   const { environments } = useEnvironments();
   const canClone = useEnvironmentsWithScope(environments, AuthSourceControlWriteScope);
-  const own = useOwnEnvironmentFork(); // fork-hook: colleague-collab/own-add-targets
+  const own = useMineFork(); // fork-hook: colleague-collab/own-add-targets
   if (!project?.repositoryIdentity?.locator.remoteUrl) return [];
   const hasProject = new Set([
     project.environmentId,
