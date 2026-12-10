@@ -1,4 +1,3 @@
-import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import type {
   EnvironmentId,
@@ -36,6 +35,7 @@ import {
   ComboboxPopup,
   ComboboxSearchInput,
   ComboboxTrigger,
+  useComboboxFilter, // fork-hook: upstream-fixes/project-scope-combobox-filter-import
 } from "../ui/combobox";
 import { TooltipScrollDismissArea } from "../ui/tooltip";
 import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
@@ -103,7 +103,7 @@ export function SidebarProjectScopeMenu({
   });
   const [popupMounted, setPopupMounted] = useState(false);
   const hasPopupContent = menuState.open || popupMounted;
-  const baseFilter = ComboboxPrimitive.useFilter();
+  const baseFilter = useComboboxFilter(); // fork-hook: upstream-fixes/project-scope-combobox-filter
   const { canPinProjectGroup, toggleProjectGroupPin } = useProjectPin();
   const combobox = useVirtualizedCombobox();
   // Safari may click after Ctrl+click opens settings; suppress that selection until the picker reopens.
