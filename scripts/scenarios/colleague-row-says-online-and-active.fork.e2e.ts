@@ -74,7 +74,7 @@ const copyColleagueFork = Effect.fn("scenario.copyColleagueFork")(function* (
 });
 
 test(
-  "A colleague's row says Online and Active, not Not connected",
+  "A colleague's row says one status: Online, then Last active",
   WEB,
   async ({ t3, app, browser, screen }) => {
     const project = await t3.project("mine");
@@ -112,24 +112,22 @@ test(
         await runPromise(copy.pipe(Effect.scoped));
         const desktopRow = screen.getByText(/\bdesktop\b/).first();
         await expect(desktopRow).toBeVisible({ timeout: 30_000 });
-        const sharedThreads = screen.getByRole("list", {
-          name: "Threads shared with Jordon",
-          exact: true,
-        });
-        await expect(sharedThreads).toBeVisible({ timeout: 30_000 });
         await desktopRun.stop();
         await desktopRow.scrollIntoView();
-        // Before: "Jordon → you  Not connected" beside links that work.
-        await expect(
-          screen.getByText(/^(Offline|Reconnecting|Connection failed)$/).first(),
-        ).toBeVisible({ timeout: 30_000 });
+        // Before: "Jordon → you  Not connected" beside links that work. The laptop keeps them Online.
+        await expect(screen.getByText("Online", { exact: true }).first()).toBeVisible({
+          timeout: 30_000,
+        });
         await app.screenshot("no-app-attached");
         await browser.setViewport({ width: 390, height: 844 });
         await desktopRow.scrollIntoView();
         await app.screenshot("no-app-attached-phone");
         await browser.setViewport({ width: 1280, height: 800 });
         await expect(screen.getByText(/Not connected/)).toHaveCount(0);
-        await expect(sharedThreads).toContainText(title);
+        // The row lists no thread titles; the sidebar behind Settings still does.
+        await expect(screen.getByRole("list", { name: "Threads shared with Jordon" })).toHaveCount(
+          0,
+        );
         // The invite's own socket already stamped one; the close below must store a later one.
         const firstSeen = await runPromise(lastSeenAfterFork(origin, ""));
         await runPromise(
@@ -140,16 +138,19 @@ test(
             const opened = yield* as["orchestration.getThreadProjection"]({ threadId });
             yield* Effect.promise(async () => {
               expect(opened.thread.title).toBe(title);
-              await expect(screen.getByText(/Active now/)).toBeVisible({ timeout: 10_000 });
+              await expect(screen.getByText("Online", { exact: true }).first()).toBeVisible({
+                timeout: 10_000,
+              });
               await app.screenshot("active-now");
             });
           }).pipe(Effect.scoped),
         );
         // Times out unless the second close stored a later time than the first.
         await runPromise(lastSeenAfterFork(origin, firstSeen));
-        await expect(screen.getByText(/Last active just now/)).toBeVisible({ timeout: 10_000 });
-        await expect(screen.getByText(/laptop\s*Online/).first()).toBeVisible();
-        await expect(screen.getByText(/desktop\s*Offline/).first()).toBeVisible();
+        // With every machine of theirs off, the one status falls back to their last visit.
+        // Switched off, not stopped: removing the colleague below still needs the laptop.
+        await screen.getByRole("switch", "Switch off laptop").click();
+        await expect(screen.getByText(/Last active just now/)).toBeVisible({ timeout: 30_000 });
         await app.screenshot("last-active");
         await browser.setViewport({ width: 390, height: 844 });
         await desktopRow.scrollIntoView();

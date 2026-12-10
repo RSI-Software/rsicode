@@ -25,7 +25,7 @@ test(
         // Paired by the colleague sync: its switch shows once the catalog holds it.
         const switchOff = machines.getByRole("switch", "Switch off Scenario");
         await expect(switchOff).toBeVisible({ timeout: 90_000 });
-        await expect(machine.getByText("Online", { exact: true })).toBeVisible({
+        await expect(screen.getByText("Online", { exact: true })).toBeVisible({
           timeout: 30_000,
         });
 
@@ -43,7 +43,7 @@ test(
         await switchOff.click();
         const switchOn = machines.getByRole("switch", "Switch on Scenario");
         await expect(switchOn).toBeVisible();
-        await expect(machine.getByText("Offline", { exact: true })).toBeVisible();
+        await expect(screen.getByText(/^(Offline|Last active .+)$/)).toBeVisible();
         // The switch's colour transition outlasts its state change; capture it settled.
         await browser.evaluate(async () => {
           const switches = [...document.querySelectorAll('[role="switch"]')];
@@ -54,7 +54,7 @@ test(
         await app.screenshot("colleague-off");
         await switchOn.click();
         await expect(switchOff).toBeVisible();
-        await expect(machine.getByText("Online", { exact: true })).toBeVisible({
+        await expect(screen.getByText("Online", { exact: true })).toBeVisible({
           timeout: 30_000,
         });
 

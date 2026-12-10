@@ -1,6 +1,6 @@
 // Fork-only (colleague-collab): Settings → Sharing & access lists the colleagues saved on the
-// chosen server, with what they read, their machines (not in Environments), and a colleague-only
-// invite link. Removing a colleague ends their access on both servers; their devices stay listed
+// chosen server, each with one status and their machines (not in Environments), and a
+// colleague-only invite link. Removing a colleague ends their access on both servers; their devices stay listed
 // under Authorized clients until then.
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -8,7 +8,6 @@ import {
   connectionStatusText,
   hasSavedBearerRoute,
 } from "@t3tools/client-runtime/connection";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import {
   createEnvironmentRpcCommand,
@@ -24,7 +23,6 @@ import {
   type ColleagueInviteLinkResultFork,
   CollaboratorNameFork,
   type EnvironmentId,
-  type ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
@@ -41,8 +39,7 @@ import { useRelativeTimeState } from "~/hooks/useRelativeTimeState";
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "~/hooks/useSettings";
 import { authEnvironment } from "~/state/auth";
 import { useEnvironment } from "~/state/environments";
-import { useProjects, useQuietThreadShell, useServerConfigs } from "~/state/entities";
-import { orchestrationEnvironment } from "~/state/orchestration";
+import { useServerConfigs } from "~/state/entities";
 import { environmentPresentations, useEnvironmentPresentation } from "~/state/presentation";
 import { useEnvironmentQuery } from "~/state/query";
 import {
@@ -245,19 +242,6 @@ function InviteColleagueRow(props: { readonly environmentId: EnvironmentId }) {
   );
 }
 
-// The shell keeps a loaded thread's title live; the title read covers archived and unloaded ones.
-function SharedThreadTitle(props: {
-  readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
-  readonly title: string | undefined;
-  readonly settled: boolean;
-}) {
-  const gt = useGT();
-  const shell = useQuietThreadShell(scopeThreadRef(props.environmentId, props.threadId));
-  const title = shell?.title ?? props.title;
-  return <li className="truncate">{title ?? (props.settled ? gt`Untitled thread` : null)}</li>;
-}
-
 // A colleague's machine being off is normal, so Offline is grey; why sits in the tooltip.
 /** One machine of theirs: Online only while this app holds a live link. */
 interface MachineLink {
@@ -407,15 +391,7 @@ function ColleagueMachineRow(props: {
         ) : null}
         <span className="min-w-0 wrap-anywhere">{label}</span>
       </span>
-      <span className={online ? "text-foreground" : undefined}>
-        {removed
-          ? gt`Removed from this device`
-          : !props.reachable
-            ? null
-            : online
-              ? gt({ context: "colleague machine reachable" })`Online`
-              : gt({ context: "colleague machine unreachable" })`Offline`}
-      </span>
+      <span>{removed ? gt`Removed from this device` : null}</span>
       <span className="flex min-h-7 items-center justify-end gap-2">
         {removed ? (
           <Button
@@ -470,20 +446,19 @@ const hostOf = (url: string) => {
   }
 };
 
-/** Active now while an app of theirs is attached to this machine; else when one last left. */
-function PersonActivity(props: { readonly active: boolean; readonly lastSeenAt: string | null }) {
+/** Their one status: Online while an app of theirs or a machine of theirs is live here. */
+function PersonStatus(props: { readonly online: boolean; readonly lastSeenAt: string | null }) {
   const gt = useGT();
-  const lastSeen = useRelativeTimeState(props.active ? null : props.lastSeenAt);
-  const label = props.active
-    ? gt`Active now`
-    : lastSeen.status === "relative"
-      ? gt`Last active ${{ time: lastSeen.label }}`
-      : null;
-  if (label === null) return null;
+  const lastSeen = useRelativeTimeState(props.online ? null : props.lastSeenAt);
   return (
-    <span className="font-normal text-muted-foreground text-xs">
-      {"· "}
-      {label}
+    <span
+      className={`font-normal text-xs ${props.online ? "text-success" : "text-muted-foreground"}`}
+    >
+      {props.online
+        ? gt({ context: "colleague machine reachable" })`Online`
+        : lastSeen.status === "relative"
+          ? gt`Last active ${{ time: lastSeen.label }}`
+          : gt({ context: "colleague machine unreachable" })`Offline`}
     </span>
   );
 }
@@ -491,46 +466,43 @@ function PersonActivity(props: { readonly active: boolean; readonly lastSeenAt: 
 function ColleagueRow(props: {
   readonly environmentId: EnvironmentId;
   readonly person: ColleaguePersonFork;
-  readonly teamProjects: ReadonlyArray<string>;
   readonly sessions: ReadonlyArray<AuthClientSession> | null;
   readonly canRemove: boolean;
   readonly notAttached: MachineLink | null;
   readonly reachable: boolean;
 }) {
   const gt = useGT();
-  const { person } = props;
-  // Shares and removal key on the subject; one server lists every machine of a person under it.
-  const colleague = {
-    subject: person.machines[0]!.subject,
-    name: person.name,
-    githubLogin: person.githubLogin,
-    threadIds: [...new Set(person.machines.flatMap((machine) => machine.threadIds))],
-  };
-  const removeColleague = useAtomCommand(removeColleagueCommandFork);
-  const presentations = useAtomValue(environmentPresentations.presentationsAtom);
-  // Every environment of mine holding them, each under its own subject for them.
+  const colleague = props.person;
+  // The same person joined from every environment of mine: all their machines, each listing.
+  const person =
+    useAtomValue(colleaguePeopleAtomFork).find((joined) =>
+      joined.machines.some((machine) => machine.environmentId === colleague.key),
+    ) ?? colleague;
   const listings = new Map(
-    (
-      useAtomValue(colleaguePeopleAtomFork).find((joined) =>
-        joined.machines.some(
-          (machine) => machine.environmentId === person.machines[0]!.environmentId,
-        ),
-      ) ?? person
-    ).machines
+    person.machines
       .flatMap((machine) => machine.listings)
       .map((listing) => [`${listing.server}\n${listing.subject}`, listing] as const),
   );
-  const titles = useEnvironmentQuery(
-    colleague.threadIds.length === 0
-      ? null
-      : orchestrationEnvironment.threadTitles({
-          environmentId: props.environmentId,
-          input: { threadIds: colleague.threadIds },
-        }),
-  );
+  const subjectsHere = new Set(colleague.machines.map((machine) => machine.subject));
+  const presentations = useAtomValue(environmentPresentations.presentationsAtom);
+  const removedMachines = useAtomValue(removedColleagueMachinesAtomFork);
+  const online =
+    props.reachable &&
+    ((props.sessions ?? []).some(
+      (session) => session.connected && subjectsHere.has(session.subject),
+    ) ||
+      person.machines.some((machine) => {
+        const presentation = presentations.get(machine.environmentId);
+        return (
+          presentation !== undefined &&
+          isOnline(presentation) &&
+          !removedMachines.has(machine.environmentId)
+        );
+      }));
+  const removeColleague = useAtomCommand(removeColleagueCommandFork);
   const remove = async () => {
     const confirmed = await requestConfirmDialog(
-      gt`Remove ${{ name: colleague.name }}?\nThey lose every thread you share with them, on every machine of theirs, and each one is asked to forget you.`,
+      gt`Remove ${{ name: person.name }}?\nThey lose every thread you share with them, on every machine of theirs, and each one is asked to forget you.`,
       { variant: "destructive" },
     );
     if (confirmed !== true) return;
@@ -555,17 +527,17 @@ function ColleagueRow(props: {
         ? {
             type: "error",
             title: gt`Not removed on ${{ machines: notRemoved.join(", ") }}`,
-            description: gt`${{ name: colleague.name }} still has access there. Try Remove again.`,
+            description: gt`${{ name: person.name }} still has access there. Try Remove again.`,
           }
         : removed.some((result) => result.endedThere)
           ? {
               type: "success",
-              title: gt`Removed ${{ name: colleague.name }}`,
+              title: gt`Removed ${{ name: person.name }}`,
               description: gt`Their machines that answered forgot you too.`,
             }
           : {
               type: "warning",
-              title: gt`Removed here; no machine of ${{ name: colleague.name }}'s confirmed`,
+              title: gt`Removed here; no machine of ${{ name: person.name }}'s confirmed`,
               description: gt`Their access here has ended. Their machines may still list you.`,
             },
     );
@@ -575,17 +547,13 @@ function ColleagueRow(props: {
       <div className={ITEM_ROW_INNER_CLASSNAME}>
         <div className="min-w-0 flex-1 space-y-1">
           <h3 className="flex items-center gap-2 text-sm font-medium text-foreground wrap-anywhere">
-            <PersonAvatarFork name={colleague.name} githubLogin={colleague.githubLogin} size={20} />
-            {colleague.name}
-            {props.reachable && props.sessions !== null ? (
-              <PersonActivity
-                active={props.sessions.some(
-                  (session) =>
-                    session.connected &&
-                    person.machines.some((machine) => machine.subject === session.subject),
-                )}
+            <PersonAvatarFork name={person.name} githubLogin={person.githubLogin} size={20} />
+            {person.name}
+            {props.reachable ? (
+              <PersonStatus
+                online={online}
                 lastSeenAt={
-                  person.machines
+                  colleague.machines
                     .flatMap((machine) => machine.lastSeenAt ?? [])
                     .toSorted()
                     .at(-1) ?? null
@@ -594,7 +562,7 @@ function ColleagueRow(props: {
             ) : null}
           </h3>
           <ul
-            aria-label={gt`${{ name: colleague.name }}'s machines`}
+            aria-label={gt`${{ name: person.name }}'s machines`}
             className="grid w-fit grid-cols-[auto_auto_auto] items-center gap-x-4 text-xs text-muted-foreground"
           >
             {person.machines.map((machine) => (
@@ -607,29 +575,6 @@ function ColleagueRow(props: {
               />
             ))}
           </ul>
-          <div className="text-xs text-muted-foreground">
-            {colleague.threadIds.length === 0 && props.teamProjects.length === 0 ? (
-              <p>{gt`Nothing shared with them`}</p>
-            ) : null}
-            {props.teamProjects.length === 0 ? null : (
-              <p>
-                {gt`Reads all threads in team projects: ${{ projects: props.teamProjects.join(", ") }}`}
-              </p>
-            )}
-            {colleague.threadIds.length === 0 ? null : (
-              <ul aria-label={gt`Threads shared with ${{ name: colleague.name }}`}>
-                {colleague.threadIds.map((threadId) => (
-                  <SharedThreadTitle
-                    key={threadId}
-                    environmentId={props.environmentId}
-                    threadId={threadId}
-                    title={titles.data?.[threadId]}
-                    settled={titles.isSuccess || titles.error !== null}
-                  />
-                ))}
-              </ul>
-            )}
-          </div>
         </div>
         {props.canRemove ? (
           <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">
@@ -678,10 +623,6 @@ export function ColleaguesSettingsFork(props: {
   );
   const reads = served && canRead;
   const list = useEnvironmentQuery(reads ? colleaguesAtom(props.environmentId) : null);
-  // Every saved colleague reads every thread of a team project here, archived ones included.
-  const teamProjects = useProjects()
-    .filter((project) => project.environmentId === props.environmentId && project.teamFork)
-    .map((project) => project.title);
   const access = useEnvironmentQuery(
     reads
       ? authEnvironment.accessChanges({ environmentId: props.environmentId, input: null })
@@ -757,7 +698,6 @@ export function ColleaguesSettingsFork(props: {
             key={person.key}
             environmentId={props.environmentId}
             person={person}
-            teamProjects={teamProjects}
             sessions={sessions}
             canRemove={props.canRemove}
             notAttached={notAttached}
