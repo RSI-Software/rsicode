@@ -484,8 +484,6 @@ export const ColleagueFork = Schema.Struct({
   threadIds: Schema.Array(ThreadId),
   /** The GitHub login they linked, for their picture; absent when they linked none. */
   githubLogin: Schema.optional(GitHubLoginFork),
-  /** The person their server says it belongs to; one subject lists each of their machines. */
-  personId: Schema.optional(Schema.String),
   /** The subject their server holds this one under; a merge there changes it. */
   theirSubject: Schema.optional(Schema.String),
   /** When their last app session here closed; absent until one has. */
@@ -503,8 +501,6 @@ export const ColleagueGrantFork = Schema.Struct({
   token: Schema.RedactedFromValue(TrimmedNonEmptyString),
   /** The name the issuing server's owner goes by; absent from older servers. */
   name: Schema.optional(CollaboratorNameFork),
-  /** The person the issuing server belongs to; a grouping key only, never proof. */
-  person: Schema.optional(Schema.String),
   /** Step 1 only: this grant's id on the issuing server, for the client to hand to `connect`. */
   grantId: Schema.optional(Schema.String),
 });
@@ -517,6 +513,10 @@ export const ColleagueInviteInputFork = Schema.Struct({
   /** What this side calls the sharer. */
   name: CollaboratorNameFork,
   linkBaseUrl: Schema.optional(Schema.String),
+  /** A copy from another of my environments: the subject this server holds this person under. */
+  subject: Schema.optional(Schema.String),
+  /** A copy: when that environment saved the machine; a removal here since then refuses it. */
+  savedAt: Schema.optional(IsoDateTime),
 });
 export type ColleagueInviteInputFork = typeof ColleagueInviteInputFork.Type;
 
@@ -561,8 +561,18 @@ export const ColleagueConnectInputFork = Schema.Struct({
 });
 export type ColleagueConnectInputFork = typeof ColleagueConnectInputFork.Type;
 
-export const ColleagueSubjectInputFork = Schema.Struct({ subject: Schema.String });
-export type ColleagueSubjectInputFork = typeof ColleagueSubjectInputFork.Type;
+export const ColleagueRemoveInputFork = Schema.Struct({ subject: Schema.String });
+export type ColleagueRemoveInputFork = typeof ColleagueRemoveInputFork.Type;
+
+/**
+ * A copy's removal: each machine and the save its refusal was about. Removes only while no machine
+ * of the person here was saved since. Its own method, so an older server rejects it, never removes.
+ */
+export const ColleagueRemoveIfStaleInputFork = Schema.Struct({
+  subject: Schema.String,
+  refused: Schema.Array(Schema.Struct({ environmentId: Schema.String, savedAt: IsoDateTime })),
+});
+export type ColleagueRemoveIfStaleInputFork = typeof ColleagueRemoveIfStaleInputFork.Type;
 
 /** One machine of a colleague; `environmentId` may go only while they have one. */
 export const ColleagueMachineInputFork = Schema.Struct({
@@ -659,6 +669,10 @@ export class ColleagueStorageErrorFork extends Schema.TaggedError<ColleagueStora
         "link-colleague-github",
         "read-own-github",
         "read-shares",
+        "read-removals",
+        "read-saved-at",
+        "read-sessions",
+        "read-colleagues",
         "read-step-one-grants",
         "end-step-one-grant",
         "clear-step-one-grant",
@@ -712,6 +726,17 @@ export class ColleagueNotInvitedErrorFork extends Schema.TaggedError<ColleagueNo
 ) {
   override get message(): string {
     return "This link does not invite you as a colleague, or its invite was already used.";
+  }
+}
+
+/** Refused because this server's user removed that machine; only this tells a client to drop it. */
+export class ColleagueRemovedErrorFork extends Schema.TaggedError<ColleagueRemovedErrorFork>()(
+  "ColleagueRemovedErrorFork",
+  { environmentId: Schema.String },
+) {
+  // The not-invited copy: an HTTP refusal reads the same to a caller on an older build.
+  override get message(): string {
+    return new ColleagueNotInvitedErrorFork().message;
   }
 }
 
@@ -818,6 +843,7 @@ export const ColleagueErrorFork = Schema.Union([
   ColleagueOwnGrantErrorFork,
   ColleagueNotCollaboratorErrorFork,
   ColleagueNotInvitedErrorFork,
+  ColleagueRemovedErrorFork,
   ColleagueNoScopeErrorFork,
   ColleagueSavedAsAnotherErrorFork,
   ColleagueNotHttpErrorFork,
@@ -918,50 +944,13 @@ export const ColleagueProbeAnswerFork = Schema.Struct({
   recipient: Schema.NullOr(EnvironmentId),
 });
 
-/**
- * One of my machines asks another, over a full-access peer link both ways, for its person and the
- * colleague machines it holds. The body names the caller; the link already acts as this user.
- */
-export const PERSON_SYNC_ROUTE_FORK = "/api/fork/person/sync";
-/** One of my machines asks another to carry its grant to a colleague machine saved there. */
-export const PERSON_VOUCH_ROUTE_FORK = "/api/fork/person/vouch";
-
-/** A colleague machine as one of my machines holds it. */
-export const ColleagueMachineFork = Schema.Struct({
-  subject: Schema.String,
-  name: Schema.String,
-  environmentId: EnvironmentId,
-  savedAt: IsoDateTime,
-  /** The subject that colleague's server holds this machine under; absent while unknown. */
-  theirSubject: Schema.optional(Schema.String),
-});
-export type ColleagueMachineFork = typeof ColleagueMachineFork.Type;
-
-export const PersonSyncInputFork = Schema.Struct({
-  environmentId: EnvironmentId,
-  /** Asks the answering machine to pull from the caller once, so both sides sync at once. */
-  pullBack: Schema.optional(Schema.Boolean),
-});
-export const PersonSyncAnswerFork = Schema.Struct({
-  environmentId: EnvironmentId,
-  person: Schema.String,
-  machines: Schema.Array(ColleagueMachineFork),
-  /** Where this machine reaches the caller: behind a proxy, the caller cannot tell its own. */
-  url: Schema.NullOr(Schema.String),
-});
-export const PersonVouchInputFork = Schema.Struct({
-  environmentId: EnvironmentId,
+/** My app carries another of my environments' grant to a colleague machine saved here. */
+export const ColleagueVouchInputFork = Schema.Struct({
   /** The colleague machine to carry the grant to. */
-  colleague: EnvironmentId,
+  environmentId: EnvironmentId,
   grant: ColleagueGrantFork,
 });
-
-/** Marks a linked environment as this user's own machine, or takes the mark back. */
-export const ColleagueMarkMineInputFork = Schema.Struct({
-  environmentId: EnvironmentId,
-  mine: Schema.Boolean,
-});
-export type ColleagueMarkMineInputFork = typeof ColleagueMarkMineInputFork.Type;
+export type ColleagueVouchInputFork = typeof ColleagueVouchInputFork.Type;
 
 /**
  * The caller's name on the way in; the answering server's on the way back. An absent login means
@@ -970,8 +959,6 @@ export type ColleagueMarkMineInputFork = typeof ColleagueMarkMineInputFork.Type;
 export const ColleagueNameFork = Schema.Struct({
   name: Schema.optional(CollaboratorNameFork),
   githubLogin: Schema.optional(GitHubLoginFork),
-  /** The person the sending server belongs to; a grouping key only, never proof. */
-  person: Schema.optional(Schema.String),
   /** In an answer: the subject the answering server holds the caller under. */
   subject: Schema.optional(Schema.String),
 });
