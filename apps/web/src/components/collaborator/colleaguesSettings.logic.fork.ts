@@ -1,7 +1,7 @@
 // Fork-only (colleague-collab): what Settings → colleagues can say about the list it reads.
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 
-import type { ColleagueKeeperFork } from "./colleagueHome.logic.fork";
+import type { ColleagueKeeperFork } from "~/state/colleagues.fork";
 
 /**
  * "unreachable" once the list's machine drops or fails: any rows are its last answer, so they claim

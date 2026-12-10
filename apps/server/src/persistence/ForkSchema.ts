@@ -40,6 +40,8 @@ const FORK_COLUMNS: ReadonlyArray<{
   { table: "fork_colleague_outbox", column: "agent", definition: "INTEGER" },
   // When their last app session here closed; null until one has.
   { table: "fork_colleagues", column: "last_seen_at", definition: "TEXT" },
+  // The person a removed machine went with; null when only the grant it held here was revoked.
+  { table: "fork_colleague_removed_machines", column: "subject", definition: "TEXT" },
 ];
 
 // Saved colleagues (colleague-collab), one row per machine: a subject repeats for each machine of
@@ -48,7 +50,6 @@ const FORK_COLUMNS: ReadonlyArray<{
 const colleaguesTable = (name: string) => `CREATE TABLE IF NOT EXISTS ${name} (
     environment_id TEXT PRIMARY KEY,
     subject TEXT NOT NULL,
-    person_id TEXT,
     name TEXT NOT NULL,
     url TEXT NOT NULL,
     secret_name TEXT NOT NULL,
@@ -95,11 +96,6 @@ const FORK_TABLES = [
     PRIMARY KEY (subject, thread_id)
   )`,
   colleaguesTable("fork_colleagues"),
-  // The person this server belongs to (colleague-collab): one row, a grouping key only.
-  `CREATE TABLE IF NOT EXISTS fork_person (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    person_id TEXT NOT NULL
-  )`,
   // Colleagues removed as a person (colleague-collab): nothing saves under the subject again.
   `CREATE TABLE IF NOT EXISTS fork_colleague_removals (
     subject TEXT PRIMARY KEY,
@@ -110,8 +106,6 @@ const FORK_TABLES = [
     environment_id TEXT PRIMARY KEY,
     removed_at TEXT NOT NULL
   )`,
-  // Linked environments the user marked as their own machine (colleague-collab).
-  `CREATE TABLE IF NOT EXISTS fork_my_machines (environment_id TEXT PRIMARY KEY)`,
   // Colleague invites a link carries (colleague-collab), by token digest; a save binds one.
   `CREATE TABLE IF NOT EXISTS fork_colleague_invites (
     token_hash TEXT PRIMARY KEY,
@@ -154,7 +148,14 @@ const RETIRED_FORK_TABLES = [
   "auth_device_authorizations",
   "auth_external_mcp_grants",
   "auth_external_mcp_requests",
+  // colleague-collab: my environments are the ones my app added; nothing marks or vouches them.
+  "fork_person",
+  "fork_my_machines",
 ] as const;
+
+// Retired fork columns, dropped where an older build added them. colleague-collab: a colleague's
+// machines join under one subject when my app copies them, not by a stored person id.
+const RETIRED_FORK_COLUMNS = [{ table: "fork_colleagues", column: "person_id" }] as const;
 
 const hasColumn = (sql: SqlClient.SqlClient, table: string, column: string) =>
   sql<{ readonly name: string }>`PRAGMA table_info(${sql.literal(table)})`.pipe(
@@ -313,6 +314,9 @@ export const hasPendingForkSchema = Effect.fn("hasPendingForkSchema")(function* 
     if (yield* tableExists(sql, table)) return true;
   }
   if (yield* colleaguesKeyedBySubject(sql)) return true;
+  for (const { table, column } of RETIRED_FORK_COLUMNS) {
+    if (yield* hasColumn(sql, table, column)) return true;
+  }
   for (const { table, column } of FORK_COLUMNS) {
     if (!(yield* hasColumn(sql, table, column))) return true;
   }
@@ -351,7 +355,12 @@ export const ensureForkSchema = Effect.fn("ensureForkSchema")(function* () {
   // After the columns, so the rebuild copies each column a table saved before them lacked.
   if (yield* colleaguesKeyedBySubject(sql)) {
     yield* rebuildColleaguesByMachine(sql);
-    added.push("fork_colleagues.person_id");
+    added.push("fork_colleagues.environment_id");
+  }
+
+  for (const { table, column } of RETIRED_FORK_COLUMNS) {
+    if (!(yield* hasColumn(sql, table, column))) continue;
+    yield* sql`ALTER TABLE ${sql.literal(table)} DROP COLUMN ${sql.literal(column)}`;
   }
 
   yield* repairForkIssueLinks();

@@ -7,7 +7,12 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { EnvironmentId, WS_METHODS } from "@t3tools/contracts";
+import {
+  type ColleagueFork,
+  ColleagueRemovedErrorFork,
+  EnvironmentId,
+  WS_METHODS,
+} from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import * as Schema from "effect/Schema";
@@ -29,31 +34,31 @@ import {
   startupColleagues,
   removeColleagueMachineFork,
   removedColleagueMachinesAtomFork,
-  canSaveColleaguesFork,
-  chooseColleagueHomeFork,
   colleagueAttachFailuresAtomFork,
-  colleagueHomeAtomFork,
   colleagueKeepersAtomFork,
   colleaguePeopleAtomFork,
+  colleagueSaverAtomFork,
+  colleagueSaversAtomFork,
   colleaguesServedFork,
   myColleagueListsAtomFork,
   refusedEnvironmentsAtomFork,
 } from "~/state/colleagues.fork";
 import { useEnvironments } from "~/state/environments";
 import { environmentServerConfigsAtom } from "~/state/server";
-import { environmentSession, readPreparedConnection } from "~/state/session";
+import { readPreparedConnection } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { waitForAtomValue } from "~/state/waitForAtomValue";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { colleagueUnattachedFork, createColleagueAttacherFork } from "./colleagueAttach.fork";
-import {
-  ColleagueMachineDialogHostFork,
-  requestColleagueMachineFork,
-} from "./ColleagueMachineDialog.fork";
 import { ColleagueNameDialogHostFork } from "./ColleagueNameDialog.fork";
 import { ColleagueCopiesSyncFork } from "./colleagueCopy.fork";
 import { closeColleagueInboxFork } from "./colleagueInboxState.fork";
-import type { ColleagueListFork, ColleagueMachineFork } from "./colleaguePeople.logic.fork";
+import {
+  type ColleagueCopyFork,
+  colleagueCopiesFork,
+  type ColleagueListFork,
+  type ColleagueMachineFork,
+} from "./colleaguePeople.logic.fork";
 import { createColleagueReconcilerFork } from "./colleagueReconcile.fork";
 
 const pairClientCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
@@ -72,9 +77,27 @@ const connectCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "colleagues:connect",
   tag: WS_METHODS.colleagueConnectFork,
 });
+const vouchCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "colleagues:vouch",
+  tag: WS_METHODS.colleagueVouchFork,
+});
+export const removeColleagueCommandFork = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "remove colleague",
+  tag: WS_METHODS.colleagueRemoveFork,
+});
+// An older server rejects this method, so a copy's removal there does nothing, never a plain remove.
+const removeIfStaleCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "colleagues:remove-if-stale",
+  tag: WS_METHODS.colleagueRemoveIfStaleFork,
+});
+const isRemoved = Schema.is(ColleagueRemovedErrorFork);
+const quiet = { reportFailure: false } as const;
 
 // The sharer's server config and session arrive after pairing; past this, the save gives up and says so.
 const SHARER_TIMEOUT_MS = 15_000;
+// A copy that failed, say while a colleague machine was offline, tries again this long after. Each
+// try leaves an unused grant until the sweep ends it, so not sooner.
+const COPY_RETRY_MS = 10 * 60_000;
 // How often a colleague whose attach failed is tried again while their server stays down.
 const COLLEAGUE_RETRY_MS = 15_000;
 
@@ -105,12 +128,11 @@ const linkBase = (environmentId: EnvironmentId) => {
 };
 
 /**
- * Returns the accept that runs once a link with a colleague invite is paired: each server saves
- * the other as a colleague. With no machine of mine to keep them, it says why instead.
+ * Returns the accept that runs once a link with a colleague invite is paired: the sharer and one of
+ * my environments save each other, and the copy loop spreads them to the rest of mine.
  */
 export function useSaveColleagueFork() {
   const gt = useGT();
-  const quiet = { reportFailure: false } as const;
   const invite = useAtomCommand(inviteCommand, quiet);
   const save = useAtomCommand(saveCommand, quiet);
   const connect = useAtomCommand(connectCommand, quiet);
@@ -140,28 +162,15 @@ export function useSaveColleagueFork() {
     };
     await waitForAtomValue({
       registry: appAtomRegistry,
-      atom: colleagueHomeAtomFork,
-      predicate: (home) => home.kind !== "loading",
+      atom: colleagueSaverAtomFork,
+      predicate: (saver) => saver !== undefined,
       timeoutMs: SHARER_TIMEOUT_MS,
     });
-    const home = appAtomRegistry.get(colleagueHomeAtomFork);
-    const own =
-      home.kind === "home"
-        ? home.environmentId
-        : home.kind === "choose"
-          ? await requestColleagueMachineFork(home.options)
-          : null;
-    // Canceled: the link is already paired, so Retry asks again instead of needing a new link.
-    if (own === undefined) return fail(gt`Pick a machine to keep them, then try again.`);
-    if (home.kind === "choose" && own !== null) chooseColleagueHomeFork(own);
+    const own = appAtomRegistry.get(colleagueSaverAtomFork);
     // The invite stays unspent until the sharer saves us, so Retry works once a machine is back.
+    if (own === undefined) return fail(gt`Your machines did not answer in time.`);
     if (own === null || own === sharer) {
-      return fail(
-        home.kind === "loading"
-          ? gt`Your machines did not answer in time.`
-          : gt`No machine of yours that keeps colleagues is connected. Connect one with full access.`,
-        own !== sharer,
-      );
+      return fail(gt`Saving colleagues needs full access to your machine.`, own === null);
     }
     const sharerKnown = await waitForAtomValue({
       registry: appAtomRegistry,
@@ -170,10 +179,6 @@ export function useSaveColleagueFork() {
       timeoutMs: SHARER_TIMEOUT_MS,
     });
     const configs = appAtomRegistry.get(environmentServerConfigsAtom);
-    const session = appAtomRegistry.get(environmentSession.sessionStateAtom(own));
-    if (!canSaveColleaguesFork(session)) {
-      return fail(gt`Saving colleagues needs full access to your machine.`, false);
-    }
     if (!sharerKnown) return fail(gt`${{ name }} did not answer in time.`);
     if (!colleaguesServedFork(configs, sharer)) {
       return fail(gt`${{ name }} runs a T3 Code version that cannot save colleagues.`, false);
@@ -412,6 +417,123 @@ function AttachColleagues() {
 }
 
 /**
+ * Records a copy's refusal; once every machine `from` keeps the person under now was refused as
+ * removed on `to`, those saves, which `from` removes the person at only while none is newer there.
+ * Only a removal counts: any other refusal, or a tag an older server lacks, is a plain failure.
+ */
+export function removedEverywhereFork(
+  refused: Map<string, Set<string>>,
+  { to, from, colleague }: ColleagueCopyFork,
+  failure: unknown,
+): ReadonlyArray<Pick<ColleagueFork, "environmentId" | "savedAt">> | undefined {
+  if (!isRemoved(failure)) return undefined;
+  const lists = appAtomRegistry.get(myColleagueListsAtomFork);
+  const key = `${from}\n${to}\n${colleague.subject}`;
+  const machines = refused.get(key) ?? new Set();
+  refused.set(key, machines.add(`${colleague.environmentId}@${colleague.savedAt}`));
+  const held = lists
+    .find((list) => list.server === from)
+    ?.colleagues.filter((saved) => saved.subject === colleague.subject);
+  if (!held?.every((saved) => machines.has(`${saved.environmentId}@${saved.savedAt}`))) {
+    return undefined;
+  }
+  refused.delete(key);
+  return held.map(({ environmentId, savedAt }) => ({ environmentId, savedAt }));
+}
+
+/**
+ * Saves each colleague machine one of my environments holds on every other one of mine: invite
+ * there, the holder vouches to the machine, connect there. A failed copy tries again later.
+ * Once every machine the holder keeps a person under is refused as removed there, that person was
+ * removed while the holder was offline: the holder removes them too.
+ */
+function CopyColleagues() {
+  const lists = useAtomValue(myColleagueListsAtomFork);
+  const savers = useAtomValue(colleagueSaversAtomFork);
+  const invite = useAtomCommand(inviteCommand, quiet);
+  const vouch = useAtomCommand(vouchCommand, quiet);
+  const connect = useAtomCommand(connectCommand, quiet);
+  const removeIfStale = useAtomCommand(removeIfStaleCommand, quiet);
+  const [retry, setRetry] = useState(0);
+  const tried = useRef<{ lists: unknown; savers: unknown; retry: number } | null>(null);
+  const [running] = useState(() => new Set<string>());
+  // When each copy last failed: list changes, as each last-seen stamp makes, must not retry sooner.
+  const [failedAt] = useState(() => new Map<string, number>());
+  // Each refused machine with the save it was refused at, so a newer save of it never counts.
+  const [refused] = useState(() => new Map<string, Set<string>>());
+  const copy = async ({ to, from, colleague, subject }: ColleagueCopyFork): Promise<boolean> => {
+    const invited = await invite({
+      environmentId: to,
+      input: {
+        environmentId: colleague.environmentId,
+        name: colleague.name,
+        ...(subject === undefined ? {} : { subject }),
+        savedAt: colleague.savedAt,
+        ...linkBase(to),
+      },
+    });
+    if (invited._tag !== "Success") {
+      const failure = isAtomCommandInterrupted(invited)
+        ? undefined
+        : squashAtomCommandFailure(invited);
+      const saves = removedEverywhereFork(refused, { to, from, colleague, subject }, failure);
+      if (saves !== undefined) {
+        await removeIfStale({
+          environmentId: from,
+          input: { subject: colleague.subject, refused: saves },
+        });
+      }
+      // Waits like a failure, so the next pass asks about this person's next machine.
+      return false;
+    }
+    const vouched = await vouch({
+      environmentId: from,
+      input: {
+        environmentId: colleague.environmentId,
+        grant: Struct.omit(invited.value, ["grantId"]),
+      },
+    });
+    if (vouched._tag !== "Success") return false;
+    const connected = await connect({
+      environmentId: to,
+      input: {
+        subject: invited.value.subject,
+        name: colleague.name,
+        grant: vouched.value,
+        ...(invited.value.grantId === undefined ? {} : { grantId: invited.value.grantId }),
+      },
+    });
+    return connected._tag === "Success";
+  };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- copies colleagues between my environments' servers as their lists change.
+  useEffect(() => {
+    const last = tried.current;
+    if (last?.lists === lists && last.savers === savers && last.retry === retry) return;
+    tried.current = { lists, savers, retry };
+    const ready = new Set([...savers].flatMap(([id, saves]) => (saves === "yes" ? [id] : [])));
+    const copying = (to: EnvironmentId, machine: EnvironmentId) => {
+      const key = `${to}\n${machine}`;
+      if (running.has(key)) return "running";
+      return Date.now() - (failedAt.get(key) ?? -Infinity) < COPY_RETRY_MS ? "waiting" : undefined;
+    };
+    for (const pair of colleagueCopiesFork(lists, ready, copying)) {
+      const key = `${pair.to}\n${pair.colleague.environmentId}`;
+      running.add(key);
+      void copy(pair).then((done) => {
+        running.delete(key);
+        if (done) failedAt.delete(key);
+        else {
+          failedAt.set(key, Date.now());
+          setRetry((count) => count + 1);
+          setTimeout(() => setRetry((count) => count + 1), COPY_RETRY_MS);
+        }
+      });
+    }
+  });
+  return null;
+}
+
+/**
  * Adds each colleague machine saved on any machine of mine the catalog lacks, through a one-time
  * client pairing, and forgets one my machines removed. Copies of shared threads follow any server,
  * and so does the dialog naming an invite's host.
@@ -423,7 +545,7 @@ export function ColleaguesAttachSyncFork() {
     null,
     createElement(ColleagueCopiesSyncFork),
     createElement(ColleagueNameDialogHostFork),
-    createElement(ColleagueMachineDialogHostFork),
     [...keepers.values()].includes("yes") ? createElement(AttachColleagues) : null,
+    [...keepers.values()].includes("yes") ? createElement(CopyColleagues) : null,
   );
 }
