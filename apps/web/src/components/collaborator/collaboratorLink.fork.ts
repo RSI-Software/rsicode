@@ -121,14 +121,25 @@ export function useCollaboratorLinkPairingFork() {
   };
 }
 
-/** Takes a collaborator link typed or pasted where a backend address goes; false for anything else. */
+// Links mid-pairing: pressing Add on the pasted link must not spend its one-time code again.
+const pastedLinksPairing = new Set<string>();
+
+/**
+ * Takes a collaborator link typed, pasted, or submitted where a backend address goes; false for
+ * anything else, which the upstream pairing takes.
+ */
 export function usePastedCollaboratorLinkFork() {
   const pair = useCollaboratorLinkPairingFork();
   return (value: string, setValue: (value: string) => void, onDone: () => void) => {
     const input = collaboratorLinkInputFork(value);
     if (input.kind === "other") return false;
     setValue(value);
-    if (input.kind === "whole") void pair(input.link).then(onDone);
+    if (input.kind === "whole" && !pastedLinksPairing.has(input.link)) {
+      pastedLinksPairing.add(input.link);
+      void pair(input.link)
+        .finally(() => pastedLinksPairing.delete(input.link))
+        .then(onDone);
+    }
     return true;
   };
 }

@@ -226,6 +226,8 @@ export function AddEnvironmentDialog({
       return;
     }
 
+    if (collaboratorLinkFork(savedBackendHost, setSavedBackendHost, () => handleOpenChange(false)))
+      return; // fork-hook: colleague-collab/add-backend-link-submit
     setIsAddingSavedBackend(true);
     onErrorChange(null);
     const session = savedBackendSessionRef.current;
