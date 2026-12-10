@@ -1,4 +1,5 @@
 import { isSameOrInsideProjectPath } from "@t3tools/shared/path";
+import { normalizeProjectPathForComparison } from "@t3tools/shared/path"; // fork-hook: upstream-fixes/batch-worktree-path-normalize-import
 
 import type { Project, ThreadShell } from "./types";
 
