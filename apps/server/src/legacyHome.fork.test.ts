@@ -35,7 +35,7 @@ it.effect("copies an old fork install once and adopts its environment id", () =>
     for (const file of [
       "dotfiles/settings.json",
       "userdata/desktop-settings.json",
-      "userdata/secrets/server-signing-key",
+      "userdata/secrets/server-signing-key.bin",
       "userdata/clerk/session.json",
       "userdata/attachments/a.png",
       "userdata/server-browser/profile/Preferences",
@@ -87,10 +87,20 @@ it.effect("copies an old fork install once and adopts its environment id", () =>
     assert.equal(yield* fs.readFileString(copiedSettings), "dotfiles/settings.json");
     assert.isTrue(Exit.isFailure(yield* Effect.exit(fs.readLink(copiedSettings))));
 
+    // Another process made these folders, and minted a key, while the copy was pending.
+    yield* fs.makeDirectory(path.join(home, "userdata/attachments"));
+    yield* fs.makeDirectory(path.join(home, "userdata/secrets"));
+    yield* fs.writeFileString(path.join(home, "userdata/secrets/server-signing-key.bin"), "minted");
+
     const run = copyLegacyServerHome({ baseDir: home, baseDirIsExplicit: false, version }).pipe(
       Effect.provideService(HostProcess.HomeDirectory, homeDirectory),
     );
     yield* run;
+    // Tokens T3 Code issued still verify.
+    assert.equal(
+      yield* fs.readFileString(path.join(home, "userdata/secrets/server-signing-key.bin")),
+      "userdata/secrets/server-signing-key.bin",
+    );
     assert.deepStrictEqual(yield* listTree(home), [
       "project-icons",
       "project-icons/icon.png",
@@ -104,7 +114,7 @@ it.effect("copies an old fork install once and adopts its environment id", () =>
       "userdata/desktop-settings.json",
       "userdata/environment-id",
       "userdata/secrets",
-      "userdata/secrets/server-signing-key",
+      "userdata/secrets/server-signing-key.bin",
       "userdata/server-browser",
       "userdata/server-browser/profile",
       "userdata/server-browser/profile/Preferences",

@@ -65,6 +65,8 @@ const skipsUserdataEntry = (relativePath: string): boolean => {
   return skipsProfileEntry(relativePath);
 };
 
+/** Old tokens verify only against T3 Code's keys, so its secrets replace any minted meanwhile. */
+const LEGACY_WINS_DIRECTORIES = new Set(["secrets"]);
 /** Desktop main reads these before its window; the backend copies everything else. */
 const DESKTOP_EARLY_DIRECTORIES = new Set(["clerk"]);
 /** Server-owned entries outside userdata. */
@@ -162,25 +164,65 @@ function adoptEnvironmentId(legacyHome: string, home: string, tally: Tally): voi
     NodeFS.renameSync(legacyId, `${legacyId}.adopted-by-rsicode`);
 }
 
-/** Copies `from` to an absent `to` through a temp sibling; `skip` sees paths relative to `from`. */
+const isDirectory = (path: string): boolean =>
+  NodeFS.lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+
+/** Removes temp copies, named `.<entry>.copy-<pid>`, that a killed copy left in `directory`. */
+function removeStaleCopies(directory: string, entries: ReadonlySet<string>): void {
+  for (const name of NodeFS.readdirSync(directory)) {
+    const match = /^\.(.+)\.copy-(\d+)$/.exec(name);
+    if (match === null || !entries.has(match[1] ?? "")) continue;
+    if (!isProcessAlive(Number(match[2])))
+      NodeFS.rmSync(NodePath.join(directory, name), { recursive: true, force: true });
+  }
+}
+
+/**
+ * Copies `from` to `to` through a temp sibling; `skip` sees paths relative to `from`. A directory
+ * another process made first is merged entry by entry; an existing file is kept unless `replace`.
+ */
 function copyEntryOnce(
   from: string,
   to: string,
   skip: (relativePath: string) => boolean,
   tally: Tally,
+  replace = false,
+  swept = false,
 ): void {
-  if (exists(to) || !exists(from)) return;
+  if (!exists(from)) return;
+  if (exists(to)) {
+    if (isDirectory(from) && isDirectory(to)) {
+      // Like the whole-folder copy, a merge takes only plain files and folders.
+      const names = NodeFS.readdirSync(from, { withFileTypes: true })
+        .filter((entry) => (entry.isFile() || entry.isDirectory()) && !skip(entry.name))
+        .map((entry) => entry.name);
+      removeStaleCopies(to, new Set(names));
+      const merged: Tally = { entries: [], files: 0, bytes: 0 };
+      for (const name of names) {
+        const childSkip = (relativePath: string) => skip(NodePath.join(name, relativePath));
+        copyEntryOnce(
+          NodePath.join(from, name),
+          NodePath.join(to, name),
+          childSkip,
+          merged,
+          replace,
+          true,
+        );
+      }
+      if (merged.entries.length === 0) return;
+      tally.entries.push(NodePath.basename(to));
+      tally.files += merged.files;
+      tally.bytes += merged.bytes;
+      return;
+    }
+    if (!replace || isDirectory(from) || !NodeFS.lstatSync(to).isFile()) return;
+  }
   // Stock follows a linked file, such as a dotfiles `settings.json`; copy its target as a file.
   const linked = NodeFS.lstatSync(from).isSymbolicLink();
   if (linked && NodeFS.statSync(from, { throwIfNoEntry: false })?.isFile() !== true) return;
   const directory = NodePath.dirname(to);
+  if (!swept) removeStaleCopies(directory, new Set([NodePath.basename(to)]));
   const tempPrefix = `.${NodePath.basename(to)}.copy-`;
-  for (const name of NodeFS.readdirSync(directory)) {
-    const pid = name.startsWith(tempPrefix) ? Number(name.slice(tempPrefix.length)) : NaN;
-    if (Number.isInteger(pid) && pid > 0 && !isProcessAlive(pid)) {
-      NodeFS.rmSync(NodePath.join(directory, name), { recursive: true, force: true });
-    }
-  }
   const temp = NodePath.join(directory, `${tempPrefix}${process.pid}`);
   NodeFS.rmSync(temp, { recursive: true, force: true });
   let files = 0;
@@ -202,8 +244,11 @@ function copyEntryOnce(
         return stat.isDirectory();
       },
     });
-    // Another first start may have published it meanwhile; keep theirs.
-    if (exists(to)) return;
+    // Another first start may have published it meanwhile; merge into theirs.
+    if (exists(to) && (!replace || isDirectory(to))) {
+      NodeFS.rmSync(temp, { recursive: true, force: true });
+      return copyEntryOnce(from, to, skip, tally, replace);
+    }
     NodeFS.renameSync(temp, to);
   } finally {
     NodeFS.rmSync(temp, { recursive: true, force: true });
@@ -271,6 +316,7 @@ export function copyLegacyHomeFiles(input: {
         NodePath.join(state, entry.name),
         (relativePath) => skipsUserdataEntry(NodePath.join(entry.name, relativePath)),
         tally,
+        LEGACY_WINS_DIRECTORIES.has(entry.name),
       );
     }
     if (input.scope === "desktop") return;
