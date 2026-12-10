@@ -465,25 +465,23 @@ function PersonStatus(props: { readonly online: boolean; readonly lastSeenAt: st
 
 function ColleagueRow(props: {
   readonly environmentId: EnvironmentId;
+  /** Joined from every environment of mine: all their machines, each listing. */
   readonly person: ColleaguePersonFork;
+  /** Their machines as this environment saved them: its subjects and last visits. */
+  readonly here: ReadonlyArray<ColleagueMachineFork>;
   readonly sessions: ReadonlyArray<AuthClientSession> | null;
   readonly canRemove: boolean;
   readonly notAttached: MachineLink | null;
   readonly reachable: boolean;
 }) {
   const gt = useGT();
-  const colleague = props.person;
-  // The same person joined from every environment of mine: all their machines, each listing.
-  const person =
-    useAtomValue(colleaguePeopleAtomFork).find((joined) =>
-      joined.machines.some((machine) => machine.environmentId === colleague.key),
-    ) ?? colleague;
+  const { person } = props;
   const listings = new Map(
     person.machines
       .flatMap((machine) => machine.listings)
       .map((listing) => [`${listing.server}\n${listing.subject}`, listing] as const),
   );
-  const subjectsHere = new Set(colleague.machines.map((machine) => machine.subject));
+  const subjectsHere = new Set(props.here.map((machine) => machine.subject));
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   const removedMachines = useAtomValue(removedColleagueMachinesAtomFork);
   const online =
@@ -553,7 +551,7 @@ function ColleagueRow(props: {
               <PersonStatus
                 online={online}
                 lastSeenAt={
-                  colleague.machines
+                  props.here
                     .flatMap((machine) => machine.lastSeenAt ?? [])
                     .toSorted()
                     .at(-1) ?? null
@@ -629,6 +627,7 @@ export function ColleaguesSettingsFork(props: {
       : null,
   );
   const notAttached = useNotAttachedReason(props.environmentId);
+  const joinedPeople = useAtomValue(colleaguePeopleAtomFork);
   const status = colleagueListStatusFork({
     phase: environment?.connection.phase,
     loaded: list.data !== null,
@@ -658,6 +657,19 @@ export function ColleaguesSettingsFork(props: {
   }
   const colleagues = list.data ?? [];
   const sessions = access.data?.type === "snapshot" ? access.data.payload.clientSessions : null;
+  // One row per person: machines this environment still splits, another of mine may join.
+  const rows = new Map<
+    EnvironmentId,
+    { person: ColleaguePersonFork; here: ReadonlyArray<ColleagueMachineFork> }
+  >();
+  for (const local of colleaguePeopleFork([{ server: props.environmentId, colleagues }])) {
+    const person =
+      joinedPeople.find((joined) =>
+        joined.machines.some((machine) => machine.environmentId === local.key),
+      ) ?? local;
+    const here = rows.get(person.key)?.here ?? [];
+    rows.set(person.key, { person, here: [...here, ...local.machines] });
+  }
   return (
     <SettingsSection {...searchableSetting("colleagues")}>
       <DisplayNameRow environmentId={props.environmentId} />
@@ -693,11 +705,12 @@ export function ColleaguesSettingsFork(props: {
           </p>
         </div>
       ) : (
-        colleaguePeopleFork([{ server: props.environmentId, colleagues }]).map((person) => (
+        [...rows.values()].map(({ person, here }) => (
           <ColleagueRow
             key={person.key}
             environmentId={props.environmentId}
             person={person}
+            here={here}
             sessions={sessions}
             canRemove={props.canRemove}
             notAttached={notAttached}
