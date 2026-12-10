@@ -662,10 +662,12 @@ export function ColleaguesSettingsFork(props: {
     { person: ColleaguePersonFork; here: ReadonlyArray<ColleagueMachineFork> }
   >();
   for (const local of colleaguePeopleFork([{ server: props.environmentId, colleagues }])) {
-    const person =
-      joinedPeople.find((joined) =>
-        joined.machines.some((machine) => machine.environmentId === local.key),
+    const joined =
+      joinedPeople.find((candidate) =>
+        candidate.machines.some((machine) => machine.environmentId === local.key),
       ) ?? local;
+    // Name and picture as this environment holds them: another may be offline with old ones.
+    const person = { ...joined, name: local.name, githubLogin: local.githubLogin };
     const here = rows.get(person.key)?.here ?? [];
     rows.set(person.key, { person, here: [...here, ...local.machines] });
   }
