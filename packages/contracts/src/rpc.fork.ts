@@ -14,7 +14,7 @@ import {
   PullRequestUnavailableError,
 } from "./pullRequest.ts";
 
-import { EnvironmentId, ThreadId } from "./baseSchemas.ts";
+import { ThreadId } from "./baseSchemas.ts";
 import { IssueOperationError, IssueRef, IssueSummary, IssueUnavailableError } from "./issue.ts";
 
 /** A chat chip's title and state; the server batches every chip's read into one tracker call. */
@@ -106,13 +106,14 @@ import {
   ColleagueInviteLinkResultFork,
   ColleagueQueuedMessageFork,
   ColleagueQueueMessageInputFork,
+  ColleagueRemoveIfStaleInputFork,
+  ColleagueRemoveInputFork,
   ColleagueRemoveResultFork,
   ColleagueSaveInputFork,
   ColleagueSaveResultFork,
   ColleagueShareThreadInputFork,
-  ColleagueSubjectInputFork,
   ColleagueMachineInputFork,
-  ColleagueMarkMineInputFork,
+  ColleagueVouchInputFork,
   ColleagueUnqueueMessageInputFork,
 } from "./collaborator.fork.ts";
 
@@ -138,14 +139,14 @@ export const collaboratorRpcFork = {
     colleagueConnectFork: "colleague.connectFork",
     colleagueSubscribeFork: "colleague.subscribeFork",
     colleagueRemoveFork: "colleague.removeFork",
+    colleagueRemoveIfStaleFork: "colleague.removeIfStaleFork",
     colleaguePairClientFork: "colleague.pairClientFork",
     colleagueShareThreadFork: "colleague.shareThreadFork",
     colleagueSubscribeOutboxFork: "colleague.subscribeOutboxFork",
     colleagueQueueMessageFork: "colleague.queueMessageFork",
     colleagueUnqueueMessageFork: "colleague.unqueueMessageFork",
     colleagueClaimMessageFork: "colleague.claimMessageFork",
-    colleagueMarkMineFork: "colleague.markMineFork",
-    colleagueMyMachinesFork: "colleague.myMachinesFork",
+    colleagueVouchFork: "colleague.vouchFork",
     colleagueForkThreadFork: "colleague.forkThreadFork",
   } as const,
   rpcs: [
@@ -257,7 +258,12 @@ export const collaboratorRpcFork = {
       stream: true,
     }),
     Rpc.make("colleague.removeFork", {
-      payload: ColleagueSubjectInputFork,
+      payload: ColleagueRemoveInputFork,
+      success: ColleagueRemoveResultFork,
+      error: Schema.Union([ColleagueErrorFork, EnvironmentAuthorizationError]),
+    }),
+    Rpc.make("colleague.removeIfStaleFork", {
+      payload: ColleagueRemoveIfStaleInputFork,
       success: ColleagueRemoveResultFork,
       error: Schema.Union([ColleagueErrorFork, EnvironmentAuthorizationError]),
     }),
@@ -296,16 +302,11 @@ export const collaboratorRpcFork = {
       success: Schema.Boolean,
       error: Schema.Union([ColleagueErrorFork, EnvironmentAuthorizationError]),
     }),
-    // "This is my machine": with full-access links both ways, the two share one person.
-    Rpc.make("colleague.markMineFork", {
-      payload: ColleagueMarkMineInputFork,
-      success: Schema.Void,
-      error: Schema.Union([ColleagueErrorFork, EnvironmentAuthorizationError]),
-    }),
-    // The linked environments this server holds marked as the user's own.
-    Rpc.make("colleague.myMachinesFork", {
-      payload: Schema.Struct({}),
-      success: Schema.Array(EnvironmentId),
+    // Copying a colleague to another of my environments: carries its step 1 grant to their
+    // machine through this environment, which already holds them, and answers with theirs.
+    Rpc.make("colleague.vouchFork", {
+      payload: ColleagueVouchInputFork,
+      success: ColleagueGrantFork,
       error: Schema.Union([ColleagueErrorFork, EnvironmentAuthorizationError]),
     }),
     // Forks a colleague's thread, from this client's copy of it, into a project on this server.
