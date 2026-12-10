@@ -67,6 +67,14 @@ export function joinColleagueMachinesFork(
   return root;
 }
 
+/** A person's name and picture from `saved`, oldest save first: the latest name and linked login. */
+export function colleagueIdentityFork(saved: ReadonlyArray<ColleagueFork>) {
+  return {
+    name: saved.at(-1)!.name,
+    githubLogin: saved.findLast((machine) => machine.githubLogin !== undefined)?.githubLogin,
+  };
+}
+
 export function colleaguePeopleFork(
   lists: ReadonlyArray<ColleagueListFork>,
 ): ReadonlyArray<ColleaguePersonFork> {
@@ -96,12 +104,9 @@ export function colleaguePeopleFork(
   return [...groups.values()]
     .map((group) => {
       const machinesOf = group.toSorted((a, b) => a.savedAt.localeCompare(b.savedAt));
-      const latest = machinesOf.at(-1)!;
       return {
         key: machinesOf[0]!.environmentId,
-        name: latest.name,
-        githubLogin: machinesOf.findLast((machine) => machine.githubLogin !== undefined)
-          ?.githubLogin,
+        ...colleagueIdentityFork(machinesOf),
         machines: machinesOf,
       };
     })
