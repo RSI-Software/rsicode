@@ -94,8 +94,9 @@ const make = Effect.gen(function* () {
       client: undefined,
     };
     const nowMs = yield* Clock.currentTimeMillis;
+    // Pins are the host's own inbox order, never the colleague's.
     return (shell: OrchestrationV2ThreadShell): ColleagueThreadFork =>
-      listItemFromShellFork(scope, shell, nowMs);
+      listItemFromShellFork(scope, { ...shell, pinnedAt: null }, nowMs);
   });
 
   const list: ColleagueThreadReadsFork["Service"]["list"] = Effect.fn(
