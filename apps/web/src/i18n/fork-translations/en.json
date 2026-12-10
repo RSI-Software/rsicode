@@ -197,6 +197,7 @@
   "98535236393edd3b": "Their machine did not answer.",
   "d894dc65aa7ba8f7": "Colleagues' machines live under their person.",
   "52a74698f6895f4f": "Open Colleagues",
+  "f562d1de73444038": ["Machine ", ["number"]],
   "34a8a24c04647ebb": [
     "Remove ",
     ["machine"],

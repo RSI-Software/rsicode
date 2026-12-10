@@ -76,6 +76,7 @@ import {
 import {
   type ColleagueMachineFork,
   type ColleaguePersonFork,
+  colleagueIdentityFork,
   colleaguePeopleFork,
 } from "./colleaguePeople.logic.fork";
 import {
@@ -242,29 +243,18 @@ function InviteColleagueRow(props: { readonly environmentId: EnvironmentId }) {
   );
 }
 
-// A colleague's machine being off is normal, so Offline is grey; why sits in the tooltip.
-/** One machine of theirs: Online only while this app holds a live link. */
-interface MachineLink {
-  readonly online: boolean;
-  readonly tooltip: string;
-}
-
 /** Why this app does not attach the colleagues saved on `environmentId`, or null when it does. */
-function useNotAttachedReason(environmentId: EnvironmentId): MachineLink | null {
+function useNotAttachedReason(environmentId: EnvironmentId): string | null {
   const gt = useGT();
   const reason = colleaguesNotAttachedFork({
     keeps: useAtomValue(colleagueKeepersAtomFork).get(environmentId),
     writeDenied: useEnvironmentScopeDenied(environmentId, AuthAccessWriteScope),
   });
   if (reason === null) return null;
-  if (reason === "checking") return { online: false, tooltip: gt`Checking` };
-  return {
-    online: false,
-    tooltip:
-      reason === "write-denied"
-        ? gt`Connecting to colleagues needs full access to this machine.`
-        : gt`This app cannot reach this machine or read its colleagues.`,
-  };
+  if (reason === "checking") return gt`Checking`;
+  return reason === "write-denied"
+    ? gt`Connecting to colleagues needs full access to this machine.`
+    : gt`This app cannot reach this machine or read its colleagues.`;
 }
 
 type Presentation = NonNullable<ReturnType<typeof useEnvironmentPresentation>["presentation"]>;
@@ -272,35 +262,30 @@ type Presentation = NonNullable<ReturnType<typeof useEnvironmentPresentation>["p
 const isOnline = (presentation: Presentation) =>
   presentation.entry.enabled && presentation.connection.phase === "connected";
 
+// A colleague's machine being off is normal, so its dot is grey; why sits in the tooltip.
 /** This app to one machine of theirs: its catalog connection once attached, else why it is not. */
-function useMachineLink(
+function useMachineTooltip(
   environmentId: EnvironmentId,
   environment: ReturnType<typeof useEnvironmentPresentation>["presentation"],
-  notAttached: MachineLink | null,
-): MachineLink {
+  notAttached: string | null,
+): string {
   const gt = useGT();
   const m = useMessages();
   const failures = useAtomValue(colleagueAttachFailuresAtomFork);
   if (environment === null) {
     if (failures.has(environmentId))
-      return {
-        online: false,
-        tooltip:
-          collaboratorErrorTextFork(failures.get(environmentId), m) ??
-          gt`Their machine did not answer.`,
-      };
-    return notAttached ?? { online: false, tooltip: gt`Connecting` };
+      return (
+        collaboratorErrorTextFork(failures.get(environmentId), m) ??
+        gt`Their machine did not answer.`
+      );
+    return notAttached ?? gt`Connecting`;
   }
   const { connection } = environment;
-  return {
-    online: isOnline(environment),
-    tooltip:
-      connection.phase === "unsupported"
-        ? (connectionErrorText(connection, m) ?? connectionStatusText(connection, m))
-        : environment.entry.enabled
-          ? connectionStatusText(connection, m)
-          : gt`Switched off`,
-  };
+  return connection.phase === "unsupported"
+    ? (connectionErrorText(connection, m) ?? connectionStatusText(connection, m))
+    : environment.entry.enabled
+      ? connectionStatusText(connection, m)
+      : gt`Switched off`;
 }
 
 /** Points Environments at Colleagues while it hides colleague machines. */
@@ -335,16 +320,20 @@ export function ColleagueMachinesLinkFork() {
 /** One machine of theirs: how this app reaches it, switched off, or removed from this device. */
 function ColleagueMachineRow(props: {
   readonly machine: ColleagueMachineFork;
+  /** Its place among their machines: the label while this device holds none, never its address. */
+  readonly index: number;
   readonly name: string;
-  readonly notAttached: MachineLink | null;
+  readonly notAttached: string | null;
   readonly reachable: boolean;
+  /** Live here, as the person's status counts it. */
+  readonly online: boolean;
 }) {
   const gt = useGT();
-  const { machine } = props;
+  const { machine, online } = props;
   // The catalog's own label: `useEnvironment` swaps in the colleague's name for every machine.
   const presentation = useEnvironmentPresentation(machine.environmentId).presentation;
-  const link = useMachineLink(machine.environmentId, presentation, props.notAttached);
-  const label = presentation?.entry.target.label ?? hostOf(machine.url);
+  const tooltip = useMachineTooltip(machine.environmentId, presentation, props.notAttached);
+  const label = presentation?.entry.target.label ?? gt`Machine ${{ number: props.index + 1 }}`;
   const removed = useAtomValue(removedColleagueMachinesAtomFork).has(machine.environmentId);
   const setEnabled = useAtomCommand(environmentCatalog.setEnabled);
   const removeEnvironment = useAtomCommand(removeColleagueMachineFork);
@@ -379,13 +368,12 @@ function ColleagueMachineRow(props: {
   const unsupported = presentation?.connection.phase === "unsupported";
   const blocked = unsupported && !hasSavedBearerRoute(presentation.entry);
   const enabled = presentation?.entry.enabled === true && !unsupported;
-  const online = !removed && props.reachable && link.online;
   return (
     <li className="contents">
       <span className="inline-flex min-w-0 items-center gap-1.5">
         {props.reachable || removed ? (
           <ConnectionStatusDot
-            {...(removed ? {} : { tooltipText: link.tooltip })}
+            {...(removed ? {} : { tooltipText: tooltip })}
             dotClassName={online ? "bg-success" : "bg-muted-foreground/30"}
           />
         ) : null}
@@ -438,21 +426,13 @@ function ColleagueMachineRow(props: {
   );
 }
 
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-};
-
 /** Their one status: Online while an app of theirs or a machine of theirs is live here. */
 function PersonStatus(props: { readonly online: boolean; readonly lastSeenAt: string | null }) {
   const gt = useGT();
   const lastSeen = useRelativeTimeState(props.online ? null : props.lastSeenAt);
   return (
     <span
-      className={`font-normal text-xs ${props.online ? "text-success" : "text-muted-foreground"}`}
+      className={`font-normal text-xs ${props.online ? "text-success-foreground" : "text-muted-foreground"}`}
     >
       {props.online
         ? gt({ context: "colleague machine reachable" })`Online`
@@ -470,7 +450,7 @@ function ColleagueRow(props: {
   readonly here: ReadonlyArray<ColleagueMachineFork>;
   readonly sessions: ReadonlyArray<AuthClientSession> | null;
   readonly canRemove: boolean;
-  readonly notAttached: MachineLink | null;
+  readonly notAttached: string | null;
   readonly reachable: boolean;
 }) {
   const gt = useGT();
@@ -483,19 +463,26 @@ function ColleagueRow(props: {
   const subjectsHere = new Set(props.here.map((machine) => machine.subject));
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   const removedMachines = useAtomValue(removedColleagueMachinesAtomFork);
-  const online =
-    props.reachable &&
-    ((props.sessions ?? []).some(
-      (session) => session.connected && subjectsHere.has(session.subject),
-    ) ||
-      person.machines.some((machine) => {
+  // One liveness per machine: its dot and the person's status both read it.
+  const liveMachines = new Set(
+    person.machines
+      .filter((machine) => {
         const presentation = presentations.get(machine.environmentId);
         return (
+          props.reachable &&
           presentation !== undefined &&
           isOnline(presentation) &&
           !removedMachines.has(machine.environmentId)
         );
-      }));
+      })
+      .map((machine) => machine.environmentId),
+  );
+  const online =
+    liveMachines.size > 0 ||
+    (props.reachable &&
+      (props.sessions ?? []).some(
+        (session) => session.connected && subjectsHere.has(session.subject),
+      ));
   const removeColleague = useAtomCommand(removeColleagueCommandFork);
   const remove = async () => {
     const confirmed = await requestConfirmDialog(
@@ -562,13 +549,15 @@ function ColleagueRow(props: {
             aria-label={gt`${{ name: person.name }}'s machines`}
             className="grid w-fit grid-cols-[auto_auto_auto] items-center gap-x-4 text-xs text-muted-foreground"
           >
-            {person.machines.map((machine) => (
+            {person.machines.map((machine, index) => (
               <ColleagueMachineRow
                 key={machine.environmentId}
                 machine={machine}
+                index={index}
                 name={person.name}
                 notAttached={props.notAttached}
                 reachable={props.reachable}
+                online={liveMachines.has(machine.environmentId)}
               />
             ))}
           </ul>
@@ -659,18 +648,16 @@ export function ColleaguesSettingsFork(props: {
   // One row per person: machines this environment still splits, another of mine may join.
   const rows = new Map<
     EnvironmentId,
-    { person: ColleaguePersonFork; here: ReadonlyArray<ColleagueMachineFork> }
+    { joined: ColleaguePersonFork; here: ColleagueMachineFork[] }
   >();
   for (const local of colleaguePeopleFork([{ server: props.environmentId, colleagues }])) {
     const joined =
       joinedPeople.find((candidate) =>
         candidate.machines.some((machine) => machine.environmentId === local.key),
       ) ?? local;
-    // Name and picture as this environment holds them: another may be offline with old ones.
-    const merged = rows.get(joined.key);
-    const githubLogin = local.githubLogin ?? merged?.person.githubLogin;
-    const person = { ...joined, name: local.name, githubLogin };
-    rows.set(joined.key, { person, here: [...(merged?.here ?? []), ...local.machines] });
+    const row = rows.get(joined.key) ?? { joined, here: [] };
+    row.here.push(...local.machines);
+    rows.set(joined.key, row);
   }
   return (
     <SettingsSection {...searchableSetting("colleagues")}>
@@ -707,10 +694,11 @@ export function ColleaguesSettingsFork(props: {
           </p>
         </div>
       ) : (
-        [...rows.values()].map(({ person, here }) => (
+        [...rows.values()].map(({ joined, here }) => (
           <ColleagueRow
-            key={person.key}
-            person={person}
+            key={joined.key}
+            // Name and picture as this environment holds them: another may be offline with old ones.
+            person={{ ...joined, ...colleagueIdentityFork(here) }}
             here={here}
             sessions={sessions}
             canRemove={props.canRemove}

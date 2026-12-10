@@ -69,8 +69,10 @@ test(
         await t3.open("/settings/access");
         await expect(removed).toBeVisible({ timeout: 30_000 });
         await expect(switchOff).toHaveCount(0);
-        // Its catalog entry is gone: the row falls back from the catalog label to the host.
+        // Its catalog entry is gone: the row falls back to its place, never its address.
         await expect(machine.getByText("Scenario", { exact: false })).toHaveCount(0);
+        await expect(machine.getByText("Machine 1", { exact: true })).toBeVisible();
+        await expect(machine.getByText(new URL(sam.origin).host, { exact: false })).toHaveCount(0);
         await app.screenshot("colleague-removed");
 
         await machines.getByRole("button", "Add back", { exact: true }).click();

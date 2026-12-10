@@ -210,6 +210,7 @@
   "98535236393edd3b": "Sa machine n'a pas répondu.",
   "d894dc65aa7ba8f7": "Les machines des collègues sont rangées sous chaque personne.",
   "52a74698f6895f4f": "Ouvrir Collègues",
+  "f562d1de73444038": ["Machine ", ["number"]],
   "34a8a24c04647ebb": [
     "Retirer ",
     ["machine"],

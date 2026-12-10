@@ -207,6 +207,7 @@
   "98535236393edd3b": "Deras dator svarade inte.",
   "d894dc65aa7ba8f7": "Kollegornas datorer visas under varje person.",
   "52a74698f6895f4f": "Öppna Kollegor",
+  "f562d1de73444038": ["Dator ", ["number"]],
   "34a8a24c04647ebb": [
     "Ta bort ",
     ["machine"],

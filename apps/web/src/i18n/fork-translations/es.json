@@ -207,6 +207,7 @@
   "98535236393edd3b": "Su equipo no respondió.",
   "d894dc65aa7ba8f7": "Los equipos de tus colegas aparecen bajo cada persona.",
   "52a74698f6895f4f": "Abrir Colegas",
+  "f562d1de73444038": ["Equipo ", ["number"]],
   "34a8a24c04647ebb": [
     "¿Quitar ",
     ["machine"],

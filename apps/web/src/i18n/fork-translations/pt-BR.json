@@ -207,6 +207,7 @@
   "98535236393edd3b": "A máquina da pessoa não respondeu.",
   "d894dc65aa7ba8f7": "As máquinas dos colegas ficam sob cada pessoa.",
   "52a74698f6895f4f": "Abrir Colegas",
+  "f562d1de73444038": ["Máquina ", ["number"]],
   "34a8a24c04647ebb": [
     "Remover ",
     ["machine"],
