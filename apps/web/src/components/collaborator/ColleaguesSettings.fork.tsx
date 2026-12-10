@@ -667,9 +667,10 @@ export function ColleaguesSettingsFork(props: {
         candidate.machines.some((machine) => machine.environmentId === local.key),
       ) ?? local;
     // Name and picture as this environment holds them: another may be offline with old ones.
-    const person = { ...joined, name: local.name, githubLogin: local.githubLogin };
-    const here = rows.get(person.key)?.here ?? [];
-    rows.set(person.key, { person, here: [...here, ...local.machines] });
+    const merged = rows.get(joined.key);
+    const githubLogin = local.githubLogin ?? merged?.person.githubLogin;
+    const person = { ...joined, name: local.name, githubLogin };
+    rows.set(joined.key, { person, here: [...(merged?.here ?? []), ...local.machines] });
   }
   return (
     <SettingsSection {...searchableSetting("colleagues")}>
