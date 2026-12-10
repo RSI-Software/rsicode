@@ -1,4 +1,9 @@
-import { AuthAccessReadScope, EnvironmentId } from "@t3tools/contracts";
+import {
+  AuthAccessReadScope,
+  ColleagueNotInvitedErrorFork,
+  ColleagueRemovedErrorFork,
+  EnvironmentId,
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -11,7 +16,7 @@ import { colleaguesAtom, useOwnCandidatesFork } from "~/state/colleagues.fork";
 import { environmentPresentations } from "~/state/presentation";
 import { environmentSession } from "~/state/session";
 import { toastManager } from "../ui/toast";
-import { useSaveColleagueFork } from "./colleagues.fork";
+import { removedEverywhereFork, useSaveColleagueFork } from "./colleagues.fork";
 
 const hookRegistry = vi.hoisted(() => ({ current: null as AtomRegistry.AtomRegistry | null }));
 vi.hoisted(() => {
@@ -44,30 +49,26 @@ vi.mock("../ui/toast", () => ({
   stackedThreadToast: (toast: unknown) => toast,
   toastManager: { add: vi.fn(() => "toast"), close: vi.fn() },
 }));
-vi.mock("./ColleagueMachineDialog.fork", () => ({
-  ColleagueMachineDialogHostFork: () => null,
-  requestColleagueMachineFork: async () => undefined,
-}));
-const { home } = await vi.hoisted(async () => {
+const { saver, myLists } = await vi.hoisted(async () => {
   const Atom = await import("effect/reactivity/Atom");
-  type Home = import("./colleagueHome.logic.fork").ColleagueHomeFork;
-  return { home: Atom.make<Home>({ kind: "loading" }) };
+  return {
+    saver: Atom.make<EnvironmentId | null | undefined>(undefined),
+    myLists: Atom.make<ReadonlyArray<unknown>>([]),
+  };
 });
 vi.mock("~/state/colleagues.fork", async (original) => ({
   ...(await original<typeof import("~/state/colleagues.fork")>()),
-  colleagueHomeAtomFork: home,
+  colleagueSaverAtomFork: saver,
+  myColleagueListsAtomFork: myLists,
 }));
 
 beforeEach(() => {
   vi.mocked(toastManager.add).mockClear();
 });
 
-// Before: each failure gave no Retry after pairing had spent the link, so the save needed a new one.
-it.each([
-  ["canceling the machine picker", { kind: "choose", options: [EnvironmentId.make("mine")] }],
-  ["an offline save machine", { kind: "none" }],
-] as const)("%s keeps the paired invite for a retry", async (_, state) => {
-  appAtomRegistry.set(home, state);
+// Before: a failure gave no Retry after pairing had spent the link, so the save needed a new one.
+it("no environment of mine that can save keeps the paired invite for a retry", async () => {
+  appAtomRegistry.set(saver, null);
   await useSaveColleagueFork()(EnvironmentId.make("sharer"), "invite", "Jordan");
   const toast = vi.mocked(toastManager.add).mock.calls[0]?.[0];
   expect(toast).toMatchObject({ type: "error", actionProps: { onClick: expect.any(Function) } });
@@ -123,4 +124,26 @@ it("automatic routing takes no machine until my colleague lists load", () => {
 it("a colleague machine stored last session stays out of routing while my list machine is down", () => {
   expect(ownCandidates(AsyncResult.initial(), "reconnecting", [MINE, BOB])).toEqual([MINE]);
   expect(ownCandidates(AsyncResult.success([]), "connected", [MINE, BOB])).toEqual([MINE, BOB]);
+});
+
+// Before: any not-invited refusal, such as a spent grant, removed the colleague on my holder, and
+// a refusal of an old save removed one made while its copy ran.
+it("only a removal refusal of every save held now removes the colleague", () => {
+  const bob = (savedAt: string) => ({ subject: "colleague:bob", environmentId: BOB, savedAt });
+  const hold = (savedAt: string) =>
+    appAtomRegistry.set(myLists, [{ server: ALICE, colleagues: [bob(savedAt)] }]);
+  const copy = (savedAt: string) =>
+    ({ to: MINE, from: ALICE, colleague: bob(savedAt), subject: undefined }) as never;
+  const refused = new Map<string, Set<string>>();
+  const removed = new ColleagueRemovedErrorFork({ environmentId: BOB });
+  hold("2026-01-01");
+  expect(
+    removedEverywhereFork(refused, copy("2026-01-01"), new ColleagueNotInvitedErrorFork()),
+  ).toBeUndefined();
+  // Bob saved again while the copy of the old save waited on its refusal.
+  hold("2026-02-01");
+  expect(removedEverywhereFork(refused, copy("2026-01-01"), removed)).toBeUndefined();
+  expect(removedEverywhereFork(refused, copy("2026-02-01"), removed)).toEqual([
+    { environmentId: BOB, savedAt: "2026-02-01" },
+  ]);
 });

@@ -149,7 +149,6 @@ layer("ForkSchema columns", (it) => {
         {
           environment_id: "env-sam",
           subject: "colleague:sam",
-          person_id: null,
           name: "Sam",
           url: "http://sam",
           secret_name: "colleague-1",
@@ -165,6 +164,16 @@ layer("ForkSchema columns", (it) => {
         INSERT INTO fork_colleagues (environment_id, subject, name, url, secret_name, saved_at)
         VALUES ('env-sam-2', 'colleague:sam', 'Sam', 'http://sam-2', 'colleague-2', 'b')
       `;
+      // A person id a later build kept goes; the rows stay.
+      yield* sql`ALTER TABLE fork_colleagues ADD COLUMN person_id TEXT`;
+      assert.isTrue(yield* hasPendingForkSchema());
+      yield* ensureForkSchema();
+      assert.isFalse(yield* hasPendingForkSchema());
+      const left = yield* sql`SELECT environment_id FROM fork_colleagues ORDER BY environment_id`;
+      assert.deepStrictEqual(left, [
+        { environment_id: "env-sam" },
+        { environment_id: "env-sam-2" },
+      ]);
     }),
   );
 });

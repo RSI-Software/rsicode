@@ -13,7 +13,6 @@ import {
 import * as CollaboratorShares from "./collaborator/CollaboratorShares.fork.ts";
 import * as Colleagues from "./collaborator/Colleagues.fork.ts";
 import * as ColleagueThreadFork from "./collaborator/ColleagueThreadFork.fork.ts";
-import * as PersonSync from "./collaborator/PersonSync.fork.ts";
 import * as IssueService from "./issue/IssueService.ts";
 import { RpcInstrumentation } from "./observability/RpcInstrumentation.ts";
 import * as PullRequestService from "./pullRequest/PullRequestService.ts";
@@ -34,7 +33,6 @@ export const makeWsRpcHandlersFork = Effect.fn("makeWsRpcHandlersFork")(function
   const collaborators = yield* CollaboratorShares.CollaboratorSharesFork;
   const colleagues = yield* Colleagues.ColleaguesFork;
   const colleagueThreads = yield* ColleagueThreadFork.ColleagueThreadForkFork;
-  const personSync = yield* PersonSync.PersonSyncFork;
   return WsRpcGroupFork.of({
     "pullRequests.createAttachmentUploadUrl": (input) =>
       pullRequests.createAttachmentUploadUrl(input),
@@ -69,8 +67,9 @@ export const makeWsRpcHandlersFork = Effect.fn("makeWsRpcHandlersFork")(function
     "colleague.connectFork": (input) => colleagues.connect(input),
     "colleague.subscribeFork": () => colleagues.changes,
     "colleague.removeFork": (input) => colleagues.remove(input.subject),
-    "colleague.markMineFork": (input) => personSync.markMine(input),
-    "colleague.myMachinesFork": () => personSync.myMachines,
+    "colleague.removeIfStaleFork": (input) =>
+      colleagues.removeIfStale(input.subject, input.refused),
+    "colleague.vouchFork": (input) => colleagues.vouch(input.environmentId, input.grant),
     "colleague.pairClientFork": (input) => colleagues.pairClient(input),
     "colleague.shareThreadFork": (input) => colleagues.shareThread(input),
     "colleague.subscribeOutboxFork": () => colleagues.outbox,

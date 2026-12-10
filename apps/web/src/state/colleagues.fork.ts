@@ -10,7 +10,6 @@ import {
   AuthAccessReadScope,
   AuthAccessWriteScope,
   type AuthEnvironmentScope,
-  type AuthSessionState,
   COLLABORATOR_SHARE_SCOPES,
   EnvironmentId,
   isCollaboratorSessionFork,
@@ -21,10 +20,6 @@ import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 
-import {
-  type ColleagueKeeperFork,
-  pickColleagueHomeFork,
-} from "../components/collaborator/colleagueHome.logic.fork";
 import { provideColleaguePeopleFork } from "../components/collaborator/colleagueInboxState.fork";
 import {
   type ColleagueListFork,
@@ -42,7 +37,6 @@ import {
   writeLocalStorageValue,
 } from "../hooks/useLocalStorage";
 import { environmentPresentations, environmentSummaries } from "./presentation";
-import { localEnvironmentIdAtom } from "./primaryEnvironment";
 import { environmentServerConfigsAtom } from "./server";
 import { environmentSession, sessionHasScope } from "./session";
 
@@ -75,33 +69,13 @@ export const colleagueAttachFailuresAtomFork = Atom.make<ReadonlyMap<Environment
   new Map(),
 ).pipe(Atom.keepAlive);
 
-const CHOSEN_HOME_KEY = "t3code:colleague-home-fork";
-const ChosenHome = Schema.NullOr(EnvironmentId);
-const readChosenHome = () => readLocalStorageValue(CHOSEN_HOME_KEY, null, ChosenHome);
-/** The machine picked to keep my colleagues on this device, if any; it follows other windows too. */
-export const chosenColleagueHomeAtomFork = Atom.make((get) => {
-  if (typeof window !== "undefined") {
-    get.addFinalizer(
-      subscribeLocalStorageKey(CHOSEN_HOME_KEY, () => get.setSelf(readChosenHome())),
-    );
-  }
-  return readChosenHome();
-}).pipe(Atom.keepAlive, Atom.withLabel("colleague-home:chosen"));
-
-/** Keeps my colleagues on `environmentId` from now on, on this device. */
-export const chooseColleagueHomeFork = (environmentId: EnvironmentId) =>
-  writeLocalStorageValue(CHOSEN_HOME_KEY, environmentId, null, ChosenHome);
-
-/** Whether this session can save colleagues on its machine: an invite needs the share grant. */
-export const canSaveColleaguesFork = (
-  session: AsyncResult.AsyncResult<AuthSessionState, unknown>,
-) => COLLABORATOR_SHARE_SCOPES.every((scope) => sessionHasScope(session, scope));
-
 const sameMap = <K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>) =>
   a.size === b.size && [...a].every(([key, value]) => b.get(key) === value);
 const sameSet = <T>(a: ReadonlySet<T>, b: ReadonlySet<T>) =>
   a.size === b.size && [...a].every((item) => b.has(item));
 
+/** "pending" while a machine first connects, until its server config and this client's session answer. */
+export type ColleagueKeeperFork = "yes" | "no" | "pending";
 type Keepers = ReadonlyMap<EnvironmentId, ColleagueKeeperFork>;
 
 /** Environments whose host refused this device's credential, which pairing again fixes. */
@@ -117,7 +91,7 @@ export const refusedEnvironmentsAtomFork = Atom.make((get): ReadonlySet<Environm
   return previous !== null && sameSet(refused, previous) ? previous : refused;
 }).pipe(Atom.withLabel("colleague-refused-environments"));
 
-/** Whether each machine keeps colleagues and grants this client `scopes`; see `pickColleagueHomeFork`. */
+/** Whether each of my environments keeps colleagues and grants this client `scopes`. */
 const colleagueMachinesFork = (label: string, scopes: ReadonlyArray<AuthEnvironmentScope>) =>
   Atom.make((get): Keepers => {
     const keepers = new Map<EnvironmentId, ColleagueKeeperFork>();
@@ -154,24 +128,17 @@ export const colleagueSaversAtomFork = colleagueMachinesFork("colleague-savers",
   ...COLLABORATOR_SHARE_SCOPES,
 ]);
 
-const pickHome = (get: Atom.AtomContext, keepers: Keepers) =>
-  pickColleagueHomeFork({
-    ready: get(environmentCatalog.catalogValueAtom).isReady,
-    chosen: get(chosenColleagueHomeAtomFork),
-    local: get(localEnvironmentIdAtom),
-    keepers,
-  });
-
-/** The machine that saves new colleagues; every keeper is attached. */
-export const colleagueHomeAtomFork = Atom.make((get) =>
-  pickHome(get, get(colleagueSaversAtomFork)),
-).pipe(Atom.withLabel("colleague-home"));
-
-/** The machine saving new colleagues, or null while loading or undecided. */
-export const colleagueHomeIdAtomFork = Atom.make((get) => {
-  const home = get(colleagueHomeAtomFork);
-  return home.kind === "home" ? home.environmentId : null;
-}).pipe(Atom.withLabel("colleague-home-id"));
+/**
+ * One of my environments that can save a colleague: undefined while one may still answer, null
+ * when none can. The copy loop spreads what it saves to the rest.
+ */
+export const colleagueSaverAtomFork = Atom.make((get): EnvironmentId | null | undefined => {
+  if (!get(environmentCatalog.catalogValueAtom).isReady) return undefined;
+  const savers = [...get(colleagueSaversAtomFork)];
+  const ready = savers.find(([, saves]) => saves === "yes")?.[0];
+  if (ready !== undefined) return ready;
+  return savers.some(([, saves]) => saves === "pending") ? undefined : null;
+}).pipe(Atom.withLabel("colleague-saver"));
 
 /**
  * The colleague list of each machine of mine that lists colleagues. One that stops answering keeps
