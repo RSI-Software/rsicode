@@ -63,7 +63,6 @@ import { RenameEnvironmentDialog } from "./RenameEnvironmentDialog";
 import {
   ColleagueMachinesLinkFork,
   ColleaguesSettingsFork,
-  NoColleagueHomeNoticeFork,
 } from "../collaborator/ColleaguesSettings.fork"; // fork-hook: colleague-collab/colleagues-section-import
 import { useListedEnvironmentFork } from "~/state/colleagues.fork"; // fork-hook: colleague-collab/colleague-machines-import
 import { EnvironmentsMap } from "./EnvironmentsMap";
@@ -1677,9 +1676,6 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
           />
         </SettingsSection>
       )}
-      {/* fork-hook: colleague-collab/colleagues-no-environment */}
-      {accessEnvironmentId === null ? <NoColleagueHomeNoticeFork /> : null}
-      {/* fork-hook-end */}
     </>
   );
 
