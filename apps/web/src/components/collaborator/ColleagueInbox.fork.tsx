@@ -18,7 +18,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react";
-import { ArrowLeftRightIcon, InboxIcon, LayersIcon } from "lucide-react";
+import { ArrowLeftRightIcon, InboxIcon, LayersIcon, TriangleAlertIcon } from "lucide-react";
 
 import { useProjects } from "~/state/entities";
 import { environmentPresentations } from "~/state/presentation";
@@ -31,7 +31,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../ui/select";
+import { Button } from "../ui/button";
 import { Separator } from "../ui/separator";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   allSettledScopesFork,
   browsedMachinesAtomFork,
@@ -293,28 +295,29 @@ function InboxViewIconFork(props: {
   return <PersonAvatarFork name={props.name} githubLogin={props.githubLogin} />;
 }
 
-/** Why a colleague's inbox is empty when this app reaches none of their machines, and what to do. */
+/** A warning beside the inbox switch when this app reaches none of the colleague's machines. */
 function ColleagueInboxUnreachableFork({ name }: { readonly name: string }) {
   const gt = useGT();
   const m = useMessages();
   const unreachable = useAtomValue(unreachableInboxAtomFork);
   if (unreachable === null) return null;
   const { saved, failure, connection } = unreachable;
-  const reason = saved
-    ? collaboratorErrorTextFork(failure, m)
-    : connection && connectionErrorText(connection, m);
+  const reason =
+    (saved
+      ? collaboratorErrorTextFork(failure, m)
+      : connection && connectionErrorText(connection, m)) ?? gt`Can't reach ${{ name }}.`;
   return (
-    <div
-      role="status"
-      className="flex flex-col gap-1 px-2 py-6 text-center text-xs text-muted-foreground"
-    >
-      <span>{reason ?? gt`This app can't reach ${{ name }}'s machines.`}</span>
-      <span>
-        {unreachable.revoked
-          ? gt`Ask ${{ name }} for a new colleague invite (Settings → Sharing & access → Invite colleague), then open it.`
-          : gt`Their threads show here once one of their machines answers.`}
-      </span>
-    </div>
+    <Tooltip>
+      <TooltipTrigger
+        render={<Button size="icon-sm" variant="ghost-warning" aria-label={reason} />}
+      >
+        <TriangleAlertIcon />
+      </TooltipTrigger>
+      <TooltipPopup className="max-w-64">
+        {reason}
+        {unreachable.revoked ? <div>{gt`Ask them for a new invite.`}</div> : null}
+      </TooltipPopup>
+    </Tooltip>
   );
 }
 
@@ -344,7 +347,7 @@ export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueI
     </SelectItem>
   );
   return (
-    <div className="px-(--sidebar-content-inset) pt-(--sidebar-content-inset)">
+    <div className="flex items-center gap-1 px-(--sidebar-content-inset) pt-(--sidebar-content-inset)">
       <Select
         value={inbox.view}
         items={items}
@@ -354,7 +357,7 @@ export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueI
           size="sm"
           variant="ghost"
           aria-label={gt`Switch inbox`}
-          className="w-full justify-start"
+          className="min-w-0 flex-1 justify-start"
         >
           <SelectValue>{(value: string) => label(value)}</SelectValue>
         </SelectTrigger>

@@ -185,13 +185,8 @@
   "f262018e2a3d15ee": "Imagens e arquivos não são copiados.",
   "e13bad2621512451": "Bifurcando…",
   "9d1aac49527a2227": "Bifurcar",
-  "b4fd2330f5c6a919": ["Este app não consegue alcançar as máquinas de ", ["name"], "."],
-  "f9196fadd0080c22": [
-    "Peça a ",
-    ["name"],
-    " um novo convite de colega (Configurações → Compartilhamento → Convidar colega) e abra-o."
-  ],
-  "7a19f2f4e731f583": "As conversas aparecem aqui assim que uma das máquinas responder.",
+  "3fd4f2c80368c6d3": ["Não foi possível alcançar ", ["name"], "."],
+  "8f9d4d53d9cf6d0f": "Peça um novo convite.",
   "b9a66af9a0c2c78d": "Minha caixa de entrada",
   "cc059f86f0920d11": "Compartilhados",
   "cc61c0e08d01bcfe": "Todos",
