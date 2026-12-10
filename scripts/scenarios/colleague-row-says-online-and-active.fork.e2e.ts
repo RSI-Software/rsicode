@@ -1,5 +1,5 @@
-// Fork-only (colleague-collab): a colleague's row says each machine is Online or Offline, and the
-// person Active now while an app of theirs is attached here, else when one last was.
+// Fork-only (colleague-collab): a colleague's row shows one status for the person: Online while a
+// machine or an app of theirs is live here, else Last active from their last visit, else Offline.
 import { ThreadId } from "@t3tools/contracts";
 import { expect } from "e2e";
 import * as Duration from "effect/Duration";
@@ -74,7 +74,7 @@ const copyColleagueFork = Effect.fn("scenario.copyColleagueFork")(function* (
 });
 
 test(
-  "A colleague's row says Online and Active, not Not connected",
+  "A colleague's row says one status: Online, then Last active",
   WEB,
   async ({ t3, app, browser, screen }) => {
     const project = await t3.project("mine");
@@ -112,24 +112,22 @@ test(
         await runPromise(copy.pipe(Effect.scoped));
         const desktopRow = screen.getByText(/\bdesktop\b/).first();
         await expect(desktopRow).toBeVisible({ timeout: 30_000 });
-        const sharedThreads = screen.getByRole("list", {
-          name: "Threads shared with Jordon",
-          exact: true,
-        });
-        await expect(sharedThreads).toBeVisible({ timeout: 30_000 });
+        // Jordon's row alone: the sidebar behind Settings lists the shared thread too.
+        const row = browser.locator(`div:has(> ul[aria-label="Jordon's machines"])`);
+        // "Active now" too, with its old ", " separator: the second label must not come back.
+        const status = row.getByText(/^(Online|Offline|(, )?Active now|Last active .+)$/);
         await desktopRun.stop();
         await desktopRow.scrollIntoView();
-        // Before: "Jordon → you  Not connected" beside links that work.
-        await expect(
-          screen.getByText(/^(Offline|Reconnecting|Connection failed)$/).first(),
-        ).toBeVisible({ timeout: 30_000 });
+        // Before: "Jordon → you  Not connected" beside links that work. The laptop keeps them Online.
+        await expect(row.getByText("Online", { exact: true })).toBeVisible({ timeout: 30_000 });
+        await expect(status).toHaveCount(1);
         await app.screenshot("no-app-attached");
         await browser.setViewport({ width: 390, height: 844 });
         await desktopRow.scrollIntoView();
         await app.screenshot("no-app-attached-phone");
         await browser.setViewport({ width: 1280, height: 800 });
         await expect(screen.getByText(/Not connected/)).toHaveCount(0);
-        await expect(sharedThreads).toContainText(title);
+        await expect(row.getByText(title, { exact: false })).toHaveCount(0);
         // The invite's own socket already stamped one; the close below must store a later one.
         const firstSeen = await runPromise(lastSeenAfterFork(origin, ""));
         await runPromise(
@@ -140,16 +138,21 @@ test(
             const opened = yield* as["orchestration.getThreadProjection"]({ threadId });
             yield* Effect.promise(async () => {
               expect(opened.thread.title).toBe(title);
-              await expect(screen.getByText(/Active now/)).toBeVisible({ timeout: 10_000 });
+              await expect(row.getByText("Online", { exact: true })).toBeVisible({
+                timeout: 10_000,
+              });
+              await expect(status).toHaveCount(1);
               await app.screenshot("active-now");
             });
           }).pipe(Effect.scoped),
         );
         // Times out unless the second close stored a later time than the first.
         await runPromise(lastSeenAfterFork(origin, firstSeen));
-        await expect(screen.getByText(/Last active just now/)).toBeVisible({ timeout: 10_000 });
-        await expect(screen.getByText(/laptop\s*Online/).first()).toBeVisible();
-        await expect(screen.getByText(/desktop\s*Offline/).first()).toBeVisible();
+        // With every machine of theirs off, the one status falls back to their last visit.
+        // Switched off, not stopped: removing the colleague below still needs the laptop.
+        await screen.getByRole("switch", "Switch off laptop").click();
+        await expect(row.getByText(/^Last active just now$/)).toBeVisible({ timeout: 30_000 });
+        await expect(status).toHaveCount(1);
         await app.screenshot("last-active");
         await browser.setViewport({ width: 390, height: 844 });
         await desktopRow.scrollIntoView();
