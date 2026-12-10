@@ -33,10 +33,17 @@ export function useSidebarColleagueCollabFork() {
   const inbox = useColleagueInboxFork();
   const sharedCardProps = useSharedCardPropsFork();
   const mentionRoute = useMentionRouteFork();
+  /** My pins exist only in My inbox, so no other view offers to pin, unpin, or drop in Pinned. */
+  const pins = inbox.view === "mine";
   return {
     inbox,
+    pins,
+    /** The section labels a drag shows above an Active row: Pinned and Active, or Active alone. */
+    groupProps: pins ? {} : { canPin: false },
+    pinsLabels: (section: string) => (section === "pinned" || !pins ? 1 : 2),
     mentionRoute,
     rowProps: (thread: EnvironmentThreadShell, project: Parameters<SharedCardPropsFork>[1]) => ({
+      ...(!pins && { pinningSupported: false }),
       ...collaboratorRowControlsFork(thread),
       ...sharedCardProps(thread, project),
     }),

@@ -98,9 +98,13 @@ const sameShare = (a: CollaboratorShare | undefined, b: CollaboratorShare | unde
   [...(a?.threadIds ?? [])].every(([id, access]) => b?.threadIds.get(id) === access) &&
   sameIds(a?.frozen.keys(), b?.frozen.keys());
 
+// Pins are the host's own inbox order; a collaborator's inbox never shows them.
+const UNPINNED = { pinnedAt: null, pinOrderKey: null } as const;
+
 const frozenShells = ({ share, subject }: ShellView) =>
   [...(share?.frozen.values() ?? [])].map((thread) => ({
     ...thread,
+    ...UNPINNED,
     collaboratorFork: "frozen" as const,
     collaboratorSubjectFork: subject,
   }));
@@ -138,6 +142,7 @@ const readableIn =
       : [
           {
             ...thread,
+            ...UNPINNED,
             collaboratorFork: access,
             collaboratorSubjectFork: subject,
             ...(shared === undefined && { collaboratorViaTeamFork: true }),
