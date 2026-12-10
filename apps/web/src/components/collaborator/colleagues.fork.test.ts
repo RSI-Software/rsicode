@@ -17,18 +17,22 @@ import { removedEverywhereFork, useSaveColleagueFork } from "./colleagues.fork";
 
 const hookRegistry = vi.hoisted(() => ({ current: null as AtomRegistry.AtomRegistry | null }));
 vi.hoisted(() => {
-  // Bob's machine, marked his as it attached in an earlier session.
+  // An upgraded device: Bob's machine is in its last stored colleague list, with no kind kept yet.
   const storage = Object.create({
     getItem(this: Record<string, string>, key: string) {
       return Object.hasOwn(this, key) ? this[key] : null;
     },
+    setItem(this: Record<string, string>, key: string, value: string) {
+      this[key] = value;
+    },
   });
-  storage["t3code:colleague-environments-fork"] = JSON.stringify({ bob: "Bob" });
+  storage["t3code:colleagues-fork:mine"] = JSON.stringify([{ environmentId: "bob", name: "Bob" }]);
   vi.stubGlobal("localStorage", storage);
   vi.stubGlobal("window", {
     localStorage: storage,
     addEventListener() {},
     removeEventListener() {},
+    dispatchEvent() {},
   });
 });
 vi.mock("@effect/atom-react", async (original) => ({
@@ -74,7 +78,7 @@ const ALICE = EnvironmentId.make("alice");
 const BOB = EnvironmentId.make("bob");
 
 // Before: whether a machine was a colleague's came from colleague lists, so an unloaded list made
-// Bob's attached machine count as mine. Its kind, kept as it attached, needs no list.
+// Bob's attached machine count as mine. Its kind is kept on the device and needs no list.
 it("an attached colleague machine is never mine, before any colleague list loads", () => {
   using _presentation = vi
     .spyOn(environmentPresentations, "presentationAtom")

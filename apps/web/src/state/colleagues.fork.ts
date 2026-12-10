@@ -409,3 +409,15 @@ export const startupColleagues = (() => {
     return [];
   }
 })();
+
+// A device from before kinds were kept: its stored colleague list marks their machines at once, so
+// none counts as mine while lists load. Runs once; kinds kept since then win.
+try {
+  if (localStorage.getItem(COLLEAGUE_ENVIRONMENTS_KEY) === null) {
+    setColleagueEnvironmentsFork(() =>
+      Object.fromEntries(
+        startupColleagues.map(({ environmentId, name }) => [environmentId, name] as const),
+      ),
+    );
+  }
+} catch {}
