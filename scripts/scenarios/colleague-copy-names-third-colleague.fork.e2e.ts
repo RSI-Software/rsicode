@@ -87,6 +87,10 @@ test(
           // Tall enough that Casey, Casey's agent and Alex share one capture.
           await browser.setViewport({ width: 1280, height: 1200 });
           await t3.open();
+          // A cold dev boot on a busy machine outlasts the steps' timeouts below.
+          await expect(screen.getByText("mine", { exact: true }).first()).toBeVisible({
+            timeout: 90_000,
+          });
           await screen.getByText(title, { exact: true }).click({ timeout: 20_000 });
           await expect(screen.getByText("Happy to review it")).toBeVisible({ timeout: 20_000 });
           // The panel and the marks come from one share list: Sam, Casey and Alex each Can send.
