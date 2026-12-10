@@ -7,17 +7,14 @@ import { resolveOlderSettledScopes } from "@t3tools/client-runtime/state/thread-
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   ConnectionBlockedError,
-  connectionErrorText,
   type EnvironmentConnectionPhase,
-  type EnvironmentConnectionPresentation,
   isHostCredentialRefusal,
 } from "@t3tools/client-runtime/connection";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
-import { useGT, useMessages } from "gt-react";
+import { useGT } from "gt-react";
 import { ArrowLeftRightIcon, InboxIcon, LayersIcon, TriangleAlertIcon } from "lucide-react";
 
 import { useProjects } from "~/state/entities";
@@ -56,7 +53,6 @@ import {
   refusedEnvironmentsAtomFork,
   removedColleagueMachinesAtomFork,
 } from "~/state/colleagues.fork";
-import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
 import { useMentionedFamiliesFork } from "./MentionAttention.fork";
 import { sharedWithAtomFork } from "./colleagueShare.fork";
 import {
@@ -93,24 +89,6 @@ const DOWN_PHASES: ReadonlySet<EnvironmentConnectionPhase> = new Set([
   "unsupported",
 ]);
 
-/** Why the notice shows, untranslated: a saved attach failure, else the connection's error. */
-interface UnreachableFork {
-  readonly saved: boolean;
-  readonly failure: unknown;
-  readonly connection: EnvironmentConnectionPresentation | null;
-  readonly revoked: boolean;
-  /** The cause by its tag and fields, so a retry that rebuilds the same error is unchanged. */
-  readonly key: string;
-}
-
-const causeKeyFork = (cause: unknown) => {
-  try {
-    return `${String(cause)}${JSON.stringify(cause)}`;
-  } catch {
-    return String(cause);
-  }
-};
-
 const isConnectionBlockedFork = Schema.is(ConnectionBlockedError);
 
 /** A saved attach failure where their server refused this one, which a new invite fixes. */
@@ -118,19 +96,12 @@ const isRefusalFork = (failure: unknown) =>
   Predicate.isTagged(failure, "ColleagueRevokedErrorFork") ||
   (isConnectionBlockedFork(failure) && isHostCredentialRefusal(failure));
 
-const rankFork = (reason: UnreachableFork) =>
-  (reason.revoked ? 4 : 0) + (reason.saved ? 2 : 0) + (reason.connection === null ? 0 : 1);
-
-/**
- * Why no browsed machine answers this app, preferring a refusal, then a saved attach failure over
- * the connection's error. Null while any answers or still connects; equal by `key`, so a retry
- * that changes nothing re-renders nothing.
- */
-const unreachableInboxAtomFork = Atom.make((get): UnreachableFork | null => {
+/** Whether no browsed machine answers this app, and if any refused it; null while any answers. */
+const unreachableInboxAtomFork = Atom.make((get): "refused" | "unreachable" | null => {
   const failures = get(colleagueAttachFailuresAtomFork);
   const removed = get(removedColleagueMachinesAtomFork);
   const refused = get(refusedEnvironmentsAtomFork);
-  let next: UnreachableFork | null = null;
+  let next: "refused" | "unreachable" | null = null;
   for (const id of get(browsedMachinesAtomFork)) {
     if (removed.has(id)) continue;
     const presentation = get(environmentPresentations.presentationAtom(id));
@@ -140,25 +111,10 @@ const unreachableInboxAtomFork = Atom.make((get): UnreachableFork | null => {
         ? !saved
         : presentation.entry.enabled && !DOWN_PHASES.has(presentation.connection.phase);
     if (up) return null;
-    const failure = failures.get(id);
-    const connection = saved || !presentation?.connection.error ? null : presentation.connection;
-    const reason: UnreachableFork = {
-      saved,
-      failure,
-      connection,
-      revoked: refused.has(id) || (saved && isRefusalFork(failure)),
-      key: causeKeyFork(saved ? failure : [connection?.error, connection?.i18nError]),
-    };
-    if (next === null || rankFork(reason) > rankFork(next)) next = reason;
+    if (refused.has(id) || (saved && isRefusalFork(failures.get(id)))) next = "refused";
+    else next ??= "unreachable";
   }
-  const previous = Option.getOrNull(get.self<UnreachableFork | null>());
-  return previous !== null &&
-    next !== null &&
-    previous.saved === next.saved &&
-    previous.key === next.key &&
-    previous.revoked === next.revoked
-    ? previous
-    : next;
+  return next;
 }).pipe(Atom.withLabel("colleague-inbox-unreachable-fork"));
 
 type ColleagueInboxFork = ReturnType<typeof useColleagueInboxFork>;
@@ -298,25 +254,18 @@ function InboxViewIconFork(props: {
 /** A warning beside the inbox switch when this app reaches none of the colleague's machines. */
 function ColleagueInboxUnreachableFork({ name }: { readonly name: string }) {
   const gt = useGT();
-  const m = useMessages();
   const unreachable = useAtomValue(unreachableInboxAtomFork);
   if (unreachable === null) return null;
-  const { saved, failure, connection } = unreachable;
-  const reason =
-    (saved
-      ? collaboratorErrorTextFork(failure, m)
-      : connection && connectionErrorText(connection, m)) ?? gt`Can't reach ${{ name }}.`;
+  const text =
+    unreachable === "refused"
+      ? gt`${{ name }} no longer accepts this app. Ask them for a new invite.`
+      : gt`Can't reach ${{ name }}.`;
   return (
     <Tooltip>
-      <TooltipTrigger
-        render={<Button size="icon-sm" variant="ghost-warning" aria-label={reason} />}
-      >
+      <TooltipTrigger render={<Button size="icon-sm" variant="ghost-warning" aria-label={text} />}>
         <TriangleAlertIcon />
       </TooltipTrigger>
-      <TooltipPopup className="max-w-64">
-        {reason}
-        {unreachable.revoked ? <div>{gt`Ask them for a new invite.`}</div> : null}
-      </TooltipPopup>
+      <TooltipPopup className="max-w-56">{text}</TooltipPopup>
     </Tooltip>
   );
 }
