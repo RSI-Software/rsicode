@@ -3,14 +3,13 @@ import {
   ColleagueRemovedErrorFork,
   EnvironmentId,
 } from "@t3tools/contracts";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { environmentCatalog } from "~/connection/catalog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { colleaguesAtom, useMineFork } from "~/state/colleagues.fork";
+import { useMineFork } from "~/state/colleagues.fork";
 import { environmentPresentations } from "~/state/presentation";
 import { toastManager } from "../ui/toast";
 import { removedEverywhereFork, useSaveColleagueFork } from "./colleagues.fork";
@@ -95,7 +94,6 @@ it("an attached colleague machine is never mine, before any colleague list loads
           ]),
         },
       ],
-      [colleaguesAtom(MINE), AsyncResult.initial()],
     ] as never,
   });
   const mine = useMineFork();
