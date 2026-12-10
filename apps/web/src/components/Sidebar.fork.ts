@@ -21,7 +21,6 @@ import { type ThreadActionMenuId, threadActionRequiresOperate } from "./threadAc
 
 export {
   ColleagueInboxSwitchFork,
-  TeamProjectMarkFork,
   useInboxSearchScopeFork,
   useInboxSettledShelfFork,
   useInboxSidebarListFork,
