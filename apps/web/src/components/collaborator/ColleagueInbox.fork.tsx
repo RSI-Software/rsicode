@@ -5,11 +5,20 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { ThreadSearchScope } from "@t3tools/client-runtime/state/thread-search";
 import { resolveOlderSettledScopes } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import {
+  ConnectionBlockedError,
+  type EnvironmentConnectionPhase,
+  isHostCredentialRefusal,
+} from "@t3tools/client-runtime/connection";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
+import { Atom } from "effect/reactivity";
 import { useGT } from "gt-react";
-import { ArrowLeftRightIcon, InboxIcon, LayersIcon } from "lucide-react";
+import { ArrowLeftRightIcon, InboxIcon, LayersIcon, TriangleAlertIcon } from "lucide-react";
 
 import { useProjects } from "~/state/entities";
+import { environmentPresentations } from "~/state/presentation";
 import {
   Select,
   SelectGroup,
@@ -19,7 +28,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../ui/select";
+import { Button } from "../ui/button";
 import { Separator } from "../ui/separator";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   allSettledScopesFork,
   browsedMachinesAtomFork,
@@ -36,7 +47,12 @@ import {
   teamProjectKeysFork,
 } from "./colleagueInboxState.fork";
 import type { CollaboratorRequestShellFork } from "./collaboratorRequests.logic.fork";
-import { colleaguePeopleAtomFork } from "~/state/colleagues.fork";
+import {
+  colleagueAttachFailuresAtomFork,
+  colleaguePeopleAtomFork,
+  refusedEnvironmentsAtomFork,
+  removedColleagueMachinesAtomFork,
+} from "~/state/colleagues.fork";
 import { useMentionedFamiliesFork } from "./MentionAttention.fork";
 import { sharedWithAtomFork } from "./colleagueShare.fork";
 import {
@@ -65,6 +81,41 @@ export function useColleagueInboxFork() {
   );
   return { colleagues, browsing, browsed, view, sharedAvailable, teamProjectKeys, listsDraft };
 }
+
+const DOWN_PHASES: ReadonlySet<EnvironmentConnectionPhase> = new Set([
+  "offline",
+  "reconnecting",
+  "error",
+  "unsupported",
+]);
+
+const isConnectionBlockedFork = Schema.is(ConnectionBlockedError);
+
+/** A saved attach failure where their server refused this one, which a new invite fixes. */
+const isRefusalFork = (failure: unknown) =>
+  Predicate.isTagged(failure, "ColleagueRevokedErrorFork") ||
+  (isConnectionBlockedFork(failure) && isHostCredentialRefusal(failure));
+
+/** Whether no browsed machine answers this app, and if any refused it; null while any answers. */
+const unreachableInboxAtomFork = Atom.make((get): "refused" | "unreachable" | null => {
+  const failures = get(colleagueAttachFailuresAtomFork);
+  const removed = get(removedColleagueMachinesAtomFork);
+  const refused = get(refusedEnvironmentsAtomFork);
+  let next: "refused" | "unreachable" | null = null;
+  for (const id of get(browsedMachinesAtomFork)) {
+    if (removed.has(id)) continue;
+    const presentation = get(environmentPresentations.presentationAtom(id));
+    const saved = failures.has(id);
+    const up =
+      presentation === null
+        ? !saved
+        : presentation.entry.enabled && !DOWN_PHASES.has(presentation.connection.phase);
+    if (up) return null;
+    if (refused.has(id) || (saved && isRefusalFork(failures.get(id)))) next = "refused";
+    else next ??= "unreachable";
+  }
+  return next;
+}).pipe(Atom.withLabel("colleague-inbox-unreachable-fork"));
 
 type ColleagueInboxFork = ReturnType<typeof useColleagueInboxFork>;
 
@@ -200,6 +251,25 @@ function InboxViewIconFork(props: {
   return <PersonAvatarFork name={props.name} githubLogin={props.githubLogin} />;
 }
 
+/** A warning beside the inbox switch when this app reaches none of the colleague's machines. */
+function ColleagueInboxUnreachableFork({ name }: { readonly name: string }) {
+  const gt = useGT();
+  const unreachable = useAtomValue(unreachableInboxAtomFork);
+  if (unreachable === null) return null;
+  const text =
+    unreachable === "refused"
+      ? gt`${{ name }} no longer accepts this app. Ask them for a new invite.`
+      : gt`Can't reach ${{ name }}.`;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<Button size="icon-sm" variant="ghost-warning" aria-label={text} />}>
+        <TriangleAlertIcon />
+      </TooltipTrigger>
+      <TooltipPopup className="max-w-56">{text}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
 export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueInboxFork }) {
   const gt = useGT();
   const browse = useAtomSet(colleagueInboxAtom);
@@ -226,7 +296,7 @@ export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueI
     </SelectItem>
   );
   return (
-    <div className="px-(--sidebar-content-inset) pt-(--sidebar-content-inset)">
+    <div className="flex items-center gap-1 px-(--sidebar-content-inset) pt-(--sidebar-content-inset)">
       <Select
         value={inbox.view}
         items={items}
@@ -236,7 +306,7 @@ export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueI
           size="sm"
           variant="ghost"
           aria-label={gt`Switch inbox`}
-          className="w-full justify-start"
+          className="min-w-0 flex-1 justify-start"
         >
           <SelectValue>{(value: string) => label(value)}</SelectValue>
         </SelectTrigger>
@@ -255,6 +325,9 @@ export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueI
           ) : null}
         </SelectPopup>
       </Select>
+      {inbox.browsing === null ? null : (
+        <ColleagueInboxUnreachableFork name={inbox.browsing.name} />
+      )}
     </div>
   );
 }
