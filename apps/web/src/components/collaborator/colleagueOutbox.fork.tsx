@@ -52,9 +52,9 @@ import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
 import {
-  colleagueHomeIdAtomFork,
   colleagueKeepersAtomFork,
-  colleaguesAtom,
+  colleaguePeopleAtomFork,
+  colleagueSaversAtomFork,
 } from "~/state/colleagues.fork";
 import {
   copyColleagueAttachmentFork,
@@ -235,8 +235,13 @@ export function useColleagueOutboxFork(
     | null
     | undefined,
 ) {
-  const server = useAtomValue(colleagueHomeIdAtomFork);
-  const { data: colleagues } = useEnvironmentQuery(server === null ? null : colleaguesAtom(server));
+  // The thread's colleague machine, and the first environment of mine holding it that can queue.
+  const colleague = useAtomValue(colleaguePeopleAtomFork)
+    .flatMap((person) => person.machines)
+    .find((machine) => machine.environmentId === thread?.environmentId);
+  const savers = useAtomValue(colleagueSaversAtomFork);
+  const server =
+    colleague?.listings.find((listing) => savers.get(listing.server) === "yes")?.server ?? null;
   const { environments } = useEnvironments();
   const queue = useAtomCommand(queueCommand, quiet);
   const uploadAll = useAtomCommand(uploadAllCommand, quiet);
@@ -245,15 +250,12 @@ export function useColleagueOutboxFork(
   const queued = useOutbox(server).filter(
     (message) => message.environmentId === thread?.environmentId && message.threadId === thread.id,
   );
-  const colleague = colleagues?.find(
-    (candidate) => candidate.environmentId === thread?.environmentId,
-  );
   const environment = environments.find(
     (candidate) => candidate.environmentId === thread?.environmentId,
   );
   const online = environment?.connection.phase === "connected";
   return {
-    /** This app's own server, which keeps the queue and its files. */
+    /** The environment of mine that keeps the queue and its files. */
     server,
     queued,
     online,

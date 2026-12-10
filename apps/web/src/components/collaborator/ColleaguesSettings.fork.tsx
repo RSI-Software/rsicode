@@ -9,6 +9,7 @@ import {
   hasSavedBearerRoute,
 } from "@t3tools/client-runtime/connection";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import {
   createEnvironmentRpcCommand,
   isAtomCommandInterrupted,
@@ -19,6 +20,7 @@ import {
   AuthAccessWriteScope,
   type AuthClientSession,
   AuthSettingsWriteScope,
+  COLLABORATOR_SHARE_SCOPES,
   type ColleagueInviteLinkResultFork,
   CollaboratorNameFork,
   type EnvironmentId,
@@ -44,6 +46,7 @@ import { orchestrationEnvironment } from "~/state/orchestration";
 import { environmentPresentations, useEnvironmentPresentation } from "~/state/presentation";
 import { useEnvironmentQuery } from "~/state/query";
 import {
+  environmentSession,
   readPreparedConnection,
   useEnvironmentScope,
   useEnvironmentScopeDenied,
@@ -59,15 +62,13 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
+import { removeColleagueCommandFork } from "./colleagues.fork";
 import { GitHubAccountRowFork } from "./GitHubAccountRow.fork";
 import { PersonAvatarFork } from "./PersonAvatar.fork";
 import {
-  chooseColleagueHomeFork,
-  chosenColleagueHomeAtomFork,
   colleagueAttachFailuresAtomFork,
-  colleagueHomeAtomFork,
   colleagueKeepersAtomFork,
-  colleagueSaversAtomFork,
+  colleaguePeopleAtomFork,
   myColleagueListsAtomFork,
   colleaguesAtom,
   colleaguesServedFork,
@@ -75,7 +76,6 @@ import {
   removedColleagueMachinesAtomFork,
   setColleagueMachineRemovedFork,
 } from "~/state/colleagues.fork";
-import { offersColleagueHomeFork } from "./colleagueHome.logic.fork";
 import {
   type ColleagueMachineFork,
   type ColleaguePersonFork,
@@ -87,10 +87,6 @@ import {
   colleaguesNotAttachedFork,
 } from "./colleaguesSettings.logic.fork";
 
-const removeColleagueCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
-  label: "remove colleague",
-  tag: WS_METHODS.colleagueRemoveFork,
-});
 const inviteLinkCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "colleagues:invite-link",
   tag: WS_METHODS.colleagueInviteLinkFork,
@@ -510,7 +506,20 @@ function ColleagueRow(props: {
     githubLogin: person.githubLogin,
     threadIds: [...new Set(person.machines.flatMap((machine) => machine.threadIds))],
   };
-  const removeColleague = useAtomCommand(removeColleagueCommand);
+  const removeColleague = useAtomCommand(removeColleagueCommandFork);
+  const presentations = useAtomValue(environmentPresentations.presentationsAtom);
+  // Every environment of mine holding them, each under its own subject for them.
+  const listings = new Map(
+    (
+      useAtomValue(colleaguePeopleAtomFork).find((joined) =>
+        joined.machines.some(
+          (machine) => machine.environmentId === person.machines[0]!.environmentId,
+        ),
+      ) ?? person
+    ).machines
+      .flatMap((machine) => machine.listings)
+      .map((listing) => [`${listing.server}\n${listing.subject}`, listing] as const),
+  );
   const titles = useEnvironmentQuery(
     colleague.threadIds.length === 0
       ? null
@@ -521,27 +530,44 @@ function ColleagueRow(props: {
   );
   const remove = async () => {
     const confirmed = await requestConfirmDialog(
-      gt`Remove ${{ name: colleague.name }} from this machine?\nThey lose every thread it shares with them, on every machine of theirs, and each one is asked to forget it. Your other machines that saved ${{ name: colleague.name }} keep sharing until you remove them there too.`,
+      gt`Remove ${{ name: colleague.name }}?\nThey lose every thread you share with them, on every machine of theirs, and each one is asked to forget you.`,
       { variant: "destructive" },
     );
     if (confirmed !== true) return;
-    const result = await removeColleague({
-      environmentId: props.environmentId,
-      input: { subject: colleague.subject },
-    });
-    if (result._tag === "Failure") return;
+    const targets = [...listings.values()];
+    const results = await Promise.all(
+      targets.map(({ server, subject }) =>
+        removeColleague({ environmentId: server, input: { subject } }),
+      ),
+    );
+    const removed = results.flatMap((result) => (result._tag === "Success" ? [result.value] : []));
+    const notRemoved = [
+      ...new Set(
+        targets.flatMap(({ server }, index) =>
+          results[index]!._tag === "Success"
+            ? []
+            : [presentations.get(server)?.entry.target.label ?? server],
+        ),
+      ),
+    ];
     toastManager.add(
-      result.value.endedThere
+      notRemoved.length > 0
         ? {
-            type: "success",
-            title: gt`Removed ${{ name: colleague.name }}`,
-            description: gt`Their machines that answered forgot you too.`,
+            type: "error",
+            title: gt`Not removed on ${{ machines: notRemoved.join(", ") }}`,
+            description: gt`${{ name: colleague.name }} still has access there. Try Remove again.`,
           }
-        : {
-            type: "warning",
-            title: gt`Removed here; no machine of ${{ name: colleague.name }}'s confirmed`,
-            description: gt`Their access here has ended. Their machines may still list you.`,
-          },
+        : removed.some((result) => result.endedThere)
+          ? {
+              type: "success",
+              title: gt`Removed ${{ name: colleague.name }}`,
+              description: gt`Their machines that answered forgot you too.`,
+            }
+          : {
+              type: "warning",
+              title: gt`Removed here; no machine of ${{ name: colleague.name }}'s confirmed`,
+              description: gt`Their access here has ended. Their machines may still list you.`,
+            },
     );
   };
   return (
@@ -633,54 +659,6 @@ function ColleagueListNotice(props: { readonly role: "status" | "alert"; readonl
   );
 }
 
-/** Saves new colleagues on this machine from now on; the reverse is the same row elsewhere. */
-function ColleagueHomeRow(props: { readonly environmentId: EnvironmentId }) {
-  const gt = useGT();
-  const home = useAtomValue(colleagueHomeAtomFork);
-  const chosen = useAtomValue(chosenColleagueHomeAtomFork);
-  const saves = useAtomValue(colleagueSaversAtomFork).get(props.environmentId);
-  if (
-    saves !== "yes" ||
-    !offersColleagueHomeFork({ home, chosen, environmentId: props.environmentId })
-  )
-    return null;
-  return (
-    <SettingsRow
-      title={gt`Save new colleagues here`}
-      description={gt`New colleagues are saved on one of your machines.`}
-      control={
-        <Button
-          size="xs"
-          variant="outline"
-          onClick={() => chooseColleagueHomeFork(props.environmentId)}
-        >
-          {gt`Use this machine`}
-        </Button>
-      }
-    />
-  );
-}
-
-/** Says why no colleague settings show while none of my machines keeps colleagues, or that they load. */
-export function NoColleagueHomeNoticeFork() {
-  const gt = useGT();
-  const searchableSetting = useSearchableSetting();
-  const home = useAtomValue(colleagueHomeAtomFork);
-  if (home.kind !== "none" && home.kind !== "loading") return null;
-  return (
-    <SettingsSection {...searchableSetting("colleagues")}>
-      <ColleagueListNotice
-        role="status"
-        text={
-          home.kind === "loading"
-            ? gt`Loading colleagues…`
-            : gt`No machine of yours that keeps colleagues is connected. Connect one with full access.`
-        }
-      />
-    </SettingsSection>
-  );
-}
-
 export function ColleaguesSettingsFork(props: {
   readonly environmentId: EnvironmentId;
   readonly canRemove: boolean;
@@ -693,6 +671,11 @@ export function ColleaguesSettingsFork(props: {
   const environment = useEnvironment(props.environmentId);
   const canRead = useEnvironmentScope(props.environmentId, AuthAccessReadScope);
   const readDenied = useEnvironmentScopeDenied(props.environmentId, AuthAccessReadScope);
+  // Invite needs the whole share grant, so missing any of it says why Invite is gone.
+  const saveDenied = useAtomValue(
+    environmentSession.sessionStateAtom(props.environmentId),
+    (session) => COLLABORATOR_SHARE_SCOPES.some((scope) => sessionDeniesScope(session, scope)),
+  );
   const reads = served && canRead;
   const list = useEnvironmentQuery(reads ? colleaguesAtom(props.environmentId) : null);
   // Every saved colleague reads every thread of a team project here, archived ones included.
@@ -716,9 +699,22 @@ export function ColleaguesSettingsFork(props: {
     configKnown: configs.has(props.environmentId),
     served,
   });
-  // With Local off, access can default to a colleague's or stock machine; still say why none shows.
-  if (hidden) return <NoColleagueHomeNoticeFork />;
   if (environment === null) return null;
+  // Says why, so the picker above is the way out rather than a blank page.
+  if (hidden) {
+    return (
+      <SettingsSection {...searchableSetting("colleagues")}>
+        <ColleagueListNotice
+          role="status"
+          text={
+            readDenied
+              ? gt`Saving colleagues needs full access to your machine.`
+              : gt`${{ name: environment.label }} runs a T3 Code version that cannot save colleagues.`
+          }
+        />
+      </SettingsSection>
+    );
+  }
   const colleagues = list.data ?? [];
   const sessions = access.data?.type === "snapshot" ? access.data.payload.clientSessions : null;
   return (
@@ -726,7 +722,12 @@ export function ColleaguesSettingsFork(props: {
       <DisplayNameRow environmentId={props.environmentId} />
       <GitHubAccountRowFork environmentId={props.environmentId} />
       <InviteColleagueRow environmentId={props.environmentId} />
-      <ColleagueHomeRow environmentId={props.environmentId} />
+      {saveDenied ? (
+        <ColleagueListNotice
+          role="status"
+          text={gt`Saving colleagues needs full access to your machine.`}
+        />
+      ) : null}
       {status === "unreachable" ? (
         <ColleagueListNotice
           role="status"

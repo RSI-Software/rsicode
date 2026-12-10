@@ -192,8 +192,6 @@
   "cc61c0e08d01bcfe": "Todos",
   "aaae00a58a23ebc4": "Trocar caixa de entrada",
   "dc793c7b8cba8092": "Colegas",
-  "da45823b2a30c060": "Qual máquina guarda este colega?",
-  "90f05080bac39d7d": "Várias das suas máquinas podem guardar colegas. Os novos são salvos na que você escolher.",
   "33375d7faf57ac9c": "Nomear este colega",
   "927cb92cad327f12": "Nome do colega",
   "3e23ada1ea0b2fc3": "Como seus colegas veem você. Vazio, usa seu git user.name.",
@@ -225,13 +223,13 @@
   "1ba8aff404c3d47a": "Adicionar de volta",
   "7fade2c759adc13c": "Ativo agora",
   "3553f50660917b75": ["Ativo por último ", ["time"]],
-  "93192586e6f2beab": [
+  "1bbde858df8eed69": [
     "Remover ",
     ["name"],
-    " desta máquina?\nA pessoa perde todas as threads que ela compartilha, em cada uma das máquinas dela, e cada uma é solicitada a esquecê-la. Suas outras máquinas que salvaram ",
-    ["name"],
-    " continuam compartilhando até você remover a pessoa nelas também."
+    "?\nEssa pessoa perde todas as threads que você compartilha com ela, em todas as máquinas dela, e cada uma é solicitada a esquecer você."
   ],
+  "daa03169ff2f970b": ["Não removido em ", ["machines"]],
+  "15ab8c179971cca9": [["name"], " ainda tem acesso lá. Tente Remover de novo."],
   "61eb4b3061c7057d": ["Removido: ", ["name"]],
   "578be8bd46845ebd": "As máquinas dela que responderam também esqueceram você.",
   "eae57913e137282e": ["Removido aqui; nenhuma máquina de ", ["name"], " confirmou"],
@@ -241,11 +239,8 @@
   "586c5d81aa0f9329": ["Lê todas as conversas dos projetos de equipe: ", ["projects"]],
   "b5cc93367b16a722": ["Threads compartilhadas com ", ["name"]],
   "46295e23baa3af8a": "Remover",
-  "6a80f3a09295fb1c": "Salvar novos colegas aqui",
-  "559ed569d865be93": "Novos colegas são salvos em uma das suas máquinas.",
-  "239cc55d0f32eb63": "Usar esta máquina",
-  "f991d7ef25b2894b": "Carregando colegas…",
-  "b148d7136141f428": "Nenhuma máquina sua que guarda colegas está conectada. Conecte uma com acesso total.",
+  "e4f371d8f09c18d0": "Salvar colegas exige acesso total à sua máquina.",
+  "22eca2997cd739e7": [["name"], " usa uma versão do T3 Code que não consegue salvar colegas."],
   "0c27ae59d8fb5e92": [
     "Não foi possível acessar ",
     ["machine"],
@@ -258,6 +253,7 @@
     " está desligada em Ambientes. Os vínculos com colegas aparecem quando você a ligar."
   ],
   "375503bb9855e7d5": ["Não foi possível carregar seus colegas: ", ["error"]],
+  "f991d7ef25b2894b": "Carregando colegas…",
   "5f31184c44519403": "Os colegas aparecem aqui quando alguém aceita seu convite de colega.",
   "d53647871c8ac6cf": "Nenhuma cópia neste dispositivo",
   "68b337fca949d7de": "O anfitrião parou de compartilhar esta thread. Uma cópia fica só nos dispositivos que a abriram antes.",
@@ -326,11 +322,8 @@
   "d4650e1f6bdff5ec": "Aparece na barra lateral agora. Não precisa de link.",
   "7718ad6e99798c10": ["Não foi possível parar de compartilhar com ", ["name"]],
   "8426aee5a9d2ad4b": ["Não foi possível salvar ", ["name"], " como colega"],
-  "272ea2df723bf64f": "Escolha uma máquina para guardá-los e tente de novo.",
   "a333a601374a1a11": "Suas máquinas não responderam a tempo.",
-  "e4f371d8f09c18d0": "Salvar colegas exige acesso total à sua máquina.",
   "16dc3cb09afb9295": [["name"], " não respondeu a tempo."],
-  "22eca2997cd739e7": [["name"], " usa uma versão do T3 Code que não consegue salvar colegas."],
   "9ab4050f79328337": [["name"], " salvo, mas não consegue acessar você"],
   "cd3c20e4f70563d3": [
     "A máquina de ",
@@ -374,17 +367,6 @@
     ["path"],
     ", que ainda não está no seu PATH. Adicione a pasta dele ao PATH para executar `rsicode`."
   ],
-  "d74e38ffba922d90": [["target"], " marcada como sua apenas em ", ["source"]],
-  "1ffaa1098e017461": [
-    "Em ",
-    ["target"],
-    ", abra Ambientes vinculados e marque ",
-    ["source"],
-    " como sua também."
-  ],
-  "8d8843e389ad7655": [["target"], " é minha máquina"],
-  "7a9f012d1991e03e": [["target"], " ainda não marca ", ["source"], " como sua."],
-  "340cc84f2e30b134": "Marcadas uma na outra e com acesso total nos dois sentidos, as duas máquinas compartilham seus colegas.",
   "a50a9eb54d8162f6": "Indisponível com o serviço em segundo plano.",
   "cc3baf68a69621fd": "Os agentes continuam rodando depois que você fecha o app.",
   "39a9998fcd4ea9a7": [

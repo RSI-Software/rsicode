@@ -212,8 +212,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.colleagueConnectFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
   [WS_METHODS.colleagueSubscribeFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
   [WS_METHODS.colleagueRemoveFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
-  [WS_METHODS.colleagueMarkMineFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
-  [WS_METHODS.colleagueMyMachinesFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.colleagueRemoveIfStaleFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
+  [WS_METHODS.colleagueVouchFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
   [WS_METHODS.colleaguePairClientFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
   [WS_METHODS.colleagueShareThreadFork]: "auth", // fork-hook: colleague-collab/rpc-aggregate
   [WS_METHODS.colleagueSubscribeOutboxFork]: "orchestration", // fork-hook: colleague-collab/rpc-aggregate

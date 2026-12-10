@@ -195,8 +195,6 @@
   "cc61c0e08d01bcfe": "Tous",
   "aaae00a58a23ebc4": "Changer de boîte de réception",
   "dc793c7b8cba8092": "Collègues",
-  "da45823b2a30c060": "Quelle machine garde ce collègue ?",
-  "90f05080bac39d7d": "Plusieurs de tes machines peuvent garder des collègues. Les nouveaux sont enregistrés sur celle que tu choisis.",
   "33375d7faf57ac9c": "Nommer ce collègue",
   "927cb92cad327f12": "Nom du collègue",
   "3e23ada1ea0b2fc3": "Le nom sous lequel vos collègues vous voient. Vide, c'est votre git user.name.",
@@ -228,13 +226,13 @@
   "1ba8aff404c3d47a": "Rajouter",
   "7fade2c759adc13c": "Actif maintenant",
   "3553f50660917b75": ["Actif ", ["time"]],
-  "93192586e6f2beab": [
+  "1bbde858df8eed69": [
     "Retirer ",
     ["name"],
-    " de cette machine ?\nCette personne perd tous les fils que cette machine partage avec elle, sur chacune de ses machines, et chacune est invitée à l’oublier. Vos autres machines qui ont enregistré ",
-    ["name"],
-    " continuent de partager jusqu’à ce que vous le retiriez là aussi."
+    " ?\nCette personne perd chaque fil que tu partages avec elle, sur toutes ses machines, et chacune est priée de t’oublier."
   ],
+  "daa03169ff2f970b": ["Non retiré sur ", ["machines"]],
+  "15ab8c179971cca9": [["name"], " y a toujours accès. Réessaie Retirer."],
   "61eb4b3061c7057d": ["Retiré : ", ["name"]],
   "578be8bd46845ebd": "Ses machines qui ont répondu vous ont aussi oublié.",
   "eae57913e137282e": ["Retiré ici ; aucune machine de ", ["name"], " ne l'a confirmé"],
@@ -244,11 +242,11 @@
   "586c5d81aa0f9329": ["Lit tous les fils des projets d’équipe : ", ["projects"]],
   "b5cc93367b16a722": ["Fils partagés avec ", ["name"]],
   "46295e23baa3af8a": "Retirer",
-  "6a80f3a09295fb1c": "Enregistrer les nouveaux collègues ici",
-  "559ed569d865be93": "Les nouveaux collègues sont enregistrés sur une de tes machines.",
-  "239cc55d0f32eb63": "Utiliser cette machine",
-  "f991d7ef25b2894b": "Chargement des collègues…",
-  "b148d7136141f428": "Aucune de tes machines qui garde des collègues n'est connectée. Connectes-en une avec un accès complet.",
+  "e4f371d8f09c18d0": "Enregistrer des collègues demande un accès complet à ta machine.",
+  "22eca2997cd739e7": [
+    ["name"],
+    " utilise une version de T3 Code qui ne peut pas enregistrer de collègues."
+  ],
   "0c27ae59d8fb5e92": [
     "Impossible de joindre ",
     ["machine"],
@@ -261,6 +259,7 @@
     " est désactivée dans Environnements. Les liens avec les collègues s'affichent dès que vous l'activez."
   ],
   "375503bb9855e7d5": ["Impossible de charger vos collègues : ", ["error"]],
+  "f991d7ef25b2894b": "Chargement des collègues…",
   "5f31184c44519403": "Les collègues apparaissent ici dès que quelqu’un accepte votre invitation de collègue.",
   "d53647871c8ac6cf": "Aucune copie sur cet appareil",
   "68b337fca949d7de": "L’hôte a arrêté de partager ce fil. Une copie n’est gardée que sur les appareils qui l’ont ouvert avant.",
@@ -333,14 +332,8 @@
   "d4650e1f6bdff5ec": "Il apparaît maintenant dans sa barre latérale. Aucun lien nécessaire.",
   "7718ad6e99798c10": ["Impossible d’arrêter le partage avec ", ["name"]],
   "8426aee5a9d2ad4b": ["Impossible d’enregistrer ", ["name"], " comme collègue"],
-  "272ea2df723bf64f": "Choisis une machine qui les garde, puis réessaie.",
   "a333a601374a1a11": "Tes machines n'ont pas répondu à temps.",
-  "e4f371d8f09c18d0": "Enregistrer des collègues demande un accès complet à ta machine.",
   "16dc3cb09afb9295": [["name"], " n’a pas répondu à temps."],
-  "22eca2997cd739e7": [
-    ["name"],
-    " utilise une version de T3 Code qui ne peut pas enregistrer de collègues."
-  ],
   "9ab4050f79328337": [["name"], " enregistré, mais ", ["name"], " ne peut pas te joindre"],
   "cd3c20e4f70563d3": [
     "La machine de ",
@@ -384,17 +377,6 @@
     ["path"],
     ", qui n’est pas encore dans votre PATH. Ajoutez son dossier à votre PATH pour exécuter `rsicode`."
   ],
-  "d74e38ffba922d90": [["target"], " marquée comme la vôtre sur ", ["source"], " seulement"],
-  "1ffaa1098e017461": [
-    "Sur ",
-    ["target"],
-    ", ouvrez Environnements liés et marquez aussi ",
-    ["source"],
-    " comme la vôtre."
-  ],
-  "8d8843e389ad7655": [["target"], " est ma machine"],
-  "7a9f012d1991e03e": [["target"], " ne marque pas encore ", ["source"], " comme la vôtre."],
-  "340cc84f2e30b134": "Marquées l'une sur l'autre avec un accès complet dans les deux sens, les deux machines partagent vos collègues.",
   "a50a9eb54d8162f6": "Indisponible avec le service en arrière-plan.",
   "cc3baf68a69621fd": "Les agents continuent après la fermeture de l’app.",
   "39a9998fcd4ea9a7": [

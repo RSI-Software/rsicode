@@ -17,11 +17,6 @@ import {
   COLLEAGUE_THREADS_ROUTE_FORK,
   type ColleagueErrorFork,
   ColleagueNameFork,
-  PERSON_SYNC_ROUTE_FORK,
-  PERSON_VOUCH_ROUTE_FORK,
-  PersonSyncAnswerFork,
-  PersonSyncInputFork,
-  PersonVouchInputFork,
   ColleagueThreadInputFork,
   ColleagueThreadsInputFork,
 } from "@t3tools/contracts";
@@ -34,10 +29,8 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ColleagueThreadReads from "./ColleagueThreadReads.fork.ts";
 import * as Colleagues from "./Colleagues.fork.ts";
-import * as PersonSync from "./PersonSync.fork.ts";
 
 const encodeGrant = Schema.encodeSync(ColleagueGrantFork);
-const encodeAnswer = Schema.encodeSync(PersonSyncAnswerFork);
 
 const json = (body: unknown, status = 200) =>
   HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } });
@@ -68,6 +61,7 @@ const failureStatus: Record<RouteErrorFork["_tag"], 403 | 500> = {
   ColleagueOwnGrantErrorFork: 403,
   ColleagueNotCollaboratorErrorFork: 403,
   ColleagueNotInvitedErrorFork: 403,
+  ColleagueRemovedErrorFork: 403,
   ColleagueNoScopeErrorFork: 403,
   ColleagueSavedAsAnotherErrorFork: 403,
   ColleagueNotHttpErrorFork: 403,
@@ -157,52 +151,7 @@ const readRoute = <I, A>(
     }),
   );
 
-/** From another machine of mine, over its full-access peer link. */
-const personRoute = <I, A>(
-  path: `/${string}`,
-  input: Schema.Codec<I, unknown>,
-  answer: (
-    sync: PersonSync.PersonSyncFork["Service"],
-    caller: EnvironmentAuth.McpClientSession,
-    input: I,
-  ) => Effect.Effect<A, PersonSync.PersonSyncRefusedErrorFork | ColleagueErrorFork>,
-) =>
-  HttpRouter.add(
-    "POST",
-    path,
-    Effect.gen(function* () {
-      const request = yield* HttpServerRequest.HttpServerRequest;
-      // A browser never holds a link's token, as on upstream's link routes.
-      if (request.headers.origin !== undefined) return json({ error: "No browser requests." }, 403);
-      const auth = yield* EnvironmentAuth.EnvironmentAuth;
-      const sync = yield* PersonSync.PersonSyncFork;
-      const caller = yield* auth
-        .authenticateMcpClient(request)
-        .pipe(Effect.mapError(authFailure("Only a linked environment's session.")), Effect.result);
-      if (Result.isFailure(caller)) return caller.failure;
-      const body = yield* request.json.pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(input)),
-        Effect.option,
-      );
-      if (body._tag === "None") return json({ error: "Unknown request shape." }, 400);
-      return yield* answer(sync, caller.success, body.value).pipe(
-        Effect.map((result) => json(result)),
-        Effect.catch((error) =>
-          error._tag === "PersonSyncRefusedErrorFork"
-            ? Effect.succeed(json({ error: error.message }, 403))
-            : colleagueFailure(error),
-        ),
-      );
-    }),
-  );
-
 export const routeLayerFork = Layer.mergeAll(
-  personRoute(PERSON_SYNC_ROUTE_FORK, PersonSyncInputFork, (sync, caller, input) =>
-    sync.answer(caller, input).pipe(Effect.map(encodeAnswer)),
-  ),
-  personRoute(PERSON_VOUCH_ROUTE_FORK, PersonVouchInputFork, (sync, caller, input) =>
-    sync.carry(caller, input).pipe(Effect.map(encodeGrant)),
-  ),
   route(COLLEAGUE_PAIR_CLIENT_ROUTE_FORK, (colleagues, session) =>
     colleagues.issueClientPairing(session),
   ),
