@@ -192,8 +192,6 @@
   "cc61c0e08d01bcfe": "Alle",
   "aaae00a58a23ebc4": "Posteingang wechseln",
   "dc793c7b8cba8092": "Kolleginnen und Kollegen",
-  "da45823b2a30c060": "Welcher Rechner speichert diesen Kollegen?",
-  "90f05080bac39d7d": "Mehrere deiner Rechner können Kollegen speichern. Neue werden auf dem gewählten gespeichert.",
   "33375d7faf57ac9c": "Diesen Kollegen benennen",
   "927cb92cad327f12": "Name des Kollegen",
   "3e23ada1ea0b2fc3": "So sehen dich Kolleginnen und Kollegen. Leer gilt dein git user.name.",
@@ -224,14 +222,12 @@
   "1ba8aff404c3d47a": "Wieder hinzufügen",
   "7fade2c759adc13c": "Jetzt aktiv",
   "3553f50660917b75": ["Zuletzt aktiv ", ["time"]],
-  "93192586e6f2beab": [
+  "1bbde858df8eed69": [
     ["name"],
-    " von diesem Rechner entfernen?\nDiese Person verliert jeden Thread, den er mit ihr teilt, auf allen ihren Rechnern, und jeder wird gebeten, ihn zu vergessen. Deine anderen Rechner, die ",
-    ["name"],
-    " gespeichert haben, teilen weiter, bis du ",
-    ["name"],
-    " auch dort entfernst."
+    " entfernen?\nDiese Person verliert jeden Thread, den du mit ihr teilst, auf allen ihren Rechnern, und jeder wird gebeten, dich zu vergessen."
   ],
+  "daa03169ff2f970b": ["Nicht entfernt auf ", ["machines"]],
+  "15ab8c179971cca9": [["name"], " hat dort weiterhin Zugriff. Versuche Entfernen erneut."],
   "61eb4b3061c7057d": [["name"], " entfernt"],
   "578be8bd46845ebd": "Ihre Rechner, die geantwortet haben, haben dich ebenfalls vergessen.",
   "eae57913e137282e": ["Hier entfernt; kein Gerät von ", ["name"], " hat es bestätigt"],
@@ -241,11 +237,8 @@
   "586c5d81aa0f9329": ["Liest alle Threads in Teamprojekten: ", ["projects"]],
   "b5cc93367b16a722": ["Mit ", ["name"], " geteilte Threads"],
   "46295e23baa3af8a": "Entfernen",
-  "6a80f3a09295fb1c": "Neue Kollegen hier speichern",
-  "559ed569d865be93": "Neue Kollegen werden auf einem deiner Rechner gespeichert.",
-  "239cc55d0f32eb63": "Diesen Rechner verwenden",
-  "f991d7ef25b2894b": "Kollegen werden geladen…",
-  "b148d7136141f428": "Kein Rechner von dir, der Kollegen speichert, ist verbunden. Verbinde einen mit vollem Zugriff.",
+  "e4f371d8f09c18d0": "Zum Speichern von Kollegen brauchst du vollen Zugriff auf deinen Rechner.",
+  "22eca2997cd739e7": [["name"], " nutzt eine T3 Code-Version, die keine Kollegen speichern kann."],
   "0c27ae59d8fb5e92": [
     ["machine"],
     " ist nicht erreichbar (",
@@ -257,6 +250,7 @@
     " ist unter Umgebungen ausgeschaltet. Kollegen-Verbindungen erscheinen, sobald du ihn einschaltest."
   ],
   "375503bb9855e7d5": ["Deine Kollegen konnten nicht geladen werden: ", ["error"]],
+  "f991d7ef25b2894b": "Kollegen werden geladen…",
   "5f31184c44519403": "Kollegen erscheinen hier, sobald jemand deine Kollegen-Einladung annimmt.",
   "d53647871c8ac6cf": "Keine Kopie auf diesem Gerät",
   "68b337fca949d7de": "Der Gastgeber teilt diesen Thread nicht mehr. Eine Kopie gibt es nur auf Geräten, die ihn vorher geöffnet haben.",
@@ -328,11 +322,8 @@
   "d4650e1f6bdff5ec": "Es erscheint jetzt in der Seitenleiste. Kein Link nötig.",
   "7718ad6e99798c10": ["Teilen mit ", ["name"], " konnte nicht beendet werden"],
   "8426aee5a9d2ad4b": [["name"], " konnte nicht als Kollege gespeichert werden"],
-  "272ea2df723bf64f": "Wähle einen Rechner, der sie behält, und versuche es dann erneut.",
   "a333a601374a1a11": "Deine Rechner haben nicht rechtzeitig geantwortet.",
-  "e4f371d8f09c18d0": "Zum Speichern von Kollegen brauchst du vollen Zugriff auf deinen Rechner.",
   "16dc3cb09afb9295": [["name"], " hat nicht rechtzeitig geantwortet."],
-  "22eca2997cd739e7": [["name"], " nutzt eine T3 Code-Version, die keine Kollegen speichern kann."],
   "9ab4050f79328337": [["name"], " gespeichert, aber ", ["name"], " erreicht dich nicht"],
   "cd3c20e4f70563d3": [
     "Der Rechner von ",
@@ -378,17 +369,6 @@
     ["path"],
     ", das noch nicht in deinem PATH ist. Füge den Ordner zu deinem PATH hinzu, um `rsicode` auszuführen."
   ],
-  "d74e38ffba922d90": [["target"], " nur auf ", ["source"], " als deins markiert"],
-  "1ffaa1098e017461": [
-    "Öffne auf ",
-    ["target"],
-    " die verknüpften Umgebungen und markiere auch ",
-    ["source"],
-    " als deins."
-  ],
-  "8d8843e389ad7655": [["target"], " ist mein Rechner"],
-  "7a9f012d1991e03e": [["target"], " markiert ", ["source"], " noch nicht als deins."],
-  "340cc84f2e30b134": "Gegenseitig markiert und in beide Richtungen mit vollem Zugriff verknüpft, teilen beide Rechner deine Kollegen.",
   "a50a9eb54d8162f6": "Mit dem Hintergrunddienst nicht verfügbar.",
   "cc3baf68a69621fd": "Agents laufen weiter, nachdem du die App schließt.",
   "39a9998fcd4ea9a7": [

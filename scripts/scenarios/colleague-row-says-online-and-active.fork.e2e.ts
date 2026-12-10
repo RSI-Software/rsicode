@@ -1,11 +1,10 @@
 // Fork-only (colleague-collab): a colleague's row says each machine is Online or Offline, and the
 // person Active now while an app of theirs is attached here, else when one last was.
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts";
 import { expect } from "e2e";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import { T3_HOME } from "../e2e.config.ts";
@@ -14,20 +13,16 @@ import {
   makeColleaguesFork,
   startServersFork,
 } from "./colleagues.fork.ts";
-import { environmentId, makeState, rpcClient, runPromise, test, WEB } from "./t3.ts";
+import { rpcClient, runPromise, test, WEB } from "./t3.ts";
 import { rpcClientAsFork } from "./t3.fork.ts";
 
-const decodePairing = Schema.decodeEffect(
-  Schema.fromJsonString(Schema.Struct({ credential: Schema.String })),
-);
-
-/** Labs on, and the owner named Jordon on each machine, not the host's git user.name. */
+/** The owner named Jordon on each machine, not the host's git user.name. */
 const setUpMachineFork = Effect.fn("scenario.setUpMachineFork")(function* (
   machine: ColleagueServerFork,
 ) {
   const client = yield* rpcClient(machine.home, machine.origin);
   yield* client["server.updateSettings"]({
-    patch: { linkedEnvironmentsEnabled: true, displayNameFork: "Jordon" },
+    patch: { displayNameFork: "Jordon" },
   });
 });
 
@@ -48,23 +43,33 @@ const lastSeenAfterFork = (origin: string, after: string) =>
     ),
   ).pipe(Effect.scoped);
 
-/** `from` links `to` full-access, as Settings → Environments does, and marks it mine. */
-const linkFork = Effect.fn("scenario.linkFork")(function* (
+/** My app copies the colleague `from` saved to `to`: invite there, `from` vouches, connect there. */
+const copyColleagueFork = Effect.fn("scenario.copyColleagueFork")(function* (
   from: ColleagueServerFork,
   to: ColleagueServerFork,
 ) {
-  const pairing = yield* makeState(to.home).cli(["auth", "pairing", "create", "--json"]);
-  const { credential } = yield* decodePairing(pairing.stdout);
-  const client = yield* rpcClient(from.home, from.origin);
-  yield* client["peerLinks.link"]({
-    url: to.origin,
-    pairingCode: credential,
-    access: "full-access",
+  const holder = yield* rpcClient(from.home, from.origin);
+  const target = yield* rpcClient(to.home, to.origin);
+  const [colleague] = yield* holder["colleague.subscribeFork"]({}).pipe(
+    Stream.runHead,
+    Effect.map(Option.getOrThrow),
+  );
+  if (colleague === undefined) return yield* Effect.die(new Error("Nothing to copy."));
+  const { grantId, ...grant } = yield* target["colleague.inviteFork"]({
+    environmentId: colleague.environmentId,
+    name: colleague.name,
+    savedAt: colleague.savedAt,
+    linkBaseUrl: to.origin,
   });
-  // Marking syncs at once, so a colleague saved on one machine reaches the other.
-  yield* client["colleague.markMineFork"]({
-    environmentId: EnvironmentId.make(yield* environmentId(to.origin)),
-    mine: true,
+  const vouched = yield* holder["colleague.vouchFork"]({
+    environmentId: colleague.environmentId,
+    grant,
+  });
+  yield* target["colleague.connectFork"]({
+    subject: grant.subject,
+    name: colleague.name,
+    grant: vouched,
+    ...(grantId === undefined ? {} : { grantId }),
   });
 });
 
@@ -99,13 +104,12 @@ test(
             sam["colleague.shareThreadFork"]({ threadId, subject: jordon.atSharer }),
           ).pipe(Effect.scoped),
         );
-        const link = Effect.all([
+        const copy = Effect.all([
           setUpMachineFork(laptop),
           setUpMachineFork(desktop),
-          linkFork(laptop, desktop),
-          linkFork(desktop, laptop),
+          copyColleagueFork(laptop, desktop),
         ]);
-        await runPromise(link.pipe(Effect.scoped));
+        await runPromise(copy.pipe(Effect.scoped));
         const desktopRow = screen.getByText(/\bdesktop\b/).first();
         await expect(desktopRow).toBeVisible({ timeout: 30_000 });
         const sharedThreads = screen.getByRole("list", {

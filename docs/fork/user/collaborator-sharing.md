@@ -21,8 +21,8 @@ Then an **@ mention** or **one click** shares a thread, and your agents **read**
 **Switch inbox**, atop the sidebar, lists **one colleague's** threads.
 Your **thread pins** show only in **My inbox**; colleagues never see them.
 
-For colleagues on **your other machines**, turn on **Settings → Labs → Linked environments** on each.
-Then link them **both ways** in **Settings → Environments**, with **Full access**, and tick **is my machine** on each link.
+**Add a colleague once**: your app saves them on **every environment you added**, and on ones you add later.
+It copies while your app is **open** and your colleague's machine is **online**.
 
 A **Team** project, set in its settings, lets every colleague **read all its threads**; they **Join** one to talk.
 
@@ -41,7 +41,8 @@ They reach **only shared threads** and team projects: **no terminals**, file bro
 ## Stop sharing
 
 **Stop sharing**, under **Collaborators**, freezes their copy; a **team project** still gives them access.
-To end **all** their access, **Remove** them under **Settings → Sharing & access → Colleagues** on **each machine** that shares with them.
+To end **all** their access, **Remove** them under **Settings → Sharing & access → Colleagues**; it removes them from **every environment** you added.
+An environment **offline** at the time drops them once your app sees it again.
 
 ## Offline
 
