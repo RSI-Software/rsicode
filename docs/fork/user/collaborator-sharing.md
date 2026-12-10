@@ -19,6 +19,7 @@ Tick **Also save as colleague**, and you **each save the other**.
 Then an **@ mention** or **one click** shares a thread, and your agents **read** what they share with you.
 
 **Switch inbox**, atop the sidebar, lists **one colleague's** threads.
+Your **thread pins** show only in **My inbox**; colleagues never see them.
 
 For colleagues on **your other machines**, turn on **Settings → Labs → Linked environments** on each.
 Then link them **both ways** in **Settings → Environments**, with **Full access**, and tick **is my machine** on each link.
