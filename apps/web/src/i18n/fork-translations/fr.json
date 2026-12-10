@@ -210,6 +210,7 @@
   "98535236393edd3b": "Sa machine n'a pas répondu.",
   "d894dc65aa7ba8f7": "Les machines des collègues sont rangées sous chaque personne.",
   "52a74698f6895f4f": "Ouvrir Collègues",
+  "f562d1de73444038": ["Machine ", ["number"]],
   "34a8a24c04647ebb": [
     "Retirer ",
     ["machine"],
@@ -221,11 +222,10 @@
   "6350b3a528579678": ["Impossible d’activer ", ["label"]],
   "5769b9343ab0b01e": ["Impossible de désactiver ", ["label"]],
   "10abf83a56a63e73": "Retiré de cet appareil",
-  "5001ad2b628a28b9": "En ligne",
-  "166b136fc2a2a87f": "Hors ligne",
   "1ba8aff404c3d47a": "Rajouter",
-  "7fade2c759adc13c": "Actif maintenant",
+  "5001ad2b628a28b9": "En ligne",
   "3553f50660917b75": ["Actif ", ["time"]],
+  "166b136fc2a2a87f": "Hors ligne",
   "1bbde858df8eed69": [
     "Retirer ",
     ["name"],
@@ -238,9 +238,6 @@
   "eae57913e137282e": ["Retiré ici ; aucune machine de ", ["name"], " ne l'a confirmé"],
   "3c5e5eb9177956aa": "Son accès ici a pris fin. Ses machines vous affichent peut-être encore.",
   "e22c0c15ec43cbcd": ["Machines de ", ["name"]],
-  "33536faf24cfae41": "Rien de partagé",
-  "586c5d81aa0f9329": ["Lit tous les fils des projets d’équipe : ", ["projects"]],
-  "b5cc93367b16a722": ["Fils partagés avec ", ["name"]],
   "46295e23baa3af8a": "Retirer",
   "e4f371d8f09c18d0": "Enregistrer des collègues demande un accès complet à ta machine.",
   "22eca2997cd739e7": [
