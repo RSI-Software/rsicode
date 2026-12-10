@@ -349,7 +349,10 @@ export const colleagueEnvironmentsAtomFork = Atom.make(
     const names = get(colleagueNamesAtomFork);
     const next = new Map<EnvironmentId, string | null>();
     for (const { environmentId } of get(environmentSummaries.identitiesAtom)) {
-      const person = stored[environmentId] ?? names.get(environmentId);
+      // A stored null is a share host; `??` would drop it to the session, absent while offline.
+      const person = Object.hasOwn(stored, environmentId)
+        ? stored[environmentId]
+        : names.get(environmentId);
       if (person !== undefined) next.set(environmentId, person);
       else if (
         isCollaboratorSessionFork(get(environmentSession.sessionStateValueAtom(environmentId)))
