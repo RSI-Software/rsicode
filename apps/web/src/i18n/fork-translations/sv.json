@@ -192,8 +192,6 @@
   "cc61c0e08d01bcfe": "Alla",
   "aaae00a58a23ebc4": "Byt inkorg",
   "dc793c7b8cba8092": "Kollegor",
-  "da45823b2a30c060": "Vilken maskin sparar den här kollegan?",
-  "90f05080bac39d7d": "Flera av dina maskiner kan spara kollegor. Nya sparas på den du väljer.",
   "33375d7faf57ac9c": "Namnge den här kollegan",
   "927cb92cad327f12": "Kollegans namn",
   "3e23ada1ea0b2fc3": "Så ser kollegor dig. Tomt betyder ditt git user.name.",
@@ -225,15 +223,13 @@
   "1ba8aff404c3d47a": "Lägg till igen",
   "7fade2c759adc13c": "Aktiv nu",
   "3553f50660917b75": ["Senast aktiv ", ["time"]],
-  "93192586e6f2beab": [
+  "1bbde858df8eed69": [
     "Ta bort ",
     ["name"],
-    " från den här datorn?\nPersonen förlorar alla trådar den delar, på alla sina datorer, och var och en ombeds glömma den. Dina andra datorer som sparat ",
-    ["name"],
-    " fortsätter dela tills du tar bort ",
-    ["name"],
-    " där också."
+    "?\nPersonen förlorar varje tråd du delar med hen, på alla hens maskiner, och var och en ombeds glömma dig."
   ],
+  "daa03169ff2f970b": ["Inte borttagen på ", ["machines"]],
+  "15ab8c179971cca9": [["name"], " har fortfarande åtkomst där. Försök Ta bort igen."],
   "61eb4b3061c7057d": [["name"], " borttagen"],
   "578be8bd46845ebd": "Deras datorer som svarade glömde dig också.",
   "eae57913e137282e": ["Borttagen här; ingen av ", ["name"], "s maskiner bekräftade"],
@@ -243,11 +239,8 @@
   "586c5d81aa0f9329": ["Läser alla trådar i teamprojekt: ", ["projects"]],
   "b5cc93367b16a722": ["Trådar delade med ", ["name"]],
   "46295e23baa3af8a": "Ta bort",
-  "6a80f3a09295fb1c": "Spara nya kollegor här",
-  "559ed569d865be93": "Nya kollegor sparas på en av dina maskiner.",
-  "239cc55d0f32eb63": "Använd den här datorn",
-  "f991d7ef25b2894b": "Läser in kollegor…",
-  "b148d7136141f428": "Ingen av dina datorer som håller kollegor är ansluten. Anslut en med full åtkomst.",
+  "e4f371d8f09c18d0": "Att spara kollegor kräver full åtkomst till din maskin.",
+  "22eca2997cd739e7": [["name"], " kör en version av T3 Code som inte kan spara kollegor."],
   "0c27ae59d8fb5e92": [
     "Når inte ",
     ["machine"],
@@ -260,6 +253,7 @@
     " är avstängd under Miljöer. Kollegakopplingar visas när du slår på den."
   ],
   "375503bb9855e7d5": ["Kunde inte läsa in dina kollegor: ", ["error"]],
+  "f991d7ef25b2894b": "Läser in kollegor…",
   "5f31184c44519403": "Kollegor visas här när någon accepterar din kollegainbjudan.",
   "d53647871c8ac6cf": "Ingen kopia på den här enheten",
   "68b337fca949d7de": "Värden slutade dela den här tråden. En kopia finns bara på enheter som har öppnat den tidigare.",
@@ -328,11 +322,8 @@
   "d4650e1f6bdff5ec": "Den syns i deras sidofält nu. Ingen länk behövs.",
   "7718ad6e99798c10": ["Kunde inte sluta dela med ", ["name"]],
   "8426aee5a9d2ad4b": ["Kunde inte spara ", ["name"], " som kollega"],
-  "272ea2df723bf64f": "Välj en maskin som sparar dem och försök igen.",
   "a333a601374a1a11": "Dina datorer svarade inte i tid.",
-  "e4f371d8f09c18d0": "Att spara kollegor kräver full åtkomst till din maskin.",
   "16dc3cb09afb9295": [["name"], " svarade inte i tid."],
-  "22eca2997cd739e7": [["name"], " kör en version av T3 Code som inte kan spara kollegor."],
   "9ab4050f79328337": ["Sparade ", ["name"], ", men ", ["name"], " når inte dig"],
   "cd3c20e4f70563d3": [
     ["name"],
@@ -375,17 +366,6 @@
     ["path"],
     ", som inte finns i din PATH än. Lägg till mappen i din PATH för att köra `rsicode`."
   ],
-  "d74e38ffba922d90": [["target"], " markerad som din endast på ", ["source"]],
-  "1ffaa1098e017461": [
-    "Öppna Länkade miljöer på ",
-    ["target"],
-    " och markera även ",
-    ["source"],
-    " som din."
-  ],
-  "8d8843e389ad7655": [["target"], " är min maskin"],
-  "7a9f012d1991e03e": [["target"], " markerar ännu inte ", ["source"], " som din."],
-  "340cc84f2e30b134": "Markerade på varandra och länkade med full åtkomst åt båda hållen delar båda maskinerna dina kollegor.",
   "a50a9eb54d8162f6": "Inte tillgängligt med bakgrundstjänsten.",
   "cc3baf68a69621fd": "Agenter fortsätter köras när du stänger appen.",
   "39a9998fcd4ea9a7": ["Bakgrundstjänsten startade inte, så appen kör servern: ", ["_gt_1"]],

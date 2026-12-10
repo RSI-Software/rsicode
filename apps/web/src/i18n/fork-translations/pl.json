@@ -211,8 +211,6 @@
   "cc61c0e08d01bcfe": "Wszystkie",
   "aaae00a58a23ebc4": "Przełącz skrzynkę",
   "dc793c7b8cba8092": "Koledzy",
-  "da45823b2a30c060": "Która maszyna przechowuje tego współpracownika?",
-  "90f05080bac39d7d": "Kilka Twoich maszyn może przechowywać współpracowników. Nowi są zapisywani na wybranej.",
   "33375d7faf57ac9c": "Nazwij tego kolegę",
   "927cb92cad327f12": "Imię kolegi",
   "3e23ada1ea0b2fc3": "Jak widzą Cię koledzy. Gdy puste, to Twój git user.name.",
@@ -244,15 +242,13 @@
   "1ba8aff404c3d47a": "Dodaj ponownie",
   "7fade2c759adc13c": "Aktywny teraz",
   "3553f50660917b75": ["Ostatnio aktywny ", ["time"]],
-  "93192586e6f2beab": [
+  "1bbde858df8eed69": [
     "Usunąć ",
     ["name"],
-    " z tego komputera?\nTa osoba straci wszystkie wątki, które ten komputer jej udostępnia, na każdym swoim komputerze, a każdy z nich zostanie poproszony o zapomnienie go. Twoje inne komputery, które zapisały ",
-    ["name"],
-    ", udostępniają dalej, dopóki nie usuniesz ",
-    ["name"],
-    " także tam."
+    "?\nTa osoba traci każdy wątek, który z nią udostępniasz, na każdej swojej maszynie, a każda z nich zostanie poproszona o zapomnienie ciebie."
   ],
+  "daa03169ff2f970b": ["Nie usunięto na: ", ["machines"]],
+  "15ab8c179971cca9": [["name"], " nadal ma tam dostęp. Spróbuj Usuń ponownie."],
   "61eb4b3061c7057d": ["Usunięto ", ["name"]],
   "578be8bd46845ebd": "Jej komputery, które odpowiedziały, też Cię zapomniały.",
   "eae57913e137282e": ["Usunięto tutaj; żadna maszyna ", ["name"], " tego nie potwierdziła"],
@@ -262,11 +258,8 @@
   "586c5d81aa0f9329": ["Czyta wszystkie wątki w projektach zespołowych: ", ["projects"]],
   "b5cc93367b16a722": ["Wątki udostępnione osobie ", ["name"]],
   "46295e23baa3af8a": "Usuń",
-  "6a80f3a09295fb1c": "Zapisuj tu nowych współpracowników",
-  "559ed569d865be93": "Nowi współpracownicy są zapisywani na jednej z Twoich maszyn.",
-  "239cc55d0f32eb63": "Użyj tego komputera",
-  "f991d7ef25b2894b": "Wczytywanie współpracowników…",
-  "b148d7136141f428": "Żaden twój komputer przechowujący współpracowników nie jest połączony. Połącz jeden z pełnym dostępem.",
+  "e4f371d8f09c18d0": "Zapisywanie współpracowników wymaga pełnego dostępu do Twojej maszyny.",
+  "22eca2997cd739e7": [["name"], " używa wersji T3 Code, która nie może zapisywać kolegów."],
   "0c27ae59d8fb5e92": [
     "Nie można połączyć się z ",
     ["machine"],
@@ -279,6 +272,7 @@
     " jest wyłączona w Środowiskach. Połączenia ze współpracownikami pojawią się po jej włączeniu."
   ],
   "375503bb9855e7d5": ["Nie udało się wczytać współpracowników: ", ["error"]],
+  "f991d7ef25b2894b": "Wczytywanie współpracowników…",
   "5f31184c44519403": "Koledzy pojawią się tutaj, gdy ktoś przyjmie Twoje zaproszenie.",
   "d53647871c8ac6cf": "Brak kopii na tym urządzeniu",
   "68b337fca949d7de": "Host przestał udostępniać ten wątek. Kopia jest przechowywana tylko na urządzeniach, które wcześniej go otworzyły.",
@@ -347,11 +341,8 @@
   "d4650e1f6bdff5ec": "Jest teraz widoczny na ich panelu bocznym. Link nie jest potrzebny.",
   "7718ad6e99798c10": ["Nie udało się przestać udostępniać wątku osobie ", ["name"]],
   "8426aee5a9d2ad4b": ["Nie udało się zapisać ", ["name"], " jako kolegi"],
-  "272ea2df723bf64f": "Wybierz maszynę, która ich zachowa, i spróbuj ponownie.",
   "a333a601374a1a11": "Twoje komputery nie odpowiedziały na czas.",
-  "e4f371d8f09c18d0": "Zapisywanie współpracowników wymaga pełnego dostępu do Twojej maszyny.",
   "16dc3cb09afb9295": [["name"], " nie odpowiedział(a) na czas."],
-  "22eca2997cd739e7": [["name"], " używa wersji T3 Code, która nie może zapisywać kolegów."],
   "9ab4050f79328337": ["Zapisano ", ["name"], ", ale ta osoba nie może się z Tobą połączyć"],
   "cd3c20e4f70563d3": [
     "Komputer ",
@@ -395,17 +386,6 @@
     ["path"],
     ", ale ten katalog nie jest jeszcze w Twoim PATH. Dodaj jego folder do PATH, aby uruchamiać `rsicode`."
   ],
-  "d74e38ffba922d90": ["Oznaczono ", ["target"], " jako twoją tylko na ", ["source"]],
-  "1ffaa1098e017461": [
-    "Na ",
-    ["target"],
-    " otwórz Połączone środowiska i oznacz też ",
-    ["source"],
-    " jako twoją."
-  ],
-  "8d8843e389ad7655": [["target"], " to moja maszyna"],
-  "7a9f012d1991e03e": [["target"], " nie oznacza jeszcze ", ["source"], " jako twojej."],
-  "340cc84f2e30b134": "Oznaczone nawzajem i połączone z pełnym dostępem w obie strony, obie maszyny dzielą twoich współpracowników.",
   "a50a9eb54d8162f6": "Niedostępne z usługą w tle.",
   "cc3baf68a69621fd": "Agenci działają dalej po zamknięciu aplikacji.",
   "39a9998fcd4ea9a7": [

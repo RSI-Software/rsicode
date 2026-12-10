@@ -187,7 +187,6 @@ import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
 import * as ProjectCloneTracker from "./project/ProjectCloneTracker.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as ColleaguesFork from "./collaborator/Colleagues.fork.ts"; // fork-hook: colleague-collab/server-shares-import
-import * as PersonSyncFork from "./collaborator/PersonSync.fork.ts"; // fork-hook: colleague-collab/server-person-sync-import
 import * as ColleagueThreadFork from "./collaborator/ColleagueThreadFork.fork.ts"; // fork-hook: colleague-collab/server-thread-fork-import
 import { routeLayerFork as colleagueRoutesFork } from "./collaborator/ColleaguesHttp.fork.ts"; // fork-hook: colleague-collab/server-routes-import
 import * as ReviewService from "./review/ReviewService.ts";
@@ -848,7 +847,6 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   Layer.effectDiscard(ProjectSettingsOverrideSweep.sweep),
   ArtifactWatchReactorFork.layer, // fork-hook: thread-artifacts/server-artifact-watch-reactor
   ColleaguesFork.layer, // fork-hook: colleague-collab/server-shares-service
-  PersonSyncFork.layerFork, // fork-hook: colleague-collab/server-person-sync
   ColleagueThreadFork.layer, // fork-hook: colleague-collab/server-thread-fork-service
   ThreadGroupsAdoptionFork.layer, // fork-hook: thread-ordering/server-group-adoption
 ).pipe(

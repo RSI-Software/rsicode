@@ -1,5 +1,5 @@
 // Fork-only (colleague-collab): one entry per colleague, their machines under them, joined from
-// every machine of mine that keeps colleagues.
+// every environment of mine that keeps colleagues; the one place machines group by person.
 import {
   collaboratorAgentNameFork,
   type CollaboratorShareFork,
@@ -40,8 +40,8 @@ export interface ColleagueListFork {
 
 /**
  * Machines are one person when one of my servers lists them under one subject, which it does only
- * once that person proved them. A machine two of my servers list joins both. `personId` is the
- * colleague's own claim, so it never groups. Returns each machine's group.
+ * once that person proved them. A machine two of my servers list joins both. Returns each
+ * machine's group.
  */
 export function joinColleagueMachinesFork(
   listings: ReadonlyArray<{
@@ -106,6 +106,65 @@ export function colleaguePeopleFork(
       };
     })
     .toSorted((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
+}
+
+/** A colleague machine `from` holds and `to`, another of my environments, lacks. */
+export interface ColleagueCopyFork {
+  readonly to: EnvironmentId;
+  /** Vouches for `to` to the machine; `colleague` is its row there. */
+  readonly from: EnvironmentId;
+  readonly colleague: ColleagueFork;
+  /** The subject `to` holds this person under already; absent, `to` saves them fresh. */
+  readonly subject: string | undefined;
+}
+
+/**
+ * Every colleague machine one of `savers` lists and another, whose list answered, lacks: each of my
+ * environments keeps the whole list. The first saver listing it vouches. Another environment's
+ * subject never names anyone on `to`: two people may share it. A copy `running` holds its person's
+ * turn; one `waiting` its retry gives way to the person's next machine.
+ */
+export function colleagueCopiesFork(
+  lists: ReadonlyArray<ColleagueListFork>,
+  savers: ReadonlySet<EnvironmentId>,
+  copying: (to: EnvironmentId, machine: EnvironmentId) => "running" | "waiting" | undefined = () =>
+    undefined,
+): ReadonlyArray<ColleagueCopyFork> {
+  const held = new Map<EnvironmentId, { from: EnvironmentId; colleague: ColleagueFork }>();
+  for (const { server, colleagues } of lists) {
+    if (!savers.has(server)) continue;
+    for (const colleague of colleagues) {
+      if (!held.has(colleague.environmentId))
+        held.set(colleague.environmentId, { from: server, colleague });
+    }
+  }
+  const root = joinColleagueMachinesFork(
+    lists.flatMap(({ server, colleagues }) =>
+      colleagues.map(({ environmentId, subject }) => ({ environmentId, server, subject })),
+    ),
+  );
+  return lists.flatMap(({ server: to, colleagues, retained }) => {
+    if (retained === true || !savers.has(to)) return [];
+    const subjects = new Map(colleagues.map((saved) => [root(saved.environmentId), saved.subject]));
+    // A person `to` lacks gets one machine first; the rest follow under the subject it saves.
+    const fresh = new Set(
+      [...held.keys()].filter((machine) => copying(to, machine) === "running").map(root),
+    );
+    return [...held.values()].flatMap(({ from, colleague }) => {
+      const person = root(colleague.environmentId);
+      const subject = subjects.get(person);
+      if (
+        colleagues.some((saved) => saved.environmentId === colleague.environmentId) ||
+        colleague.environmentId === to ||
+        (subject === undefined && fresh.has(person)) ||
+        copying(to, colleague.environmentId) !== undefined
+      ) {
+        return [];
+      }
+      if (subject === undefined) fresh.add(person);
+      return [{ to, from, colleague, subject }];
+    });
+  });
 }
 
 /** Each keeper's newest answer; one that has not answered keeps its last list until it does. */
