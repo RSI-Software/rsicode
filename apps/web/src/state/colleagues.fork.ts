@@ -10,6 +10,7 @@ import {
   AuthAccessReadScope,
   AuthAccessWriteScope,
   type AuthEnvironmentScope,
+  type AuthSessionState,
   COLLABORATOR_SHARE_SCOPES,
   EnvironmentId,
   isCollaboratorSessionFork,
@@ -338,9 +339,23 @@ export const setColleagueEnvironmentsFork = (
 };
 
 /**
+ * An environment's kind: a stored person's name, else a loaded list's, else a stored share host,
+ * else its session's. Undefined is mine. A known full-access session makes a stored share host mine.
+ */
+export const environmentKindFork = (
+  stored: string | null | undefined,
+  name: string | undefined,
+  session: AuthSessionState | null,
+): string | null | undefined => {
+  if (typeof stored === "string") return stored;
+  if (name !== undefined) return name;
+  if (session !== null) return isCollaboratorSessionFork(session) ? null : undefined;
+  return stored;
+};
+
+/**
  * The kind of each environment that is not mine: the colleague's name it was attached under, or
- * null for a share host. Its session also says so, for one connected before kinds were kept.
- * Every "my environments" list reads this one map. Stable while the kinds hold.
+ * null for a share host. Every "my environments" list reads this one map. Stable while kinds hold.
  */
 export const colleagueEnvironmentsAtomFork = Atom.make(
   (get): ReadonlyMap<EnvironmentId, string | null> => {
@@ -349,20 +364,26 @@ export const colleagueEnvironmentsAtomFork = Atom.make(
     const names = get(colleagueNamesAtomFork);
     const next = new Map<EnvironmentId, string | null>();
     for (const { environmentId } of get(environmentSummaries.identitiesAtom)) {
-      // A stored null is a share host; `??` would drop it to the session, absent while offline.
-      const person = Object.hasOwn(stored, environmentId)
-        ? stored[environmentId]
-        : names.get(environmentId);
-      if (person !== undefined) next.set(environmentId, person);
-      else if (
-        isCollaboratorSessionFork(get(environmentSession.sessionStateValueAtom(environmentId)))
-      )
-        next.set(environmentId, null);
+      const kind = environmentKindFork(
+        stored[environmentId],
+        names.get(environmentId),
+        get(environmentSession.sessionStateValueAtom(environmentId)),
+      );
+      if (kind !== undefined) next.set(environmentId, kind);
     }
     const previous = Option.getOrNull(get.self<ReadonlyMap<EnvironmentId, string | null>>());
     return previous !== null && sameMap(next, previous) ? previous : next;
   },
 ).pipe(Atom.withLabel("colleague-environments"));
+
+// A former share host re-paired with full access: its stored null goes, so it stays mine offline.
+export const repairedShareHostsAtomFork = Atom.make((get) => {
+  const stored = get(storedColleagueEnvironmentsAtom);
+  return (Object.keys(stored) as EnvironmentId[]).filter((id) => {
+    const session = get(environmentSession.sessionStateValueAtom(id));
+    return stored[id] === null && session !== null && !isCollaboratorSessionFork(session);
+  });
+}).pipe(Atom.withLabel("colleague-environments:repaired-share-hosts"));
 
 /** Whether an environment is mine; `current` stays in, so a colleague's open thread still shows. */
 export const useMineFork = (current?: EnvironmentId) => {

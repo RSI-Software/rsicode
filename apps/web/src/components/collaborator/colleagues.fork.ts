@@ -34,6 +34,7 @@ import {
   startupColleagues,
   removeColleagueMachineFork,
   removedColleagueMachinesAtomFork,
+  repairedShareHostsAtomFork,
   setColleagueEnvironmentsFork,
   colleagueAttachFailuresAtomFork,
   colleagueKeepersAtomFork,
@@ -557,15 +558,19 @@ function CopyColleagues() {
 export function ColleaguesAttachSyncFork() {
   const keepers = useAtomValue(colleagueKeepersAtomFork);
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an environment gone from the catalog drops its kind, so pairing it again later starts as mine.
+  const repaired = useAtomValue(repairedShareHostsAtomFork);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an environment gone from the catalog, or a share host re-paired with full access, drops its kind: it is mine.
   useEffect(() => {
     if (!catalog.isReady) return;
     setColleagueEnvironmentsFork((current) =>
       Object.fromEntries(
-        Object.entries(current).filter(([id]) => catalog.entries.has(EnvironmentId.make(id))),
+        Object.entries(current).filter(([key]) => {
+          const id = EnvironmentId.make(key);
+          return catalog.entries.has(id) && !repaired.includes(id);
+        }),
       ),
     );
-  }, [catalog]);
+  }, [catalog, repaired]);
   return createElement(
     Fragment,
     null,

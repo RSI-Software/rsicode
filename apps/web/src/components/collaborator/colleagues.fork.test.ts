@@ -9,7 +9,7 @@ import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { environmentCatalog } from "~/connection/catalog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { useMineFork } from "~/state/colleagues.fork";
+import { environmentKindFork, useMineFork } from "~/state/colleagues.fork";
 import { environmentPresentations } from "~/state/presentation";
 import { toastManager } from "../ui/toast";
 import { removedEverywhereFork, useSaveColleagueFork } from "./colleagues.fork";
@@ -100,6 +100,18 @@ it("an attached colleague machine is never mine, before any colleague list loads
   hookRegistry.current.dispose();
   hookRegistry.current = null;
   expect([MINE, BOB].filter((environmentId) => mine({ environmentId }))).toEqual([MINE]);
+});
+
+// Before: a stored share host stayed not mine after a full-access re-pair, and hid a colleague's
+// loaded name on a client that cannot write the name back.
+it("a stored share host is mine on a full-access session, and a loaded name wins over it", () => {
+  const full = { authenticated: true } as never;
+  const shared = { authenticated: true, collaboratorFork: true } as never;
+  expect(environmentKindFork(null, undefined, full)).toBeUndefined();
+  expect(environmentKindFork(null, "Bob", shared)).toBe("Bob");
+  expect(environmentKindFork(null, undefined, null)).toBeNull();
+  expect(environmentKindFork(null, undefined, shared)).toBeNull();
+  expect(environmentKindFork("Bob", "Robert", full)).toBe("Bob");
 });
 
 // Before: any not-invited refusal, such as a spent grant, removed the colleague on my holder, and
