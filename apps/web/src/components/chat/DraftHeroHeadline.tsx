@@ -1,4 +1,3 @@
-import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import type { DraftId } from "~/composerDraftStore";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import {
@@ -52,6 +51,7 @@ import {
   ComboboxPopup,
   ComboboxSearchInput,
   ComboboxTrigger,
+  useComboboxFilter, // fork-hook: upstream-fixes/draft-project-combobox-filter-import
 } from "../ui/combobox";
 import { Tooltip, TooltipPopup, TooltipScrollDismissArea, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -313,7 +313,7 @@ function DraftHeroProjectPicker({
   const [popupMounted, setPopupMounted] = useState(false);
   const hasPopupContent = pickerOpen || popupMounted;
   const [pickerQuery, setPickerQuery] = useState("");
-  const baseFilter = ComboboxPrimitive.useFilter();
+  const baseFilter = useComboboxFilter(); // fork-hook: upstream-fixes/draft-project-combobox-filter
   const combobox = useVirtualizedCombobox();
   const { canPinProjectGroup, toggleProjectGroupPin } = useProjectPin();
 
