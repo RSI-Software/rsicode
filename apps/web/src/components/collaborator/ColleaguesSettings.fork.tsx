@@ -464,7 +464,6 @@ function PersonStatus(props: { readonly online: boolean; readonly lastSeenAt: st
 }
 
 function ColleagueRow(props: {
-  readonly environmentId: EnvironmentId;
   /** Joined from every environment of mine: all their machines, each listing. */
   readonly person: ColleaguePersonFork;
   /** Their machines as this environment saved them: its subjects and last visits. */
@@ -708,7 +707,6 @@ export function ColleaguesSettingsFork(props: {
         [...rows.values()].map(({ person, here }) => (
           <ColleagueRow
             key={person.key}
-            environmentId={props.environmentId}
             person={person}
             here={here}
             sessions={sessions}
