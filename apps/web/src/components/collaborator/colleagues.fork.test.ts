@@ -9,7 +9,7 @@ import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { environmentCatalog } from "~/connection/catalog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { environmentKindFork, useMineFork } from "~/state/colleagues.fork";
+import { colleagueNamesAtomFork, environmentKindFork, useMineFork } from "~/state/colleagues.fork";
 import { environmentPresentations } from "~/state/presentation";
 import { toastManager } from "../ui/toast";
 import { removedEverywhereFork, useSaveColleagueFork } from "./colleagues.fork";
@@ -77,8 +77,9 @@ const ALICE = EnvironmentId.make("alice");
 const BOB = EnvironmentId.make("bob");
 
 // Before: whether a machine was a colleague's came from colleague lists, so an unloaded list made
-// Bob's attached machine count as mine. Its kind is kept on the device and needs no list.
-it("an attached colleague machine is never mine, before any colleague list loads", () => {
+// Bob's attached machine count as mine. Its kind is kept on the device and needs no list. Alice's
+// machine, removed from this device but still peer-linked, was mine too.
+it("an attached or loaded colleague machine is never mine, before any colleague list loads", () => {
   using _presentation = vi
     .spyOn(environmentPresentations, "presentationAtom")
     .mockReturnValue(Atom.make(null) as never);
@@ -94,20 +95,22 @@ it("an attached colleague machine is never mine, before any colleague list loads
           ]),
         },
       ],
+      [colleagueNamesAtomFork, new Map([[ALICE, "Alice"]])],
     ] as never,
   });
   const mine = useMineFork();
   hookRegistry.current.dispose();
   hookRegistry.current = null;
-  expect([MINE, BOB].filter((environmentId) => mine({ environmentId }))).toEqual([MINE]);
+  expect([MINE, BOB, ALICE].filter((environmentId) => mine({ environmentId }))).toEqual([MINE]);
 });
 
 // Before: a stored share host stayed not mine after a full-access re-pair, and hid a colleague's
-// loaded name on a client that cannot write the name back.
+// loaded name on a client that cannot write the name back. A signed-out session made it mine.
 it("a stored share host is mine on a full-access session, and a loaded name wins over it", () => {
-  const full = { authenticated: true } as never;
+  const full = { authenticated: true, permissions: ["access:write"] } as never;
   const shared = { authenticated: true, collaboratorFork: true } as never;
   expect(environmentKindFork(null, undefined, full)).toBeUndefined();
+  expect(environmentKindFork(null, undefined, { authenticated: false } as never)).toBeNull();
   expect(environmentKindFork(null, "Bob", shared)).toBe("Bob");
   expect(environmentKindFork(null, undefined, null)).toBeNull();
   expect(environmentKindFork(null, undefined, shared)).toBeNull();

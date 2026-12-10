@@ -14,6 +14,7 @@ import {
   COLLABORATOR_SHARE_SCOPES,
   EnvironmentId,
   isCollaboratorSessionFork,
+  sessionGrantsScope,
   WS_METHODS,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
@@ -338,9 +339,15 @@ export const setColleagueEnvironmentsFork = (
   writeLocalStorageValue(COLLEAGUE_ENVIRONMENTS_KEY, next, {}, ColleagueEnvironments);
 };
 
+// Only a signed-in, full-access, non-collaborator session proves a former share host is mine.
+const fullAccessSessionFork = (session: AuthSessionState | null) =>
+  session !== null &&
+  !isCollaboratorSessionFork(session) &&
+  sessionGrantsScope(session, AuthAccessWriteScope);
+
 /**
- * An environment's kind: a stored person's name, else a loaded list's, else a stored share host,
- * else its session's. Undefined is mine. A known full-access session makes a stored share host mine.
+ * An environment's kind: a stored person's name, else a loaded list's, else a stored share host
+ * unless a full-access session makes it mine, else its session's. Undefined is mine.
  */
 export const environmentKindFork = (
   stored: string | null | undefined,
@@ -349,8 +356,8 @@ export const environmentKindFork = (
 ): string | null | undefined => {
   if (typeof stored === "string") return stored;
   if (name !== undefined) return name;
-  if (session !== null) return isCollaboratorSessionFork(session) ? null : undefined;
-  return stored;
+  if (stored === null) return fullAccessSessionFork(session) ? undefined : null;
+  return isCollaboratorSessionFork(session) ? null : undefined;
 };
 
 /**
@@ -371,6 +378,10 @@ export const colleagueEnvironmentsAtomFork = Atom.make(
       );
       if (kind !== undefined) next.set(environmentId, kind);
     }
+    // A colleague machine gone from this device's catalog can still surface through a peer link.
+    for (const [environmentId, name] of names) {
+      if (!next.has(environmentId)) next.set(environmentId, name);
+    }
     const previous = Option.getOrNull(get.self<ReadonlyMap<EnvironmentId, string | null>>());
     return previous !== null && sameMap(next, previous) ? previous : next;
   },
@@ -380,8 +391,10 @@ export const colleagueEnvironmentsAtomFork = Atom.make(
 export const repairedShareHostsAtomFork = Atom.make((get) => {
   const stored = get(storedColleagueEnvironmentsAtom);
   return (Object.keys(stored) as EnvironmentId[]).filter((id) => {
-    const session = get(environmentSession.sessionStateValueAtom(id));
-    return stored[id] === null && session !== null && !isCollaboratorSessionFork(session);
+    return (
+      stored[id] === null &&
+      fullAccessSessionFork(get(environmentSession.sessionStateValueAtom(id)))
+    );
   });
 }).pipe(Atom.withLabel("colleague-environments:repaired-share-hosts"));
 

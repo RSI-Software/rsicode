@@ -564,9 +564,9 @@ export function ColleaguesAttachSyncFork() {
     if (!catalog.isReady) return;
     setColleagueEnvironmentsFork((current) =>
       Object.fromEntries(
-        Object.entries(current).filter(([key]) => {
+        Object.entries(current).filter(([key, kind]) => {
           const id = EnvironmentId.make(key);
-          return catalog.entries.has(id) && !repaired.includes(id);
+          return catalog.entries.has(id) && !(kind === null && repaired.includes(id));
         }),
       ),
     );
