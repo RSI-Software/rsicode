@@ -185,6 +185,13 @@
   "f262018e2a3d15ee": "Bilder och filer kopieras inte.",
   "e13bad2621512451": "Forkar…",
   "9d1aac49527a2227": "Forka",
+  "b4fd2330f5c6a919": ["Den här appen når inte ", ["name"], "s datorer."],
+  "f9196fadd0080c22": [
+    "Be ",
+    ["name"],
+    " om en ny kollegeinbjudan (Inställningar → Delning och åtkomst → Bjud in kollega) och öppna den sedan."
+  ],
+  "7a19f2f4e731f583": "Deras trådar visas här när någon av deras datorer svarar.",
   "b9a66af9a0c2c78d": "Min inkorg",
   "cc059f86f0920d11": "Delade",
   "cc61c0e08d01bcfe": "Alla",

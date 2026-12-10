@@ -185,6 +185,13 @@
   "f262018e2a3d15ee": "Bilder und Dateien werden nicht kopiert.",
   "e13bad2621512451": "Wird geforkt…",
   "9d1aac49527a2227": "Forken",
+  "b4fd2330f5c6a919": ["Diese App erreicht die Rechner von ", ["name"], " nicht."],
+  "f9196fadd0080c22": [
+    "Bitte ",
+    ["name"],
+    " um eine neue Kollegen-Einladung (Einstellungen → Freigabe & Zugriff → Kollegen einladen) und öffne sie dann."
+  ],
+  "7a19f2f4e731f583": "Ihre Threads erscheinen hier, sobald einer ihrer Rechner antwortet.",
   "b9a66af9a0c2c78d": "Mein Posteingang",
   "cc059f86f0920d11": "Geteilt",
   "cc61c0e08d01bcfe": "Alle",

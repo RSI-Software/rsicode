@@ -175,6 +175,13 @@
   "f262018e2a3d15ee": "Images and files are not copied.",
   "e13bad2621512451": "Forking…",
   "9d1aac49527a2227": "Fork",
+  "b4fd2330f5c6a919": ["This app can't reach ", ["name"], "'s machines."],
+  "f9196fadd0080c22": [
+    "Ask ",
+    ["name"],
+    " for a new colleague invite (Settings → Sharing & access → Invite colleague), then open it."
+  ],
+  "7a19f2f4e731f583": "Their threads show here once one of their machines answers.",
   "b9a66af9a0c2c78d": "My inbox",
   "cc059f86f0920d11": "Shared",
   "cc61c0e08d01bcfe": "All",

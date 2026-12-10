@@ -5,11 +5,23 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { ThreadSearchScope } from "@t3tools/client-runtime/state/thread-search";
 import { resolveOlderSettledScopes } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import {
+  ConnectionBlockedError,
+  connectionErrorText,
+  type EnvironmentConnectionPhase,
+  type EnvironmentConnectionPresentation,
+  isHostCredentialRefusal,
+} from "@t3tools/client-runtime/connection";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
+import { Atom } from "effect/reactivity";
+import { useGT, useMessages } from "gt-react";
 import { ArrowLeftRightIcon, InboxIcon, LayersIcon } from "lucide-react";
 
 import { useProjects } from "~/state/entities";
+import { environmentPresentations } from "~/state/presentation";
 import {
   Select,
   SelectGroup,
@@ -36,7 +48,13 @@ import {
   teamProjectKeysFork,
 } from "./colleagueInboxState.fork";
 import type { CollaboratorRequestShellFork } from "./collaboratorRequests.logic.fork";
-import { colleaguePeopleAtomFork } from "~/state/colleagues.fork";
+import {
+  colleagueAttachFailuresAtomFork,
+  colleaguePeopleAtomFork,
+  refusedEnvironmentsAtomFork,
+  removedColleagueMachinesAtomFork,
+} from "~/state/colleagues.fork";
+import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
 import { useMentionedFamiliesFork } from "./MentionAttention.fork";
 import { sharedWithAtomFork } from "./colleagueShare.fork";
 import {
@@ -65,6 +83,81 @@ export function useColleagueInboxFork() {
   );
   return { colleagues, browsing, browsed, view, sharedAvailable, teamProjectKeys, listsDraft };
 }
+
+const DOWN_PHASES: ReadonlySet<EnvironmentConnectionPhase> = new Set([
+  "offline",
+  "reconnecting",
+  "error",
+  "unsupported",
+]);
+
+/** Why the notice shows, untranslated: a saved attach failure, else the connection's error. */
+interface UnreachableFork {
+  readonly saved: boolean;
+  readonly failure: unknown;
+  readonly connection: EnvironmentConnectionPresentation | null;
+  readonly revoked: boolean;
+  /** The cause by its tag and fields, so a retry that rebuilds the same error is unchanged. */
+  readonly key: string;
+}
+
+const causeKeyFork = (cause: unknown) => {
+  try {
+    return `${String(cause)}${JSON.stringify(cause)}`;
+  } catch {
+    return String(cause);
+  }
+};
+
+const isConnectionBlockedFork = Schema.is(ConnectionBlockedError);
+
+/** A saved attach failure where their server refused this one, which a new invite fixes. */
+const isRefusalFork = (failure: unknown) =>
+  Predicate.isTagged(failure, "ColleagueRevokedErrorFork") ||
+  (isConnectionBlockedFork(failure) && isHostCredentialRefusal(failure));
+
+const rankFork = (reason: UnreachableFork) =>
+  (reason.revoked ? 4 : 0) + (reason.saved ? 2 : 0) + (reason.connection === null ? 0 : 1);
+
+/**
+ * Why no browsed machine answers this app, preferring a refusal, then a saved attach failure over
+ * the connection's error. Null while any answers or still connects; equal by `key`, so a retry
+ * that changes nothing re-renders nothing.
+ */
+const unreachableInboxAtomFork = Atom.make((get): UnreachableFork | null => {
+  const failures = get(colleagueAttachFailuresAtomFork);
+  const removed = get(removedColleagueMachinesAtomFork);
+  const refused = get(refusedEnvironmentsAtomFork);
+  let next: UnreachableFork | null = null;
+  for (const id of get(browsedMachinesAtomFork)) {
+    if (removed.has(id)) continue;
+    const presentation = get(environmentPresentations.presentationAtom(id));
+    const saved = failures.has(id);
+    const up =
+      presentation === null
+        ? !saved
+        : presentation.entry.enabled && !DOWN_PHASES.has(presentation.connection.phase);
+    if (up) return null;
+    const failure = failures.get(id);
+    const connection = saved || !presentation?.connection.error ? null : presentation.connection;
+    const reason: UnreachableFork = {
+      saved,
+      failure,
+      connection,
+      revoked: refused.has(id) || (saved && isRefusalFork(failure)),
+      key: causeKeyFork(saved ? failure : [connection?.error, connection?.i18nError]),
+    };
+    if (next === null || rankFork(reason) > rankFork(next)) next = reason;
+  }
+  const previous = Option.getOrNull(get.self<UnreachableFork | null>());
+  return previous !== null &&
+    next !== null &&
+    previous.saved === next.saved &&
+    previous.key === next.key &&
+    previous.revoked === next.revoked
+    ? previous
+    : next;
+}).pipe(Atom.withLabel("colleague-inbox-unreachable-fork"));
 
 type ColleagueInboxFork = ReturnType<typeof useColleagueInboxFork>;
 
@@ -200,6 +293,31 @@ function InboxViewIconFork(props: {
   return <PersonAvatarFork name={props.name} githubLogin={props.githubLogin} />;
 }
 
+/** Why a colleague's inbox is empty when this app reaches none of their machines, and what to do. */
+function ColleagueInboxUnreachableFork({ name }: { readonly name: string }) {
+  const gt = useGT();
+  const m = useMessages();
+  const unreachable = useAtomValue(unreachableInboxAtomFork);
+  if (unreachable === null) return null;
+  const { saved, failure, connection } = unreachable;
+  const reason = saved
+    ? collaboratorErrorTextFork(failure, m)
+    : connection && connectionErrorText(connection, m);
+  return (
+    <div
+      role="status"
+      className="flex flex-col gap-1 px-2 py-6 text-center text-xs text-muted-foreground"
+    >
+      <span>{reason ?? gt`This app can't reach ${{ name }}'s machines.`}</span>
+      <span>
+        {unreachable.revoked
+          ? gt`Ask ${{ name }} for a new colleague invite (Settings → Sharing & access → Invite colleague), then open it.`
+          : gt`Their threads show here once one of their machines answers.`}
+      </span>
+    </div>
+  );
+}
+
 export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueInboxFork }) {
   const gt = useGT();
   const browse = useAtomSet(colleagueInboxAtom);
@@ -255,6 +373,9 @@ export function ColleagueInboxSwitchFork({ inbox }: { readonly inbox: ColleagueI
           ) : null}
         </SelectPopup>
       </Select>
+      {inbox.browsing === null ? null : (
+        <ColleagueInboxUnreachableFork name={inbox.browsing.name} />
+      )}
     </div>
   );
 }

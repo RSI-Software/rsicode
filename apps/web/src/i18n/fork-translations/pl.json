@@ -204,6 +204,17 @@
   "f262018e2a3d15ee": "Obrazy i pliki nie są kopiowane.",
   "e13bad2621512451": "Forkowanie…",
   "9d1aac49527a2227": "Forkuj",
+  "b4fd2330f5c6a919": [
+    "Ta aplikacja nie może połączyć się z maszynami użytkownika ",
+    ["name"],
+    "."
+  ],
+  "f9196fadd0080c22": [
+    "Poproś ",
+    ["name"],
+    " o nowe zaproszenie dla kolegi (Ustawienia → Udostępnianie i dostęp → Zaproś kolegę), a potem je otwórz."
+  ],
+  "7a19f2f4e731f583": "Wątki pojawią się tu, gdy odpowie jedna z maszyn tej osoby.",
   "b9a66af9a0c2c78d": "Moja skrzynka",
   "cc059f86f0920d11": "Udostępnione",
   "cc61c0e08d01bcfe": "Wszystkie",
