@@ -25,6 +25,10 @@ test("A thread a colleague shares arrives in my sidebar", WEB, async ({ t3, app,
         messages: ["Review the onboarding copy"],
       });
       await t3.open();
+      // A cold dev boot on a busy machine outlasts the arrival timeout: share once it is up.
+      await expect(screen.getByText("mine", { exact: true }).first()).toBeVisible({
+        timeout: 90_000,
+      });
       await runPromise(
         Effect.gen(function* () {
           const host = yield* rpcClient(alice.home, alice.origin);
