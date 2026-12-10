@@ -40,6 +40,7 @@ export function useSidebarColleagueCollabFork() {
     inbox,
     pins,
     /** The section labels a drag shows above an Active row: Pinned and Active, or Active alone. */
+    groupProps: pins ? {} : { canPin: false },
     pinsLabels: (section: string) => (section === "pinned" || !pins ? 1 : 2),
     mentionRoute,
     rowProps: (thread: EnvironmentThreadShell, project: Parameters<SharedCardPropsFork>[1]) => ({

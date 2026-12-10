@@ -4214,13 +4214,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             canEdit={canOperateThreads(outline.members)}
                             canSettle={canOperateThreads(outline.members, true)}
                             canPin={
-                              colleagueCollabFork.pins /* fork-hook: colleague-collab/inbox-pins-group */ &&
                               pinTargets.length > 0 &&
                               pinTargets.every((member) =>
                                 serverConfigs.has(member.environmentId),
                               ) &&
                               canOperateThreads(pinTargets)
                             }
+                            {...colleagueCollabFork.groupProps} // fork-hook: colleague-collab/inbox-pins-group
                             onPin={pinThreadGroup}
                             contextDrag={isContextDrag}
                             draggable={
