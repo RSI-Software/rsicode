@@ -94,6 +94,19 @@ const inTeamProjectFork =
   (item: { readonly environmentId: EnvironmentId; readonly projectId: ProjectId }) =>
     teamProjectKeys.has(projectKeyFork(item.environmentId, item.projectId));
 
+/** My pins order My inbox alone: every other view lists a pinned thread unpinned. */
+export const inboxPinsFork = <
+  T extends { readonly pinnedAt: string | null; readonly pinOrderKey: string | null },
+>(
+  view: InboxViewFork,
+  threads: readonly T[],
+): readonly T[] =>
+  view === "mine" || !threads.some((thread) => thread.pinnedAt != null)
+    ? threads
+    : threads.map((thread) =>
+        thread.pinnedAt == null ? thread : { ...thread, pinnedAt: null, pinOrderKey: null },
+      );
+
 /**
  * Which threads `view` lists: My inbox leaves out team-only reads; Shared keeps hand shares only;
  * All every colleague's thread I read and mine in a team project or shared out; undefined lists all.
