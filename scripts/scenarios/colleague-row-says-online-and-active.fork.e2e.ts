@@ -114,7 +114,8 @@ test(
         await expect(desktopRow).toBeVisible({ timeout: 30_000 });
         // Jordon's row alone: the sidebar behind Settings lists the shared thread too.
         const row = browser.locator(`div:has(> ul[aria-label="Jordon's machines"])`);
-        const status = row.getByText(/^(Online|Offline|Last active .+)$/);
+        // "Active now" too: the old second label must not come back.
+        const status = row.getByText(/^(Online|Offline|Active now|Last active .+)$/);
         await desktopRun.stop();
         await desktopRow.scrollIntoView();
         // Before: "Jordon → you  Not connected" beside links that work. The laptop keeps them Online.

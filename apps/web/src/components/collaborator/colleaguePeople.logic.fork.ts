@@ -67,9 +67,8 @@ export function joinColleagueMachinesFork(
   return root;
 }
 
-/** A person's name and picture: the latest saved machine's name, the latest linked login. */
-export function colleagueIdentityFork(machines: ReadonlyArray<ColleagueFork>) {
-  const saved = machines.toSorted((a, b) => a.savedAt.localeCompare(b.savedAt));
+/** A person's name and picture from `saved`, oldest save first: the latest name and linked login. */
+export function colleagueIdentityFork(saved: ReadonlyArray<ColleagueFork>) {
   return {
     name: saved.at(-1)!.name,
     githubLogin: saved.findLast((machine) => machine.githubLogin !== undefined)?.githubLogin,

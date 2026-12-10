@@ -698,7 +698,10 @@ export function ColleaguesSettingsFork(props: {
           <ColleagueRow
             key={joined.key}
             // Name and picture as this environment holds them: another may be offline with old ones.
-            person={{ ...joined, ...colleagueIdentityFork(here) }}
+            person={{
+              ...joined,
+              ...colleagueIdentityFork(here.toSorted((a, b) => a.savedAt.localeCompare(b.savedAt))),
+            }}
             here={here}
             sessions={sessions}
             canRemove={props.canRemove}
