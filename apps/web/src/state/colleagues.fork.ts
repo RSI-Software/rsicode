@@ -345,9 +345,11 @@ export const setColleagueEnvironmentsFork = (
 export const colleagueEnvironmentsAtomFork = Atom.make(
   (get): ReadonlyMap<EnvironmentId, string | null> => {
     const stored = get(storedColleagueEnvironmentsAtom);
+    // A loaded list also names one, so a machine attaching is theirs before its kind is saved.
+    const names = get(colleagueNamesAtomFork);
     const next = new Map<EnvironmentId, string | null>();
     for (const { environmentId } of get(environmentSummaries.identitiesAtom)) {
-      const person = stored[environmentId];
+      const person = stored[environmentId] ?? names.get(environmentId);
       if (person !== undefined) next.set(environmentId, person);
       else if (
         isCollaboratorSessionFork(get(environmentSession.sessionStateValueAtom(environmentId)))

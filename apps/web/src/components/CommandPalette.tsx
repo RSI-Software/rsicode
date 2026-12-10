@@ -147,6 +147,7 @@ import { useSetEnvironmentPinned } from "../hooks/useEnvironmentPin";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { reportProjectFailure, useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useTeamProjectPaletteFork } from "./collaborator/TeamProject.fork"; // fork-hook: colleague-collab/team-project-palette-import
+import { useMineFork } from "../state/colleagues.fork"; // fork-hook: colleague-collab/own-add-targets-import
 import {
   useEnvironmentProviders,
   useEnvironments,
@@ -470,6 +471,7 @@ function OpenCommandPaletteDialog(props: {
   const pathname = useLocation({ select: (location) => location.pathname });
   const { openChildSearch, setOpen } = props;
   const { environments } = useEnvironments();
+  const mineFork = useMineFork(); // fork-hook: colleague-collab/own-add-targets
   const setEnvironmentPinned = useSetEnvironmentPinned();
   const [workspaceFolder] = useState(() =>
     props.openIntent?.kind === "change-workspace-folder" ? props.openIntent.target : null,
@@ -772,6 +774,7 @@ function OpenCommandPaletteDialog(props: {
   };
   const addProjectEnvironmentOptions = (() => {
     const options = environments
+      .filter(mineFork) // fork-hook: colleague-collab/own-add-targets
       .filter((environment) => canCreateProjectInEnvironment(environment.connection.phase))
       .map((environment): AddProjectEnvironmentOption => {
         const isPrimary = environment.entry.target._tag === "PrimaryConnectionTarget";
