@@ -192,8 +192,6 @@
   "cc61c0e08d01bcfe": "Todos",
   "aaae00a58a23ebc4": "Cambiar bandeja de entrada",
   "dc793c7b8cba8092": "Colegas",
-  "da45823b2a30c060": "¿Qué máquina guarda a este colega?",
-  "90f05080bac39d7d": "Varias de tus máquinas pueden guardar colegas. Los nuevos se guardan en la que elijas.",
   "33375d7faf57ac9c": "Nombrar a este colega",
   "927cb92cad327f12": "Nombre del colega",
   "3e23ada1ea0b2fc3": "Cómo te ven tus colegas. Si está vacío, se usa tu git user.name.",
@@ -225,13 +223,13 @@
   "1ba8aff404c3d47a": "Volver a añadir",
   "7fade2c759adc13c": "Activo ahora",
   "3553f50660917b75": ["Última actividad ", ["time"]],
-  "93192586e6f2beab": [
+  "1bbde858df8eed69": [
     "¿Quitar a ",
     ["name"],
-    " de este equipo?\nPierde todos los hilos que este equipo comparte, en cada uno de sus equipos, y se pide a cada uno que lo olvide. Tus otros equipos que guardaron a ",
-    ["name"],
-    " siguen compartiendo hasta que lo quites también allí."
+    "?\nPierde todos los hilos que compartes con esa persona, en todas sus máquinas, y se pide a cada una que te olvide."
   ],
+  "daa03169ff2f970b": ["No se eliminó en ", ["machines"]],
+  "15ab8c179971cca9": [["name"], " sigue teniendo acceso allí. Vuelve a intentar Eliminar."],
   "61eb4b3061c7057d": ["Quitado: ", ["name"]],
   "578be8bd46845ebd": "Sus equipos que respondieron también te olvidaron.",
   "eae57913e137282e": ["Eliminado aquí; ninguna máquina de ", ["name"], " lo confirmó"],
@@ -241,11 +239,8 @@
   "586c5d81aa0f9329": ["Lee todos los hilos de los proyectos de equipo: ", ["projects"]],
   "b5cc93367b16a722": ["Hilos compartidos con ", ["name"]],
   "46295e23baa3af8a": "Quitar",
-  "6a80f3a09295fb1c": "Guardar aquí los colegas nuevos",
-  "559ed569d865be93": "Los colegas nuevos se guardan en una de tus máquinas.",
-  "239cc55d0f32eb63": "Usar esta máquina",
-  "f991d7ef25b2894b": "Cargando colegas…",
-  "b148d7136141f428": "No hay conectada ninguna máquina tuya que guarde colegas. Conecta una con acceso completo.",
+  "e4f371d8f09c18d0": "Guardar colegas requiere acceso completo a tu máquina.",
+  "22eca2997cd739e7": [["name"], " usa una versión de T3 Code que no puede guardar colegas."],
   "0c27ae59d8fb5e92": [
     "No se puede acceder a ",
     ["machine"],
@@ -258,6 +253,7 @@
     " está apagada en Entornos. Los enlaces con colegas aparecen cuando la enciendas."
   ],
   "375503bb9855e7d5": ["No se pudieron cargar tus colegas: ", ["error"]],
+  "f991d7ef25b2894b": "Cargando colegas…",
   "5f31184c44519403": "Los colegas aparecen aquí cuando alguien acepta tu invitación de colega.",
   "d53647871c8ac6cf": "No hay copia en este dispositivo",
   "68b337fca949d7de": "El anfitrión dejó de compartir este hilo. Solo se guarda una copia en los dispositivos que lo abrieron antes.",
@@ -326,11 +322,8 @@
   "d4650e1f6bdff5ec": "Ya aparece en su barra lateral. No hace falta enlace.",
   "7718ad6e99798c10": ["No se pudo dejar de compartir con ", ["name"]],
   "8426aee5a9d2ad4b": ["No se pudo guardar a ", ["name"], " como colega"],
-  "272ea2df723bf64f": "Elige una máquina que los guarde y vuelve a intentarlo.",
   "a333a601374a1a11": "Tus máquinas no respondieron a tiempo.",
-  "e4f371d8f09c18d0": "Guardar colegas requiere acceso completo a tu máquina.",
   "16dc3cb09afb9295": [["name"], " no respondió a tiempo."],
-  "22eca2997cd739e7": [["name"], " usa una versión de T3 Code que no puede guardar colegas."],
   "9ab4050f79328337": [["name"], " guardado, pero no puede contactarte"],
   "cd3c20e4f70563d3": [
     "El equipo de ",
@@ -374,17 +367,6 @@
     ["path"],
     ", que aún no está en tu PATH. Añade su carpeta a tu PATH para ejecutar `rsicode`."
   ],
-  "d74e38ffba922d90": [["target"], " marcada como tuya solo en ", ["source"]],
-  "1ffaa1098e017461": [
-    "En ",
-    ["target"],
-    ", abre Entornos vinculados y marca también ",
-    ["source"],
-    " como tuya."
-  ],
-  "8d8843e389ad7655": [["target"], " es mi máquina"],
-  "7a9f012d1991e03e": [["target"], " aún no marca ", ["source"], " como tuya."],
-  "340cc84f2e30b134": "Marcadas entre sí y con acceso total en ambos sentidos, ambas máquinas comparten tus colegas.",
   "a50a9eb54d8162f6": "No disponible con el servicio en segundo plano.",
   "cc3baf68a69621fd": "Los agentes siguen ejecutándose después de cerrar la app.",
   "39a9998fcd4ea9a7": [
