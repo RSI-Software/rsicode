@@ -25,7 +25,6 @@ export {
   useInboxSettledShelfFork,
   useInboxSidebarListFork,
 } from "./ColleagueInbox.fork";
-export { TeamProjectMarkFork } from "./TeamProject.fork";
 
 type SharedCardPropsFork = ReturnType<typeof useSharedCardPropsFork>;
 
