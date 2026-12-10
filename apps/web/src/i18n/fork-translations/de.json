@@ -207,6 +207,7 @@
   "98535236393edd3b": "Ihr Rechner hat nicht geantwortet.",
   "d894dc65aa7ba8f7": "Die Rechner von Kolleginnen und Kollegen stehen unter der jeweiligen Person.",
   "52a74698f6895f4f": "Kolleginnen und Kollegen öffnen",
+  "f562d1de73444038": ["Gerät ", ["number"]],
   "34a8a24c04647ebb": [
     ["machine"],
     " von diesem Gerät entfernen?\nDas vergisst hier seine Kopplung und zwischengespeicherte Threads; ",
@@ -217,11 +218,10 @@
   "6350b3a528579678": [["label"], " konnte nicht eingeschaltet werden"],
   "5769b9343ab0b01e": [["label"], " konnte nicht ausgeschaltet werden"],
   "10abf83a56a63e73": "Von diesem Gerät entfernt",
-  "5001ad2b628a28b9": "Online",
-  "166b136fc2a2a87f": "Offline",
   "1ba8aff404c3d47a": "Wieder hinzufügen",
-  "7fade2c759adc13c": "Jetzt aktiv",
+  "5001ad2b628a28b9": "Online",
   "3553f50660917b75": ["Zuletzt aktiv ", ["time"]],
+  "166b136fc2a2a87f": "Offline",
   "1bbde858df8eed69": [
     ["name"],
     " entfernen?\nDiese Person verliert jeden Thread, den du mit ihr teilst, auf allen ihren Rechnern, und jeder wird gebeten, dich zu vergessen."
@@ -233,9 +233,6 @@
   "eae57913e137282e": ["Hier entfernt; kein Gerät von ", ["name"], " hat es bestätigt"],
   "3c5e5eb9177956aa": "Ihr Zugriff hier ist beendet. Ihre Geräte listen dich vielleicht noch.",
   "e22c0c15ec43cbcd": ["Rechner von ", ["name"]],
-  "33536faf24cfae41": "Nichts mit dieser Person geteilt",
-  "586c5d81aa0f9329": ["Liest alle Threads in Teamprojekten: ", ["projects"]],
-  "b5cc93367b16a722": ["Mit ", ["name"], " geteilte Threads"],
   "46295e23baa3af8a": "Entfernen",
   "e4f371d8f09c18d0": "Zum Speichern von Kollegen brauchst du vollen Zugriff auf deinen Rechner.",
   "22eca2997cd739e7": [["name"], " nutzt eine T3 Code-Version, die keine Kollegen speichern kann."],
