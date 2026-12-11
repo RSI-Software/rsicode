@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert } from "@effect/vitest";
 import { ProviderDriverKind } from "@t3tools/contracts";
@@ -25,6 +26,9 @@ import {
 } from "@t3tools/provider-testing/replayTranscript";
 
 const decodePromptPair = Schema.decodeUnknownEffect(Schema.Tuple([Schema.String, Schema.String]));
+const layerReplayRuntime = Layer.merge(IdAllocator.layer, NodeServices.layer).pipe(
+  Layer.provideMerge(NodeCrypto.layerSecureRandom),
+);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -111,10 +115,7 @@ export const runClaudeResumeReplayFork = (priorStatus: "completed" | "failed") =
       );
       yield* assertComplete;
       return { first, result, transcript };
-    }).pipe(
-      provideDeterministicTestRuntime,
-      Effect.provide(Layer.merge(IdAllocator.layer, NodeServices.layer)),
-    ),
+    }).pipe(provideDeterministicTestRuntime, Effect.provide(layerReplayRuntime)),
   );
 
 export const runCodexContinueReplayFork = Effect.scoped(
@@ -150,8 +151,5 @@ export const runCodexContinueReplayFork = Effect.scoped(
     );
     provider.assertOutput(result, transcript);
     return { result, transcript };
-  }).pipe(
-    provideDeterministicTestRuntime,
-    Effect.provide(Layer.merge(IdAllocator.layer, NodeServices.layer)),
-  ),
+  }).pipe(provideDeterministicTestRuntime, Effect.provide(layerReplayRuntime)),
 );

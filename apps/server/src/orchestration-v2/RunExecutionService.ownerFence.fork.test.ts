@@ -68,7 +68,7 @@ const persistence = Layer.mergeAll(
     ),
   ),
   IdAllocator.layer,
-);
+).pipe(Layer.provideMerge(NodeCrypto.layerSecureRandom));
 const driver = ProviderDriverKind.make("codex");
 const instanceId = ProviderInstanceId.make("codex");
 const sessionId = ProviderSessionId.make("session:owner-fence");
