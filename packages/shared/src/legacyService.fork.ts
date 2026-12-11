@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - desktop main runs this before its backend starts.
+// oxlint-disable effecttsgo/node-builtin-import -- desktop main runs this before its backend starts.
 import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Fixture repositories use synchronous Node helpers.
+// oxlint-disable effecttsgo/node-builtin-import -- Fixture repositories use synchronous Node helpers.
 
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";

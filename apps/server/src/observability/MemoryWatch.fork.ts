@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - the stack watch must run on its own Node thread.
 import * as NodeWorkerThreads from "node:worker_threads";
 
 import * as Effect from "effect/Effect";

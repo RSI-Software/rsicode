@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - These fixtures drive the install script against real Git config.
+// oxlint-disable effecttsgo/node-builtin-import -- These fixtures drive the install script against real Git config.
 
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
