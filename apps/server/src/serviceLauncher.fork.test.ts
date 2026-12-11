@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Exercise the launcher's native filesystem and SQLite process boundary.
+// oxlint-disable effecttsgo/node-builtin-import -- Exercise the launcher's native filesystem and SQLite process boundary.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";

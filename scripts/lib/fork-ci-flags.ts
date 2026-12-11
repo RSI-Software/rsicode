@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off - This standalone Git helper runs before an Effect runtime exists.
 
 // The one derivation of the `fork:scan` flags the rsi CI Check job pins a head with. The
 // workflow's `Fork ledger` and `Fork rebase scan` steps call this file and `vp run fork:ci` imports
