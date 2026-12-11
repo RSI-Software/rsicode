@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Keep the launcher independent of Effect and target persistence.
+// oxlint-disable effecttsgo/node-builtin-import -- Keep the launcher independent of Effect and target persistence.
 import * as NodeChildProcess from "node:child_process";
 
 import {

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the tip proof reads real blobs through git.
+// oxlint-disable effecttsgo/node-builtin-import -- the tip proof reads real blobs through git.
 
 // Pure fixtures: the re-apply stage decides from text alone, so every anchor rule is exercised
 // without a lane. The last test is the standing proof of the derived model

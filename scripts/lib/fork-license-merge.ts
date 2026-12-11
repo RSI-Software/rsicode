@@ -1,5 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - The sync driver runs this resolver before any Effect runtime exists.
-
 // Resolves a conflicted `third-party-licenses.config.json` in the sync's stop loop. The config is
 // authored input no generator rebuilds, so arrays union on each entry's `name` (else its
 // `repositoryUrl`), upstream's order first, then the fork's additions. A key both sides changed, a
