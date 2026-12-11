@@ -1,7 +1,7 @@
 // Fork-only (colleague-collab): a collaborator's grant carries no file read, so the files an agent
 // linked to a thread they read, and the images and videos its replies show, are the only host
 // files they open. The link or the reply is the permission.
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- the payload guard is pure, before any service.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- the payload guard is pure, before any service.
 import * as NodePath from "node:path";
 
 import {
