@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - Inspect migration metadata without starting persistence.
 import * as NodeSqlite from "node:sqlite";
 
 import { migrationManifest } from "../persistence/Migrations.ts";

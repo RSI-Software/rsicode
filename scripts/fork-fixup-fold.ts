@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off - This pre-pull-request check runs before an Effect runtime exists.
+// oxlint-disable effecttsgo/node-builtin-import -- This pre-pull-request check runs before an Effect runtime exists.
 
 // The sync folds each `fixup!` into its owner, so a fixup that only applies at the tip passes PR CI
 // and then blocks the next sync. This proves the folds first: it replays the stack with the sync's
