@@ -7,8 +7,8 @@ import type { ProviderAdapterV2SessionRuntime } from "./ProviderAdapter.ts";
 /**
  * Environment variables every provider subprocess receives so tooling the agent runs can name
  * the owning T3 Code project and thread. Only a process serving exactly one app thread carries
- * them: shared processes (Codex, OpenCode 2.x) get neither id, Codex sets them per thread through
- * `codexThreadIdentityConfig`, and in-process Cursor is unsupported.
+ * them: shared processes (Codex, OpenCode 2.x) get neither id, Codex sets them per thread
+ * through config overrides, and in-process Cursor is unsupported.
  */
 const PROVIDER_SESSION_IDENTITY_ENV = {
   projectId: "T3CODE_PROJECT_ID",
@@ -92,19 +92,12 @@ export function withSessionIdentityWhenKnown(
   return identity === undefined ? env : withProviderSessionIdentity(env, identity);
 }
 
-/**
- * Codex thread config overrides that give the thread's shell commands its
- * identity. Codex deep-merges them over `config.toml`, so a user's own
- * `shell_environment_policy` keeps its other keys. A thread without a known
- * project carries only its thread id, as every other adapter's env does.
- */
-export function codexThreadIdentityConfig(identity: ProviderSessionIdentity): {
-  readonly shell_environment_policy?: { readonly set: Readonly<Record<string, string>> };
-} {
-  const set: Record<string, string> = {};
-  if (identity.projectId) set[PROVIDER_SESSION_IDENTITY_ENV.projectId] = identity.projectId;
-  if (identity.threadId) set[PROVIDER_SESSION_IDENTITY_ENV.threadId] = identity.threadId;
-  return Object.keys(set).length === 0 ? {} : { shell_environment_policy: { set } };
+export function codexProjectIdentityConfig(
+  projectId: string | undefined,
+): Readonly<Record<string, string>> {
+  return projectId
+    ? { [`shell_environment_policy.set.${PROVIDER_SESSION_IDENTITY_ENV.projectId}`]: projectId }
+    : {};
 }
 
 type ThreadShellProjections<E> = {
