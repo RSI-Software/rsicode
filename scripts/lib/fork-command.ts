@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Fork scripts need a synchronous bootstrap runner.
+// oxlint-disable effecttsgo/node-builtin-import -- Fork scripts need a synchronous bootstrap runner.
 
 import * as NodeChildProcess from "node:child_process";
 
@@ -100,7 +100,7 @@ export const requireCommandSuccess = (
   args: ReadonlyArray<string>,
 ): string => {
   if (result.status === 0 && result.error === undefined) return result.stdout;
-  throw new Error(`${commandFailureMessage(result, command, args, "")}`);
+  throw new Error(commandFailureMessage(result, command, args, ""));
 };
 
 const commandFailureMessage = (
@@ -176,7 +176,7 @@ export const runCommandTextWithRetry = (
   }
   if (last === undefined) throw new Error("unreachable: retry attempts is clamped to at least 1");
   if (transientFailureSignal(last) === undefined) return requireCommandSuccess(last, command, args);
-  throw new Error(`${commandFailureMessage(last, command, args, ` (after ${attempts} attempts)`)}`);
+  throw new Error(commandFailureMessage(last, command, args, ` (after ${attempts} attempts)`));
 };
 
 export interface CommandRunner {

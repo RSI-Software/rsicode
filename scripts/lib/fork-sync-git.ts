@@ -1,5 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - The sync driver bootstraps Git before any Effect runtime exists.
-
 // The sync driver's command seam: every git and child process the driver and
 // its resolution transport run goes through one injectable runner.
 

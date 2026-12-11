@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Extracts upstream sources with git before any Effect runtime exists.
+// oxlint-disable effecttsgo/node-builtin-import -- Extracts upstream sources with git before any Effect runtime exists.
 // The fork ships no mobile build: users run the upstream app against a fork
 // server (RSI-Software/rsicode#1435). These cases encode fork payloads
 // with the fork contracts and decode them with the contracts at the upstream

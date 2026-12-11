@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the relaunch child must outlive this process and its scope.
+// oxlint-disable effecttsgo/node-builtin-import -- the relaunch child must outlive this process and its scope.
 import * as NodeChildProcess from "node:child_process";
 
 import * as Effect from "effect/Effect";
