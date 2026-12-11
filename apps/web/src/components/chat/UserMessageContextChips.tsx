@@ -564,7 +564,7 @@ export function UserMessageContextReferenceChip(props: {
     return (
       <PersonMentionChipFork
         label={props.reference.label}
-        environmentId={activeThreadEnvironmentId}
+        environmentId={use(TimelineRowCtx).activeThreadEnvironmentId}
         record={props.personRecordFork}
       />
     ); // fork-hook: colleague-collab/person-mentions
