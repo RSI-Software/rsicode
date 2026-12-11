@@ -1,5 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - Fork scripts need a synchronous bootstrap runner.
-
 // Authoring guards for `vp run fork:scan`, each naming a shape a later rebase pays for:
 // upstream-test (a fork block added to an upstream test file instead of its `*.fork.test.ts`
 // sibling, or an upstream assertion rewritten in place) and replaced-export (an upstream export

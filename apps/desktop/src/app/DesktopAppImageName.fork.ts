@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - runs before anything reads APPIMAGE, outside the runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- runs before anything reads APPIMAGE, outside the runtime.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
