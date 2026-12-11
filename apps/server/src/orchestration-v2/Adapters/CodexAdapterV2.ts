@@ -173,7 +173,7 @@ import {
 } from "@t3tools/shared/mcpApp";
 import { snapshotMcpApp } from "../../mcpApps/McpAppSnapshot.ts";
 import {
-  codexThreadIdentityConfig,
+  codexProjectIdentityConfig,
   withoutProviderSessionIdentity,
 } from "@t3tools/provider-core/server/providerSessionEnvironment.fork"; // fork-hook: upstream-fixes/codex-shared-identity-import
 import {
@@ -1883,14 +1883,14 @@ function codexMcpServerNames(mcpServers: unknown): CodexMcpServerNames {
 }
 
 function codexThreadRuntimeParams(input: {
-  readonly threadId?: ThreadId | null; // fork-hook: upstream-fixes/codex-runtime-thread-identity
+  readonly threadId: ThreadId | null;
   readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
   readonly mcpServerNames?: CodexMcpServerNames;
   readonly modelSelection?: { readonly model: string };
   readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
   readonly reasoningEffort?: string | undefined;
   readonly backgroundCompaction: boolean;
-  readonly sessionIdentity?: { readonly projectId?: string | undefined }; // fork-hook: upstream-fixes/codex-thread-project-id
+  readonly projectId?: string | undefined; // fork-hook: upstream-fixes/codex-thread-project-id
 }): {
   readonly cwd?: string;
   readonly model?: string;
@@ -1929,10 +1929,6 @@ function codexThreadRuntimeParams(input: {
             omit_tools_from: ["code_mode", "deferred"],
           },
         };
-  const forkThreadIdentity = codexThreadIdentityConfig({
-    ...input.sessionIdentity,
-    threadId: input.sessionIdentity === undefined ? undefined : (input.threadId ?? undefined),
-  }); // fork-hook: upstream-fixes/codex-thread-identity
   return {
     ...(input.runtimePolicy?.cwd == null ? {} : { cwd: input.runtimePolicy.cwd }),
     ...(input.modelSelection === undefined ? {} : { model: input.modelSelection.model }),
@@ -1958,7 +1954,7 @@ function codexThreadRuntimeParams(input: {
                 ]),
             ),
           }),
-      ...forkThreadIdentity, // fork-hook: upstream-fixes/codex-thread-identity-config
+      ...codexProjectIdentityConfig(input.projectId), // fork-hook: upstream-fixes/codex-thread-identity-config
       ...mcpServerConfig,
       // A partial entry for a server Codex has no definition of fails the thread, so only the
       // names its config defines are switched off.
@@ -8876,6 +8872,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   threadId: turnInput.threadId,
                   mcpSession,
                   mcpServerNames,
+                  projectId: turnInput.appThread.projectId, // fork-hook: upstream-fixes/codex-reload-project-id
                   reasoningEffort: codexReasoningEffort(models, turnInput.modelSelection),
                 }),
               }).pipe(withAppServerDeadline("thread/resume"));
@@ -9522,7 +9519,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                       modelSelection: threadInput.modelSelection,
                       runtimePolicy: threadInput.runtimePolicy,
                       reasoningEffort: codexReasoningEffort(models, threadInput.modelSelection),
-                      sessionIdentity: { projectId: threadInput.projectId }, // fork-hook: upstream-fixes/codex-start-project-id
+                      projectId: threadInput.projectId, // fork-hook: upstream-fixes/codex-start-project-id
                     }),
                     threadSource: IdAllocator.isDelegatedTaskThread(threadInput.threadId)
                       ? "subagent"
@@ -9574,10 +9571,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 excludeTurns: true,
                 ...codexThreadRuntimeParams({
                   backgroundCompaction: asyncCompaction,
+                  threadId: appThreadId,
                   mcpSession: yield* readMcpSession(appThreadId),
                   mcpServerNames,
-                  threadId: threadInput.threadId ?? threadInput.providerThread.appThreadId, // fork-hook: upstream-fixes/codex-resume-thread-id
-                  sessionIdentity: { projectId: threadInput.projectId }, // fork-hook: upstream-fixes/codex-resume-project-id
+                  projectId: threadInput.projectId, // fork-hook: upstream-fixes/codex-resume-project-id
                   ...(threadInput.modelSelection === undefined
                     ? {}
                     : {
@@ -10816,10 +10813,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   excludeTurns: true,
                   ...codexThreadRuntimeParams({
                     backgroundCompaction: asyncCompaction,
+                    threadId: threadInput.providerThread.appThreadId,
                     mcpSession: yield* readMcpSession(threadInput.providerThread.appThreadId),
                     mcpServerNames,
-                    threadId: threadInput.providerThread.appThreadId, // fork-hook: upstream-fixes/codex-rollback-thread-identity
-                    sessionIdentity: { projectId: threadInput.projectId }, // fork-hook: upstream-fixes/codex-rollback-project-id
+                    projectId: threadInput.projectId, // fork-hook: upstream-fixes/codex-rollback-project-id
                   }),
                 });
               }
@@ -10872,8 +10869,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 ...(boundary.lastTurnId === undefined ? {} : { lastTurnId: boundary.lastTurnId }),
                 ...codexThreadRuntimeParams({
                   backgroundCompaction: forkBackgroundCompaction,
-                  threadId: threadInput.targetThreadId, // fork-hook: upstream-fixes/codex-fork-thread-id
-                  sessionIdentity: { projectId: threadInput.projectId }, // fork-hook: upstream-fixes/codex-fork-project-id
+                  threadId: threadInput.targetThreadId,
+                  projectId: threadInput.projectId, // fork-hook: upstream-fixes/codex-fork-project-id
                   mcpSession: yield* mcpSessions.read(threadInput.targetThreadId),
                   mcpServerNames,
                   ...(threadInput.modelSelection === undefined
