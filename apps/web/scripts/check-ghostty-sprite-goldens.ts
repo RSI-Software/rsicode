@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - build-time check run by build-libghostty-wasm.sh.
+// oxlint-disable effecttsgo/node-builtin-import -- build-time check run by build-libghostty-wasm.sh.
 /**
  * Diffs ghostty-sprite.wasm pixel for pixel against Ghostty's sprite goldens
  * (src/font/sprite/testdata at the pinned revision): each PNG is a 16x16 grid of padded

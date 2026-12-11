@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - checks real server homes in an isolated directory.
+// oxlint-disable effecttsgo/node-builtin-import -- Checks real server homes in an isolated directory.
 // Fork-only (colleague-collab): extra servers' homes stay apart, and teardown restores every name.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
