@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as TestClock from "effect/testing/TestClock";
 import * as TestConsole from "effect/testing/TestConsole";
 import { Command } from "effect/cli";
@@ -66,7 +67,10 @@ const runInstall = Effect.fn("test.run_service_install")(function* (
   ]).pipe(
     Effect.exit,
     Effect.provideService(HostProcess.Environment, {}),
-    Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
+    Effect.provide([
+      ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
+      FetchHttpClient.layer,
+    ]),
     Effect.forkChild,
   );
   return { fiber };
