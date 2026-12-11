@@ -356,9 +356,6 @@ export function SidebarProjectScopeMenu({
                 >
                   <FolderPlusIcon className="size-4 shrink-0" />
                   <span className="min-w-0 truncate text-sm">{label}</span>
-                  {/* fork-hook: colleague-collab/team-project-mark */}
-                  <TeamProjectMarkFork project={project} />
-                  {/* fork-hook-end */}
                   {/* Keeps "Add project" as tall as the project rows. */}
                   <span className="ml-auto size-7 shrink-0 sm:size-6" />
                 </ComboboxItem>
@@ -401,6 +398,9 @@ export function SidebarProjectScopeMenu({
                 >
                   {label}
                 </span>
+                {/* fork-hook: colleague-collab/team-project-mark */}
+                <TeamProjectMarkFork project={project} />
+                {/* fork-hook-end */}
                 {project && showProjectEnvironments ? (
                   <ProjectEnvironmentBadge
                     group={project}
