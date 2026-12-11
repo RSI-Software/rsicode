@@ -142,3 +142,9 @@ export function withoutConversationForkNoticeFork(text: string) {
     ? `${before}${after.replace(/^\n\nUser message:\n/, "")}`
     : `${before.replace(/\n\n$/, "")}${after}`;
 }
+
+/** Story stubs record a turn's text without the notice, as upstream specs expect. */
+export function noticeFreeTurnTextFork(text: string) {
+  const noticeFree = withoutConversationForkNoticeFork(text);
+  return noticeFree === undefined ? {} : { text: noticeFree };
+}
