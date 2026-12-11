@@ -2,7 +2,7 @@
 // `Orchestrator.ts` routes the three artifact commands here through marked hooks; each emits the
 // upstream `thread.metadata-updated` event with the whole thread, so no upstream client receives
 // a fork-only event type. Links never settle a thread, and T3 never touches the linked files.
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- the pure decider cannot yield the Path service.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- the pure decider cannot yield the Path service.
 import * as NodePath from "node:path";
 
 import type {

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the rename runs on real files before the runtime starts.
+// oxlint-disable effecttsgo/node-builtin-import -- the rename runs on real files before the runtime starts.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

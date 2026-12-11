@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off - Git runs this as the sync rebase's sequence editor.
+// oxlint-disable effecttsgo/node-builtin-import -- Git runs this as the sync rebase's sequence editor.
 
 // The one fork rebase driver (sync, fold, fixup-fold proof) and its sequence editor. Autosquash
 // matches `fixup!` by prefix, so it misses the `fixup! <owner subject> (#N)` a squash landing
