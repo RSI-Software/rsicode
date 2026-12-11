@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the preload runs as its own Node process; fixtures need real ones.
+// oxlint-disable effecttsgo/node-builtin-import -- the preload runs as its own Node process; fixtures need real ones.
 
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";

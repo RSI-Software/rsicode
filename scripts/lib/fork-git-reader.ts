@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Fork scripts need synchronous Git reads.
+// oxlint-disable effecttsgo/node-builtin-import -- Fork scripts need synchronous Git reads.
 
 import * as NodeChildProcess from "node:child_process";
 

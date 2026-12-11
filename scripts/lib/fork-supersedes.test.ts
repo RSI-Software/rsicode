@@ -1,5 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - Fork scripts need a synchronous bootstrap runner.
-
 import { assert, it } from "@effect/vitest";
 
 import {
