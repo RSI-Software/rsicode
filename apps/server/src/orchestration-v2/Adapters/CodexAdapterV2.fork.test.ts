@@ -115,7 +115,7 @@ it.layer(NodeServices.layer)("Codex main-thread agent selection", (it) => {
 const threadId = "thread-1" as ThreadId;
 
 describe("codexThreadRuntimeParams thread identity", () => {
-  it("adds the shell identity beside the thread's other config overrides", () => {
+  it("adds only the shell project ID to the thread's other config overrides", () => {
     const mcpSession = {
       environmentId: "environment-1" as EnvironmentId,
       threadId,
@@ -125,16 +125,15 @@ describe("codexThreadRuntimeParams thread identity", () => {
       authorizationHeader: "Bearer token",
       browserToolsAvailable: false,
     };
+    const input = { mcpSession, threadId, backgroundCompaction: true };
     const { config } = CodexAdapterV2.codexThreadRuntimeParams({
-      mcpSession,
-      threadId,
-      sessionIdentity: { projectId: "project-1" },
+      ...input,
+      projectId: "project-1",
     });
     expect(config).toEqual({
-      ...CodexAdapterV2.codexThreadRuntimeParams({ mcpSession, threadId }).config,
-      shell_environment_policy: {
-        set: { T3CODE_PROJECT_ID: "project-1", T3CODE_THREAD_ID: "thread-1" },
-      },
+      ...CodexAdapterV2.codexThreadRuntimeParams(input).config,
+      "shell_environment_policy.set.T3CODE_THREAD_ID": "thread-1",
+      "shell_environment_policy.set.T3CODE_PROJECT_ID": "project-1",
     });
   });
 
@@ -143,7 +142,7 @@ describe("codexThreadRuntimeParams thread identity", () => {
       CodexAdapterV2.codexThreadRuntimeParams({
         mcpSession: undefined,
         threadId: null,
-        sessionIdentity: {},
+        backgroundCompaction: false,
       }).config,
     ).toEqual(CodexAdapterV2.CODEX_THREAD_CONFIG);
   });
