@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off - runs before `vp i`, so only Node built-ins exist.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- runs before `vp i`, so only Node built-ins exist.
 /**
  * Fork seams for `scripts/setup-worktree.ts`. A setup command typed into a
  * long-lived shell never received the runner's `T3CODE_PROJECT_ROOT`, so the

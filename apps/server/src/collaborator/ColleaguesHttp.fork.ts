@@ -172,6 +172,9 @@ export const routeLayerFork = Layer.mergeAll(
   route(COLLEAGUE_ADD_MACHINE_ROUTE_FORK, (colleagues, session, request) =>
     request.json.pipe(
       Effect.flatMap(Schema.decodeUnknownEffect(ColleagueAddMachineInputFork)),
+      Effect.tapError((error) =>
+        Effect.logDebug("Invalid add-machine request", { tag: error._tag }),
+      ),
       Effect.mapError(() => new ColleagueNotInvitedErrorFork()),
       Effect.flatMap((input) => colleagues.addMachine(session, input)),
       Effect.map(encodeGrant),

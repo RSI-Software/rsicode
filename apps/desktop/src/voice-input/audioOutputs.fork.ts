@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - This OS adapter uses the desktop's PulseAudio-compatible control client.
+// oxlint-disable effecttsgo/node-builtin-import -- This OS adapter uses the desktop's PulseAudio-compatible control client.
 import * as NodeChildProcess from "node:child_process";
 import * as Schema from "effect/Schema";
 
