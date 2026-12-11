@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - desktop runs this before Electron is ready, where nothing may yield; the server shares it.
+// oxlint-disable effecttsgo/node-builtin-import -- desktop runs this before Electron is ready, where nothing may yield; the server shares it.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 

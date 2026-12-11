@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off - This standalone Git check runs before an Effect runtime exists.
+// oxlint-disable effecttsgo/node-builtin-import -- This standalone Git check runs before an Effect runtime exists.
 
 // Checks every fork domain's rebase scan against the shared files its commits touch: changed by the
 // fork above its upstream base and by upstream on the way to the target, where a rebase silently

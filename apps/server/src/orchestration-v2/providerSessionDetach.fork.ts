@@ -223,6 +223,7 @@ export const makeProviderSessionDetachFork = <ToolCallError, RequestError, Unloa
   // exponential 1s to 30s policy, a 1s initial delay.
   const scheduleRetry = <E>(attempt: Effect.Effect<void, E, never>) =>
     attempt.pipe(
+      // oxlint-disable-next-line t3code/no-unbounded-retry -- Stranded requests need release records; the session manager's fiber set stops retries on scope close.
       Effect.retry({
         schedule: Schedule.exponential("1 second").pipe(
           Schedule.modifyDelay(({ duration }) =>

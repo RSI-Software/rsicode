@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Fork scripts need a synchronous bootstrap runner.
+// oxlint-disable effecttsgo/node-builtin-import -- Fork scripts need a synchronous bootstrap runner.
 
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
