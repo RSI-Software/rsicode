@@ -25,6 +25,7 @@ import * as GitVcsDriver from "./vcs/GitVcsDriver.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as GitManager from "./git/GitManager.ts";
 import * as VcsDriverRegistry from "./vcs/VcsDriverRegistry.ts";
+import * as WorktrunkHookRunner from "./worktrunk/WorktrunkHookRunner.ts"; // fork-hook: worktrunk-hooks/auto-pull-startup-test-import
 
 import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
 import * as ServerConfig from "./config.ts";
@@ -313,6 +314,8 @@ it.effect("automatic pull only updates enabled, behind, clean default-branch che
             Effect.succeed({ repository: { rootPath: cwd } } as VcsDriverRegistry.VcsDriverHandle),
         }),
         FileSystem.layerNoop({ realPath: Effect.succeed }),
+        Path.layer, // fork-hook: worktrunk-hooks/auto-pull-startup-path-layer
+        Layer.mock(WorktrunkHookRunner.WorktrunkHookRunner)({}), // fork-hook: worktrunk-hooks/auto-pull-startup-test-layer
       ]),
     );
     const project = (workspaceRoot: string) =>
