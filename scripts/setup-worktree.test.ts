@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - These integration fixtures exercise the pre-install Node bootstrap against real Git worktrees.
+// oxlint-disable effecttsgo/node-builtin-import -- These integration fixtures exercise the pre-install Node bootstrap against real Git worktrees.
 
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";

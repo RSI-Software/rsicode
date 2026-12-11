@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Mock the native audio adapter's subprocess boundary.
+// oxlint-disable effecttsgo/node-builtin-import -- Tests exercise the native audio adapter at its subprocess boundary.
 import * as NodeChildProcess from "node:child_process";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { linuxAudioOutputsFork } from "./audioOutputs.fork.ts";

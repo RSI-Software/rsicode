@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- FileSystem cannot create a FIFO.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- FileSystem cannot create a FIFO.
 import * as NodeChildProcess from "node:child_process";
 
 import { assert } from "@effect/vitest";
@@ -217,14 +217,13 @@ const sentAuthor = (command: OrchestrationV2Command) => sentContext(command)?.co
 
 database("CollaboratorSessionFork", (it) => {
   const replyEdit = (threadId: ThreadId, runId: string) =>
-    Effect.flatMap(CollaboratorShares.CollaboratorSharesFork, (service) =>
-      service
-        .wrapHandlers("owner", handlers)
-        ["orchestration.dispatchCommand"](
-          { ...(message(threadId, "queued-run.edit", "Sure, 4 works.") as object), runId } as never,
-          undefined as never,
-        ),
-    );
+    Effect.flatMap(CollaboratorShares.CollaboratorSharesFork, (service) => {
+      const ownerHandlers = service.wrapHandlers("owner", handlers);
+      return ownerHandlers["orchestration.dispatchCommand"](
+        { ...(message(threadId, "queued-run.edit", "Sure, 4 works.") as object), runId } as never,
+        undefined as never,
+      );
+    });
 
   it.effect("narrows a collaborator's shell live, from a fresh snapshot on every change", () =>
     withService(
@@ -1385,10 +1384,11 @@ database("CollaboratorSessionFork", (it) => {
               threadId,
               joined,
             });
-          const hostLine = service
-            .wrapHandlers("owner", handlers)
-            ["orchestration.dispatchCommand"](message(other), undefined as never)
-            .pipe(Effect.map(sentText));
+          const ownerHandlers = service.wrapHandlers("owner", handlers);
+          const hostLine = ownerHandlers["orchestration.dispatchCommand"](
+            message(other),
+            undefined as never,
+          ).pipe(Effect.map(sentText));
           const raeAccess = yield* Queue.unbounded<string | undefined>();
           const panel = yield* service.threadShares(other, "owner", noneSaved).pipe(
             Stream.map(({ sharedWith }) => sharedWith.find((s) => s.subject === "colleague:rae")),
@@ -1490,10 +1490,11 @@ database("CollaboratorSessionFork", (it) => {
           assert.isFalse(yield* service.canRead("colleague:rae", shared));
           assert.isTrue(service.isShared("colleague:kit", shared));
           // Leaving deletes the share, so no frozen copy stays in Rae's list.
-          const raeShell = yield* service
-            .wrapHandlers("colleague:rae", handlers)
-            ["orchestration.subscribeShell"]({}, undefined as never)
-            .pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+          const raeHandlers = service.wrapHandlers("colleague:rae", handlers);
+          const raeShell = yield* raeHandlers["orchestration.subscribeShell"](
+            {},
+            undefined as never,
+          ).pipe(Stream.runHead, Effect.map(Option.getOrThrow));
           assert.notInclude(visibleThreads(raeShell), shared);
           yield* service.shareWith({ threadId: shared, subject: "colleague:rae", name: "Rae" });
           assert.isTrue(yield* service.canRead("colleague:rae", shared));
@@ -1578,9 +1579,11 @@ database("CollaboratorSessionFork", (it) => {
           // A one-time guest reads only what was shared with them by hand: here, nothing.
           assert.deepStrictEqual(yield* archived("colleague:pat"), { threads: [], projects: [] });
           // The host's archive is untouched.
-          const host = yield* service
-            .wrapHandlers("owner", handlers)
-            ["orchestration.getArchivedShellSnapshot"]({}, undefined as never);
+          const hostHandlers = service.wrapHandlers("owner", handlers);
+          const host = yield* hostHandlers["orchestration.getArchivedShellSnapshot"](
+            {},
+            undefined as never,
+          );
           assert.deepStrictEqual(
             host.threads.map(({ id }) => id),
             [shared, other, hidden],

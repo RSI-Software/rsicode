@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off - Calendar validation must reject normalized impossible dates.
+// oxlint-disable effecttsgo/global-date -- Calendar validation must reject normalized impossible dates.
 import { FORK_RELEASE_LABEL } from "@t3tools/shared/forkVersion";
 
 export const FORK_REPOSITORY = "RSI-Software/rsicode";

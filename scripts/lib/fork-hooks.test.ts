@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the fmt proof runs the repo formatter binary.
+// oxlint-disable effecttsgo/node-builtin-import -- the fmt proof runs the repo formatter binary.
 
 import { assert, it } from "@effect/vitest";
 import * as NodeFS from "node:fs";

@@ -60,6 +60,9 @@ export const make = Effect.fn("NpmRelease.makeFork")(function* () {
   return NpmRelease.NpmRelease.of({
     get: Effect.fn("NpmRelease.getFork")(function* (input) {
       const { spec, forkRelease } = yield* decodeInput(input).pipe(
+        Effect.tapError((error) =>
+          Effect.logDebug("Invalid npm release request", { tag: error._tag }),
+        ),
         Effect.mapError(
           () => new ServerNpmReleaseError({ reason: "Invalid release version or track." }),
         ),
