@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Mock the relaunch spawn boundary.
+// oxlint-disable effecttsgo/node-builtin-import -- Tests exercise relaunch at the subprocess boundary.
 import * as NodeChildProcess from "node:child_process";
 import { assert, describe, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";

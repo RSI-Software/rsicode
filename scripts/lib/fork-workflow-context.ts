@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - A sync step editing files in its git worktree.
+// oxlint-disable effecttsgo/node-builtin-import -- A sync step editing files in its git worktree.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Fork scripts need a synchronous bootstrap runner.
+// oxlint-disable effecttsgo/node-builtin-import -- Fork scripts need a synchronous bootstrap runner.
 
 // Additive gate (a fork:scan stage): the fork tree must be a pure addition on its upstream base.
 // Every upstream file still exists, every upstream migration keeps its name with no shared number,

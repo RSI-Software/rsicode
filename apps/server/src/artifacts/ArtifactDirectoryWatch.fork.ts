@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - fs.watch fails synchronously on a missing directory, so its links read missing at once.
+// oxlint-disable effecttsgo/node-builtin-import -- fs.watch fails synchronously on a missing directory, so its links read missing at once.
 import * as NodeFS from "node:fs";
 
 import * as Context from "effect/Context";

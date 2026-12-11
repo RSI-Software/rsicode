@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off
-// @effect-diagnostics globalDate:off
-// @effect-diagnostics globalConsole:off
+// oxlint-disable effecttsgo/node-builtin-import -- The standalone eval drives real subprocesses, reads wall-clock timings and reports to the terminal.
+// oxlint-disable effecttsgo/global-console -- The standalone eval drives real subprocesses, reads wall-clock timings and reports to the terminal.
 // Replays each case through a real Claude session, one turn per message, with the server's own
 // shared-thread attribution, and grades what happens to the last message.
 import * as NodeChildProcess from "node:child_process";

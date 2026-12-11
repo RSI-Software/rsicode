@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off - This standalone fold tool runs before an Effect runtime exists.
+// oxlint-disable effecttsgo/node-builtin-import -- This standalone fold tool runs before an Effect runtime exists.
 
 // Folds the fork's ahead commits into one-intent commits. The agent writes the plan; this script
 // lists the stack, replays a plan (merge-tree until the first refused block, then a worktree

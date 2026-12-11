@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Pins the checked-in task graph by reading the config files as text.
+// oxlint-disable effecttsgo/node-builtin-import -- Pins the checked-in task graph by reading the config files as text.
 import * as NodeFS from "node:fs";
 
 import { describe, expect, it } from "vite-plus/test";
