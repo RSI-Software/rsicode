@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - runs before Electron is ready, where nothing may yield.
+// oxlint-disable effecttsgo/node-builtin-import -- runs before Electron is ready, where nothing may yield.
 import * as NodePath from "node:path";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";

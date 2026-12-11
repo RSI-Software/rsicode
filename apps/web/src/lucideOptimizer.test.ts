@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - exercises real dependency optimization in disposable directories.
+// oxlint-disable effecttsgo/node-builtin-import -- exercises real dependency optimization in disposable directories.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";

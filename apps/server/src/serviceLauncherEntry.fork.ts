@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Keep the launcher independent of Effect.
+// oxlint-disable effecttsgo/node-builtin-import -- Keep the launcher independent of Effect.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { forkRuntimeEntryName } from "@t3tools/shared/cliLauncherName.fork";

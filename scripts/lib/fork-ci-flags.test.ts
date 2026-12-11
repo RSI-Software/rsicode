@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Flag derivation is Git plumbing; fixtures need real repositories.
+// oxlint-disable effecttsgo/node-builtin-import -- Flag derivation is Git plumbing; fixtures need real repositories.
 
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";

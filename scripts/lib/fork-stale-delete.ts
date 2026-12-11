@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off - Fork scripts need a synchronous bootstrap runner.
 
 // Rebase replays each commit, never the net: deleting an upstream line a later
 // commit restores leaves the tip equal to upstream yet conflicts on replay.

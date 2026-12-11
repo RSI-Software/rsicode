@@ -3,7 +3,7 @@
 // or `{/* fork-hook: <domain>/<name> */}` … `{/* fork-hook-end *` + `/}` around multi-line JSX.
 // A hook is one construct that never changes an upstream line; a marker mid-comment marks nothing.
 
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Hook validation compares Git blobs and invokes the formatter synchronously.
 import * as Schema from "effect/Schema";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";

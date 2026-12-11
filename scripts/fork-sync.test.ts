@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off - The sync driver is Git plumbing; fixtures need real repositories and fixed clocks.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date -- The sync driver is Git plumbing; fixtures need real repositories and fixed clocks.
 
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
