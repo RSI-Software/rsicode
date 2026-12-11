@@ -24,10 +24,8 @@ it.layer(NodeServices.layer)("fork keybinding config migration", (it) => {
 ]`,
       );
 
-      const configState = yield* Effect.gen(function* () {
-        const keybindings = yield* Keybindings.Keybindings;
-        return yield* keybindings.loadConfigState;
-      });
+      const keybindings = yield* Keybindings.Keybindings;
+      const configState = yield* keybindings.loadConfigState;
 
       assert.deepEqual(configState.issues, []);
       assert.isTrue(
