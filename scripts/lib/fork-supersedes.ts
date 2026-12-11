@@ -1,5 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - Fork scripts need a synchronous bootstrap runner.
-
 // The `forkSupersedes({ upstream, reason, commit })` declaration a fork test sibling carries beside
 // a case that deliberately contradicts an upstream case: the only tool-read record of which case,
 // why, and in which commit. This parses declarations from sibling text and judges them against the

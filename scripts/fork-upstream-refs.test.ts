@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Drives the real guard CLI as a subprocess with temp fixture bodies.
+// oxlint-disable effecttsgo/node-builtin-import -- Drives the real guard CLI as a subprocess with temp fixture bodies.
 import { assert, it } from "@effect/vitest";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";

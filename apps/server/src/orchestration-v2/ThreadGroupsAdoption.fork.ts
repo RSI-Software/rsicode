@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- A SHA-256 digest keeps migrated IDs distinct within the allowed character set.
 // Node crypto, as upstream's threadGroups.ts: a sha256 keeps adopted ids apart, a UUID each command.
 // Fork-only (thread-ordering): moves the fork's retired `fork_thread_groups` into upstream's
 // per-thread `group` once, and turns upstream's Thread groups on once for that machine.

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - preloaded before the entry's imports resolve, so only Node built-ins exist.
+// oxlint-disable effecttsgo/node-builtin-import -- preloaded before the entry's imports resolve, so only Node built-ins exist.
 
 // A preload (`node --import`) that waits for the background worktree setup of the checkout it runs
 // in (`vp run` starts at the repo root). T3 marks a workspace ready while `scripts/setup-worktree.ts`

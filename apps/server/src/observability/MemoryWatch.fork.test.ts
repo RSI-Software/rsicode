@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the watched loop must block the real main thread.
+// oxlint-disable effecttsgo/node-builtin-import -- the watched loop must block the real main thread.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
