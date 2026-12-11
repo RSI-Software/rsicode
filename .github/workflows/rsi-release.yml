@@ -13,7 +13,7 @@ name: rsi Release
 # setup, and action versions. The pin names the upstream commit it last matched;
 # fork:scan flags a sync past it (docs/fork/operations/fork-sync.md).
 # Its release test jobs stay out: the gate requires a green rsi CI instead.
-# fork-mirror: .github/workflows/release.yml@82d0ef70f0d573d09a022922cf5755ead0723acb
+# fork-mirror: .github/workflows/release.yml@98a435d242584e85c1053ce7996f6e0e6ed9f9c8
 
 on:
   workflow_run:
