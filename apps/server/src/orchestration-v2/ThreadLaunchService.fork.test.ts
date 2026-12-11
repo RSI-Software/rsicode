@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import {
   CommandId,
@@ -32,6 +33,10 @@ interface Calls {
   readonly createHooks: Array<WorktrunkHookRunner.WorktrunkCreateHooksInput>;
 }
 
+const layerTest = Layer.merge(WorktreeSetupTracker.layer, IdAllocator.layer).pipe(
+  Layer.provide(NodeCrypto.layerSecureRandom),
+);
+
 const integrationLayers = (options: {
   readonly createHooks: WorktrunkHookRunner.WorktrunkHookResult;
   readonly calls: Calls;
@@ -44,8 +49,7 @@ const integrationLayers = (options: {
           return options.createHooks;
         }),
     }),
-    WorktreeSetupTracker.layer,
-    IdAllocator.layer,
+    layerTest,
   );
 
 /** Runs the post-create step for a launch already tracking its checkout stage. */
@@ -140,7 +144,7 @@ describe("thread launch worktree integrations (fork)", () => {
         assert.strictEqual(checkout?.status, "warning");
         assert.strictEqual(checkout?.detail, "Worktrunk hooks unavailable on this server");
       }),
-      Effect.provide(Layer.merge(WorktreeSetupTracker.layer, IdAllocator.layer)),
+      Effect.provide(layerTest),
     ),
   );
 });
@@ -173,7 +177,7 @@ const persistedLayers = (options: Parameters<typeof integrationLayers>[0]) => {
       Layer.provide(ServerSettings.layerTest()),
       Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory))),
     ),
-  );
+  ).pipe(Layer.provide(NodeCrypto.layerSecureRandom));
 };
 
 /** Creates the thread, runs the Worktrunk post-create step, and reads back its stored notices. */
