@@ -12,7 +12,6 @@ import { describe, expect } from "vite-plus/test";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import type { ProviderAdapterV2SessionRuntime } from "@t3tools/provider-core/server/ProviderAdapter";
 import {
-  codexThreadIdentityConfig,
   providerSessionIdentity,
   providerSessionProjectId,
   stripInheritedProviderEnvironment,
@@ -119,23 +118,6 @@ describe("providerSessionProjectId", () => {
       ).toEqual({});
     }),
   );
-});
-
-describe("codexThreadIdentityConfig", () => {
-  it("sets both ids for the thread's shell commands", () => {
-    expect(codexThreadIdentityConfig({ threadId, projectId })).toEqual({
-      shell_environment_policy: {
-        set: { T3CODE_PROJECT_ID: "project-1", T3CODE_THREAD_ID: "thread-1" },
-      },
-    });
-  });
-
-  it("sets only the thread id when the project is unknown, and nothing without a thread", () => {
-    expect(codexThreadIdentityConfig({ threadId })).toEqual({
-      shell_environment_policy: { set: { T3CODE_THREAD_ID: "thread-1" } },
-    });
-    expect(codexThreadIdentityConfig({})).toEqual({});
-  });
 });
 
 describe("attachThreadProjects", () => {
