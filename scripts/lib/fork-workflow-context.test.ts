@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - The rename follow-up commits in a real git repository.
+// oxlint-disable effecttsgo/node-builtin-import -- The rename follow-up commits in a real git repository.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
