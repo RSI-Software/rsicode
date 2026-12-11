@@ -1,5 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - Fork scripts need a synchronous bootstrap runner.
-
 // Hook guard (a fork:scan stage): for a fork commit touching an upstream-owned file, added lines
 // must sit inside a marked hook. It checks marked insertions only.
 

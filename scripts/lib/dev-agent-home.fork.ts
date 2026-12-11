@@ -29,6 +29,7 @@ const toml: Format = {
 
 class MalformedConfig extends Schema.TaggedError<MalformedConfig>()("MalformedConfig", {
   path: Schema.String,
+  cause: Schema.Defect(),
 }) {
   override get message(): string {
     return `${this.path} does not parse; left as is`;
@@ -152,7 +153,7 @@ export const isolateDevAgentHomes = Effect.fn("dev-runner.isolateDevAgentHomes")
         return fs.readFileString(filePath).pipe(
           Effect.flatMap((text) =>
             Effect.fromOption(format.parse(text)).pipe(
-              Effect.mapError(() => new MalformedConfig({ path: filePath })),
+              Effect.mapError((cause) => new MalformedConfig({ path: filePath, cause })),
             ),
           ),
           Effect.catchIf(

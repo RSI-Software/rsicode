@@ -1,5 +1,5 @@
-// @effect-diagnostics globalDate:off - The audio ramp shares the fake timers' clock.
-// @effect-diagnostics globalTimers:off - The ramp owns one cancellable timer, cleared by the desktop service finalizer.
+// oxlint-disable effecttsgo/global-date -- The audio ramp shares the fake timers' clock.
+// oxlint-disable effecttsgo/global-timers -- The ramp owns one cancellable timer, cleared by the desktop service finalizer.
 import {
   VOICE_DUCKING_DEFAULT_OUTPUT_FORK,
   type VoiceDuckingSettingsFork,
