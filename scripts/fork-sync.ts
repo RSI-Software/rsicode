@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off - The sync driver bootstraps Git before any Effect runtime exists.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date -- The sync driver bootstraps Git before any Effect runtime exists.
 
 // `fork:sync [<tag>]` rebases the fork onto one upstream release tag in the kept sync worktree and
 // hands the tip on as a `sync/resolution` marker; rerunning the same command is always the next move.

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - A one-shot catalog tool; synchronous Node APIs keep it small.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- A one-shot catalog tool; synchronous Node APIs keep it small.
 // The fork's web copy keeps its GT keys in `apps/web/src/i18n/fork-translations`, so upstream's
 // catalogs stay byte-for-byte upstream and a sync never conflicts in them. This runs `gt generate`
 // over upstream plus fork catalogs in a scratch directory; the fork catalogs must equal its output
