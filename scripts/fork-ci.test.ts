@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Fork:ci wiring is Git plumbing; fixtures need real repositories.
+// oxlint-disable effecttsgo/node-builtin-import -- Fork:ci wiring is Git plumbing; fixtures need real repositories.
 
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -77,7 +77,7 @@ it("fails an untagged tip through the delta check and still runs the rest", () =
   }
 });
 
-it("runs delta, stale-delete, fixup fold, merge-tree, scan, budget, body, knip, i18n, check, typecheck, suite, and fork tests in order when every step passes", () => {
+it("runs delta, stale-delete, fixup fold, merge-tree, scan, budget, body, knip, i18n, check, suite, and fork tests in order when every step passes", () => {
   const { root, head, base } = untaggedFixture();
   try {
     // Only app and package fork unit tests run; browser tests and vendored copies stay out.
@@ -122,8 +122,7 @@ it("runs delta, stale-delete, fixup fold, merge-tree, scan, budget, body, knip, 
       ["vp", "run", "fork:delta", "--check", "--squash-body", body],
       ["vp", "run", "knip:check"],
       ["vp", "run", "i18n:check"],
-      ["vp", "check"],
-      ["vp", "run", "typecheck"],
+      ["vp", "run", "check"],
       ["vp", "run", "--filter", "@t3tools/scripts", "test"],
       ["vp", "run", "--filter", "@t3tools/desktop", "ensure:electron"],
       ["vp", "test", "run", "apps/server/src/watch.fork.test.ts"],
@@ -141,7 +140,7 @@ it("names every red step and the --only rerun, reformatting nothing", () => {
     const calls: Array<ReadonlyArray<string>> = [];
     const step: ForkCiStep = (command, args) => {
       calls.push([command, ...args]);
-      return args[0] === "check" || args[1] === "typecheck" ? 1 : 0;
+      return args[1] === "check" || args[1] === "i18n:check" ? 1 : 0;
     };
     const stderr: Array<string> = [];
     using _stderr = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
@@ -152,21 +151,21 @@ it("names every red step and the --only rerun, reformatting nothing", () => {
     const summary = stderr.join("");
     assert.include(
       summary,
-      `fork:ci: red on ${head.slice(0, 7)}: check, typecheck; green: delta, stale-delete, fixup-fold, merge-tree, scan, budget, knip, i18n, scripts\n`,
+      `fork:ci: red on ${head.slice(0, 7)}: i18n, check; green: delta, stale-delete, fixup-fold, merge-tree, scan, budget, knip, scripts\n`,
     );
-    assert.include(summary, "vp run fork:ci --only check,typecheck\n");
+    assert.include(summary, "vp run fork:ci --only i18n,check\n");
     // Without --body the body step is skipped; budget still runs.
-    const [delta, staleDelete, fixupFold, mergeTree, scan, , knip, , check, typecheck, suite] =
-      calls.slice(fetches.length);
-    assert.strictEqual(calls.length, fetches.length + 11);
+    const [delta, staleDelete, fixupFold, mergeTree, scan, , knip, , check, suite] = calls.slice(
+      fetches.length,
+    );
+    assert.strictEqual(calls.length, fetches.length + 10);
     assert.deepStrictEqual(delta?.slice(0, 2), ["vp", "run"]);
     assert.deepStrictEqual(staleDelete?.slice(0, 2), ["vp", "run"]);
     assert.deepStrictEqual(fixupFold?.slice(0, 2), ["vp", "run"]);
     assert.deepStrictEqual(mergeTree?.[0], "bash");
     assert.deepStrictEqual(scan?.slice(0, 2), ["vp", "run"]);
     assert.deepStrictEqual(knip, ["vp", "run", "knip:check"]);
-    assert.deepStrictEqual(check, ["vp", "check"]);
-    assert.deepStrictEqual(typecheck, ["vp", "run", "typecheck"]);
+    assert.deepStrictEqual(check, ["vp", "run", "check"]);
     assert.deepStrictEqual(suite, ["vp", "run", "--filter", "@t3tools/scripts", "test"]);
   } finally {
     NodeFS.rmSync(root, { recursive: true, force: true });
@@ -323,14 +322,14 @@ it("--only reruns just the named steps, in battery order", () => {
       calls.push([command, ...args]);
       return 0;
     };
-    assert.strictEqual(run(["--only", "typecheck,delta"], root, step), 0);
+    assert.strictEqual(run(["--only", "check,delta"], root, step), 0);
     assert.deepStrictEqual(calls, [
       ...fetches,
       ["vp", "run", "fork:delta", "--check", "--head", head],
-      ["vp", "run", "typecheck"],
+      ["vp", "run", "check"],
     ]);
     calls.length = 0;
-    assert.strictEqual(run(["--only", "typecheck,lint"], root, step), 2);
+    assert.strictEqual(run(["--only", "check,lint"], root, step), 2);
     assert.strictEqual(run(["--only"], root, step), 2);
     // A body rerun without the file would skip the check and go green.
     assert.strictEqual(run(["--only", "body,check"], root, step), 2);
@@ -340,8 +339,8 @@ it("--only reruns just the named steps, in battery order", () => {
     // instead of judging them, fetching once, and the rest still run.
     const offline: ForkCiStep = (command, args, cwd) =>
       step(command, args, cwd) === 0 && command === "git" ? 1 : 0;
-    assert.strictEqual(run(["--only", "delta,fixup-fold,typecheck"], root, offline), 1);
-    assert.deepStrictEqual(calls, [upstreamFetch, ["vp", "run", "typecheck"]]);
+    assert.strictEqual(run(["--only", "delta,fixup-fold,check"], root, offline), 1);
+    assert.deepStrictEqual(calls, [upstreamFetch, ["vp", "run", "check"]]);
   } finally {
     NodeFS.rmSync(root, { recursive: true, force: true });
   }
