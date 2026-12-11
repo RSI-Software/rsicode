@@ -54,6 +54,7 @@ export const makeTeamThreads = Effect.gen(function* () {
             ),
           ),
     ),
+    // oxlint-disable-next-line t3code/no-unbounded-retry -- Marks stay revoked until a fresh read; the watcher retries only while its service scope is open.
     Effect.retry(Schedule.spaced("5 seconds")),
     Effect.ignore,
     Effect.forkScoped,
