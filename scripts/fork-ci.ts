@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off - This pre-pull-request battery runs before an Effect runtime exists.
+// oxlint-disable effecttsgo/node-builtin-import -- This pre-pull-request battery runs before an Effect runtime exists.
 
 // The local pre-pull-request battery, each check as the rsi pull-request workflows run it so
 // local green is never greener than CI; HELP lists the steps. Builds, browser tests, and the
@@ -50,9 +50,7 @@ failed fetch reds the ledger steps and names the fix.
                 named, without --body; --only body needs --body
   knip          vp run knip:check, the Check job's unused-code step
   i18n          vp run i18n:check, the Check job's i18n catalog step
-  check         vp check, the exact form the workflow's Check step runs; never
-                --fix, which reformats files outside branch scope on this trunk
-  typecheck     vp run typecheck, the Check job's typecheck step
+  check         vp run check, the workflow's combined format, lint and type check
   scripts       the whole @t3tools/scripts test suite
   fork-tests    every app and package *.fork.test.ts(x) from the repo root,
                 which hands each file to its package's config (browser tests
@@ -142,8 +140,7 @@ const STEPS: ReadonlyArray<StepDefinition> = [
   },
   { name: "knip", commands: () => [["vp", ["run", "knip:check"]]] },
   { name: "i18n", commands: () => [["vp", ["run", "i18n:check"]]] },
-  { name: "check", commands: () => [["vp", ["check"]]] },
-  { name: "typecheck", commands: () => [["vp", ["run", "typecheck"]]] },
+  { name: "check", commands: () => [["vp", ["run", "check"]]] },
   {
     name: "scripts",
     commands: () => [["vp", ["run", "--filter", "@t3tools/scripts", "test"]]],
@@ -244,7 +241,7 @@ export const run = (
   const git = new SystemGit(cwd);
   const root = git.run(["rev-parse", "--show-toplevel"]).trim();
   const head = git.run(["rev-parse", "HEAD"]).trim();
-  // Fetched and derived once, and only when a selected step needs it, so `--only typecheck`
+  // Fetched and derived once, and only when a selected step needs it, so `--only check`
   // runs offline and without the upstream remote.
   // A failure is kept, so each ledger step reports it red without refetching.
   let derived: ForkCiFlags | Error | undefined;
