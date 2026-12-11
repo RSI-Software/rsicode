@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - an install lifecycle script; Node built-ins only, so it never fails an install.
+// oxlint-disable effecttsgo/node-builtin-import -- an install lifecycle script; Node built-ins only, so it never fails an install.
 /**
  * Pins `gh` in this clone to the fork on every install: with an `upstream` remote too, `gh` refuses
  * or picks `pingdotgg/t3code` until `gh repo set-default` runs. Writing the same

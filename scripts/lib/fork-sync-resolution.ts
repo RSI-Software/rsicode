@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - The marker is Git plumbing over the common git dir.
+// oxlint-disable effecttsgo/node-builtin-import -- The marker is Git plumbing over the common git dir.
 
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
