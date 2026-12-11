@@ -37,6 +37,7 @@ import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import { withGitCheckoutLease } from "../workspace/workspaceLease.ts";
 import * as WorktrunkHookRunner from "../worktrunk/WorktrunkHookRunner.ts";
 import { makeWorktrunkRemovalFork } from "../worktrunk/worktreeRemoval.fork.ts"; // fork-hook: worktrunk-hooks/remove-import
+import { makeWorktrunkStatusFork } from "../worktrunk/worktreeStatus.fork.ts"; // fork-hook: worktrunk-hooks/status-flag-import
 
 export class GitWorkflowService extends Context.Service<
   GitWorkflowService,
@@ -227,6 +228,7 @@ export const make = Effect.gen(function* () {
     );
   const worktrunkHookRunner = yield* WorktrunkHookRunner.WorktrunkHookRunner;
   const removeWorktreeFork = yield* makeWorktrunkRemovalFork(git, worktrunkHookRunner); // fork-hook: worktrunk-hooks/remove-service
+  const withWorktrunkFlag = makeWorktrunkStatusFork(worktrunkHookRunner.isWorktrunkWorktree); // fork-hook: worktrunk-hooks/status-flag
 
   const ensureGit = Effect.fn("GitWorkflowService.ensureGit")(function* (
     operation: string,
@@ -324,17 +326,6 @@ export const make = Effect.gen(function* () {
     ) =>
     (input: Input) =>
       ensureGit(operation, input.cwd).pipe(Effect.andThen(run(input)));
-
-  // The gitdir marker is the only record of a `worktrunk` thread, so status carries it to
-  // the client instead of any thread or project state.
-  const withWorktrunkFlag =
-    (cwd: string) =>
-    <Status extends VcsStatusLocalResult, E, R>(status: Effect.Effect<Status, E, R>) =>
-      Effect.flatMap(status, (value) =>
-        Effect.map(worktrunkHookRunner.isWorktrunkWorktree(cwd), (worktrunk) =>
-          worktrunk ? { ...value, worktrunk } : value,
-        ),
-      );
 
   return GitWorkflowService.of({
     repositoryRoot: Effect.fn("GitWorkflowService.repositoryRoot")(function (cwd) {
