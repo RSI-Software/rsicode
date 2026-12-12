@@ -48,7 +48,6 @@ import {
 } from "@t3tools/shared/searchRanking";
 import {
   dedupeProviderSkillsByName,
-  dedupeSlashMenuItems,
   getProviderSkillsForSlashMenu,
   getProviderSlashCommandsForSlashMenu,
   isProviderSkillUserInvocable,
@@ -428,7 +427,6 @@ export function useComposerCommandMenu({
                 slashCommands: getProviderSlashCommandsForSlashMenu(
                   resolveProviderSlashCommandsForCwd(selectedProviderStatus, projectCwd),
                   visibleSkills,
-                  selectedProviderStatus.driver,
                 ),
               }
             : null,
@@ -450,7 +448,7 @@ export function useComposerCommandMenu({
           description: skill.shortDescription ?? skill.description ?? "",
         }));
 
-      return dedupeSlashMenuItems([...commandItems, ...skillItems]);
+      return [...commandItems, ...skillItems];
     }
 
     if (trigger.kind === "skill") {

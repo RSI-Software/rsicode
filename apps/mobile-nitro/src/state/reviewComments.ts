@@ -4,12 +4,13 @@ import {
   ReviewCommentContextRecord,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
+import { upgradeLegacyContextMessage } from "@t3tools/shared/composerContextLegacy";
 import {
   formatComposerContextReference,
   reidentifyComposerContext,
 } from "@t3tools/shared/composerContextReferences";
 import {
-  buildReviewCommentContextRecord,
+  formatReviewCommentContext,
   relocateReviewComment,
   type ReviewCommentLine,
   type ReviewCommentTarget,
@@ -49,15 +50,11 @@ export function addReviewComment(
   const atom = pendingReviewCommentsAtom(ref);
   const current = appAtomRegistry.get(atom);
   if (current.length >= COMPOSER_CONTEXT_MAX_RECORDS) return false;
-  const baseRecord = buildReviewCommentContextRecord(target, comment);
-  if (!isReviewCommentContextRecord(baseRecord)) return false;
-  const { text, context } = reidentifyComposerContext(
-    formatComposerContextReference(baseRecord),
-    [baseRecord],
-    randomUUID,
-  );
-  const record = context.records[0];
-  if (!record || !isReviewCommentContextRecord(record)) return false;
+  // Parses only the generated block, so markup in the note cannot end it or open its fence.
+  const draft = upgradeLegacyContextMessage(formatReviewCommentContext(target, ""));
+  const { text, context } = reidentifyComposerContext(draft.text, draft.records, randomUUID);
+  const record = { ...context.records[0], text: comment.trim() };
+  if (!isReviewCommentContextRecord(record)) return false;
   appAtomRegistry.set(atom, [...current, { reference: text.trim(), record }]);
   return true;
 }

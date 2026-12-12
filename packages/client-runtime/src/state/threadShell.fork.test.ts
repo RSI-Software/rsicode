@@ -5,7 +5,7 @@ import {
   type OrchestrationV2ShellSnapshot,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
 import { PrimaryConnectionTarget } from "../connection/model.ts";
@@ -50,14 +50,10 @@ function makeHarness(count: number) {
       ],
     ]),
   });
-  const shellState = Atom.make({ status: "live" as const, removedAt: new Map<ThreadId, number>() });
-  const threadFamily = Atom.make(AsyncResult.initial());
   const shells = createEnvironmentThreadShellAtoms({
     catalogValueAtom,
     snapshotAtom,
     connectionPhaseAtom,
-    shellStateAtom: () => shellState,
-    threadFamilyAtom: () => threadFamily,
     hiddenThreadTagsAtom: () => Atom.make(null),
     threadGroupsEnabledAtom: () => Atom.make(false),
   });

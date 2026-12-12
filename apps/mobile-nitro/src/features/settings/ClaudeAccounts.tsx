@@ -22,7 +22,6 @@ import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { showAlert } from "../../ui/uikit.ts";
-import { ProviderIcon } from "../modelPicker/ProviderIcon.tsx";
 import { EllipsisMenu } from "./EllipsisMenu.tsx";
 import {
   claudeConfigDir,
@@ -118,19 +117,12 @@ export function ClaudeAccount(props: {
           paddingBottom: 12,
         }}
       >
-        <ProviderIcon driver={provider.driver} size={22} />
         <View layout={{ flex: 1, gap: 2 }}>
           <Text fontSize={17} color={theme.foreground} numberOfLines={1} iosRenderer="label">
             {name}
           </Text>
           <Text fontSize={14} color={theme.secondary} numberOfLines={2}>
-            {[
-              name === "Claude" ? null : "Claude",
-              status,
-              configDir || m(msg("Default config folder")),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
+            {[status, configDir || m(msg("Default config folder"))].filter(Boolean).join(" · ")}
           </Text>
         </View>
         {editing ? null : (

@@ -11,14 +11,7 @@ vi.mock("../platform/native.ts", () => ({
 }));
 vi.mock("./registry.ts", () => ({ appAtomRegistry: AtomRegistry.make() }));
 
-const {
-  addComposerDraftRecord,
-  clearComposerDraft,
-  composerDraftContext,
-  readComposerDraft,
-  restoreComposerDraft,
-  setComposerDraftText,
-} = await import("./composerDrafts.ts");
+const { addComposerDraftRecord, composerDraftContext } = await import("./composerDrafts.ts");
 
 const ref = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("thread") };
 
@@ -39,14 +32,4 @@ it("does not send a record whose chip sits inside a fenced code block", () => {
   const text = `\`\`\`\n${formatComposerContextReference(record)}\n\`\`\``;
 
   expect(composerDraftContext("fenced", text)).toEqual([]);
-});
-
-it("keeps the follow-up typed while a failed send was pending", () => {
-  setComposerDraftText("pending", "Check the build");
-  clearComposerDraft("pending");
-  setComposerDraftText("pending", "Also check the logs");
-
-  restoreComposerDraft("pending", "Check the build", []);
-
-  expect(readComposerDraft("pending").text).toBe("Check the build\n\nAlso check the logs");
 });

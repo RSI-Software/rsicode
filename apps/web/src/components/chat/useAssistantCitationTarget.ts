@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { isElementOfAnyWindow, useOwnerWindow } from "../../lib/ownerWindow";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import { isInSideChatPane } from "../../lib/sideChatPane";
 import type { AssistantCitationRequest, AssistantCitationTarget } from "./AssistantCitationSource";
 import type { CitationPhase } from "./citationProcedure";
@@ -84,13 +84,12 @@ export function useAssistantCitationTarget({
       // User navigation stops a pending citation scroll; Escape dismisses it outright.
       const dismiss = (onlyPending: boolean) => {
         const activation = activationRef.current;
-        if (activation.dismissed || (onlyPending && (activation.scrolled || done))) return false;
+        if (activation.dismissed || (onlyPending && (activation.scrolled || done))) return;
         activation.dismissed = true;
         activation.cancelScroll?.();
         if (!activation.scrolled && !done) onManualNavigation();
         done = true;
         setSettlement({ target, dismissed: true });
-        return true;
       };
       const onKeyDown = (event: KeyboardEvent) => {
         if (event.isComposing || event.keyCode === 229) return;
@@ -101,13 +100,10 @@ export function useAssistantCitationTarget({
             const findBars = doc.querySelectorAll("[data-thread-find-bar]");
             if (Array.from(findBars).some((bar) => isInSideChatPane(bar) === inSideChat)) return;
           }
-          const bareEscape = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
-          if (dismiss(false) && bareEscape) {
-            event.preventDefault();
-          }
+          dismiss(false);
         } else if (
           CITATION_SCROLL_KEYS.has(event.key) &&
-          isElementOfAnyWindow(event.target) &&
+          event.target instanceof Node &&
           citationViewport?.contains(event.target)
         ) {
           dismiss(true);
@@ -116,9 +112,7 @@ export function useAssistantCitationTarget({
       const onWheel = (event: WheelEvent) => {
         if (event.deltaY !== 0) dismiss(true);
       };
-      const onNavigation = () => {
-        dismiss(true);
-      };
+      const onNavigation = () => dismiss(true);
       doc.addEventListener("keydown", onKeyDown);
       doc.addEventListener("pointerdown", onNavigation, true);
       citationViewport?.addEventListener("wheel", onWheel, { passive: true });
@@ -144,22 +138,17 @@ export function useAssistantCitationTarget({
     activatedRef.current = current;
     current?.activate();
   }, [current]);
-  const settled = current !== null && settlement?.target === current.target ? settlement : null;
-  const phaseFailed = phase?._tag === "failed";
-  const canDismiss = !phaseFailed && settled?.dismissed !== true;
   // Escape and pointerdown dismiss before the viewport mounts; the viewport
   // listeners join once it exists.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes document and viewport listeners that dismiss the pending citation scroll
-  useEffect(
-    () => (canDismiss ? current?.attachDismissal(viewport, view.document) : undefined),
-    [canDismiss, current, view, viewport],
-  );
+  useEffect(() => current?.attachDismissal(viewport, view.document), [current, viewport, view]);
 
+  const settled = current !== null && settlement?.target === current.target ? settlement : null;
   const target =
     current !== null && phase?._tag === "ready" && listLoaded && settled?.dismissed !== true
       ? current.target
       : null;
-  const positioning = current !== null && !phaseFailed && settled === null;
+  const positioning = current !== null && phase?._tag !== "failed" && settled === null;
 
   return {
     target,

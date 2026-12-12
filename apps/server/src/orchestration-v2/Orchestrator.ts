@@ -31,7 +31,6 @@ import {
   type GuestMessageId,
   isCompactionCommandMessage,
   isDeliveredProviderTurn,
-  isDelegatedAppThread,
   isOrchestrationV2WorkActive,
   isProviderNativeSubagentThread,
   MessageId,
@@ -252,7 +251,6 @@ import { threadArtifactNoOpAcceptedFork } from "./ThreadArtifacts.fork.ts"; // f
 import { cancelStoppedRuntimeRequestsFork } from "./providerSessionDetach.fork.ts"; // fork-hook: upstream-fixes/stopped-request-import
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
-import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
 import {
   delegatedRoundCoveredFork,
   delegatedRoundIsLaterFork,
@@ -8242,11 +8240,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ...(recovery?.autoResume &&
             recovery.requestId === command.usageLimitRecoveryRequestId &&
             recovery.runId === command.usageLimitContinuationOfRunId &&
-            (projection.thread.providerInstanceId !== run?.providerInstanceId ||
-              projection.runtimeRequests.some((request) => request.status === "pending") ||
-              (projection.thread.snoozedUntil != null &&
-                DateTime.toEpochMillis(projection.thread.snoozedUntil) >
-                  DateTime.toEpochMillis(now)))
+            projection.thread.snoozedUntil != null &&
+            DateTime.toEpochMillis(projection.thread.snoozedUntil) > DateTime.toEpochMillis(now)
               ? { limitRecovery: { ...recovery, requestId: command.commandId } }
               : {}),
           },
@@ -18009,72 +18004,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             cause: `Thread ${command.threadId} changed before automatic settlement.`,
           });
         }
-        const { runs, runtimeRequests } = yield* loadProjectionForCommand(
-          command,
-          ["runs", "runtimeRequests"],
-          { runtimeRequestStatuses: ["pending"] },
-        );
-        if (runtimeRequests.length > 0) {
-          return yield* new OrchestratorDispatchError({
-            commandId: command.commandId,
-            commandType: command.type,
-            cause: "The thread is waiting for a runtime request.",
-          });
-        }
-        const latest = latestExecutedRun(runs);
-        if (
-          isDelegatedAppThread(thread) &&
-          latest?.status === "failed" &&
-          latest.providerInstanceId === thread.providerInstanceId
-        ) {
-          const { turnItems } = yield* loadProjectionForCommand(command, ["turnItems"], {
-            turnItemTypes: ["error"],
-            turnItemStatuses: ["failed"],
-            turnItemRunId: latest.id,
-          });
-          if (latestRootProviderFailure(latest, turnItems)?.class === "usage_limit") {
-            // Arming and settlement share this lock, including commits at the snapshot's timestamp.
-            const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
-            const now = yield* DateTime.now;
-            const recoveries = yield* projectionStore
-              .getLimitRecoveryCandidates({
-                threadId: thread.id,
-                now,
-                autoResume: settings.autoResumeLimitedThreads,
-                snooze: settings.snoozeLimitedThreads,
-                includePendingResumes: true,
-              })
-              .pipe(mapDispatchError(command));
-            const recovery = recoveries[0];
-            const arm =
-              recovery &&
-              limitRecoveryCommand(
-                recovery,
-                settings.autoResumeLimitedThreads,
-                DateTime.toEpochMillis(now),
-                settings.snoozeLimitedThreads,
-              );
-            const armed =
-              recovery?.limitRecovery?.autoResume &&
-              recovery.limitRecovery.runId === recovery.latestRunId &&
-              recovery.limitRecovery.resetAt === recovery.usageLimitResetAt;
-            if (
-              armed ||
-              (arm?.type === "thread.metadata.update" &&
-                arm.limitRecovery?.autoResume &&
-                !(yield* stopReachedRun(command, thread.id, arm.limitRecovery.runId)))
-            ) {
-              return yield* new OrchestratorDispatchError({
-                commandId: command.commandId,
-                commandType: command.type,
-                cause: "The delegated thread is waiting for usage-limit recovery.",
-              });
-            }
-          }
-        }
         // The completion reaction starts or holds the queue just after a run ends; settling
         // first would cancel an automatic wake it was about to start.
-        const endedAt = latest?.completedAt;
+        const { runs } = yield* loadProjectionForCommand(command, ["runs"]);
+        const endedAt = latestExecutedRun(runs)?.completedAt;
         if (
           endedAt != null &&
           runs.some((run) => run.status === "queued") &&
@@ -19342,14 +19275,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             if (stored.event.type !== "provider-turn.updated") return;
             const threadId = stored.event.threadId;
             const turn = stored.event.payload;
-            // A thread with no projection, like a nested subagent's, has no queued messages.
-            const projection = yield* projectionStore
-              .getThreadRecords(threadId, ["runs"], { runStatuses: ["queued", "running"] })
-              .pipe(
-                Effect.catchTags({
-                  ProjectionStoreThreadNotFoundError: () => Effect.succeed({ runs: [] }),
-                }),
-              );
+            const projection = yield* projectionStore.getThreadRecords(threadId, ["runs"], {
+              runStatuses: ["queued", "running"],
+            });
             const run = projection.runs.find(
               (candidate) =>
                 candidate.activeAttemptId === turn.runAttemptId && candidate.status === "running",
@@ -19743,19 +19671,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             thread.limitRecovery.resetAt === input.limitRecovery.resetAt
           )
             return;
-          let command = { type: "thread.metadata.update", ...input } as const;
-          const receipt = yield* commandReceipts
-            .getByCommandId(input.commandId)
-            .pipe(mapDispatchError(command));
-          // A consumed receipt cannot restore an arm rejected or cleared by earlier settlement.
-          if (Option.isSome(receipt)) {
-            command = {
-              ...command,
-              commandId: yield* idAllocator.allocate
-                .command({ fixtureName: "usage-limit-recovery", commandName: "retry-arm" })
-                .pipe(mapDispatchError(command)),
-            };
-          }
+          const command = { type: "thread.metadata.update", ...input } as const;
           // A Stop that reached the run before its limit failure landed had nothing to disarm.
           const stopped = yield* stopReachedRun(command, input.threadId, input.limitRecovery.runId);
           yield* dispatchWithReceiptEffect(

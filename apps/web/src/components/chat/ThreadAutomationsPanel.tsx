@@ -6,7 +6,6 @@ import { T, useGT, useMessages, Var } from "gt-react";
 import type { MessageResolver } from "~/i18n/messages";
 import { CalendarClockIcon, PencilIcon, PlayIcon, Settings2Icon } from "lucide-react";
 import { useState } from "react";
-import { textDirection } from "~/textDirection";
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
@@ -210,10 +209,7 @@ export function ThreadAutomationsPanel(props: {
               }
               side="left"
             >
-              <span
-                className="block truncate text-sm font-medium text-foreground/80"
-                dir={textDirection(task.title)}
-              >
+              <span className="block truncate text-sm font-medium text-foreground/80">
                 {task.title}
               </span>
               <p className="truncate text-2xs text-muted-foreground">

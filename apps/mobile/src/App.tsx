@@ -5,7 +5,7 @@ import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import { requireNativeModule } from "expo";
 import { useLocale } from "gt-react-native";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppState, Platform, StatusBar } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -26,8 +26,6 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { ProjectChipIconRasterizer } from "./native/ProjectChipIconImages";
 import { ThreadArrangementHost } from "./features/threads/ThreadArrangementSheet";
 import * as Dialog from "./components/ui/Dialog";
-import { useAuth } from "@clerk/expo";
-import { environmentCatalog } from "./connection/catalog";
 import { CloudAuthProvider } from "./features/cloud/CloudAuthProvider";
 import { prepareNativeShowcaseCapture } from "./features/showcase/nativeShowcaseScene";
 import { installShowcaseCapture } from "./features/showcase/ShowcaseCaptureCoordinator";
@@ -109,7 +107,6 @@ import {
   flushRootNavigationQueue,
   linkToRootPath,
   rootNavigationRef,
-  whenRootNavigationReady,
 } from "./lib/rootNavigation";
 import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
 import { pruneNewTaskBranchCheckouts } from "./features/threads/NewTaskDraftRouteScreen";
@@ -254,36 +251,7 @@ disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.ho
 // read, or a list that does not lay out, from holding the splash screen.
 const SPLASH_WAIT_MS = 1_500;
 
-function ConnectLaunch() {
-  const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
-  const empty = useAtomValue(environmentCatalog.catalogValueAtom, (catalog) =>
-    catalog.isReady ? catalog.entries.size === 0 : undefined,
-  );
-  const pending = !isSignedIn && (empty === undefined || (empty && !isLoaded));
-  const decided = useRef(false);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Choose the first route once, even when account restoration outlasts the native splash.
-  useLayoutEffect(() => {
-    if (decided.current || pending) return;
-    decided.current = true;
-    if (!empty || isSignedIn) return;
-    whenRootNavigationReady(() => {
-      // A notification or link already chose its own destination.
-      const routes = rootNavigationRef.getRootState()?.routes;
-      if (routes?.length === 1 && routes[0]?.name === "Home") {
-        rootNavigationRef.navigate("Welcome");
-      }
-    });
-  }, [pending, empty, isSignedIn]);
-
-  return <SplashScreenCoordinator welcomePending={pending} />;
-}
-
-function SplashScreenCoordinator({
-  welcomePending = false,
-}: {
-  readonly welcomePending?: boolean;
-}) {
+function SplashScreenCoordinator() {
   const { isReady } = useAppearancePreferences();
   const shellCachesRead = useAtomValue(shellCachesReadAtom);
   const homeRowsPending = useLaunchSplashHomeRowsPending();
@@ -306,11 +274,11 @@ function SplashScreenCoordinator({
       homeRowsPending: homeRowsPending || launchSplashHomeRowsPending(),
       waitEnded,
     });
-    if (!canHide || hidden.current || (welcomePending && !waitEnded)) return;
+    if (!canHide || hidden.current) return;
     hidden.current = true;
     settleLaunchSplashHomeRows();
     void SplashScreen.hide();
-  }, [isReady, shellCachesRead, homeRowsPending, waitEnded, welcomePending]);
+  }, [isReady, shellCachesRead, homeRowsPending, waitEnded]);
 
   return null;
 }
@@ -356,7 +324,7 @@ function AppContent() {
 
   return (
     <>
-      {hasCloudPublicConfig() ? <ConnectLaunch /> : <SplashScreenCoordinator />}
+      <SplashScreenCoordinator />
       <QuickActionsLanguage />
       <SubscriptionUsageCoordinator />
       <ConnectDeviceApprovalCoordinator />

@@ -1,5 +1,4 @@
 import { Pressable } from "react-native";
-import type { AppSymbolName } from "../../../components/ui/AppSymbol";
 import { Chip } from "../../../components/ui/Chip";
 import { Menu } from "../../../components/ui/Menu";
 import type { MenuProps } from "../../../components/ui/Menu.types";
@@ -10,7 +9,6 @@ export function ListFilterMenu(props: {
   readonly accessibilityLabel: string;
   readonly active?: boolean;
   readonly icon?: boolean;
-  readonly selectionIcon?: AppSymbolName;
   readonly actions: MenuProps["actions"];
   readonly onSelect: (id: string) => void;
 }) {
@@ -30,7 +28,7 @@ export function ListFilterMenu(props: {
         <Chip
           label={props.label}
           selected={props.active}
-          icon={props.icon ? "line.3.horizontal.decrease" : props.selectionIcon}
+          icon={props.icon ? "line.3.horizontal.decrease" : undefined}
           trailingIcon={props.icon ? undefined : "chevron.down"}
           glass
           colorScheme={themeAppearance}

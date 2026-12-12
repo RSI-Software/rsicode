@@ -1,7 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { isFileQuoteReviewComment } from "@t3tools/shared/reviewCommentFormat";
-import { Platform } from "nitro-ui-core";
 import { Text, View } from "nitro-ui-renderer";
 
 import { pendingReviewCommentsAtom, removeReviewComment } from "../../state/reviewComments.ts";
@@ -18,7 +16,6 @@ export function PendingReviewComments(props: {
   const theme = useTheme();
   const comments = useAtomValue(pendingReviewCommentsAtom(props.threadRef));
   if (comments.length === 0) return null;
-  const quoteIcon = Platform.OS === "ios" ? "quote.bubble" : "text.bubble";
   return (
     <View layout={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
       {comments.map(({ record }) => (
@@ -31,11 +28,7 @@ export function PendingReviewComments(props: {
             onPress={props.onOpenReview}
             layout={{ flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 12 }}
           >
-            <Icon
-              name={isFileQuoteReviewComment(record) ? quoteIcon : "text.bubble"}
-              size={12}
-              color={theme.foreground}
-            />
+            <Icon name="text.bubble" size={12} color={theme.foreground} />
             <Text
               fontSize={12}
               fontWeight="medium"

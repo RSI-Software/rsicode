@@ -109,7 +109,7 @@ export function ProviderIcon(props: ProviderIconProps) {
   const packageIcon =
     props.provider === "openrouter"
       ? openRouterIcon
-      : props.provider === "xai" || props.provider === "grok"
+      : props.provider === "xai"
         ? xaiIcon
         : props.provider === "elevenlabs"
           ? elevenLabsIcon

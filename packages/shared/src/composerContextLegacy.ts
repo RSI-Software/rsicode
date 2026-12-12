@@ -8,10 +8,7 @@ import {
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
-import {
-  formatComposerContextReference,
-  sanitizeComposerContextLabel,
-} from "./composerContextReferences.ts";
+import { formatComposerContextReference } from "./composerContextReferences.ts";
 
 /** Converts in memory on read; never rewrites event history. */
 
@@ -247,7 +244,7 @@ function reviewRecord(
     version: 1,
     contextId: legacyId("review-comment", index),
     kind: "review-comment",
-    label: sanitizeComposerContextLabel(`${basename} ${rangeLabel}`, "review-comment"),
+    label: `${basename} ${rangeLabel}`,
     sectionId,
     sectionTitle: attributes.sectionTitle?.trim() || "Review",
     filePath,

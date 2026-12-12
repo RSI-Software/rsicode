@@ -181,11 +181,7 @@ export function useSettingsEnvironmentMenu(): {
   const projectGroup = m(msg({ context: "filter menu heading" })`Project`);
   const items: NavigationFilter[] = [];
 
-  // A selection whose environments are all gone keeps the menu so the user can pick a remaining one.
-  if (
-    availableTargets.length >= 2 ||
-    (availableTargets.length > 0 && selectedTargets.length === 0)
-  ) {
+  if (availableTargets.length >= 2) {
     items.push({
       id: "env:all",
       title: m(msg("All environments")),

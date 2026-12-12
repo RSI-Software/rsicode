@@ -159,19 +159,14 @@ export function clearComposerDraft(key: string): void {
   update(key, () => EMPTY_DRAFT);
 }
 
-/** Puts a failed send's text and records back ahead of any text and records added since. */
+/** Puts a failed send's text and records back, keeping records added since. */
 export function restoreComposerDraft(
   key: string,
   text: string,
   records: ReadonlyArray<ComposerContextRecord>,
 ): void {
   update(key, (draft) => ({
-    text:
-      text === "" || draft.text === text
-        ? draft.text
-        : draft.text === ""
-          ? text
-          : `${text}\n\n${draft.text}`,
+    text,
     records: [
       ...records,
       ...draft.records.filter(

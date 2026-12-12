@@ -5,7 +5,6 @@ import { ExpandedImageDialog } from "~/components/chat/ExpandedImageDialog";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { observeResize } from "~/lib/observeResize";
 import { AttachmentImage } from "../media/AttachmentImage";
-import { cancelDetachedImage } from "../media/cancelDetachedImage";
 import { FileSurfaceAction, FileSurfaceFailure } from "./fileSurfaceChrome";
 import { previewDownloadFailure, type PreviewFailure } from "./previewFailure";
 import { previewErrorText } from "./previewFailureMessages";
@@ -25,7 +24,7 @@ export default function PreviewImageContent(props: {
   const allowLargeFile = props.isLocalFile === true || loadAnyway || props.src.startsWith("blob:");
   const [expanded, setExpanded] = useState(false);
   const [natural, setNatural] = useState({ width: 0, height: 0, src: props.src });
-  const [viewport, setViewport] = useState<{ width: number; height: number } | null>(null);
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState<number | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Measure the image viewport before paint and observe resizes to keep fit-to-view scaling accurate.
@@ -45,14 +44,13 @@ export default function PreviewImageContent(props: {
     update();
     return observeResize(node, update);
   }, [error]);
-  const fit =
-    natural.width && viewport
-      ? Math.min(
-          1,
-          Math.max(1, viewport.width - 32) / natural.width,
-          Math.max(1, viewport.height - 32) / natural.height,
-        )
-      : 1;
+  const fit = natural.width
+    ? Math.min(
+        1,
+        Math.max(1, viewport.width - 32) / natural.width,
+        Math.max(1, viewport.height - 32) / natural.height,
+      )
+    : 1;
   const scale = zoom ?? fit;
   const changeZoom = (factor: number) => setZoom(Math.max(0.05, Math.min(8, scale * factor)));
   if (error)
@@ -126,11 +124,9 @@ export default function PreviewImageContent(props: {
             onClick={() => setExpanded(true)}
           >
             <AttachmentImage
-              ref={cancelDetachedImage}
               name={props.name}
               mimeType={props.mimeType}
-              // A discarded render never mounts, so it cannot cancel a download it started.
-              src={viewport ? props.src : undefined}
+              src={props.src}
               allowLargeFile={allowLargeFile}
               alt={props.name}
               className="block max-w-none"
