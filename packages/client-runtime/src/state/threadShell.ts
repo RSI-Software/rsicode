@@ -38,6 +38,7 @@ import {
   threadKey,
   threadRefsEqual,
 } from "./entities.ts";
+import { quietThreadShellListFork } from "./quietThreadShellList.fork.ts"; // fork-hook: upstream-fixes/quiet-thread-list-import
 
 const EMPTY_THREADS: ReadonlyArray<OrchestrationV2ThreadShell> = Object.freeze([]);
 const EMPTY_SCOPED_THREAD_REFS: ReadonlyArray<ScopedThreadRef> = Object.freeze([]);
@@ -1014,14 +1015,14 @@ export function createEnvironmentThreadShellAtoms(input: {
   // ticks reach only what reads its live shell.
   let previousQuietThreadShells: ReadonlyArray<EnvironmentThreadShell> = [];
   const quietThreadShellsAtom = Atom.make((get) => {
-    const next: EnvironmentThreadShell[] = [];
-    const hidden = get(hiddenThreadKeysAtom);
-    const movedCopies = get(movedCopyKeysAtom);
-    for (const ref of get(threadRefsAtom)) {
-      if (hidden.has(threadKey(ref)) || movedCopies.has(threadKey(ref))) continue;
-      const shell = get(quietThreadShellAtomFamily(threadKey(ref)));
-      if (shell !== null) next.push(shell);
-    }
+    const next = quietThreadShellListFork(
+      // Reading each thread's atom would rebuild this list once per changed thread.
+      get(threadShellsAtom),
+      get(hiddenThreadKeysAtom),
+      get(movedCopyKeysAtom),
+      quietShells,
+      quietShell,
+    ); // fork-hook: upstream-fixes/quiet-thread-list
     if (arrayElementsEqual(previousQuietThreadShells, next)) return previousQuietThreadShells;
     previousQuietThreadShells = next;
     return next;
