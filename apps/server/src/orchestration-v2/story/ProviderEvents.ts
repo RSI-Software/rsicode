@@ -637,6 +637,9 @@ export const ProviderEvents = {
             {
               type: "subagent.updated",
               driver: turn.driver,
+              ...(input.status === "running"
+                ? { parentProviderThreadId: turn.providerThreadId }
+                : {}), // fork-hook: upstream-fixes/story-native-child-owner
               subagent: {
                 id: subagentId,
                 threadId: turn.threadId,
