@@ -120,11 +120,7 @@ function ArtifactRow({
         >
           <PullRequestRowLines
             number={null}
-            title={
-              <span className={cn(link.missing && "text-muted-foreground line-through")}>
-                {link.title}
-              </span>
-            }
+            title={link.title}
             status={
               link.missing ? (
                 <Badge size="sm" variant="warning">
