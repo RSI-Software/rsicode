@@ -125,13 +125,13 @@ describe("codexThreadRuntimeParams thread identity", () => {
       authorizationHeader: "Bearer token",
       browserToolsAvailable: false,
     };
+    const input = { mcpSession, threadId, backgroundCompaction: true };
     const { config } = CodexAdapterV2.codexThreadRuntimeParams({
-      mcpSession,
-      threadId,
+      ...input,
       projectId: "project-1",
     });
     expect(config).toEqual({
-      ...CodexAdapterV2.codexThreadRuntimeParams({ mcpSession, threadId }).config,
+      ...CodexAdapterV2.codexThreadRuntimeParams(input).config,
       "shell_environment_policy.set.T3CODE_THREAD_ID": "thread-1",
       "shell_environment_policy.set.T3CODE_PROJECT_ID": "project-1",
     });
@@ -142,6 +142,7 @@ describe("codexThreadRuntimeParams thread identity", () => {
       CodexAdapterV2.codexThreadRuntimeParams({
         mcpSession: undefined,
         threadId: null,
+        backgroundCompaction: false,
       }).config,
     ).toEqual(CodexAdapterV2.CODEX_THREAD_CONFIG);
   });
