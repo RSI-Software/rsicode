@@ -465,7 +465,7 @@ describe("in-thread MCP thread work", () => {
         list.threads.map((thread) => [thread.threadId, thread.status, thread.work.state]),
         [
           [owner, "waiting", "waiting_on_background"],
-          ...childIds.map((id) => [id, "idle", "running"]),
+          ...childIds.map((id) => [id, "running", "running"]),
         ],
       );
       const read = yield* ThreadWorkFork.readThreadFork(scope, { threadId: owner });

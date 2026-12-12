@@ -72,7 +72,8 @@ export const nativeTurnOf = (nodes: ReadonlyArray<NativeTurnNode>): McpNativeTur
 /** `nativeTurn` is null for a thread with runs, and for a native thread whose turn has not arrived. */
 export const threadWork = (shell: WorkShell, nativeTurn: McpNativeTurn | null): McpThreadWork => {
   const tasks = shell.pendingBackgroundTasks ?? [];
-  const runStatus = shell.activityRunStatus ?? null;
+  // A native turn read after the shell supersedes its cached runless activity.
+  const runStatus = nativeTurn === null ? (shell.activityRunStatus ?? null) : null;
   // As in client-runtime's shellRuntime, held background work outranks a run
   // waiting on its checkpoint; the roster is empty while a run can be interrupted.
   // A queued latest run is one the queue will deliver: the shell skips held queues.

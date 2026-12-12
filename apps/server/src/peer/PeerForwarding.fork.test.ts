@@ -375,10 +375,23 @@ it.effect("keeps forwarded wait metadata, short retries, and caller scoping", ()
       yield* linkTo(a.links, b, "auto");
       yield* Ref.set(linkSession, (yield* b.linkedSessions)[0]!.sessionId);
 
-      const waited = yield* a.call("thread:laptop-full", "t3_thread_wait", {
+      const overCap = yield* a.call("thread:laptop-full", "t3_thread_wait", {
         environmentId: box.environmentId,
         threadId: boxThread,
         timeoutMs: 600_000,
+      });
+      const failure = overCap.content[0];
+      expect(overCap.isError).toBe(true);
+      expect(failure?.type === "text" ? JSON.parse(failure.text) : undefined).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("45000"),
+      });
+      expect((yield* Ref.get(seen)).waits).toEqual([]);
+
+      const waited = yield* a.call("thread:laptop-full", "t3_thread_wait", {
+        environmentId: box.environmentId,
+        threadId: boxThread,
+        timeoutMs: 45_000,
       });
       expect(waited.structuredContent).toEqual({
         threadId: boxThread,
