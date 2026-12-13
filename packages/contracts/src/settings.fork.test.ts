@@ -2,14 +2,9 @@ import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
 import type { CommandId, ProjectId } from "./baseSchemas.ts";
-import {
-  ClientSettingsSchema,
-  ClientSettingsPatch,
-  requiredScopesForProjectMutation,
-} from "./settings.ts";
+import { ClientSettingsSchema, requiredScopesForProjectMutation } from "./settings.ts";
 
 const decodeClientSettings = Schema.decodeUnknownSync(ClientSettingsSchema);
-const decodeClientSettingsPatch = Schema.decodeUnknownSync(ClientSettingsPatch);
 
 describe("GitHub link open modes", () => {
   const encodeClientSettings = Schema.encodeSync(ClientSettingsSchema);
@@ -28,15 +23,9 @@ describe("GitHub link open modes", () => {
     expect(encodeClientSettings(decoded)).toMatchObject(saved);
   });
 
-  it("rejects unknown open modes in patches", () => {
-    expect(() => decodeClientSettingsPatch({ githubLinkOpenMode: "native" })).toThrow();
-    expect(() => decodeClientSettingsPatch({ githubChangeRequestOpenMode: "minimized" })).toThrow();
-    expect(
-      decodeClientSettingsPatch({
-        githubLinkOpenMode: "integrated",
-        githubChangeRequestOpenMode: "integrated",
-      }),
-    ).toEqual({ githubLinkOpenMode: "integrated", githubChangeRequestOpenMode: "integrated" });
+  it("rejects unknown saved open modes", () => {
+    expect(() => decodeClientSettings({ githubLinkOpenMode: "native" })).toThrow();
+    expect(() => decodeClientSettings({ githubChangeRequestOpenMode: "minimized" })).toThrow();
   });
 });
 
