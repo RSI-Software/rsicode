@@ -845,6 +845,7 @@ export const BranchToolbar = memo(function BranchToolbar({
     onEnvironmentChange,
     effectiveEnvMode,
     activeWorktreePath,
+    activeWorktrunk, // fork-hook: worktrunk-hooks/context-worktrunk-prop
     onEnvModeChange,
     previousWorktreeLabel,
     previousWorktreeBranch: previousWorktreeSeed?.branch ?? null,
