@@ -45,7 +45,6 @@ import {
   GitHubChangeRequestOpenMode,
   GitHubLinkOpenMode,
   ignoredFilesClientSettingsFieldsFork,
-  ignoredFilesClientSettingsPatchFieldsFork,
   threadEnvModeProjectOverrideFieldsFork,
   threadEnvModeServerSettingsFieldsFork,
 } from "./settings.fork.ts"; // fork-hook: github-issues/settings-open-mode-import
