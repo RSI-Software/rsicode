@@ -5,8 +5,7 @@ import { ForkThreadEnvMode } from "./environment.fork.ts";
 
 /**
  * Fork: how a GitHub link opens (integrated or external browser) and how a change request link
- * opens, which also offers the native panel. Upstream `settings.ts` only carries the marked hook
- * lines that spread these into the client settings and patch schemas.
+ * opens, which also offers the native panel.
  */
 
 export const GitHubLinkOpenMode = Schema.Literals(["integrated", "external"]);
@@ -25,9 +24,6 @@ export const DEFAULT_GITHUB_REFERENCE_STYLE: GitHubReferenceStyle = "chip";
 /** Fork: client-local preference that lists gitignored workspace paths in the file tree. */
 export const ignoredFilesClientSettingsFieldsFork = {
   showIgnoredFiles: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
-};
-export const ignoredFilesClientSettingsPatchFieldsFork = {
-  showIgnoredFiles: Schema.optionalKey(Schema.Boolean),
 };
 
 /**
