@@ -48,7 +48,6 @@ const withStaleFork = {
         },
       },
     },
-    environment: { capabilities: { projectSettingsOverrides: true } },
   },
 };
 const project = resolveSettingsScope({ project: group.projectKey }, [group], [withStaleFork]);
