@@ -18,6 +18,41 @@ export interface SubagentOwnerGuardFork {
   };
 }
 
+function ownershipTargetFork(event: OrchestrationV2DomainEvent, guard: SubagentOwnerGuardFork) {
+  const subagentId =
+    event.type === "subagent.updated"
+      ? event.payload.id
+      : event.type === "node.updated" && event.payload.kind === "subagent"
+        ? event.payload.id
+        : event.type === "turn-item.updated" && event.payload.type === "subagent"
+          ? event.payload.subagentId
+          : null;
+  // Nested artifacts may name a null-owned row; also check the child thread containing them.
+  const childThreadId =
+    event.threadId !== guard.threadId &&
+    (event.type === "subagent.updated" ||
+      event.type === "thread.model-selection-updated" ||
+      event.type === "node.updated" ||
+      event.type === "turn-item.updated" ||
+      event.type === "message.updated" ||
+      event.type === "plan.updated" ||
+      event.type === "runtime-request.updated" ||
+      event.type === "provider-turn.updated" ||
+      event.type === "provider-thread.updated")
+      ? event.threadId
+      : null;
+  return subagentId === null && childThreadId === null ? null : { subagentId, childThreadId };
+}
+
+export function prepareUnfencedProgressFork<A>(
+  prepare: A,
+  event: OrchestrationV2DomainEvent | undefined,
+  guard: SubagentOwnerGuardFork | undefined,
+): A | undefined {
+  // The progress batch skips normalization; fenced writes need the transaction below instead.
+  return guard && event && ownershipTargetFork(event, guard) ? undefined : prepare;
+}
+
 // Run inside EventSink's write transaction: subscriber-local routing can lag
 // a handoff that another subscriber has already committed.
 const filterSubagentEventsByOwnershipFork = Effect.fn("EventSink.guardSubagentOwnershipFork")(
@@ -28,34 +63,12 @@ const filterSubagentEventsByOwnershipFork = Effect.fn("EventSink.guardSubagentOw
   ) {
     const accepted: Array<OrchestrationV2DomainEvent> = [];
     for (const event of events) {
-      const subagentId =
-        event.type === "subagent.updated"
-          ? event.payload.id
-          : event.type === "node.updated" && event.payload.kind === "subagent"
-            ? event.payload.id
-            : event.type === "turn-item.updated" && event.payload.type === "subagent"
-              ? event.payload.subagentId
-              : null;
-      // Nested artifacts may name a null-owned row; also check the child
-      // thread containing them rather than treating that row as unlinked.
-      const childThreadId =
-        event.threadId !== guard.threadId &&
-        (event.type === "subagent.updated" ||
-          event.type === "thread.model-selection-updated" ||
-          event.type === "node.updated" ||
-          event.type === "turn-item.updated" ||
-          event.type === "message.updated" ||
-          event.type === "plan.updated" ||
-          event.type === "runtime-request.updated" ||
-          event.type === "provider-turn.updated" ||
-          event.type === "provider-thread.updated")
-          ? event.threadId
-          : null;
-      // Ordinary root events keep their existing persistence gates.
-      if (subagentId === null && childThreadId === null) {
+      const target = ownershipTargetFork(event, guard);
+      if (target === null) {
         accepted.push(event);
         continue;
       }
+      const { subagentId, childThreadId } = target;
       // A null-owned nested row belongs to whoever owns the child thread that
       // contains it, so walk up to the first owned ancestor below the guard.
       const owners = yield* sql<{ readonly run_id: string }>`

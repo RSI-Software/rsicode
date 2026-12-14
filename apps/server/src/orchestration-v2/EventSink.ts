@@ -46,6 +46,7 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 import {
+  prepareUnfencedProgressFork,
   withSubagentOwnerFenceFork,
   type SubagentOwnerGuardFork,
 } from "./SubagentOwnerFence.fork.ts"; // fork-hook: upstream-fixes/subagent-owner-fence-import
@@ -712,7 +713,11 @@ const layerBase: Layer.Layer<
       const batch = yield* CurrentProviderBatch;
       if (batch !== undefined) batch.eventCount += input.events.length;
       const event = input.events[0];
-      const prepareInsert = eventStore.prepareProgressInsert;
+      const prepareInsert = prepareUnfencedProgressFork(
+        eventStore.prepareProgressInsert,
+        event,
+        input.guardSubagentOwnership,
+      ); // fork-hook: upstream-fixes/subagent-owner-fence-progress
       if (
         batch === undefined &&
         event !== undefined &&

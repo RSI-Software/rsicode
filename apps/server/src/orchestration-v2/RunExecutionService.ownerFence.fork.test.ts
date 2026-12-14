@@ -50,6 +50,7 @@ import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as RunExecutionService from "./RunExecutionService.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
+import * as ThreadViewers from "./ThreadViewers.ts";
 
 const database = SqlitePersistence.layerMemory;
 const stores = Layer.mergeAll(
@@ -66,7 +67,7 @@ const persistence = Layer.mergeAll(
     ),
   ),
   IdAllocator.layer,
-).pipe(Layer.provideMerge(NodeCrypto.layerSecureRandom));
+).pipe(Layer.provideMerge([NodeCrypto.layerSecureRandom, ThreadViewers.layer]));
 const driver = ProviderDriverKind.make("codex");
 const instanceId = ProviderInstanceId.make("codex");
 const sessionId = ProviderSessionId.make("session:owner-fence");
