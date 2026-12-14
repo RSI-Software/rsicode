@@ -2154,7 +2154,7 @@ describe("ClaudeAdapterV2 approvals, permissions, settings restrictions & plan m
           ),
           { recursive: true },
         );
-        const expectedThreadIdFork = ThreadId.make("thread-claude-wake"); // fork-hook: upstream-fixes/claude-chrome-test-thread-id
+        const expectedThreadIdFork = ThreadId.make("thread-claude-test"); // fork-hook: upstream-fixes/claude-chrome-test-thread-id
         assert.deepStrictEqual((yield* opened()).env, {
           PATH: "/usr/bin",
           CLAUDE_CODE_ENABLE_CFC: "1",
