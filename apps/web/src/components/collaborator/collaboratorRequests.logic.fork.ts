@@ -95,15 +95,16 @@ export function liftCollaboratorRequestsFork<
   active.push(...lifted);
 }
 
-/** The card's status label naming who asked; empty leaves upstream's guest label. */
 export function collaboratorRequestedLabelFork(
   gt: ReturnType<typeof useGT>,
   thread: Pick<EnvironmentThreadShell, "id"> & CollaboratorRequestersFork,
-): { readonly label?: string } {
+  presentation: { readonly icon: string; label: string } | null,
+): void {
+  if (presentation?.icon !== "request") return;
   const [first, ...others] = thread.collaboratorRequestersFork ?? [];
-  if (first === undefined) return {};
+  if (first === undefined) return;
   const label = gt({
     context: "thread status: a collaborator's message waits for the host",
   })`Requested by ${{ name: first }}`;
-  return { label: others.length === 0 ? label : `${label} +${others.length}` };
+  presentation.label = others.length === 0 ? label : `${label} +${others.length}`;
 }

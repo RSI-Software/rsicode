@@ -1048,6 +1048,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     woke: isWoke,
     unread: isUnread,
   });
+  collaboratorRequestedLabelFork(gt, thread, runStatus); // fork-hook: colleague-collab/sidebar-requested-label
   const topStatus =
     status === "connecting" || status === "reconnecting" || status === "offline"
       ? {
