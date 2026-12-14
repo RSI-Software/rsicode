@@ -798,8 +798,10 @@ const makeReader = Effect.fnUntraced(function* (filename: string, pool: { unavai
 
 // A checkpoint copies WAL pages into the database and syncs it. On the writer's thread every
 // write would wait for that sync, so a second connection checkpoints beside the writes.
-const CHECKPOINT_FRAMES = 1000;
-const CHECKPOINT_IDLE_MS = 100;
+// Commits rewrite the same index pages; a checkpoint copies each page once, so a longer window
+// writes far less. Short windows checkpointed every burst and doubled the database's disk writes.
+const CHECKPOINT_FRAMES = 4000;
+const CHECKPOINT_IDLE_MS = 2000;
 const CHECKPOINT_NOTIFY_MS = 50;
 // If checkpoints fall behind constant writes, the writer checkpoints itself, delaying writes only.
 const WRITER_BACKSTOP_FRAMES = 10_000;
