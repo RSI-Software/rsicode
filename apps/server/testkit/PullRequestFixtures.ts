@@ -148,6 +148,8 @@ export function pullRequestServiceTestLayer(
     checkLogs: unused("PullRequestService.checkLogs"),
     rerunChecks: unused("PullRequestService.rerunChecks"),
     update: unused("PullRequestService.update"),
+    createAttachmentUploadUrl: unused("PullRequestService.createAttachmentUploadUrl"), // fork-hook: upstream-fixes/pull-request-fixture-upload-url
+    uploadAttachment: unused("PullRequestService.uploadAttachment"), // fork-hook: upstream-fixes/pull-request-fixture-upload
     comment: unused("PullRequestService.comment"),
     updateComment: unused("PullRequestService.updateComment"),
     submitReview: unused("PullRequestService.submitReview"),
