@@ -44,7 +44,6 @@ const SUPERVISE_POLL = Duration.seconds(5);
 // service that stays down.
 const SUPERVISE_DOWN_CHECKS = 12;
 
-// The fields of `rsicode status --json` the app reads.
 // The launcher's state: a pending update means it is backing up or swapping versions, not down.
 const decodeServiceState = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
@@ -53,6 +52,7 @@ const decodeServiceState = Schema.decodeUnknownEffect(
     }),
   ),
 );
+// The fields of `rsicode status --json` the app reads.
 const decodeStatus = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
     Schema.Struct({
@@ -68,8 +68,17 @@ const decodeStatus = Schema.decodeUnknownEffect(
 
 export class DesktopServerModeErrorFork extends Schema.TaggedError<DesktopServerModeErrorFork>()(
   "DesktopServerModeErrorFork",
-  { message: Schema.String },
+  {
+    message: Schema.String,
+    // Bounded, for logs: the CLI subcommand that failed and its exit code.
+    step: Schema.optional(Schema.String),
+    exitCode: Schema.optional(Schema.Number),
+  },
 ) {}
+const failedStep = (error: DesktopServerModeErrorFork) => ({
+  step: error.step ?? null,
+  exitCode: error.exitCode ?? null,
+});
 
 export class DesktopServerModeServiceFork extends Context.Service<
   DesktopServerModeServiceFork,
@@ -164,6 +173,8 @@ export const make = Effect.gen(function* () {
       if (exitCode !== 0) {
         return yield* new DesktopServerModeErrorFork({
           message: stderr.trim() || `${args[0]} exited with ${exitCode}`,
+          step: args.slice(0, 2).join(" "),
+          exitCode,
         });
       }
       return stdout;
@@ -320,6 +331,8 @@ export const make = Effect.gen(function* () {
   // Recovery never acts after the service is turned off.
   const modeLock = yield* Semaphore.make(1);
   const downChecksRef = yield* Ref.make(0);
+  // Checks to skip after a failed sign-in, so a refusing service does not pile up sessions.
+  const signInWaitRef = yield* Ref.make(0);
   const whileService = <A, E>(effect: Effect.Effect<A, E>) =>
     modeLock.withPermit(
       Effect.flatMap(readMode, (mode) =>
@@ -339,6 +352,12 @@ export const make = Effect.gen(function* () {
     if (Option.isNone(url) || Option.isNone(token)) return;
     const record = yield* runningService;
     if (Option.isNone(record)) {
+      // A held lock with no record yet is a server still starting, such as a long database reclaim.
+      if (
+        yield* DesktopHomeOwner.isHomeOwnershipLockedFork().pipe(Effect.provideContext(homeContext))
+      ) {
+        return yield* Ref.set(downChecksRef, 0);
+      }
       const downChecks = yield* Ref.updateAndGet(downChecksRef, (n) => n + 1);
       if (downChecks < SUPERVISE_DOWN_CHECKS) return;
       yield* Ref.set(downChecksRef, 0);
@@ -350,9 +369,7 @@ export const make = Effect.gen(function* () {
           yield* runCli(["service", "restart"], runtimeCli(version.value));
         }),
       ).pipe(
-        Effect.catch((error) =>
-          logWarning("background service restart failed", { error: error._tag }),
-        ),
+        Effect.catch((error) => logWarning("background service restart failed", failedStep(error))),
       );
     }
     yield* Ref.set(downChecksRef, 0);
@@ -361,6 +378,12 @@ export const make = Effect.gen(function* () {
     // Published only once it answers, so the window never drops the environment to a dead URL.
     const accepted = yield* sessionAccepted(current, token.value);
     if (Option.isNone(accepted) || (accepted.value && !moved)) return;
+    if (
+      !accepted.value &&
+      (yield* Ref.getAndUpdate(signInWaitRef, (n) => Math.max(0, n - 1))) > 0
+    ) {
+      return;
+    }
     yield* whileService(
       Effect.gen(function* () {
         const next = accepted.value
@@ -376,7 +399,9 @@ export const make = Effect.gen(function* () {
       }),
     ).pipe(
       Effect.catch((error) =>
-        logWarning("background service sign-in failed", { error: error._tag }),
+        Ref.set(signInWaitRef, SUPERVISE_DOWN_CHECKS).pipe(
+          Effect.andThen(logWarning("background service sign-in failed", failedStep(error))),
+        ),
       ),
     );
   });

@@ -266,13 +266,23 @@ it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
       ]);
       expect(Option.map(yield* serverMode.bearerToken, valid)).toEqual(Option.some(true));
       expect(reloads).toBe(1);
+
+      // A service that refuses every sign-in is asked again only after a wait.
+      valid = () => false;
+      const issued = () => commands().filter((command) => command.startsWith("auth")).length;
+      yield* check;
+      const refused = issued();
+      for (let n = 0; n < 12; n++) yield* check;
+      expect(issued()).toBe(refused);
+      yield* check;
+      expect(issued()).toBe(refused + 1);
     }),
   );
 
   it.effect("restarts this home's unit that stays down, never mid-update or once turned off", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const { serverMode, commands, stopService, baseDir } = yield* serverModeIn({
+      const { serverMode, commands, stopService, baseDir, stateDir } = yield* serverModeIn({
         mode: "service",
         running: true,
         unit: true,
@@ -281,6 +291,11 @@ it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
       yield* serverMode.startService(false);
       const started = commands().length;
       const check = serverMode.checkService(() => Effect.void, Effect.void);
+
+      // A held lock with no record yet is a server still starting.
+      yield* fs.remove(`${stateDir}/server-runtime.json`);
+      for (let n = 0; n < 12; n++) yield* check;
+      expect(commands().slice(started)).toEqual([]);
       yield* stopService;
 
       // An update's backup holds the service down; the app leaves it be.
