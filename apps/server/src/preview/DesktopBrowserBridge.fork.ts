@@ -16,14 +16,22 @@ import * as NodeFS from "node:fs";
 import * as NodeNet from "node:net";
 import * as NodePath from "node:path";
 
-import { ServiceLauncherClient } from "../cloud/serviceLauncherClient.ts";
+import * as ServiceLauncherClient from "../cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "../config.ts";
 import { writeAllToFileDescriptor } from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
 
 class DesktopBrowserBridgeErrorFork extends Schema.TaggedError<DesktopBrowserBridgeErrorFork>()(
   "DesktopBrowserBridgeErrorFork",
-  { cause: Schema.Defect() },
-) {}
+  {
+    stage: Schema.Literals(["socket-path", "fifo", "open", "listen"]),
+    path: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    return `The desktop browser bridge failed at ${this.stage}.`;
+  }
+}
 
 const NEWLINE = 10;
 const ATTACHED = '{"type":"attached",';
@@ -56,12 +64,15 @@ const splitLines = (onLine: (line: string) => void) => {
   };
 };
 
-const attempt = <A>(run: () => A) =>
-  Effect.try({ try: run, catch: (cause) => new DesktopBrowserBridgeErrorFork({ cause }) });
+const attempt = <A>(stage: DesktopBrowserBridgeErrorFork["stage"], path: string, run: () => A) =>
+  Effect.try({
+    try: run,
+    catch: (cause) => new DesktopBrowserBridgeErrorFork({ stage, path, cause }),
+  });
 
 const openFd = (path: string, flags: string | number) =>
   Effect.acquireRelease(
-    attempt(() => NodeFS.openSync(path, flags)),
+    attempt("open", path, () => NodeFS.openSync(path, flags)),
     (fd) => Effect.sync(() => NodeFS.closeSync(fd)),
   );
 
@@ -69,7 +80,7 @@ const openFd = (path: string, flags: string | number) =>
 const handedFd = (path: string, flags: string | number) => {
   let handedOver = false;
   return Effect.acquireRelease(
-    attempt(() => NodeFS.openSync(path, flags)),
+    attempt("open", path, () => NodeFS.openSync(path, flags)),
     (fd) =>
       Effect.sync(() => {
         if (!handedOver) NodeFS.closeSync(fd);
@@ -88,9 +99,7 @@ const handedFd = (path: string, flags: string | number) => {
 export const bridge = Effect.fn("DesktopBrowserBridgeFork.bridge")(function* (stateDir: string) {
   const socketPath = NodePath.join(stateDir, DESKTOP_BROWSER_SOCKET_FORK);
   if (Buffer.byteLength(socketPath) > MAX_SOCKET_PATH) {
-    return yield* new DesktopBrowserBridgeErrorFork({
-      cause: `socket path too long: ${socketPath}`,
-    });
+    return yield* new DesktopBrowserBridgeErrorFork({ stage: "socket-path", path: socketPath });
   }
   const events = NodePath.join(stateDir, "desktop-browser-events.fifo");
   const commands = NodePath.join(stateDir, "desktop-browser-commands.fifo");
@@ -99,7 +108,7 @@ export const bridge = Effect.fn("DesktopBrowserBridgeFork.bridge")(function* (st
     NodeFS.rmSync(commands, { force: true });
   };
   yield* Effect.acquireRelease(
-    attempt(() => {
+    attempt("fifo", events, () => {
       removeFifos();
       try {
         NodeChildProcess.execFileSync("mkfifo", ["-m", "600", events, commands]);
@@ -120,7 +129,7 @@ export const bridge = Effect.fn("DesktopBrowserBridgeFork.bridge")(function* (st
   // Write-only, so a write blocked on a full pipe fails once the reader closes.
   const channelCommands = yield* openFd(commands, "w");
   const commandsSocket = yield* Effect.acquireRelease(
-    attempt(() => {
+    attempt("open", commands, () => {
       const socket = new NodeNet.Socket({ fd: commandsReader.fd, readable: true, writable: false });
       commandsReader.handOver();
       return socket;
@@ -128,7 +137,7 @@ export const bridge = Effect.fn("DesktopBrowserBridgeFork.bridge")(function* (st
     (socket) => Effect.sync(() => socket.destroy()),
   );
   // Open fds keep the pipes; no other process can open them now.
-  yield* attempt(() => {
+  yield* attempt("fifo", events, () => {
     NodeFS.rmSync(events);
     NodeFS.rmSync(commands);
   });
@@ -194,7 +203,11 @@ export const bridge = Effect.fn("DesktopBrowserBridgeFork.bridge")(function* (st
   yield* Effect.acquireRelease(
     Effect.callback<void, DesktopBrowserBridgeErrorFork>((resume) => {
       server.once("error", (cause) =>
-        resume(Effect.fail(new DesktopBrowserBridgeErrorFork({ cause }))),
+        resume(
+          Effect.fail(
+            new DesktopBrowserBridgeErrorFork({ stage: "listen", path: socketPath, cause }),
+          ),
+        ),
       );
       try {
         NodeFS.rmSync(socketPath, { force: true });
@@ -205,11 +218,23 @@ export const bridge = Effect.fn("DesktopBrowserBridgeFork.bridge")(function* (st
             resume(Effect.void);
           } catch (error) {
             server.close();
-            resume(Effect.fail(new DesktopBrowserBridgeErrorFork({ cause: error })));
+            resume(
+              Effect.fail(
+                new DesktopBrowserBridgeErrorFork({
+                  stage: "listen",
+                  path: socketPath,
+                  cause: error,
+                }),
+              ),
+            );
           }
         });
       } catch (error) {
-        resume(Effect.fail(new DesktopBrowserBridgeErrorFork({ cause: error })));
+        resume(
+          Effect.fail(
+            new DesktopBrowserBridgeErrorFork({ stage: "listen", path: socketPath, cause: error }),
+          ),
+        );
       }
     }),
     () =>
@@ -232,7 +257,7 @@ export const layer = Layer.effect(
     if (
       config.desktopBrowserFd !== undefined ||
       (yield* HostProcess.Platform) === "win32" ||
-      !(yield* ServiceLauncherClient).managed
+      !(yield* ServiceLauncherClient.ServiceLauncherClient).managed
     ) {
       return config;
     }
