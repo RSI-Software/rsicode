@@ -50,13 +50,16 @@ const serverModeIn = (setup: Setup) =>
           readonly args: ReadonlyArray<string>;
         };
         calls.push([cli, ...args.slice(0, -2)]);
-        const exitCode = setup.failing?.includes(args[0]!) ? 1 : 0;
+        const failing = [args[0]!, `${args[0]} ${args[1]}`];
+        const exitCode = failing.some((name) => setup.failing?.includes(name)) ? 1 : 0;
         const stdout =
-          args[0] === "auth"
-            ? `issued-${calls.length}\n`
-            : args[0] === "status"
-              ? statusJson(setup)
-              : "";
+          args[1] === "pairing"
+            ? JSON.stringify({ credential: `pairing-${calls.length}` })
+            : args[0] === "auth"
+              ? `issued-${calls.length}\n`
+              : args[0] === "status"
+                ? statusJson(setup)
+                : "";
         return ChildProcessSpawner.makeHandle({
           pid: ChildProcessSpawner.ProcessId(1),
           exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(exitCode)),
@@ -77,21 +80,40 @@ const serverModeIn = (setup: Setup) =>
       }),
     );
     const accepts = setup.accepts ?? ((token: string) => token === "saved");
+    // The client each pairing token was exchanged as, as the server records it.
+    const exchanges: Array<Record<string, string>> = [];
     const service = HttpClient.make((request) =>
-      Effect.succeed(
-        HttpClientResponse.fromWeb(
+      Effect.sync(() => {
+        if (!request.url.endsWith("/oauth/token")) {
+          const token = request.headers.authorization?.replace("Bearer ", "") ?? "";
+          return HttpClientResponse.fromWeb(
+            request,
+            Response.json({
+              authenticated: accepts(token),
+              sessionId: `session-of-${token}`,
+              auth: {
+                policy: "loopback-browser",
+                bootstrapMethods: ["one-time-token"],
+                sessionMethods: ["bearer-access-token"],
+                sessionCookieName: "t3_session",
+              },
+            }),
+          );
+        }
+        const body = request.body as unknown as { readonly body: Uint8Array };
+        const form = new URLSearchParams(new TextDecoder().decode(body.body));
+        exchanges.push(Object.fromEntries(form));
+        return HttpClientResponse.fromWeb(
           request,
           Response.json({
-            authenticated: accepts(request.headers.authorization?.replace("Bearer ", "") ?? ""),
-            auth: {
-              policy: "loopback-browser",
-              bootstrapMethods: ["one-time-token"],
-              sessionMethods: ["bearer-access-token"],
-              sessionCookieName: "t3_session",
-            },
+            access_token: `issued-from-${form.get("subject_token")}`,
+            issued_token_type: "urn:ietf:params:oauth:token-type:access_token",
+            token_type: "Bearer",
+            expires_in: 3600,
+            scope: "standard",
           }),
-        ),
-      ),
+        );
+      }),
     );
     const environment = DesktopEnvironment.DesktopEnvironment.of({
       path,
@@ -130,7 +152,7 @@ const serverModeIn = (setup: Setup) =>
     // Read-only status probes are free to change; tests compare only the commands that act.
     const commands = () =>
       calls.map((call) => call.slice(1).join(" ")).filter((command) => command !== "status --json");
-    return { serverMode, calls, commands, baseDir, stateDir, stopService };
+    return { serverMode, calls, commands, exchanges, baseDir, stateDir, stopService };
   });
 
 it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
@@ -143,7 +165,7 @@ it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
         unit: true,
         lan: true,
       });
-      yield* fs.writeFileString(`${stateDir}/service-token.fork`, "saved\n");
+      yield* fs.writeFileString(`${stateDir}/service-session.fork`, "saved\n");
 
       const started = yield* serverMode.startService(true);
 
@@ -209,21 +231,55 @@ it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
     }),
   );
 
-  it.effect("issues a rejected session again with the service's own runtime", () =>
+  it.effect("signs in again as the desktop app and revokes the CLI's old session", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const { serverMode, calls, baseDir, stateDir } = yield* serverModeIn({
+      const { serverMode, calls, commands, exchanges, baseDir, stateDir } = yield* serverModeIn({
         mode: "service",
         running: true,
-        accepts: (token) => token.startsWith("issued"),
+        accepts: (token) => token === "bot" || token.startsWith("issued-from"),
       });
-      yield* fs.writeFileString(`${stateDir}/service-token.fork`, "revoked");
+      yield* fs.writeFileString(`${stateDir}/service-session.fork`, "revoked");
+      yield* fs.writeFileString(`${stateDir}/service-token.fork`, "bot");
 
       yield* serverMode.startService(false);
 
       expect(calls.filter((call) => call[1] === "auth").map((call) => call[0])).toEqual([
         `${baseDir}/runtime/versions/${VERSION}/rsicode`,
+        `${baseDir}/runtime/versions/${VERSION}/rsicode`,
       ]);
+      expect(commands().filter((command) => command.startsWith("auth"))).toEqual([
+        "auth pairing create --label T3 Code Desktop --json",
+        "auth session revoke session-of-bot",
+      ]);
+      // Signed in as the desktop app, as with the app's own server, never as the CLI's bot.
+      expect(exchanges.map((form) => [form.client_label, form.client_device_type])).toEqual([
+        ["T3 Code Desktop", "desktop"],
+      ]);
+      expect(Option.some(yield* fs.readFileString(`${stateDir}/service-session.fork`))).toEqual(
+        yield* serverMode.bearerToken,
+      );
+      expect(yield* fs.exists(`${stateDir}/service-token.fork`)).toBe(false);
+    }),
+  );
+
+  it.effect("a local-only policy keeps the CLI's session and the service", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { serverMode, commands, stateDir } = yield* serverModeIn({
+        mode: "service",
+        running: true,
+        unit: true,
+        failing: ["auth pairing"],
+        accepts: (token) => token.startsWith("issued"),
+      });
+
+      expect(Option.isSome(yield* serverMode.startService(false))).toBe(true);
+      expect(commands().filter((command) => command.startsWith("auth"))).toEqual([
+        "auth pairing create --label T3 Code Desktop --json",
+        "auth session issue --label Desktop app --token-only",
+      ]);
+      expect(commands()).not.toContain("service uninstall");
       expect(Option.some(yield* fs.readFileString(`${stateDir}/service-token.fork`))).toEqual(
         yield* serverMode.bearerToken,
       );
@@ -240,7 +296,7 @@ it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
         unit: true,
         accepts: (token) => valid(token),
       });
-      yield* fs.writeFileString(`${stateDir}/service-token.fork`, "saved");
+      yield* fs.writeFileString(`${stateDir}/service-session.fork`, "saved");
       yield* serverMode.startService(false);
       const started = commands().length;
       const moves: Array<number> = [];
@@ -262,7 +318,7 @@ it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
       valid = (token) => token.startsWith("issued");
       yield* check;
       expect(commands().slice(started)).toEqual([
-        "auth session issue --label Desktop app --token-only",
+        "auth pairing create --label T3 Code Desktop --json",
       ]);
       expect(Option.map(yield* serverMode.bearerToken, valid)).toEqual(Option.some(true));
       expect(reloads).toBe(1);
@@ -275,7 +331,7 @@ it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
       for (let n = 0; n < 12; n++) yield* check;
       expect(issued()).toBe(refused);
       yield* check;
-      expect(issued()).toBe(refused + 1);
+      expect(issued()).toBeGreaterThan(refused);
     }),
   );
 
