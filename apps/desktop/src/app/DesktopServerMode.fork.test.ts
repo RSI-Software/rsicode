@@ -83,6 +83,12 @@ const serverModeIn = (setup: Setup) =>
           request,
           Response.json({
             authenticated: accepts(request.headers.authorization?.replace("Bearer ", "") ?? ""),
+            auth: {
+              policy: "loopback-browser",
+              bootstrapMethods: ["one-time-token"],
+              sessionMethods: ["bearer-access-token"],
+              sessionCookieName: "t3_session",
+            },
           }),
         ),
       ),
@@ -108,10 +114,13 @@ const serverModeIn = (setup: Setup) =>
         serverVersion: VERSION,
       }),
     );
+    // Releasing the lock is the service stopping.
+    let stopService = Effect.void;
     if (setup.running) {
       const lock = new NodeSqlite.DatabaseSync(path.join(stateDir, "server-owner.sqlite"));
       lock.exec("BEGIN EXCLUSIVE;");
-      yield* Effect.addFinalizer(() => Effect.sync(() => lock.close()));
+      stopService = Effect.sync(() => lock.isOpen && lock.close());
+      yield* Effect.addFinalizer(() => stopService);
     }
     const serverMode = yield* DesktopServerMode.make.pipe(
       Effect.provideService(DesktopEnvironment.DesktopEnvironment, environment),
@@ -121,7 +130,7 @@ const serverModeIn = (setup: Setup) =>
     // Read-only status probes are free to change; tests compare only the commands that act.
     const commands = () =>
       calls.map((call) => call.slice(1).join(" ")).filter((command) => command !== "status --json");
-    return { serverMode, calls, commands, baseDir, stateDir };
+    return { serverMode, calls, commands, baseDir, stateDir, stopService };
   });
 
 it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
@@ -218,6 +227,94 @@ it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
       expect(Option.some(yield* fs.readFileString(`${stateDir}/service-token.fork`))).toEqual(
         yield* serverMode.bearerToken,
       );
+    }),
+  );
+
+  it.effect("follows a moved port without a reload, and reloads only for a new session", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      let valid = (token: string): boolean => token === "saved";
+      const { serverMode, commands, stateDir } = yield* serverModeIn({
+        mode: "service",
+        running: true,
+        unit: true,
+        accepts: (token) => valid(token),
+      });
+      yield* fs.writeFileString(`${stateDir}/service-token.fork`, "saved");
+      yield* serverMode.startService(false);
+      const started = commands().length;
+      const moves: Array<number> = [];
+      let reloads = 0;
+      const check = serverMode.checkService(
+        (port) => Effect.sync(() => moves.push(port)),
+        Effect.sync(() => reloads++),
+      );
+      const runtime = `${stateDir}/server-runtime.json`;
+      const record = JSON.parse(yield* fs.readFileString(runtime));
+      yield* fs.writeFileString(runtime, JSON.stringify({ ...record, port: 3774 }));
+
+      yield* check;
+      expect(Option.map(yield* serverMode.serviceUrl, (url) => url.port)).toEqual(
+        Option.some("3774"),
+      );
+      expect([moves, reloads, commands().slice(started)]).toEqual([[3774], 0, []]);
+
+      valid = (token) => token.startsWith("issued");
+      yield* check;
+      expect(commands().slice(started)).toEqual([
+        "auth session issue --label Desktop app --token-only",
+      ]);
+      expect(Option.map(yield* serverMode.bearerToken, valid)).toEqual(Option.some(true));
+      expect(reloads).toBe(1);
+
+      // A service that refuses every sign-in is asked again only after a wait.
+      valid = () => false;
+      const issued = () => commands().filter((command) => command.startsWith("auth")).length;
+      yield* check;
+      const refused = issued();
+      for (let n = 0; n < 12; n++) yield* check;
+      expect(issued()).toBe(refused);
+      yield* check;
+      expect(issued()).toBe(refused + 1);
+    }),
+  );
+
+  it.effect("restarts this home's unit that stays down, never mid-update or once turned off", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { serverMode, commands, stopService, baseDir, stateDir } = yield* serverModeIn({
+        mode: "service",
+        running: true,
+        unit: true,
+        accepts: () => true,
+      });
+      yield* serverMode.startService(false);
+      const started = commands().length;
+      const check = serverMode.checkService(() => Effect.void, Effect.void);
+
+      // A held lock with no record yet is a server still starting.
+      yield* fs.remove(`${stateDir}/server-runtime.json`);
+      for (let n = 0; n < 12; n++) yield* check;
+      expect(commands().slice(started)).toEqual([]);
+      yield* stopService;
+
+      // An update's backup holds the service down; the app leaves it be.
+      const state = `${baseDir}/runtime/service-state.json`;
+      yield* fs.makeDirectory(`${baseDir}/runtime`, { recursive: true });
+      yield* fs.writeFileString(state, JSON.stringify({ update: { status: "pending" } }));
+      for (let n = 0; n < 12; n++) yield* check;
+      expect(commands().slice(started)).toEqual([]);
+
+      // Brief misses are systemd's own restart; the app waits them out.
+      yield* fs.remove(state);
+      for (let n = 1; n < 12; n++) yield* check;
+      expect(commands().slice(started)).toEqual([]);
+      yield* check;
+      expect(commands().slice(started)).toEqual(["service restart"]);
+
+      yield* serverMode.setMode("app");
+      for (let n = 0; n < 12; n++) yield* check;
+      expect(commands().slice(started)).toEqual(["service restart", "service uninstall"]);
     }),
   );
 
