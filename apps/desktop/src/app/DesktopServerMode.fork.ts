@@ -1,7 +1,10 @@
 // Fork: the app can manage this machine's server as the always-on background service, sharing the
 // app's T3 home, instead of running it in-process. Same-home trust: the app's user owns the home's
-// database, so the bundled CLI issues the app's bearer session without a pairing step.
-import { fetchRemoteSessionState } from "@t3tools/client-runtime/authorization";
+// database, so the bundled CLI mints a pairing token that the app exchanges as the desktop client.
+import {
+  bootstrapRemoteBearerSession,
+  fetchRemoteSessionState,
+} from "@t3tools/client-runtime/authorization";
 import {
   PRIMARY_LOCAL_ENVIRONMENT_ID,
   type DesktopEnvironmentBootstrap,
@@ -39,6 +42,8 @@ const { logInfo, logWarning } = makeComponentLogger("desktop-server-mode-fork");
 
 const SERVICE_READY_TIMEOUT = Duration.minutes(3);
 const SERVICE_READY_POLL = Duration.millis(500);
+// The client the app's own server's session carries, so authorized clients show the desktop app.
+const DESKTOP_CLIENT = { label: "T3 Code Desktop", deviceType: "desktop" } as const;
 const SUPERVISE_POLL = Duration.seconds(5);
 // Past systemd's own restart (RestartSec=5) and a slow start, so the app steps in only for a
 // service that stays down.
@@ -51,6 +56,9 @@ const decodeServiceState = Schema.decodeUnknownEffect(
       update: Schema.optional(Schema.NullOr(Schema.Struct({ status: Schema.String }))),
     }),
   ),
+);
+const decodePairing = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Struct({ credential: Schema.String })),
 );
 // The fields of `rsicode status --json` the app reads.
 const decodeStatus = Schema.decodeUnknownEffect(
@@ -110,7 +118,9 @@ export const make = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const httpClient = yield* HttpClient.HttpClient;
   const modePath = environment.path.join(environment.stateDir, SERVER_MODE_FILE_FORK);
-  const tokenPath = environment.path.join(environment.stateDir, "service-token.fork");
+  const sessionPath = environment.path.join(environment.stateDir, "service-session.fork");
+  // The CLI's bot session, the sign-in before desktop sessions and under a local-only policy.
+  const botTokenPath = environment.path.join(environment.stateDir, "service-token.fork");
   const serviceRef = yield* Ref.make(Option.none<URL>());
   const errorRef = yield* Ref.make<string | null>(null);
   const tokenRef = yield* Ref.make(Option.none<string>());
@@ -228,36 +238,104 @@ export const make = Effect.gen(function* () {
   );
 
   // None when the service does not answer in time.
-  const sessionAccepted = (url: URL, token: string) =>
+  const readSession = (url: URL, token: string) =>
     fetchRemoteSessionState({ httpBaseUrl: url.href, bearerToken: token }).pipe(
       Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.map((session) => session.authenticated),
       Effect.option,
-      Effect.withSpan("DesktopServerModeFork.sessionAccepted"),
+      Effect.withSpan("DesktopServerModeFork.readSession"),
     );
+  const sessionAccepted = (url: URL, token: string) =>
+    readSession(url, token).pipe(Effect.map(Option.map((session) => session.authenticated)));
   const isAccepted = (url: URL, token: string) =>
     sessionAccepted(url, token).pipe(Effect.map(Option.getOrElse(() => false)));
 
+  const readSaved = (file: string) =>
+    fs.readFileString(file).pipe(
+      Effect.map((text) => text.trim()),
+      Effect.orElseSucceed(() => ""),
+    );
+  const save = (file: string, token: string) =>
+    fs
+      .writeFileString(file, token, { mode: 0o600 })
+      .pipe(Effect.mapError((cause) => new DesktopServerModeErrorFork({ message: String(cause) })));
+
+  // A one-time pairing token, exchanged as the app's own server's sign-in is.
+  const desktopSession = Effect.fn("DesktopServerModeFork.desktopSession")(function* (
+    url: URL,
+    cli: string,
+  ) {
+    const args = ["auth", "pairing", "create", "--label", DESKTOP_CLIENT.label, "--json"];
+    const { credential } = yield* runCli(args, cli).pipe(Effect.flatMap(decodePairing));
+    const session = yield* bootstrapRemoteBearerSession({
+      httpBaseUrl: url.href,
+      credential,
+      clientMetadata: DESKTOP_CLIENT,
+    }).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
+    return session.access_token;
+  });
+
+  // Once the app signs in as the desktop, its old bot session goes; a failure retries next time.
+  const retireBotSession = Effect.fn("DesktopServerModeFork.retireBotSession")(function* (
+    url: URL,
+    cli: string,
+  ) {
+    const bot = yield* readSaved(botTokenPath);
+    if (bot === "") return;
+    // Unanswered, the file stays for the next launch to try again.
+    const session = yield* readSession(url, bot);
+    if (Option.isNone(session)) return;
+    if (session.value.authenticated) {
+      if (session.value.sessionId === undefined) return;
+      yield* runCli(["auth", "session", "revoke", session.value.sessionId], cli);
+    }
+    yield* fs.remove(botTokenPath);
+  });
+
   // Reuses the saved session while the service accepts it, so launches do not pile up sessions.
+  // A local-only policy refuses pairing tokens, so there the app keeps the CLI's session.
   const signIn = Effect.fn("DesktopServerModeFork.signIn")(function* (
     url: URL,
     version: string | undefined,
   ) {
-    const saved = (yield* fs.readFileString(tokenPath).pipe(Effect.orElseSucceed(() => ""))).trim();
-    if (saved !== "" && (yield* isAccepted(url, saved))) return saved;
-    if (version === undefined) {
+    const saved = yield* readSaved(sessionPath);
+    const cli = version === undefined ? undefined : runtimeCli(version);
+    const reuse = saved !== "" && (yield* isAccepted(url, saved));
+    const desktop = reuse
+      ? Option.some(saved)
+      : cli === undefined
+        ? Option.none<string>()
+        : yield* desktopSession(url, cli).pipe(
+            Effect.tapError((error) =>
+              logWarning("desktop sign-in refused; using the CLI's session", {
+                error: error._tag,
+              }),
+            ),
+            Effect.option,
+          );
+    if (Option.isSome(desktop) && (reuse || (yield* isAccepted(url, desktop.value)))) {
+      // Unsaved, it still serves this launch; the bot session stays as the next launch's fallback.
+      const kept =
+        reuse ||
+        (yield* save(sessionPath, desktop.value).pipe(
+          Effect.as(true),
+          Effect.orElseSucceed(() => false),
+        ));
+      if (kept && cli !== undefined) yield* Effect.ignore(retireBotSession(url, cli));
+      return desktop.value;
+    }
+    const bot = yield* readSaved(botTokenPath);
+    if (bot !== "" && (yield* isAccepted(url, bot))) return bot;
+    if (cli === undefined) {
       return yield* new DesktopServerModeErrorFork({ message: "The service has no version." });
     }
     const args = ["auth", "session", "issue", "--label", "Desktop app", "--token-only"];
-    const token = (yield* runCli(args, runtimeCli(version))).trim();
+    const token = (yield* runCli(args, cli)).trim();
     if (!(yield* isAccepted(url, token))) {
       return yield* new DesktopServerModeErrorFork({
         message: "The service did not accept the app's sign-in.",
       });
     }
-    yield* fs
-      .writeFileString(tokenPath, token, { mode: 0o600 })
-      .pipe(Effect.mapError((cause) => new DesktopServerModeErrorFork({ message: String(cause) })));
+    yield* save(botTokenPath, token);
     return token;
   });
 
