@@ -21,7 +21,7 @@ import * as Layer from "effect/Layer";
 
 import * as GitWorkflow from "../src/git/GitWorkflowService.ts";
 import * as ProjectService from "../src/project/ProjectService.ts";
-import * as WorktrunkHookRunner from "../worktrunk/WorktrunkHookRunner.ts"; // fork-hook: worktrunk-hooks/turn-start-testkit-layer
+import * as WorktrunkHookRunner from "../src/worktrunk/WorktrunkHookRunner.ts"; // fork-hook: worktrunk-hooks/turn-start-testkit-layer
 import * as TaskFolders from "../src/workspace/TaskFolders.ts";
 
 // No project in these tests tracks a repository, so no thread works in a task folder.

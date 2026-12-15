@@ -26,6 +26,8 @@ import * as TestClock from "effect/testing/TestClock";
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
+import * as ProcessRunner from "../processRunner.ts"; // fork-hook: worktrunk-hooks/rollback-test-process-import
+import * as WorktrunkHookRunner from "../worktrunk/WorktrunkHookRunner.ts"; // fork-hook: worktrunk-hooks/rollback-test-runner-import
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -155,6 +157,7 @@ const layerFor = (state: State) => {
     }),
   ).pipe(Layer.provide(layerRuntime));
   const layerWorkflow = GitWorkflow.layerGitOnly.pipe(
+    Layer.provide(WorktrunkHookRunner.layer.pipe(Layer.provide(ProcessRunner.layer))), // fork-hook: worktrunk-hooks/rollback-test-runner
     Layer.provide(layerVcs),
     Layer.provide(layerGit),
     Layer.provide(layerNode),

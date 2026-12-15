@@ -16,6 +16,8 @@ import { FetchHttpClient } from "effect/http";
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
+import * as ProcessRunner from "../processRunner.ts"; // fork-hook: worktrunk-hooks/project-upgrade-test-process-import
+import * as WorktrunkHookRunner from "../worktrunk/WorktrunkHookRunner.ts"; // fork-hook: worktrunk-hooks/project-upgrade-test-runner-import
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
 import * as McpSessionRegistryTestkit from "../mcp/McpSessionRegistry.testkit.ts";
@@ -187,6 +189,7 @@ const layerRuntime = (dbPath: string) => {
       }),
     ),
     Layer.provide(GitWorkflow.layerGitOnly.pipe(Layer.provide(layerVcs))),
+    Layer.provide(WorktrunkHookRunner.layer.pipe(Layer.provide(ProcessRunner.layer))), // fork-hook: worktrunk-hooks/project-upgrade-test-runner
     Layer.provide(
       Layer.succeed(
         ProjectSetupScriptRunner.ProjectSetupScriptRunner,

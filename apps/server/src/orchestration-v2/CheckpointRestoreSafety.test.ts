@@ -28,6 +28,8 @@ import * as Path from "effect/Path";
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
+import * as ProcessRunner from "../processRunner.ts"; // fork-hook: worktrunk-hooks/restore-test-process-import
+import * as WorktrunkHookRunner from "../worktrunk/WorktrunkHookRunner.ts"; // fork-hook: worktrunk-hooks/restore-test-runner-import
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -191,6 +193,7 @@ const makeRealGitRollbackLayer = (options: {
     Layer.provide(NodeServices.layer),
   );
   const workflowLayer = GitWorkflowService.layerGitOnly.pipe(
+    Layer.provide(WorktrunkHookRunner.layer.pipe(Layer.provide(ProcessRunner.layer))), // fork-hook: worktrunk-hooks/restore-test-runner
     Layer.provide(vcsLayer),
     Layer.provide(gitDriverLayer),
     Layer.provide(NodeServices.layer),
