@@ -19,7 +19,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import { CodexProviderCapabilities } from "../../src/orchestration-v2/Adapters/CodexAdapter.ts";
-import { noticeFreeTurnTextFork } from "../conversationFork.fork.ts"; // fork-hook: upstream-fixes/conversation-fork-story-notice-import
+import { noticeFreeTurnTextFork } from "../../src/orchestration-v2/conversationFork.fork.ts"; // fork-hook: upstream-fixes/conversation-fork-story-notice-import
 import type { Calls } from "./Calls.ts";
 
 export interface StoryProviderConfig {

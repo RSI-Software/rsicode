@@ -3,7 +3,7 @@ import type {
   OrchestrationV2ThreadProjection,
   RunId,
 } from "@t3tools/contracts";
-import type { ProviderAdapterV2TurnInput } from "@t3tools/provider-core/server/ProviderAdapter";
+import type { ProviderAdapterTurnInput } from "@t3tools/provider-core/server/ProviderAdapter";
 
 /** A fork copies conversation and checkout settings, not the source's live controls. */
 export function freshConversationForkMetadataFork() {
@@ -107,8 +107,8 @@ export function conversationForkBudgetFork(context: string, notice: string, comp
 }
 
 export function conversationForkTurnInputFork(
-  message: ProviderAdapterV2TurnInput["message"],
-  missedAttachments: ProviderAdapterV2TurnInput["message"]["attachments"],
+  message: ProviderAdapterTurnInput["message"],
+  missedAttachments: ProviderAdapterTurnInput["message"]["attachments"],
   text: string,
   userText: string,
 ) {
