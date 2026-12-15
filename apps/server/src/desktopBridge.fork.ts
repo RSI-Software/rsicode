@@ -10,6 +10,7 @@ import {
 } from "@t3tools/shared/desktopSocket.fork";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { isDoNotTrackSet } from "@t3tools/shared/otelEnvironment";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -104,9 +105,11 @@ const decodeTelemetry = Schema.decodeUnknownOption(
 );
 
 /** `startup` is the service's own environment, from its unit and `service.env`. */
-const telemetryRules = (startup: NodeJS.ProcessEnv): ChannelRules => {
+const telemetryRules = (startup: NodeJS.ProcessEnv, now: () => number): ChannelRules => {
   const settings = new Map<string, string>();
   let sample: string | null = null;
+  // An opt-out the app sent holds until the service restarts; a later profile cannot undo it.
+  let optedOut = false;
   return {
     sent: (line) => {
       const type = parse(line)?.type;
@@ -126,32 +129,38 @@ const telemetryRules = (startup: NodeJS.ProcessEnv): ChannelRules => {
       // app still applies. The login shell's PATH, with its mise metadata, replaces the unit's.
       const parsed = JSON.parse(line) as { environment: Record<string, string | null> };
       const environment = Object.fromEntries(
-        Object.entries(parsed.environment).filter(
-          ([name, value]) =>
-            name === "PATH" ||
-            name === "__MISE_DIFF" ||
-            startup[name] === undefined ||
-            (name === "DO_NOT_TRACK" && isDoNotTrackSet({ DO_NOT_TRACK: value ?? undefined })),
-        ),
+        Object.entries(parsed.environment).filter(([name, value]) => {
+          if (name === "DO_NOT_TRACK") {
+            if (isDoNotTrackSet({ DO_NOT_TRACK: value ?? undefined })) return (optedOut = true);
+            return !optedOut && startup[name] === undefined;
+          }
+          return name === "PATH" || name === "__MISE_DIFF" || startup[name] === undefined;
+        }),
       );
       return JSON.stringify({ ...parsed, environment });
     },
-    // A stale sample stops lock and battery pauses at once, not after the receiver's stale timeout.
+    // The last sample, dated past the receiver's stale limit: its next stale check, within 30s,
+    // marks power stale, which stops pauses, and reports the source degraded.
     dropped: () => {
       if (sample === null) return [];
       const last = JSON.parse(sample) as {
         electronPid: number;
-        power: Record<string, unknown>;
         electronProcesses: Array<{ pid: number }>;
       };
       sample = null;
+      const intervals = parse(settings.get("setHostPowerIntervals") ?? "{}");
+      const longest = Math.max(
+        Number(intervals?.activeIntervalMs ?? 30_000),
+        Number(intervals?.idleIntervalMs ?? 120_000),
+      );
+      // The receiver's limit: `resolveDesktopTelemetrySnapshotStaleAfterMs`.
+      const staleAfterMs = Math.max(90_000, longest + 30_000);
       // Only the gone root stays listed: its start time keeps a reused PID out of the totals.
       const electronProcesses = last.electronProcesses.filter(
         ({ pid }) => pid === last.electronPid,
       );
-      return [
-        JSON.stringify({ ...last, power: { ...last.power, stale: true }, electronProcesses }),
-      ];
+      const sampledAtUnixMs = Math.max(0, now() - staleAfterMs);
+      return [JSON.stringify({ ...last, sampledAtUnixMs, electronProcesses })];
     },
   };
 };
@@ -398,7 +407,10 @@ const layerFor = (channel: DesktopChannelFork) =>
         });
         return config;
       }
-      const rules = CHANNELS[channel].rules({ ...environment });
+      const clock = yield* Clock.Clock;
+      const rules = CHANNELS[channel].rules({ ...environment }, () =>
+        clock.currentTimeMillisUnsafe(),
+      );
       // Its own scope, so a failed setup releases what it opened before the fallback.
       const scope = yield* Scope.fork(yield* Effect.scope);
       return yield* bridge(channel, config.stateDir, socketPath, rules).pipe(

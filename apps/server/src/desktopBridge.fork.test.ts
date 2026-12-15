@@ -12,6 +12,7 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 
@@ -175,60 +176,76 @@ it.effect(
         updatedAt: "1970-01-01T00:00:00.000Z",
       },
     };
-    const messagesFor = (platform: string) => [
-      { version: 2, type: "fromANewerApp" },
-      { version: 1, type: "desktopTelemetryHello", electronPid: 42 },
-      {
-        version: 1,
-        type: "shellEnvironment",
-        discovered: true,
-        platform,
-        // The app's profile lacks the service's opt-out.
-        environment: { SSH_AUTH_SOCK: "/run/user/agent.sock", DO_NOT_TRACK: null },
-      },
-      sample,
-    ];
+    const shellEnvironment = (platform: string, environment: Record<string, string | null>) => ({
+      version: 1,
+      type: "shellEnvironment",
+      discovered: true,
+      platform,
+      environment,
+    });
+    const send = (socket: NodeNet.Socket, messages: ReadonlyArray<unknown>) =>
+      socket.write(messages.map((message) => `${JSON.stringify(message)}\n`).join(""));
     return Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig;
       yield* writeMode("service");
       const path = yield* socketPath(config.stateDir, "telemetry");
-      const messages = messagesFor(yield* HostProcess.Platform);
-      // The service's own opt-out, from its unit or service.env.
+      const platform = yield* HostProcess.Platform;
+      // The service's own setting, from its unit or service.env.
       const environment: NodeJS.ProcessEnv = {
-        DO_NOT_TRACK: "1",
+        GH_CONFIG_DIR: "/service/gh",
         XDG_RUNTIME_DIR: (yield* HostProcess.Environment).XDG_RUNTIME_DIR,
       };
       yield* Effect.gen(function* () {
         const receiver = yield* DesktopTelemetryReceiver.DesktopTelemetryReceiver;
+        const nextSample = Stream.runHead(receiver.changes).pipe(
+          Effect.forkChild({ startImmediately: true }),
+        );
         const app = yield* connect(path);
         const next = lines(app);
         // Sent at startup, before any app: the bridge keeps it for each launch.
         expect(yield* next).toMatchObject({ type: "setHostPowerIntervals" });
-        const sampled = yield* Stream.runHead(receiver.changes).pipe(
-          Effect.forkChild({ startImmediately: true }),
-        );
-        app.write(messages.map((message) => `${JSON.stringify(message)}\n`).join(""));
+        const sampled = yield* nextSample;
+        send(app, [
+          { version: 2, type: "fromANewerApp" },
+          { version: 1, type: "desktopTelemetryHello", electronPid: 42 },
+          shellEnvironment(platform, {
+            SSH_AUTH_SOCK: "/run/user/agent.sock",
+            GH_CONFIG_DIR: "/app/gh",
+            DO_NOT_TRACK: "1",
+          }),
+          sample,
+        ]);
         expect(yield* Fiber.join(sampled)).toMatchObject({
           value: { power: { locked: "true", stale: false } },
         });
         expect(environment).toMatchObject({
           SSH_AUTH_SOCK: "/run/user/agent.sock",
+          GH_CONFIG_DIR: "/service/gh",
           DO_NOT_TRACK: "1",
         });
         yield* receiver.revealItemInFolder("/work/a.txt");
         expect(yield* next).toMatchObject({ type: "revealItemInFolder", path: "/work/a.txt" });
 
-        // A gone app leaves its last sample stale, so lock and battery pauses stop.
-        const staled = yield* Stream.runHead(receiver.changes).pipe(
+        // A gone app's last sample expires at the receiver's next stale check.
+        const staled = yield* receiver.changes.pipe(
+          Stream.filter((snapshot) => snapshot.power.stale),
+          Stream.runHead,
           Effect.forkChild({ startImmediately: true }),
         );
         app.destroy();
+        yield* TestClock.adjust("10 minutes");
         expect(yield* Fiber.join(staled)).toMatchObject({
           value: { power: { locked: "true", stale: true }, electronProcesses: [{ pid: 42 }] },
         });
+        expect(yield* receiver.health).toMatchObject({ status: "degraded" });
 
+        // A relaunch whose profile lacks the opt-out cannot clear it.
         const relaunched = yield* connect(path);
         expect(yield* lines(relaunched)).toMatchObject({ type: "setHostPowerIntervals" });
+        const resampled = yield* nextSample;
+        send(relaunched, [shellEnvironment(platform, { DO_NOT_TRACK: null }), sample]);
+        yield* Fiber.join(resampled);
+        expect(environment.DO_NOT_TRACK).toBe("1");
         relaunched.destroy();
       }).pipe(
         Effect.provide(
