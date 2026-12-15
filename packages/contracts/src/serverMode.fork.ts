@@ -16,3 +16,9 @@ export interface DesktopServerModeBridgeFork {
   /** Saves the mode and relaunches the app. */
   set: (mode: DesktopServerModeFork) => Promise<void>;
 }
+
+/**
+ * The service's browser channel, in its owner-only state dir: the app streams its tabs here as it
+ * would over a spawned server's inherited fds.
+ */
+export const DESKTOP_BROWSER_SOCKET_FORK = "desktop-browser.sock";

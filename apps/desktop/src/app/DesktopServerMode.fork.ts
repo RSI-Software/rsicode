@@ -26,6 +26,7 @@ import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 
 import * as DesktopHomeOwner from "../backend/DesktopHomeOwner.ts";
 import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
+import * as DesktopBrowserServiceLinkFork from "../preview/DesktopBrowserServiceLink.fork.ts";
 import * as DesktopCliShim from "./DesktopCliShim.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import { makeComponentLogger } from "./DesktopObservability.ts";
@@ -371,6 +372,9 @@ export const startAsPrimary = withService(
         port: service.value.port,
       });
       yield* desktopWindow.handleBackendReady(service.value.url);
+      // A spawned server gets the browser channel as fds; the service takes it on a socket.
+      const { stateDir } = yield* DesktopEnvironment.DesktopEnvironment;
+      yield* DesktopBrowserServiceLinkFork.link(stateDir).pipe(Effect.forkScoped);
       return true;
     }),
   Effect.succeed(false),
