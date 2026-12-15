@@ -31,7 +31,7 @@ function useServerModeStateFork() {
 
 /** The service runs without the app's Tailscale Serve settings, so that control is unavailable. */
 export function useTailscaleManagedFork(
-  endpoint: { readonly status: string } | null,
+  tailscaleEnabled: boolean,
   remoteClientsDenial: string | undefined,
 ): string | undefined {
   const gt = useGT();
@@ -39,7 +39,7 @@ export function useTailscaleManagedFork(
   if (state?.mode === "service" && state.error === null) {
     return gt`Not available with the background service.`;
   }
-  return endpoint?.status === "available" ? undefined : remoteClientsDenial;
+  return tailscaleEnabled ? undefined : remoteClientsDenial;
 }
 
 // Replaces upstream's local-environment switch: the desktop always runs this machine's server,
