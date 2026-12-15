@@ -1145,7 +1145,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     isSelected,
     ...(clusterFork.active && { isActive: true }), // fork-hook: colleague-collab/card-cluster
   });
-  collaboratorRequestedLabelFork(gt, thread, runStatus); // fork-hook: colleague-collab/sidebar-requested-label
+  collaboratorRequestedLabelFork(gt, thread, topStatus); // fork-hook: colleague-collab/sidebar-requested-label
   const isWokeStatus = topStatus?.icon === "woke";
 
   const branchMismatch = resolveLocalCheckoutBranchMismatch({
