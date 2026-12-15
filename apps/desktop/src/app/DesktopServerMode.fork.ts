@@ -22,6 +22,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { forkRuntimeEntryName } from "@t3tools/shared/cliLauncherName.fork";
+import { SERVER_MODE_FILE_FORK } from "@t3tools/shared/desktopBrowserSocket.fork";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 
 import * as DesktopHomeOwner from "../backend/DesktopHomeOwner.ts";
@@ -83,7 +84,7 @@ export const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const httpClient = yield* HttpClient.HttpClient;
-  const modePath = environment.path.join(environment.stateDir, "server-mode.fork");
+  const modePath = environment.path.join(environment.stateDir, SERVER_MODE_FILE_FORK);
   const tokenPath = environment.path.join(environment.stateDir, "service-token.fork");
   const serviceRef = yield* Ref.make(Option.none<URL>());
   const errorRef = yield* Ref.make<string | null>(null);

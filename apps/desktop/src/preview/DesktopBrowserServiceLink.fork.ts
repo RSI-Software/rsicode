@@ -1,8 +1,8 @@
-// oxlint-disable effecttsgo/node-builtin-import -- The service's browser channel is a local socket.
 // Fork: the app's browser tabs reach the background service as they reach a spawned server's fds, so
 // they render natively; the link retries while the app runs, since the service outlives it (RSI-1958).
 import * as NodeStream from "@effect/platform-node/NodeStream";
-import { DESKTOP_BROWSER_SOCKET_FORK } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { desktopBrowserSocketPathFork } from "@t3tools/shared/desktopBrowserSocket.fork";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -10,7 +10,7 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as NodeNet from "node:net";
-import * as NodePath from "node:path";
+import * as NodeOS from "node:os";
 
 import * as DesktopBrowserHost from "./DesktopBrowserHost.ts";
 
@@ -43,7 +43,13 @@ export const link = Effect.fn("DesktopBrowserServiceLinkFork.link")(function* (s
   const found = yield* Effect.serviceOption(DesktopBrowserHost.DesktopBrowserHost);
   if (Option.isNone(found)) return;
   const host = found.value;
-  const path = NodePath.join(stateDir, DESKTOP_BROWSER_SOCKET_FORK);
+  const path = desktopBrowserSocketPathFork({
+    stateDir,
+    platform: yield* HostProcess.Platform,
+    xdgRuntimeDir: (yield* HostProcess.Environment).XDG_RUNTIME_DIR,
+    tmpdir: NodeOS.tmpdir(),
+  });
+  if (path === undefined) return;
   const session = Effect.gen(function* () {
     const socket = yield* connect(path);
     const toService = host.events.pipe(Stream.runForEach((bytes) => write(socket, bytes)));

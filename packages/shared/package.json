@@ -796,6 +796,10 @@
       "types": "./src/forkAppLinks.fork.ts",
       "import": "./src/forkAppLinks.fork.ts"
     },
+    "./desktopBrowserSocket.fork": {
+      "types": "./src/desktopBrowserSocket.fork.ts",
+      "import": "./src/desktopBrowserSocket.fork.ts"
+    },
     "./legacyDataCopy.fork": {
       "types": "./src/legacyDataCopy.fork.ts",
       "import": "./src/legacyDataCopy.fork.ts"

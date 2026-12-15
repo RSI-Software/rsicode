@@ -2,7 +2,10 @@
 // Fork: the background service never gets the app's browser fds, so every tab ran headless. This
 // bridge hands the upstream channel its own pipe fds and relays them to whichever app is connected
 // to an owner-only socket in the state dir. A closed app detaches its tabs; a relaunch rejoins.
-import { DESKTOP_BROWSER_SOCKET_FORK } from "@t3tools/contracts";
+import {
+  desktopBrowserSocketPathFork,
+  SERVER_MODE_FILE_FORK,
+} from "@t3tools/shared/desktopBrowserSocket.fork";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -14,6 +17,7 @@ import * as Stream from "effect/Stream";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeNet from "node:net";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import * as ServiceLauncherClient from "../cloud/serviceLauncherClient.ts";
@@ -23,9 +27,9 @@ import { writeAllToFileDescriptor } from "../resourceTelemetry/DesktopTelemetryR
 class DesktopBrowserBridgeErrorFork extends Schema.TaggedError<DesktopBrowserBridgeErrorFork>()(
   "DesktopBrowserBridgeErrorFork",
   {
-    stage: Schema.Literals(["socket-path", "fifo", "open", "listen"]),
+    stage: Schema.Literals(["fifo", "open", "listen"]),
     path: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
+    cause: Schema.Defect(),
   },
 ) {
   override get message(): string {
@@ -37,13 +41,20 @@ const NEWLINE = 10;
 const ATTACHED = '{"type":"attached",';
 const DETACHED = '{"type":"detached",';
 const TURN = '{"type":"turn",';
-// Linux allows 108 bytes and macOS 104 for a socket path.
-const MAX_SOCKET_PATH = 103;
 const MAX_APP_BUFFER = 64 * 1024 * 1024;
 
+// A malformed line is relayed as is; the channel's own decoder drops it.
+const parse = (line: string): Record<string, unknown> | undefined => {
+  try {
+    return JSON.parse(line) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+};
+
 const tabKey = (line: string) => {
-  const { threadId, tabId } = JSON.parse(line) as { threadId: string; tabId: string };
-  return JSON.stringify([threadId, tabId]);
+  const event = parse(line);
+  return event === undefined ? undefined : JSON.stringify([event.threadId, event.tabId]);
 };
 
 /** Calls `onLine` with each complete line, scanning each chunk once; a partial line at a disconnect is dropped. */
@@ -96,11 +107,10 @@ const handedFd = (path: string, flags: string | number) => {
 };
 
 /** The upstream channel's fds, relayed to the app on `<stateDir>/desktop-browser.sock`. */
-export const bridge = Effect.fn("DesktopBrowserBridgeFork.bridge")(function* (stateDir: string) {
-  const socketPath = NodePath.join(stateDir, DESKTOP_BROWSER_SOCKET_FORK);
-  if (Buffer.byteLength(socketPath) > MAX_SOCKET_PATH) {
-    return yield* new DesktopBrowserBridgeErrorFork({ stage: "socket-path", path: socketPath });
-  }
+const bridge = Effect.fn("DesktopBrowserBridgeFork.bridge")(function* (
+  stateDir: string,
+  socketPath: string,
+) {
   const events = NodePath.join(stateDir, "desktop-browser-events.fifo");
   const commands = NodePath.join(stateDir, "desktop-browser-commands.fifo");
   const removeFifos = () => {
@@ -171,9 +181,11 @@ export const bridge = Effect.fn("DesktopBrowserBridgeFork.bridge")(function* (st
     "data",
     splitLines((line) => {
       if (line.startsWith(TURN)) {
-        const { threadId, active } = JSON.parse(line) as { threadId: string; active: boolean };
-        if (active) turns.set(threadId, line);
-        else turns.delete(threadId);
+        const turn = parse(line);
+        if (typeof turn?.threadId === "string") {
+          if (turn.active === true) turns.set(turn.threadId, line);
+          else turns.delete(turn.threadId);
+        }
       }
       if (app === null) return;
       app.write(`${line}\n`);
@@ -194,8 +206,12 @@ export const bridge = Effect.fn("DesktopBrowserBridgeFork.bridge")(function* (st
       "data",
       splitLines((line) => {
         if (app !== socket) return;
-        if (line.startsWith(ATTACHED)) attached.add(tabKey(line));
-        else if (line.startsWith(DETACHED)) attached.delete(tabKey(line));
+        const key =
+          line.startsWith(ATTACHED) || line.startsWith(DETACHED) ? tabKey(line) : undefined;
+        if (key !== undefined) {
+          if (line.startsWith(ATTACHED)) attached.add(key);
+          else attached.delete(key);
+        }
         Queue.offerUnsafe(toChannel, line);
       }),
     );
@@ -254,16 +270,32 @@ export const layer = Layer.effect(
   ServerConfig.ServerConfig,
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
+    const platform = yield* HostProcess.Platform;
     if (
       config.desktopBrowserFd !== undefined ||
-      (yield* HostProcess.Platform) === "win32" ||
+      platform === "win32" ||
       !(yield* ServiceLauncherClient.ServiceLauncherClient).managed
     ) {
       return config;
     }
+    // Only a service the app runs: a server-only install keeps tabs headless without waiting.
+    const mode = yield* attempt("open", config.stateDir, () =>
+      NodeFS.readFileSync(NodePath.join(config.stateDir, SERVER_MODE_FILE_FORK), "utf8"),
+    ).pipe(Effect.orElseSucceed(() => ""));
+    if (mode.trim() !== "service") return config;
+    const socketPath = desktopBrowserSocketPathFork({
+      stateDir: config.stateDir,
+      platform,
+      xdgRuntimeDir: (yield* HostProcess.Environment).XDG_RUNTIME_DIR,
+      tmpdir: NodeOS.tmpdir(),
+    });
+    if (socketPath === undefined) {
+      yield* Effect.logWarning("desktop browser socket path too long; tabs run headless");
+      return config;
+    }
     // Its own scope, so a failed setup releases what it opened before the fallback.
     const scope = yield* Scope.fork(yield* Effect.scope);
-    return yield* bridge(config.stateDir).pipe(
+    return yield* bridge(config.stateDir, socketPath).pipe(
       Scope.provide(scope),
       Effect.map((fds) => ({ ...config, ...fds })),
       Effect.tapCause((cause) => Scope.close(scope, Exit.failCause(cause))),
