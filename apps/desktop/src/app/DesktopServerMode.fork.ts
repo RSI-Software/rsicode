@@ -351,7 +351,7 @@ export const make = Effect.gen(function* () {
         }),
       ).pipe(
         Effect.catch((error) =>
-          logWarning("background service restart failed", { error: error.message }),
+          logWarning("background service restart failed", { error: error._tag }),
         ),
       );
     }
@@ -376,7 +376,7 @@ export const make = Effect.gen(function* () {
       }),
     ).pipe(
       Effect.catch((error) =>
-        logWarning("background service sign-in failed", { error: error.message }),
+        logWarning("background service sign-in failed", { error: error._tag }),
       ),
     );
   });
