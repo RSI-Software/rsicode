@@ -1,6 +1,7 @@
 // Fork: the app can manage this machine's server as the always-on background service, sharing the
 // app's T3 home, instead of running it in-process. Same-home trust: the app's user owns the home's
 // database, so the bundled CLI issues the app's bearer session without a pairing step.
+import { fetchRemoteSessionState } from "@t3tools/client-runtime/authorization";
 import {
   PRIMARY_LOCAL_ENVIRONMENT_ID,
   type DesktopEnvironmentBootstrap,
@@ -14,11 +15,11 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { forkRuntimeEntryName } from "@t3tools/shared/cliLauncherName.fork";
@@ -38,8 +39,19 @@ const { logInfo, logWarning } = makeComponentLogger("desktop-server-mode-fork");
 
 const SERVICE_READY_TIMEOUT = Duration.minutes(3);
 const SERVICE_READY_POLL = Duration.millis(500);
+const SUPERVISE_POLL = Duration.seconds(5);
+// Past systemd's own restart (RestartSec=5) and a slow start, so the app steps in only for a
+// service that stays down.
+const SUPERVISE_DOWN_CHECKS = 12;
 
-const SessionState = Schema.Struct({ authenticated: Schema.Boolean });
+// The launcher's state: a pending update means it is backing up or swapping versions, not down.
+const decodeServiceState = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(
+    Schema.Struct({
+      update: Schema.optional(Schema.NullOr(Schema.Struct({ status: Schema.String }))),
+    }),
+  ),
+);
 // The fields of `rsicode status --json` the app reads.
 const decodeStatus = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
@@ -56,8 +68,17 @@ const decodeStatus = Schema.decodeUnknownEffect(
 
 export class DesktopServerModeErrorFork extends Schema.TaggedError<DesktopServerModeErrorFork>()(
   "DesktopServerModeErrorFork",
-  { message: Schema.String },
+  {
+    message: Schema.String,
+    // Bounded, for logs: the CLI subcommand that failed and its exit code.
+    step: Schema.optional(Schema.String),
+    exitCode: Schema.optional(Schema.Number),
+  },
 ) {}
+const failedStep = (error: DesktopServerModeErrorFork) => ({
+  step: error.step ?? null,
+  exitCode: error.exitCode ?? null,
+});
 
 export class DesktopServerModeServiceFork extends Context.Service<
   DesktopServerModeServiceFork,
@@ -72,6 +93,10 @@ export class DesktopServerModeServiceFork extends Context.Service<
     readonly startService: (
       lan: boolean,
     ) => Effect.Effect<Option.Option<{ url: URL; port: number; lan: boolean }>>;
+    readonly checkService: (
+      onMoved: (port: number) => Effect.Effect<void>,
+      onNewSession: Effect.Effect<void>,
+    ) => Effect.Effect<void>;
     readonly serviceUrl: Effect.Effect<Option.Option<URL>>;
     readonly bearerToken: Effect.Effect<Option.Option<string>>;
     readonly adopt: Effect.Effect<Option.Option<boolean>>;
@@ -148,6 +173,8 @@ export const make = Effect.gen(function* () {
       if (exitCode !== 0) {
         return yield* new DesktopServerModeErrorFork({
           message: stderr.trim() || `${args[0]} exited with ${exitCode}`,
+          step: args.slice(0, 2).join(" "),
+          exitCode,
         });
       }
       return stdout;
@@ -200,20 +227,16 @@ export const make = Effect.gen(function* () {
     Effect.withSpan("DesktopServerModeFork.awaitService"),
   );
 
+  // None when the service does not answer in time.
+  const sessionAccepted = (url: URL, token: string) =>
+    fetchRemoteSessionState({ httpBaseUrl: url.href, bearerToken: token }).pipe(
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.map((session) => session.authenticated),
+      Effect.option,
+      Effect.withSpan("DesktopServerModeFork.sessionAccepted"),
+    );
   const isAccepted = (url: URL, token: string) =>
-    httpClient
-      .execute(
-        HttpClientRequest.get(new URL("/api/auth/session", url)).pipe(
-          HttpClientRequest.bearerToken(token),
-        ),
-      )
-      .pipe(
-        Effect.flatMap(HttpClientResponse.filterStatusOk),
-        Effect.flatMap(HttpClientResponse.schemaBodyJson(SessionState)),
-        Effect.map((session) => session.authenticated),
-        Effect.orElseSucceed(() => false),
-        Effect.withSpan("DesktopServerModeFork.isAccepted"),
-      );
+    sessionAccepted(url, token).pipe(Effect.map(Option.getOrElse(() => false)));
 
   // Reuses the saved session while the service accepts it, so launches do not pile up sessions.
   const signIn = Effect.fn("DesktopServerModeFork.signIn")(function* (
@@ -297,6 +320,92 @@ export const make = Effect.gen(function* () {
     ),
   );
 
+  const updatePending = fs
+    .readFileString(path.join(environment.baseDir, "runtime", "service-state.json"))
+    .pipe(
+      Effect.flatMap(decodeServiceState),
+      Effect.map((state) => state.update?.status === "pending"),
+      Effect.orElseSucceed(() => false),
+    );
+
+  // Recovery never acts after the service is turned off.
+  const modeLock = yield* Semaphore.make(1);
+  const downChecksRef = yield* Ref.make(0);
+  // Checks to skip after a failed sign-in, so a refusing service does not pile up sessions.
+  const signInWaitRef = yield* Ref.make(0);
+  const whileService = <A, E>(effect: Effect.Effect<A, E>) =>
+    modeLock.withPermit(
+      Effect.flatMap(readMode, (mode) =>
+        mode === "service" ? Effect.asVoid(effect) : Effect.void,
+      ),
+    );
+
+  // The app's own server restarts with the app's backoff; the service restarts itself, so the
+  // app restarts only a unit for this home that stays down, and never reinstalls a removed one.
+  // A moved port updates the URL, which the window reads; a new session needs a reload.
+  const checkService = Effect.fn("DesktopServerModeFork.checkService")(function* (
+    onMoved: (port: number) => Effect.Effect<void>,
+    onNewSession: Effect.Effect<void>,
+  ) {
+    const url = yield* Ref.get(serviceRef);
+    const token = yield* Ref.get(tokenRef);
+    if (Option.isNone(url) || Option.isNone(token)) return;
+    const record = yield* runningService;
+    if (Option.isNone(record)) {
+      // A held lock with no record yet is a server still starting, such as a long database reclaim.
+      if (
+        yield* DesktopHomeOwner.isHomeOwnershipLockedFork().pipe(Effect.provideContext(homeContext))
+      ) {
+        return yield* Ref.set(downChecksRef, 0);
+      }
+      const downChecks = yield* Ref.updateAndGet(downChecksRef, (n) => n + 1);
+      if (downChecks < SUPERVISE_DOWN_CHECKS) return;
+      yield* Ref.set(downChecksRef, 0);
+      return yield* whileService(
+        Effect.gen(function* () {
+          const version = Option.flatMap(yield* findService, (found) => found.installedVersion);
+          if (Option.isNone(version) || (yield* updatePending)) return;
+          yield* logWarning("background service stayed down; restarting it");
+          yield* runCli(["service", "restart"], runtimeCli(version.value));
+        }),
+      ).pipe(
+        Effect.catch((error) => logWarning("background service restart failed", failedStep(error))),
+      );
+    }
+    yield* Ref.set(downChecksRef, 0);
+    const current = new URL(`http://127.0.0.1:${record.value.port}`);
+    const moved = current.href !== url.value.href;
+    // Published only once it answers, so the window never drops the environment to a dead URL.
+    const accepted = yield* sessionAccepted(current, token.value);
+    if (Option.isNone(accepted) || (accepted.value && !moved)) return;
+    if (
+      !accepted.value &&
+      (yield* Ref.getAndUpdate(signInWaitRef, (n) => Math.max(0, n - 1))) > 0
+    ) {
+      return;
+    }
+    yield* whileService(
+      Effect.gen(function* () {
+        const next = accepted.value
+          ? token.value
+          : yield* signIn(current, record.value.serverVersion);
+        yield* Ref.set(tokenRef, Option.some(next));
+        yield* Ref.set(serviceRef, Option.some(current));
+        if (moved) {
+          yield* logInfo("background service moved", { url: current.href });
+          yield* onMoved(record.value.port);
+        }
+        if (next !== token.value) yield* onNewSession;
+      }),
+    ).pipe(
+      Effect.catch((error) =>
+        Ref.set(signInWaitRef, SUPERVISE_DOWN_CHECKS).pipe(
+          Effect.andThen(logWarning("background service sign-in failed", failedStep(error))),
+        ),
+      ),
+    );
+  });
+
   // Unsaved, a service already set up for this home is adopted with its network access.
   const adopt = Effect.gen(function* () {
     if (yield* fs.exists(modePath).pipe(Effect.orElseSucceed(() => true))) return Option.none();
@@ -314,12 +423,13 @@ export const make = Effect.gen(function* () {
     yield* fs
       .writeFileString(modePath, mode)
       .pipe(Effect.mapError((cause) => new DesktopServerModeErrorFork({ message: String(cause) })));
-  });
+  }, modeLock.withPermit);
 
   return DesktopServerModeServiceFork.of({
     state: Effect.all({ mode: readMode, error: Ref.get(errorRef) }),
     setMode,
     startService,
+    checkService,
     serviceUrl: Ref.get(serviceRef),
     bearerToken: Ref.get(tokenRef),
     adopt,
@@ -369,13 +479,20 @@ export const startAsPrimary = withService(
       if (exposure !== settings.serverExposureMode) {
         yield* Effect.ignore(appSettings.setServerExposureMode(exposure));
       }
-      yield* (yield* DesktopServerExposure.DesktopServerExposure).configureFromSettings({
-        port: service.value.port,
-      });
+      const serverExposure = yield* DesktopServerExposure.DesktopServerExposure;
+      yield* serverExposure.configureFromSettings({ port: service.value.port });
       yield* desktopWindow.handleBackendReady(service.value.url);
       // A spawned server gets the app's channels as fds; the service takes them on sockets.
       const { stateDir } = yield* DesktopEnvironment.DesktopEnvironment;
       yield* DesktopServiceLinkFork.linkAll(stateDir).pipe(Effect.forkScoped);
+      // The window reads the service's URL on its own; its bearer only on a reload.
+      const onMoved = (port: number) =>
+        Effect.asVoid(serverExposure.configureFromSettings({ port }));
+      yield* Effect.forkScoped(
+        s
+          .checkService(onMoved, desktopWindow.runMainContentsCommand("reload"))
+          .pipe(Effect.repeat(Schedule.spaced(SUPERVISE_POLL))),
+      );
       return true;
     }),
   Effect.succeed(false),
