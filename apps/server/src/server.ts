@@ -140,7 +140,7 @@ import * as PreviewTunnel from "./preview/PreviewTunnel.ts";
 import * as ServerBrowser from "./preview/ServerBrowser.ts";
 import * as PreviewAgentActivity from "./preview/PreviewAgentActivity.ts";
 import * as DesktopBrowserChannel from "./preview/DesktopBrowserChannel.ts";
-import * as DesktopBrowserBridgeFork from "./preview/DesktopBrowserBridge.fork.ts"; // fork-hook: distribution/service-desktop-browser-import
+import * as DesktopBridgeFork from "./desktopBridge.fork.ts"; // fork-hook: distribution/service-desktop-browser-import
 import * as ServerBrowserStream from "./preview/ServerBrowserStream.ts";
 import * as PreviewBrowser from "./preview/PreviewBrowser.ts";
 import * as ProcessRunner from "./processRunner.ts";
@@ -341,6 +341,7 @@ const layerNativeTelemetry = NativeTelemetryClient.layer.pipe(
 );
 const layerDesktopTelemetryReceiver = DesktopTelemetryReceiver.layer.pipe(
   Layer.provideMerge(layerServerSettings),
+  Layer.provide(DesktopBridgeFork.telemetryLayer), // fork-hook: distribution/service-desktop-telemetry
 );
 
 // The launcher reads the receiver optionally, so the dependency has to be provided by hand.
@@ -1082,7 +1083,7 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(
     ServerBrowser.layer.pipe(
       Layer.provide(Layer.merge(DesktopBrowserChannel.layer, PreviewAgentActivity.layer)),
-      Layer.provide(DesktopBrowserBridgeFork.layer), // fork-hook: distribution/service-desktop-browser
+      Layer.provide(DesktopBridgeFork.browserLayer), // fork-hook: distribution/service-desktop-browser
     ),
   ),
   Layer.provide(PreviewBrowser.layer),

@@ -17,6 +17,7 @@ The Windows build is **unsigned**: at the SmartScreen warning, choose **More inf
 
 To keep agents running after the app closes, turn on **Settings → Environments → Background service** (Linux only).
 **Tailscale HTTPS** is unavailable while it runs.
+While the app is open, the service gets its **browser tabs**, **login shell** settings, and **lock and battery** state, as the app's own server does.
 It **replaces** upstream's **Local environment** switch, so skip [Desktop app as a remote only](../../user/remote-access.md#desktop-app-as-a-remote-only).
 
 ## Server only
