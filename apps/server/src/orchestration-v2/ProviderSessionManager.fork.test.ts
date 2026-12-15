@@ -22,10 +22,10 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import type {
-  ProviderAdapter,
-  ProviderAdapterEvent,
-  ProviderAdapterRuntimePolicy,
-  ProviderAdapterSessionRuntime,
+  ProviderAdapterV2,
+  ProviderAdapterV2Event,
+  ProviderAdapterV2RuntimePolicy,
+  ProviderAdapterV2SessionRuntime,
 } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
@@ -49,7 +49,7 @@ import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { CodexProviderCapabilities } from "./Adapters/CodexAdapter.ts";
+import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as CommandOutputHub from "./CommandOutputHub.ts";
 import * as EventSink from "./EventSink.ts";
 import * as EventStore from "./EventStore.ts";
@@ -136,7 +136,7 @@ const runtimePolicy = {
   runtimeMode: "full-access",
   interactionMode: "default",
   cwd: process.cwd(),
-} satisfies ProviderAdapterRuntimePolicy;
+} satisfies ProviderAdapterV2RuntimePolicy;
 
 interface TestProviderRuntimeState {
   readonly closeCount: number;
@@ -178,7 +178,7 @@ const layerTest = (input: {
   /** Succeeded once the adapter's unloadThread runs; awaits deferred teardown. */
   readonly teardownDone?: Deferred.Deferred<void>;
 }) => {
-  const capabilities = input.capabilities ?? CodexProviderCapabilities;
+  const capabilities = input.capabilities ?? CodexProviderCapabilitiesV2;
   const adapter = {
     instanceId,
     driver: CODEX_DRIVER,
@@ -187,7 +187,7 @@ const layerTest = (input: {
     openSession: (sessionInput) =>
       Effect.gen(function* () {
         const now = yield* DateTime.now;
-        const events = yield* Queue.unbounded<ProviderAdapterEvent, Cause.Done>();
+        const events = yield* Queue.unbounded<ProviderAdapterV2Event, Cause.Done>();
         // The provider process dies with the session scope.
         yield* Effect.addFinalizer(() =>
           Ref.update(input.state, (current) => ({
@@ -238,9 +238,9 @@ const layerTest = (input: {
           readThreadSnapshot: () => Effect.die("unused"),
           rollbackThread: () => Effect.die("unused"),
           forkThread: () => Effect.die("unused"),
-        } as ProviderAdapterSessionRuntime;
+        } as ProviderAdapterV2SessionRuntime;
       }),
-  } satisfies ProviderAdapter["Service"];
+  } satisfies ProviderAdapterV2["Service"];
   const layerConfiguredEventSink =
     input.flakyReleaseWrites === undefined
       ? layerTestEventSink

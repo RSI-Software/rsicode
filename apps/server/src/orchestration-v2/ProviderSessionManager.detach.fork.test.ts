@@ -19,9 +19,9 @@ import {
   type OrchestrationV2RuntimeRequest,
 } from "@t3tools/contracts";
 import type {
-  ProviderAdapter,
-  ProviderAdapterEvent,
-  ProviderAdapterSessionRuntime,
+  ProviderAdapterV2,
+  ProviderAdapterV2Event,
+  ProviderAdapterV2SessionRuntime,
 } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
@@ -32,13 +32,13 @@ import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { CodexProviderCapabilities } from "./Adapters/CodexAdapter.ts";
+import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
-import { layerWithRegistry } from "../../testkit/ProviderReplayHarness.ts";
+import { layerWithRegistry } from "./testkit/ProviderReplayHarness.ts";
 
 const instanceId = ProviderInstanceId.make("codex");
 const driver = ProviderDriverKind.make("codex");
@@ -46,9 +46,9 @@ const sessionId = ProviderSessionId.make("session:detach");
 const modelSelection = { instanceId, model: "gpt-5.4" };
 const makeLayer = (shared: boolean) => {
   const capabilities = {
-    ...CodexProviderCapabilities,
+    ...CodexProviderCapabilitiesV2,
     sessions: {
-      ...CodexProviderCapabilities.sessions,
+      ...CodexProviderCapabilitiesV2.sessions,
       supportsMultipleProviderThreadsPerSession: shared,
     },
   };
@@ -60,7 +60,7 @@ const makeLayer = (shared: boolean) => {
     openSession: (input) =>
       Effect.gen(function* () {
         const now = yield* DateTime.now;
-        const events = yield* Queue.unbounded<ProviderAdapterEvent, Cause.Done>();
+        const events = yield* Queue.unbounded<ProviderAdapterV2Event, Cause.Done>();
         return {
           instanceId,
           driver,
@@ -89,9 +89,9 @@ const makeLayer = (shared: boolean) => {
           readThreadSnapshot: () => Effect.die("unused"),
           rollbackThread: () => Effect.die("unused"),
           forkThread: () => Effect.die("unused"),
-        } as ProviderAdapterSessionRuntime;
+        } as ProviderAdapterV2SessionRuntime;
       }),
-  } satisfies ProviderAdapter["Service"];
+  } satisfies ProviderAdapterV2["Service"];
   const database = SqlitePersistence.layerMemory;
   return Layer.mergeAll(
     ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest), Layer.provide(database)),

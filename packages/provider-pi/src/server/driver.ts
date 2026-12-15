@@ -13,7 +13,7 @@ import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { piUsageReader, type PiUsageReaderEnv } from "./usage.ts";
 import { PiMaintenanceResolver } from "./maintenance.ts";
 import { makePiTextGeneration } from "./textGeneration.ts";
-import { PiAdapterDriver, type PiAdapterDriverEnv } from "./adapter.ts";
+import { PiAdapterV2Driver, type PiAdapterV2DriverEnv } from "./adapter.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import {
   buildInitialPiProviderSnapshot,
@@ -44,7 +44,7 @@ const decodePiSettings = Schema.decodeSync(PiSettings);
 const DRIVER_KIND = ProviderDriverKind.make("pi");
 
 export type PiDriverEnv =
-  | PiAdapterDriverEnv
+  | PiAdapterV2DriverEnv
   | ProviderHost.ProviderHost
   | ChildProcessSpawner.ChildProcessSpawner
   | FileSystem.FileSystem
@@ -117,7 +117,7 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
       ),
     );
 
-    const orchestrationAdapter = yield* PiAdapterDriver.create({
+    const orchestrationAdapter = yield* PiAdapterV2Driver.create({
       instanceId,
       displayName,
       accentColor,

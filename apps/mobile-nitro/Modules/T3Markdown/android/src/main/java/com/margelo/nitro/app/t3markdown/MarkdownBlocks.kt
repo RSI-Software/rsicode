@@ -326,7 +326,6 @@ internal class CodeBlockView(context: Context) : ViewGroup(context) {
     }
     segment = next
     codeView.codeLayout = next.layout
-    codeView.contentDescription = next.code
     codeView.requestLayout()
     codeView.invalidate()
     scrollView.scrollTo(0, 0)

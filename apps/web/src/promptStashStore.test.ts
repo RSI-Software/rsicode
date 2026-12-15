@@ -94,50 +94,39 @@ describe("promptStashStore", () => {
 
   it("takeEntry returns images and drop metadata finalized after a menu snapshot", () => {
     const store = usePromptStashStore.getState();
-    const kept = "![shot.png](t3-context://v1/image/image_img-finalized)";
-    const dropped = "![shot.png](t3-context://v1/image/image_img-dropped)";
-    const unreadable = "![unreadable.png](t3-context://v1/image/image_img-unreadable)";
-    store.stashEntry({
-      ...makeEntry({
-        id: "pending-restore",
-        prompt: `Compare ${kept} ${dropped} ${unreadable} here`,
-      }),
-      pendingImageCount: 3,
-    });
+    store.stashEntry({ ...makeEntry({ id: "pending-restore" }), pendingImageCount: 1 });
     const menuSnapshot = usePromptStashStore.getState().entries[0];
     expect(menuSnapshot?.attachments).toEqual([]);
     store.stashEntry(makeEntry({ id: "stashed-while-encoding" }));
     expect(
       usePromptStashStore.getState().entries.find((entry) => entry.id === "pending-restore")
         ?.pendingImageCount,
-    ).toBe(3);
+    ).toBe(1);
 
     store.finalizeEntryImages("pending-restore", {
-      sourceImageIds: ["img-finalized", "img-dropped", "img-unreadable"],
       attachments: [
         {
           id: "img-finalized",
-          name: "shot.png",
-          mimeType: "image/png",
+          name: "finalized.webp",
+          mimeType: "image/webp",
           sizeBytes: 12,
-          dataUrl: "data:image/png;base64,BBBB",
+          dataUrl: "data:image/webp;base64,BBBB",
         },
       ],
-      droppedImageNames: ["shot.png"],
+      droppedImageNames: ["too-large.png"],
       unreadableImageNames: ["unreadable.png"],
     });
 
     const { entry: taken } = store.takeEntry("pending-restore");
     expect(taken).not.toBe(menuSnapshot);
     expect(taken).toMatchObject({
-      prompt: `Compare ${kept} here`,
       attachments: [
         {
           id: "img-finalized",
-          name: "shot.png",
+          name: "finalized.webp",
         },
       ],
-      droppedImageNames: ["shot.png"],
+      droppedImageNames: ["too-large.png"],
       unreadableImageNames: ["unreadable.png"],
       pendingImageCount: 0,
     });
@@ -173,7 +162,6 @@ describe("promptStashStore", () => {
       const secondTab = await import("./promptStashStore");
       const finalized = makeEntry({ id: "encoding-image", attachmentChars: 12 }).attachments;
       thisTab.usePromptStashStore.getState().finalizeEntryImages("encoding-image", {
-        sourceImageIds: finalized.map((image) => image.id),
         attachments: finalized,
         droppedImageNames: [],
         unreadableImageNames: [],

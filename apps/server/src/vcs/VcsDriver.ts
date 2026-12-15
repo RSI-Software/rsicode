@@ -20,8 +20,6 @@ export interface VcsCaptureCheckpointInput {
   readonly previousCheckpointRef?: CheckpointRef;
   /** Folders below `cwd` (relative, `/`-separated) that other checkpoints own, such as nested clones. */
   readonly excludePaths?: ReadonlyArray<string>;
-  /** A slow first add can prepare blobs for a future snapshot without publishing a checkpoint. */
-  readonly onStagingTimeout?: (prepare: Effect.Effect<void, VcsError>) => void;
 }
 
 /**

@@ -50,8 +50,7 @@ function parseWorkflowAgentTranscriptLines(contents: string): ReadonlyArray<unkn
   });
 }
 
-/** Reads the complete lines written since `cursor`, and the cursor after them.
- * `startOffset` is below the cursor's when a replaced or shortened file was read again from zero. */
+/** Reads the complete lines written since `cursor`, and the cursor after them. */
 export const readWorkflowAgentTranscript = Effect.fn("orchestration.readWorkflowAgentTranscript")(
   function* (input: {
     readonly transcriptDir: string;
@@ -81,7 +80,6 @@ export const readWorkflowAgentTranscript = Effect.fn("orchestration.readWorkflow
     });
     return {
       lines,
-      startOffset: file.startOffset,
       cursor: { offset: file.endOffset, identity: file.identity },
       truncated: file.truncated,
     };

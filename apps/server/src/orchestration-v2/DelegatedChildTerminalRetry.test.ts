@@ -20,12 +20,12 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import { ClaudeProviderCapabilities } from "./Adapters/ClaudeAdapter.ts";
+import { ClaudeProviderCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
+import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
 
 const driver = ProviderDriverKind.make("claudeAgent");
 const instanceId = ProviderInstanceId.make("claudeAgent");
@@ -53,18 +53,18 @@ const runDelegation = (input: {
     const cwd = yield* checkpointWorkspace(input.name);
     let armed = false;
     const turns: Array<{
-      readonly turn: ProviderAdapter.ProviderAdapterTurnInput;
-      readonly events: Queue.Queue<ProviderAdapter.ProviderAdapterEvent>;
+      readonly turn: ProviderAdapter.ProviderAdapterV2TurnInput;
+      readonly events: Queue.Queue<ProviderAdapter.ProviderAdapterV2Event>;
     }> = [];
-    const adapter: ProviderAdapter.ProviderAdapter["Service"] = {
+    const adapter: ProviderAdapter.ProviderAdapterV2["Service"] = {
       instanceId,
       driver,
-      getCapabilities: () => Effect.succeed(ClaudeProviderCapabilities),
+      getCapabilities: () => Effect.succeed(ClaudeProviderCapabilitiesV2),
       planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
       openSession: (session) =>
         Effect.gen(function* () {
           const now = yield* DateTime.now;
-          const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
+          const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
           return {
             instanceId,
             driver,
@@ -76,7 +76,7 @@ const runDelegation = (input: {
               status: "ready",
               cwd,
               model: modelSelection.model,
-              capabilities: ClaudeProviderCapabilities,
+              capabilities: ClaudeProviderCapabilitiesV2,
               createdAt: now,
               updatedAt: now,
               lastError: null,
@@ -309,8 +309,8 @@ it.effect("stopping a delegated child with a queued message does not report the 
   Effect.gen(function* () {
     const cwd = yield* checkpointWorkspace("delegated-stop-race");
     const turns: Array<{
-      readonly turn: ProviderAdapter.ProviderAdapterTurnInput;
-      readonly events: Queue.Queue<ProviderAdapter.ProviderAdapterEvent>;
+      readonly turn: ProviderAdapter.ProviderAdapterV2TurnInput;
+      readonly events: Queue.Queue<ProviderAdapter.ProviderAdapterV2Event>;
     }> = [];
     const terminal = (entry: (typeof turns)[number], status: "completed" | "interrupted") =>
       Effect.gen(function* () {
@@ -342,15 +342,15 @@ it.effect("stopping a delegated child with a queued message does not report the 
           threadDisposition: "reusable",
         });
       });
-    const adapter: ProviderAdapter.ProviderAdapter["Service"] = {
+    const adapter: ProviderAdapter.ProviderAdapterV2["Service"] = {
       instanceId,
       driver,
-      getCapabilities: () => Effect.succeed(ClaudeProviderCapabilities),
+      getCapabilities: () => Effect.succeed(ClaudeProviderCapabilitiesV2),
       planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
       openSession: (session) =>
         Effect.gen(function* () {
           const now = yield* DateTime.now;
-          const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
+          const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
           return {
             instanceId,
             driver,
@@ -362,7 +362,7 @@ it.effect("stopping a delegated child with a queued message does not report the 
               status: "ready",
               cwd,
               model: modelSelection.model,
-              capabilities: ClaudeProviderCapabilities,
+              capabilities: ClaudeProviderCapabilitiesV2,
               createdAt: now,
               updatedAt: now,
               lastError: null,

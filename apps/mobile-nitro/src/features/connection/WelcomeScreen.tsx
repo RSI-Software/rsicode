@@ -7,13 +7,6 @@ import { useViewControllerSize } from "../../navigation/createSheetStackNavigato
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
-import { useTheme } from "../../ui/theme.ts";
-
-// Backgrounds match the edges of the welcome artwork.
-const palettes = {
-  dark: { background: "#000000", foreground: "#ffffff", muted: "#aaa9b2", underline: "#626168" },
-  light: { background: "#ffffff", foreground: "#000000", muted: "#6c6b74", underline: "#b4b3ba" },
-} as const;
 
 const buttonLayout = {
   minHeight: 54,
@@ -33,15 +26,13 @@ export function WelcomeScreen(props: {
   readonly onPair: () => void;
 }) {
   const m = useMessages();
-  const { appearance } = useTheme();
-  const colors = palettes[appearance];
   const { width, height } = useViewControllerSize(useRootContext());
   const insets = useSafeArea("top", "bottom", "left", "right");
   const availableHeight = Math.max(0, height - insets.top - insets.bottom);
   const artWidth = Math.min(600, Math.max(0, width - insets.left - insets.right));
   return (
     <ScrollView
-      style={{ background: colors.background }}
+      style={{ background: "#000000" }}
       contentInsetAdjustmentBehavior="never"
       showsVerticalScrollIndicator={false}
     >
@@ -57,14 +48,13 @@ export function WelcomeScreen(props: {
         }}
       >
         <WelcomeIntro
-          scheme={appearance}
           width={Math.min(artWidth, (Math.max(140, availableHeight - 322) * 640) / 380)}
         >
           <Text
             fontSize={32}
             lineHeight={39}
             fontWeight="bold"
-            color={colors.foreground}
+            color="#ffffff"
             numberOfLines={0}
             textAlign="center"
           >
@@ -73,7 +63,7 @@ export function WelcomeScreen(props: {
           <Text
             fontSize={17}
             lineHeight={24}
-            color={colors.muted}
+            color="#aaa9b2"
             numberOfLines={0}
             textAlign="center"
             layout={{ marginTop: 12, maxWidth: 246 }}
@@ -86,26 +76,26 @@ export function WelcomeScreen(props: {
               marginTop: 36,
               ...buttonLayout,
             }}
-            style={{ background: colors.foreground, cornerRadius: 18 }}
+            style={{ background: "#ffffff", cornerRadius: 18 }}
           >
             <Text
               fontSize={17}
               fontWeight="bold"
-              color={colors.background}
+              color="#000000"
               numberOfLines={0}
               textAlign="center"
               layout={{ flexShrink: 1 }}
             >
               {m(msg`Sign in to ${{ product: "T3 Connect" }}`)}
             </Text>
-            <Icon name="arrow.right" size={17} color={colors.background} />
+            <Icon name="arrow.right" size={17} color="#000000" />
           </Pressable>
           <Pressable onPress={props.onPair} layout={{ ...buttonLayout, marginTop: 6 }}>
             <View layout={{ maxWidth: "100%" }}>
-              <Text fontSize={15} color={colors.muted} numberOfLines={0} textAlign="center">
+              <Text fontSize={15} color="#aaa9b2" numberOfLines={0} textAlign="center">
                 {m(msg("Connect locally instead"))}
               </Text>
-              <View layout={{ height: 1 }} style={{ background: colors.underline }} />
+              <View layout={{ height: 1 }} style={{ background: "#626168" }} />
             </View>
           </Pressable>
         </WelcomeIntro>

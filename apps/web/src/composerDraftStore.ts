@@ -32,7 +32,6 @@ import {
   RuntimeMode,
   ThreadContextRecord,
   ThreadGroup,
-  sameThreadGroup,
   EnvironmentContextRecord,
   type ServerProvider,
   type ScopedProjectRef,
@@ -1921,7 +1920,8 @@ function draftThreadsEqual(left: DraftThreadState | undefined, right: DraftThrea
     left.workspaceExplicit === right.workspaceExplicit &&
     checkoutPullRequestsEqual(left.checkoutPullRequest, right.checkoutPullRequest) &&
     worktreeRepositoriesEqual(left.worktreeRepositories, right.worktreeRepositories) &&
-    sameThreadGroup(left.group, right.group) &&
+    left.group?.id === right.group?.id &&
+    left.group?.name === right.group?.name &&
     scopedThreadRefsEqual(left.promotedTo, right.promotedTo)
   );
 }

@@ -185,11 +185,7 @@ export const voiceInputAtom = Atom.make((get) => {
           : null;
         const builtInMicFirst =
           Platform.OS === "ios" && recordingMicrophoneOrder?.[0]?.kind === "builtIn";
-        // iOS doNotMix adds ~800 ms to AVAudioSession.setActive(true) even when idle.
-        await activateAudioSession(token, {
-          allowBluetoothRecording: !builtInMicFirst,
-          mixWithOthers: Platform.OS === "ios",
-        });
+        await activateAudioSession(token, { allowBluetoothRecording: !builtInMicFirst });
       } catch (error) {
         await releaseAudioSession(token).catch(() => {});
         throw error;

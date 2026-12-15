@@ -8,7 +8,6 @@ export type ThreadSnapshotHistoryMeta = {
   readonly historyCursor: string | null;
   readonly hasMoreHistory: boolean;
   readonly latestLocalTurnOrdinal?: number | null;
-  readonly historyGapCursor?: string;
 };
 
 export type ThreadSnapshotLoadResult =
@@ -22,8 +21,6 @@ export type ThreadSnapshotLoadResult =
 
 export type ThreadSnapshotLoadOptions = {
   readonly deferTurns?: boolean;
-  /** Ask for `historyGapCursor`; see `TimelineHistoryGaps`. */
-  readonly historyGap?: boolean;
 };
 
 export class ThreadSnapshotLoader extends Context.Service<

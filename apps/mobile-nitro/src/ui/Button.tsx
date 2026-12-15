@@ -51,10 +51,7 @@ export function Button(props: {
         paddingRight: props.compact ? 20 : 24,
         alignSelf: props.fullWidth ? "stretch" : "flex-start",
       }}
-      style={{
-        ...(background === undefined ? {} : { background, cornerRadius: 22 }),
-        ...(disabled ? { opacity: 0.5 } : {}),
-      }}
+      style={background === undefined ? {} : { background, cornerRadius: 22 }}
     >
       {props.icon ? <Icon name={props.icon} size={18} color={foreground} /> : null}
       <Text

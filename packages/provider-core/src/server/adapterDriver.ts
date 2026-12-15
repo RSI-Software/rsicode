@@ -25,7 +25,7 @@ export interface ProviderAdapterDriver<Config, R = never> {
   readonly create: (
     input: ProviderDriverCreateInput<Config>,
   ) => Effect.Effect<
-    ProviderAdapter.ProviderAdapter["Service"],
+    ProviderAdapter.ProviderAdapterV2["Service"],
     ProviderAdapterDriverCreateError,
     R | Scope.Scope
   >;

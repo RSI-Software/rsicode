@@ -50,9 +50,9 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
   codexViewedIdlePolicy,
-  CodexProviderCapabilities,
+  CodexProviderCapabilitiesV2,
   normalizeCodexThreadLoadModelSelection,
-} from "./Adapters/CodexAdapter.ts";
+} from "./Adapters/CodexAdapterV2.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as EventStore from "./EventStore.ts";
@@ -64,7 +64,7 @@ import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
-import { layerRealGit } from "../../testkit/ProviderTurnStartFixtures.ts";
+import { layerRealGit } from "./ProviderTurnStartService.testkit.ts";
 import * as RuntimeLayer from "./runtimeLayer.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
@@ -266,7 +266,7 @@ const layerGatedToolCallSweepProjectionStore = (sweeps: ToolCallSweepGate) =>
     }),
   ).pipe(Layer.provide(layerTestStores));
 
-const CodexCapabilities: OrchestrationV2ProviderCapabilities = CodexProviderCapabilities;
+const CodexCapabilities: OrchestrationV2ProviderCapabilities = CodexProviderCapabilitiesV2;
 const ExclusiveCapabilities: OrchestrationV2ProviderCapabilities = {
   ...CodexCapabilities,
   sessions: {
@@ -283,7 +283,7 @@ interface TestProviderRuntimeState {
   readonly unloadedNativeThreadIds: ReadonlyArray<string>;
   readonly eventQueues: ReadonlyMap<
     string,
-    Queue.Queue<ProviderAdapter.ProviderAdapterEvent, Cause.Done>
+    Queue.Queue<ProviderAdapter.ProviderAdapterV2Event, Cause.Done>
   >;
 }
 
@@ -306,7 +306,7 @@ const runtimePolicy = {
   runtimeMode: "full-access",
   interactionMode: "default",
   cwd: process.cwd(),
-} satisfies ProviderAdapter.ProviderAdapterRuntimePolicy;
+} satisfies ProviderAdapter.ProviderAdapterV2RuntimePolicy;
 
 function makeProviderSession(input: {
   readonly providerSessionId: ProviderSessionId;
@@ -488,7 +488,7 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
       ),
     ),
   );
-  return ProviderAdapter.ProviderAdapter.of({
+  return ProviderAdapter.ProviderAdapterV2.of({
     instanceId: ProviderInstanceId.make("codex"),
     driver: CODEX_DRIVER,
     viewedIdlePolicy: codexViewedIdlePolicy,
@@ -512,7 +512,7 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
           yield* Ref.update(options.mcpConfigs, (configs) => [...configs, mcpConfig]);
         }
         const now = yield* DateTime.now;
-        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent, Cause.Done>();
+        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event, Cause.Done>();
         let session: OrchestrationV2ProviderSession = {
           ...makeProviderSession({
             providerSessionId: input.providerSessionId,
@@ -625,7 +625,7 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
           readThreadSnapshot: () => unimplemented("readThreadSnapshot unused in test"),
           rollbackThread: () => unimplemented("rollbackThread unused in test"),
           forkThread: () => unimplemented("forkThread unused in test"),
-        } satisfies ProviderAdapter.ProviderAdapterSessionRuntime;
+        } satisfies ProviderAdapter.ProviderAdapterV2SessionRuntime;
       }),
   });
 });
@@ -2170,7 +2170,7 @@ it.effect.each([
           name: string;
           providerThread: OrchestrationV2ProviderThread;
           selection: ModelSelection;
-          policy: ProviderAdapter.ProviderAdapterRuntimePolicy;
+          policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
         }>;
         for (const { name, providerThread, selection, policy } of reloadCases) {
           const before = (yield* Ref.get(state)).resumeCount;

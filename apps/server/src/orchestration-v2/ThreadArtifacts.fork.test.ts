@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import type { ProviderAdapter } from "@t3tools/provider-core/server/ProviderAdapter";
+import type { ProviderAdapterV2 } from "@t3tools/provider-core/server/ProviderAdapter";
 import {
   CommandId,
   ProjectId,
@@ -11,17 +11,17 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 
-import { CodexProviderCapabilities } from "./Adapters/CodexAdapter.ts";
+import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import { layerWithRegistry } from "../../testkit/ProviderReplayHarness.ts";
+import { layerWithRegistry } from "./testkit/ProviderReplayHarness.ts";
 import type { ThreadArtifactCommandFork } from "./ThreadArtifacts.fork.ts";
 
 const instanceId = ProviderInstanceId.make("codex");
-const adapter: ProviderAdapter["Service"] = {
+const adapter: ProviderAdapterV2["Service"] = {
   instanceId,
   driver: ProviderDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
   openSession: () => Effect.die("artifact link tests start no session"),
 };

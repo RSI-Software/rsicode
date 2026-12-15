@@ -43,7 +43,7 @@ import * as ServerConfig from "../config.ts";
 import {
   CLAUDE_PROVIDER,
   CLAUDE_QUERY_ENDED_BEFORE_TURN_DETAIL,
-} from "./Adapters/ClaudeAdapter.ts";
+} from "./Adapters/ClaudeAdapterV2.ts";
 import { withTurnStartLease, withTurnStartReservation } from "../workspace/workspaceLease.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -592,15 +592,15 @@ export const layer: Layer.Layer<
     };
 
     const makeDeliverySession = (
-      session: ProviderAdapter.ProviderAdapterSessionRuntime,
+      session: ProviderAdapter.ProviderAdapterV2SessionRuntime,
       startWithHandoffs: (
-        input: Parameters<ProviderAdapter.ProviderAdapterSessionRuntime["startTurn"]>[0],
+        input: Parameters<ProviderAdapter.ProviderAdapterV2SessionRuntime["startTurn"]>[0],
         compact?: boolean,
-      ) => ReturnType<ProviderAdapter.ProviderAdapterSessionRuntime["startTurn"]>,
+      ) => ReturnType<ProviderAdapter.ProviderAdapterV2SessionRuntime["startTurn"]>,
     ) => {
       let deliver: typeof startWithHandoffs | undefined = startWithHandoffs;
       const start = (
-        input: Parameters<ProviderAdapter.ProviderAdapterSessionRuntime["startTurn"]>[0],
+        input: Parameters<ProviderAdapter.ProviderAdapterV2SessionRuntime["startTurn"]>[0],
         compact = false,
       ) =>
         Effect.suspend(() => {
@@ -619,7 +619,7 @@ export const layer: Layer.Layer<
         ...session,
         startTurn: (input: Parameters<typeof session.startTurn>[0]) => start(input),
         // Pending context can prompt a resume, so even a session without native resume takes one.
-        resumeTurn: (input: ProviderAdapter.ProviderAdapterResumeTurnInput) =>
+        resumeTurn: (input: ProviderAdapter.ProviderAdapterV2ResumeTurnInput) =>
           session.resumeTurn === undefined && deliver === undefined
             ? Effect.fail(
                 new ProviderAdapter.ProviderAdapterTurnStartError({
@@ -760,9 +760,9 @@ export const layer: Layer.Layer<
     )(function* (input: {
       readonly compaction: PreparedBackgroundCompaction;
       readonly applyPreparedCompaction: NonNullable<
-        ProviderAdapter.ProviderAdapterSessionRuntime["applyPreparedCompaction"]
+        ProviderAdapter.ProviderAdapterV2SessionRuntime["applyPreparedCompaction"]
       >;
-      readonly discard: ProviderAdapter.ProviderAdapterSessionRuntime["discardPreparedCompaction"];
+      readonly discard: ProviderAdapter.ProviderAdapterV2SessionRuntime["discardPreparedCompaction"];
       readonly sessionThreshold: number | undefined;
       readonly message: "compaction" | "other_slash" | "normal";
       readonly run: OrchestrationV2Run;
@@ -1732,7 +1732,7 @@ export const layer: Layer.Layer<
         }
       }
       const loadFromProvider = Effect.fn("ProviderTurnStartService.loadFromProvider")(function* (
-        load: Effect.Effect<OrchestrationV2ProviderThread, ProviderAdapter.ProviderAdapterError>,
+        load: Effect.Effect<OrchestrationV2ProviderThread, ProviderAdapter.ProviderAdapterV2Error>,
       ) {
         const loaded = yield* Effect.result(load);
         if (loaded._tag === "Success") return loaded.success;
@@ -3030,7 +3030,7 @@ export const layer: Layer.Layer<
             ...(session.injectHistory === undefined
               ? {}
               : {
-                  inject: (history: ProviderAdapter.ProviderAdapterHistoricalContext) =>
+                  inject: (history: ProviderAdapter.ProviderAdapterV2HistoricalContext) =>
                     session.injectHistory!({
                       providerThread: targetThread,
                       ...history,
@@ -3179,8 +3179,8 @@ export const layer: Layer.Layer<
         "ProviderTurnStartService.recoverLostNativeSession",
       )(
         function* (
-          turnInput: ProviderAdapter.ProviderAdapterTurnInput,
-          error: ProviderAdapter.ProviderAdapterError,
+          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+          error: ProviderAdapter.ProviderAdapterV2Error,
         ) {
           if (
             resumeFellBack ||

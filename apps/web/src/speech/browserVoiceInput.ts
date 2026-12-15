@@ -1,8 +1,4 @@
-import {
-  cloudSpeechLanguages,
-  effectiveSpeechLanguage,
-  encodeSpeechPcm16,
-} from "@t3tools/shared/speech";
+import { cloudSpeechLanguages, effectiveSpeechLanguage } from "@t3tools/shared/speech";
 import {
   requireCloudSpeechKey,
   transcribeCloudPcm,
@@ -58,11 +54,7 @@ export function createBrowserVoiceInputPlatform(input: {
     ) => {
       try {
         const response = await fetch(uri, { signal: transcriptionSignal });
-        const recording = await response.arrayBuffer();
-        // PCM16 halves the upload; older environments only take the recorder's Float32.
-        const pcm = input.prepared.descriptor?.capabilities.voicePcm16
-          ? { s16le: encodeSpeechPcm16(new Float32Array(recording)) }
-          : new Uint8Array(recording);
+        const pcm = new Uint8Array(await response.arrayBuffer());
         const result = await runEnvironmentSpeech(
           input.cloudProvider
             ? transcribeCloudPcm(

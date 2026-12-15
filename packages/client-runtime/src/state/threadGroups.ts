@@ -182,14 +182,12 @@ export function threadGroupRows(
   return rows;
 }
 
-export function threadGroupPullRequestCount(members: readonly GroupMember[]) {
-  let count = 0;
-  for (const thread of members) {
-    const visible = visibleThreadPullRequests(thread.pullRequests).length;
-    count +=
-      visible || (thread.linkedPullRequest != null || thread.branchPullRequest != null ? 1 : 0);
-  }
-  return count;
+export function threadHasVisiblePullRequest(thread: GroupMember) {
+  return (
+    resolveThreadCurrentPullRequestLink(thread.pullRequests) !== null ||
+    thread.linkedPullRequest != null ||
+    thread.branchPullRequest != null
+  );
 }
 
 // Snoozed and Settled hold threads set aside, so their groups start collapsed.
@@ -239,10 +237,9 @@ type Listed = Grouped & {
  * whose members have all settled is left out; reopen it to add threads again.
  */
 export function listedThreadGroups(threads: readonly Listed[]): ThreadGroup[] {
-  // A member that joined from an older client may lack the icon.
   return [...threadGroups(threads.filter((thread) => thread.archivedAt === null)).values()]
     .filter((members) => members.some((thread) => thread.settledOverride !== "settled"))
-    .map((members) => (members.find((thread) => thread.group?.icon) ?? members[0]!).group!)
+    .map((members) => members[0]!.group!)
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -255,9 +252,7 @@ export function createListedThreadGroupsCache() {
   let previousKey = "";
   return (threads: readonly Listed[]) => {
     const groups = listedThreadGroups(threads);
-    const key = groups
-      .map((group) => `${group.id}\u0000${group.name}\u0000${JSON.stringify(group.icon ?? null)}`)
-      .join("\n");
+    const key = groups.map((group) => `${group.id}\u0000${group.name}`).join("\n");
     if (key !== previousKey) {
       previous = groups;
       previousKey = key;

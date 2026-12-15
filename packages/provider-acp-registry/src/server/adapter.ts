@@ -58,11 +58,11 @@ import {
   type ProviderAdapterDriverCreateInput,
 } from "@t3tools/provider-core/server/adapterDriver";
 import {
-  AcpProviderCapabilities,
-  makeAcpAdapter,
-  type AcpAdapterExtensionContext,
-  type AcpAdapterFlavor,
-  type AcpAdapterRuntimeInput,
+  AcpProviderCapabilitiesV2,
+  makeAcpAdapterV2,
+  type AcpAdapterV2ExtensionContext,
+  type AcpAdapterV2Flavor,
+  type AcpAdapterV2RuntimeInput,
 } from "@t3tools/provider-acp/server/adapter";
 
 export const ACP_REGISTRY_PROVIDER = ProviderDriverKind.make("acpRegistry");
@@ -70,20 +70,20 @@ export const ACP_REGISTRY_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(ACP_R
 
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
 
-export interface AcpRegistryAdapterOptions {
-  readonly instanceId: Parameters<typeof makeAcpAdapter>[0]["instanceId"];
+export interface AcpRegistryAdapterV2Options {
+  readonly instanceId: Parameters<typeof makeAcpAdapterV2>[0]["instanceId"];
   readonly settings: AcpRegistrySettings;
   readonly environment: NodeJS.ProcessEnv;
   readonly selfInvocation: SelfInvocation;
-  readonly nativeLogging?: Parameters<typeof makeAcpAdapter>[0]["nativeLogging"];
+  readonly nativeLogging?: Parameters<typeof makeAcpAdapterV2>[0]["nativeLogging"];
   readonly makeRuntime?: (
-    input: AcpAdapterRuntimeInput,
+    input: AcpAdapterV2RuntimeInput,
   ) => Effect.Effect<
     AcpSessionRuntime.AcpSessionRuntime["Service"],
     EffectAcpErrors.AcpError,
     ChildProcessSpawner.ChildProcessSpawner | SecureRandom.SecureRandom | Scope.Scope
   >;
-  readonly continuationRequests?: Parameters<typeof makeAcpAdapter>[0]["continuationRequests"];
+  readonly continuationRequests?: Parameters<typeof makeAcpAdapterV2>[0]["continuationRequests"];
   readonly assertComplete?: Effect.Effect<void, EffectAcpErrors.AcpError>;
 }
 
@@ -97,7 +97,7 @@ const MistralVibeSessionRetrying = Schema.Struct({
 });
 
 /** Mistral Vibe (v2.25.5) reports SDK backoff through this ACP extension. */
-export function registerMistralVibeAcpExtensions(context: AcpAdapterExtensionContext) {
+export function registerMistralVibeAcpExtensions(context: AcpAdapterV2ExtensionContext) {
   return context.runtime.handleExtNotification(
     "_session/retrying",
     MistralVibeSessionRetrying,
@@ -135,11 +135,11 @@ export function acpRegistryPromptFailure(agentId: string, cause: unknown) {
 }
 
 function makeAcpRegistryRuntime(
-  options: AcpRegistryAdapterOptions,
+  options: AcpRegistryAdapterV2Options,
   catalog: AcpRegistrySupport.AcpRegistryCatalog["Service"],
 ) {
   return (
-    input: AcpAdapterRuntimeInput,
+    input: AcpAdapterV2RuntimeInput,
   ): Effect.Effect<
     AcpSessionRuntime.AcpSessionRuntime["Service"],
     EffectAcpErrors.AcpError,
@@ -184,8 +184,8 @@ const isHermes = (
   initializeResult: AcpSessionRuntime.AcpSessionRuntimeStartResult["initializeResult"],
 ) => initializeResult.agentInfo?.name === "hermes-agent";
 
-export const makeAcpRegistryAdapter = Effect.fn("makeAcpRegistryAdapter")(function* (
-  options: AcpRegistryAdapterOptions,
+export const makeAcpRegistryAdapterV2 = Effect.fn("makeAcpRegistryAdapterV2")(function* (
+  options: AcpRegistryAdapterV2Options,
 ) {
   const catalog = yield* AcpRegistrySupport.AcpRegistryCatalog;
   const runtimeCoordinator = Option.getOrUndefined(
@@ -262,15 +262,15 @@ export const makeAcpRegistryAdapter = Effect.fn("makeAcpRegistryAdapter")(functi
   // the unquoted "T3 Code (Beta).exe" path). Both take T3's MCP endpoint over ACP HTTP.
   const useHttpMcpServers =
     copilotRouting !== undefined || prefersHttpMcpTransport(options.settings);
-  const flavor: AcpAdapterFlavor = {
+  const flavor: AcpAdapterV2Flavor = {
     driver: ACP_REGISTRY_PROVIDER,
     // Cancelling a Copilot prompt also kills the background agents it started.
     capabilities: isCopilot
       ? {
-          ...AcpProviderCapabilities,
-          turns: { ...AcpProviderCapabilities.turns, supportsSteeringByInterruptRestart: false },
+          ...AcpProviderCapabilitiesV2,
+          turns: { ...AcpProviderCapabilitiesV2.turns, supportsSteeringByInterruptRestart: false },
         }
-      : AcpProviderCapabilities,
+      : AcpProviderCapabilitiesV2,
     customModels: readCustomModelEntries(options.settings.customModels).map((entry) => entry.slug),
     compactViaAdvertisedCommand: true,
     // Claude Code has native ToolSearch; Copilot uses dynamic tools/list_changed; other ACP agents defer via tool_search/tool_call.
@@ -403,10 +403,14 @@ export const makeAcpRegistryAdapter = Effect.fn("makeAcpRegistryAdapter")(functi
             const catalogKey = acpRegistryLiveCatalogKey(normalized);
             const includeCatalog =
               catalogKey.length > 0 && catalogKey !== updateOptions?.lastCatalogKey;
+            const published = includeCatalog
+              ? normalized
+              : normalizeAcpRegistryLiveConfiguration(configOptions, modeState, modelState, {
+                  includeCatalog: false,
+                });
             return runtimeCoordinator
               .publishLiveConfiguration(options.instanceId, {
-                ...normalized,
-                ...(includeCatalog ? {} : { models: [], modelsFromModelSelect: false }),
+                ...published,
                 supportsAudioInput: updateOptions?.supportsAudioInput === true,
               })
               .pipe(Effect.as(catalogKey.length > 0 ? catalogKey : null));
@@ -427,7 +431,7 @@ export const makeAcpRegistryAdapter = Effect.fn("makeAcpRegistryAdapter")(functi
         }),
     ...(options.assertComplete === undefined ? {} : { assertComplete: options.assertComplete }),
   };
-  return yield* makeAcpAdapter({
+  return yield* makeAcpAdapterV2({
     instanceId: options.instanceId,
     flavor,
     selfInvocation: options.selfInvocation,
@@ -447,7 +451,7 @@ export const makeAcpRegistryAdapter = Effect.fn("makeAcpRegistryAdapter")(functi
   });
 });
 
-export type AcpRegistryAdapterDriverEnv =
+export type AcpRegistryAdapterV2DriverEnv =
   | ChildProcessSpawner.ChildProcessSpawner
   | SecureRandom.SecureRandom
   | FileSystem.FileSystem
@@ -458,17 +462,17 @@ export type AcpRegistryAdapterDriverEnv =
   | ProviderEventLoggers.ProviderEventLoggers
   | ProviderHost.ProviderHost;
 
-export const AcpRegistryAdapterDriver: ProviderAdapterDriver<
+export const AcpRegistryAdapterV2Driver: ProviderAdapterDriver<
   AcpRegistrySettings,
-  AcpRegistryAdapterDriverEnv
+  AcpRegistryAdapterV2DriverEnv
 > = {
-  create: Effect.fn("AcpRegistryAdapterDriver.create")(
+  create: Effect.fn("AcpRegistryAdapterV2Driver.create")(
     function* (input: ProviderAdapterDriverCreateInput<AcpRegistrySettings>) {
       const hostEnvironment = yield* HostProcess.Environment;
       const selfInvocation = yield* resolveSelfInvocation();
       const providerEventLoggers = yield* ProviderEventLoggers.ProviderEventLoggers;
       const makeNativeLogger = yield* makeAcpNativeLoggerFactory();
-      return yield* makeAcpRegistryAdapter({
+      return yield* makeAcpRegistryAdapterV2({
         instanceId: input.instanceId,
         settings: { ...input.config, enabled: input.enabled },
         environment: yield* mergeProviderInstanceEnvironment(

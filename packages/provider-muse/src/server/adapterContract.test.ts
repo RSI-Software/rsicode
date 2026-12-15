@@ -4,7 +4,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 
-import { makeMuseAdapter } from "./adapter.ts";
+import { makeMuseAdapterV2 } from "./adapter.ts";
 import {
   ENABLED_MUSE_SETTINGS,
   MUSE_DRIVER,
@@ -22,7 +22,7 @@ const makeTestMuseAdapter = Effect.fn("MuseContract.makeAdapter")(function* (
     autoReply: options.onTurnStart === undefined,
     ...options,
   });
-  const adapter = yield* makeMuseAdapter({
+  const adapter = yield* makeMuseAdapterV2({
     instanceId: ProviderInstanceId.make("muse-contract"),
     settings: ENABLED_MUSE_SETTINGS,
     environment: {},
@@ -31,7 +31,7 @@ const makeTestMuseAdapter = Effect.fn("MuseContract.makeAdapter")(function* (
   return { adapter, fake };
 });
 
-AdapterContract.suite("MuseAdapter", {
+AdapterContract.suite("MuseAdapterV2", {
   driver: MUSE_DRIVER,
   defaultModel: "default",
   layer: MUSE_PLATFORM_LAYER,

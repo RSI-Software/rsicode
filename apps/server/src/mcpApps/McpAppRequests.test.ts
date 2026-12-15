@@ -66,7 +66,7 @@ const storedContext = new Map<string, string>();
 
 function makeLayer(input: {
   readonly item: OrchestrationV2TurnItem | null;
-  readonly mcpApps?: ProviderAdapter.ProviderAdapterMcpApps;
+  readonly mcpApps?: ProviderAdapter.ProviderAdapterV2McpApps;
   readonly live?: boolean;
 }) {
   return McpAppRequests.layer.pipe(
@@ -117,7 +117,7 @@ function makeLayer(input: {
                       ? {}
                       : {
                           mcpApps: input.mcpApps,
-                        }) as ProviderAdapter.ProviderAdapterSessionRuntime,
+                        }) as ProviderAdapter.ProviderAdapterV2SessionRuntime,
                   ),
             ),
         }),
@@ -134,7 +134,7 @@ const reason = <A, R>(effect: Effect.Effect<A, McpAppRequestError, R>) =>
 
 describe("McpAppRequests", () => {
   const calls: Array<{ server: string; tool: string }> = [];
-  const mcpApps: ProviderAdapter.ProviderAdapterMcpApps = {
+  const mcpApps: ProviderAdapter.ProviderAdapterV2McpApps = {
     listTools: () =>
       Effect.succeed([
         { name: "refresh", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },

@@ -19,7 +19,6 @@ import {
   setSidebarRowLineKept,
   setSidebarRowTokenForm,
   sidebarRowItemForms,
-  sidebarRowLayoutEditedAt,
   storedSidebarRowLayout,
   withoutSidebarRowItem,
   type SidebarRowItemForm,
@@ -51,11 +50,11 @@ import type { ThreadListProvider } from "../../state/thread-list-environments";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import {
-  ThreadListRow,
+  ThreadListV2Row,
   threadRowItemNode,
   useThreadRowMetrics,
   type ThreadRowItemContent,
-} from "../threads/thread-list-items";
+} from "../threads/thread-list-v2-items";
 import { resolveThreadProviderInstance } from "../threads/thread-provider-instance";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
@@ -211,9 +210,6 @@ function HeightSketch(props: { readonly sameHeight: boolean }) {
   );
 }
 
-const editedAt = (current: { readonly threadRowLayoutSetAt?: string }) =>
-  sidebarRowLayoutEditedAt(current.threadRowLayoutSetAt ?? "", new Date().toISOString());
-
 export function SettingsThreadRowsRouteScreen() {
   const gt = useGT();
   const m = useMessages();
@@ -286,7 +282,6 @@ export function SettingsThreadRowsRouteScreen() {
           ),
           MOBILE_DEFAULT_STORED_LAYOUT,
         ),
-        threadRowLayoutSetAt: editedAt(current),
       }),
     });
   };
@@ -371,7 +366,7 @@ export function SettingsThreadRowsRouteScreen() {
               showsVerticalScrollIndicator
             >
               {samples.map((sample, index) => (
-                <ThreadListRow
+                <ThreadListV2Row
                   key={sample.thread.id}
                   preview
                   thread={sample.thread}
@@ -492,12 +487,7 @@ export function SettingsThreadRowsRouteScreen() {
             fullWidth
             disabled={!ready || isDefaultSidebarRowLayout(layout, MOBILE_DEFAULT_STORED_LAYOUT)}
             onPress={() => {
-              void save({
-                transform: (current) => ({
-                  threadRowLayout: {},
-                  threadRowLayoutSetAt: editedAt(current),
-                }),
-              });
+              void save({ threadRowLayout: {} });
             }}
           />
         </View>

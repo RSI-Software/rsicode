@@ -16,7 +16,7 @@ import Reanimated, { useAnimatedStyle, useSharedValue } from "react-native-reani
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
-import { threadRowItemNode, type ThreadRowItemContent } from "../threads/thread-list-items";
+import { threadRowItemNode, type ThreadRowItemContent } from "../threads/thread-list-v2-items";
 
 const LINES = ["top", "middle", "bottom", "hidden"] as const;
 // How far past the first or last line a drop still lands on it.

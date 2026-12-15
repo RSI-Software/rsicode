@@ -252,7 +252,7 @@ export const layer: Layer.Layer<
         return yield* invalidTarget();
       }
       const targetOrdinal = checkpoint.appRunOrdinal ?? checkpoint.ordinalWithinScope;
-      let rollbackTarget: ProviderAdapter.ProviderAdapterRollbackTarget;
+      let rollbackTarget: ProviderAdapter.ProviderAdapterV2RollbackTarget;
       if (targetOrdinal === 0 || intermediateBaseline) {
         rollbackTarget = {
           type: "thread_start",

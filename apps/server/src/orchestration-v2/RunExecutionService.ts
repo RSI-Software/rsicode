@@ -91,7 +91,7 @@ export interface InheritedBackgroundTurnItemRoute {
 }
 
 type ProviderTerminalEvent = Extract<
-  ProviderAdapter.ProviderAdapterEvent,
+  ProviderAdapter.ProviderAdapterV2Event,
   { readonly type: "turn.terminal" }
 >;
 
@@ -197,7 +197,7 @@ function isRunOwnedSubagentTerminalStatus(
   return status === "interrupted" || status === "failed" || status === "cancelled";
 }
 
-function streamedThreadId(event: ProviderAdapter.ProviderAdapterEvent): ThreadId | null {
+function streamedThreadId(event: ProviderAdapter.ProviderAdapterV2Event): ThreadId | null {
   if (event.type === "message.updated") return event.message.threadId;
   if (event.type === "turn_item.updated") return event.turnItem.threadId;
   return null;
@@ -422,7 +422,7 @@ export function makeProviderSnapshotFilter(
     readonly threadId: ThreadId;
     readonly runId: OrchestrationV2Run["id"] | null;
   }) => item.runId === identity.runId || threads.has(item.threadId);
-  return (event: ProviderAdapter.ProviderAdapterEvent) => {
+  return (event: ProviderAdapter.ProviderAdapterV2Event) => {
     // Once the root ends, even a rejected event can wake a pending background-work check.
     if (ended) return true;
     switch (event.type) {
@@ -456,7 +456,7 @@ export function makeProviderSnapshotFilter(
 }
 
 export function routeProviderEvent(
-  event: ProviderAdapter.ProviderAdapterEvent,
+  event: ProviderAdapter.ProviderAdapterV2Event,
   input: ProviderEventRouteIdentity,
   state: ProviderEventRoutingState,
 ): readonly [boolean, ProviderEventRoutingState] {
@@ -697,7 +697,7 @@ export interface RunExecutionServiceV2StartRootRunInput {
   readonly commandId: CommandId;
   readonly appThread: OrchestrationV2AppThread;
   readonly providerSessionId: ProviderSessionId;
-  readonly session: ProviderAdapter.ProviderAdapterSessionRuntime;
+  readonly session: ProviderAdapter.ProviderAdapterV2SessionRuntime;
   readonly run: OrchestrationV2Run;
   readonly rootNode: OrchestrationV2ExecutionNode;
   readonly checkpointScope: OrchestrationV2CheckpointScope;
@@ -715,7 +715,7 @@ export interface RunExecutionServiceV2StartRootRunInput {
   >;
   readonly relatedThreadIds?: ReadonlyArray<ThreadId>;
   readonly relatedProviderThreadIds?: ReadonlyArray<ProviderThreadId>;
-  readonly readLatestProviderTurnOrdinal?: ProviderAdapter.ProviderAdapterTurnInput["readLatestProviderTurnOrdinal"];
+  readonly readLatestProviderTurnOrdinal?: ProviderAdapter.ProviderAdapterV2TurnInput["readLatestProviderTurnOrdinal"];
   readonly shouldStartProviderTurn?: () => Effect.Effect<boolean, ProjectionStoreV2Error>;
   readonly shouldFinalizeRun?: () => Effect.Effect<boolean, ProjectionStoreV2Error>;
   readonly hasUnpairedRunInterruptRequest?: () => Effect.Effect<boolean, never>;
@@ -739,15 +739,15 @@ export interface RunExecutionServiceV2StartRootRunInput {
    * returning that session's thread, or undefined to let the start fail.
    */
   readonly recoverLostNativeSession?: (
-    turnInput: ProviderAdapter.ProviderAdapterTurnInput,
-    error: ProviderAdapter.ProviderAdapterError,
+    turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+    error: ProviderAdapter.ProviderAdapterV2Error,
   ) => Effect.Effect<
     OrchestrationV2ProviderThread | undefined,
-    ProviderAdapter.ProviderAdapterError
+    ProviderAdapter.ProviderAdapterV2Error
   >;
-  readonly message: ProviderAdapter.ProviderAdapterTurnMessage;
+  readonly message: ProviderAdapter.ProviderAdapterV2TurnMessage;
   readonly modelSelection: ModelSelection;
-  readonly runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy;
+  readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
 }
 
 type RunBaselineInput = Pick<
@@ -1604,7 +1604,7 @@ export const layer: Layer.Layer<
         );
         // Runs for every provider event, including streamed text updates; avoid a per-event span.
         const trackChildLifecycle = Effect.fnUntraced(function* (
-          event: ProviderAdapter.ProviderAdapterEvent,
+          event: ProviderAdapter.ProviderAdapterV2Event,
           deliverable: boolean,
         ) {
           const routing = yield* Ref.get(eventRouting);
@@ -1825,7 +1825,7 @@ export const layer: Layer.Layer<
         const endPreviewActivity = yield* previewAgentActivity.begin(input.run.threadId);
         // Per-event routing and lifecycle bookkeeping share the run's tracing boundary.
         const routeEvent = Effect.fnUntraced(function* (
-          event: ProviderAdapter.ProviderAdapterEvent,
+          event: ProviderAdapter.ProviderAdapterV2Event,
         ) {
           const previous = yield* Ref.get(eventRouting);
           const [accepted, routing] = routeProviderEvent(event, routeIdentity, previous);
@@ -1905,8 +1905,8 @@ export const layer: Layer.Layer<
         });
         // Per-event ingestion avoids adding a span for every provider snapshot.
         const ingestDelivered = Effect.fnUntraced(function* (
-          event: ProviderAdapter.ProviderAdapterEvent,
-          deliveredEvent: ProviderAdapter.ProviderAdapterEvent,
+          event: ProviderAdapter.ProviderAdapterV2Event,
+          deliveredEvent: ProviderAdapter.ProviderAdapterV2Event,
         ) {
           const rootTerminalAlreadySeen = yield* Ref.get(rootTerminalSeen);
           const isRootProviderThreadUpdate =
@@ -2064,7 +2064,7 @@ export const layer: Layer.Layer<
           event,
           accepted,
         }: {
-          event: ProviderAdapter.ProviderAdapterEvent;
+          event: ProviderAdapter.ProviderAdapterV2Event;
           accepted: boolean;
         }) {
           if (!accepted) return;
@@ -2194,7 +2194,7 @@ export const layer: Layer.Layer<
           yield* trackChildLifecycle(event, deliveredEvent !== null);
           yield* scheduleIdleFlush;
         });
-        const consumeEvents = eventSink
+        const providerEventFiber = yield* eventSink
           .consumeProviderEvents(
             eventSubscription.events.pipe(
               Stream.merge(Stream.fromQueue(idleFlushTicks), { haltStrategy: "left" }),
@@ -2213,7 +2213,7 @@ export const layer: Layer.Layer<
             // the shared commit. Only a hint: ingestion decides again when the snapshot runs.
             // Untraced: it runs for every snapshot.
             Effect.fnUntraced(function* (
-              event: ProviderAdapter.ProviderAdapterEvent | { readonly type: "idle_flush" },
+              event: ProviderAdapter.ProviderAdapterV2Event | { readonly type: "idle_flush" },
             ) {
               if (event.type === "idle_flush" || (yield* Ref.get(rootTerminalSeen))) return false;
               // Tool lifecycles commit as worker mutations. Waiting on the stream's
@@ -2483,6 +2483,7 @@ export const layer: Layer.Layer<
             ),
             Effect.ensuring(endPreviewActivity),
             Effect.ensuring(eventSubscription.close),
+            Effect.forkDetach,
           );
 
         // A provider turn is a sign that the session is still alive. Keep
@@ -2494,31 +2495,11 @@ export const layer: Layer.Layer<
             message: "Failed to refresh MCP credential liveness.",
           }),
         );
-        // Install the consumer's finalizers before Stop can interrupt startup. Once we
-        // submit the turn, the consumer must outlive the startup worker.
-        const prepared = yield* Effect.acquireUseRelease(
-          Effect.forkDetach(consumeEvents, { startImmediately: true }),
-          (providerEventFiber) =>
-            Effect.gen(function* () {
-              yield* touchMcpCredential;
-              const appContext = yield* McpAppModelContext.forProvider(
-                mcpAppModelContext,
-                input.run.threadId,
-              );
-              // Ingestion can settle the run during the context read. A failed
-              // ownership read fails the start below.
-              const shouldStart =
-                input.shouldStartProviderTurn === undefined
-                  ? Exit.succeed(true)
-                  : yield* Effect.exit(input.shouldStartProviderTurn());
-              if (Exit.isSuccess(shouldStart) && !shouldStart.value) return null;
-              return { providerEventFiber, appContext, shouldStart };
-            }),
-          (fiber, exit) =>
-            Exit.isFailure(exit) || exit.value === null ? Fiber.interrupt(fiber) : Effect.void,
+        yield* touchMcpCredential;
+        const appContext = yield* McpAppModelContext.forProvider(
+          mcpAppModelContext,
+          input.run.threadId,
         );
-        if (prepared === null) return;
-        const { providerEventFiber, appContext, shouldStart } = prepared;
         const turnInput = {
           appThread: input.appThread,
           threadId: input.run.threadId,
@@ -2544,6 +2525,17 @@ export const layer: Layer.Layer<
             ? {}
             : { readLatestProviderTurnOrdinal: input.readLatestProviderTurnOrdinal }),
         };
+        // Check after the context read: ingestion can settle the run while
+        // it awaits. A failed ownership read fails the start below.
+        const shouldStart =
+          input.shouldStartProviderTurn === undefined
+            ? Exit.succeed(true)
+            : yield* Effect.exit(input.shouldStartProviderTurn());
+        if (Exit.isSuccess(shouldStart) && !shouldStart.value) {
+          yield* Fiber.interrupt(providerEventFiber);
+          return;
+        }
+
         const compact =
           input.message.attachments.length === 0 &&
           input.message.text.trim().toLowerCase() === "/compact";

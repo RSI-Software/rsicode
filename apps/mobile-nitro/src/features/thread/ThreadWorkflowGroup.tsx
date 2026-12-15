@@ -2,10 +2,9 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import {
-  workflowMemberCachedLabel,
-  type RuntimeSubagent,
-  type SubagentWorkflowGroup,
+import type {
+  RuntimeSubagent,
+  SubagentWorkflowGroup,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import type { ThreadSubagentOverviewRow } from "@t3tools/client-runtime/state/thread-subagents";
 import { ThreadId, type EnvironmentId, type OrchestrationV2Subagent } from "@t3tools/contracts";
@@ -240,14 +239,7 @@ function WorkflowMemberRow(props: {
           <MetaText medium color={toneColor(theme, presentation.tone)}>
             {presentation.statusLabel}
           </MetaText>
-          {member.cached ? (
-            <>
-              <MetaSeparator />
-              <MetaText>{workflowMemberCachedLabel(m)}</MetaText>
-            </>
-          ) : (
-            <MetaElapsed timing={member} />
-          )}
+          <MetaElapsed timing={member} />
           {providerName !== null || labels.length > 0 ? (
             <>
               <MetaSeparator />

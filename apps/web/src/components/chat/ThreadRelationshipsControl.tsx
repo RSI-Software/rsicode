@@ -623,7 +623,6 @@ export function ThreadRelationshipsPanel(props: {
           runId: subagent.runId,
           nativeTaskRef: subagent.nativeTaskRef,
           nativeStatus: subagent.status,
-          parked: subagent.status === "idle" && subagent.parked === true,
           driver: subagent.driver,
           providerInstanceId: subagent.providerInstanceId,
           origin: subagent.origin,
@@ -930,8 +929,6 @@ export function ThreadRelationshipsPanel(props: {
       ? projectedAgent
       : (reconcileProjectedSubagent(projectedAgent, childThread) ?? undefined);
     const failed = rowStatus === "failed" || rowStatus === "error";
-    // A parked agent is idle but alive; it reads as waiting instead of its finished time.
-    const parked = projectedAgent?.parked === true;
     const canStop =
       agent &&
       (agent.origin === "app_owned" ||
@@ -987,7 +984,7 @@ export function ThreadRelationshipsPanel(props: {
         providers={providers}
         driver={providerDriver}
         elapsed={<AgentElapsed agent={agent} />}
-        status={parked ? "waiting" : agent.status}
+        status={agent.status}
         result={agent.result}
         progress={agent.progress}
         parentThread={currentThread ?? undefined}
@@ -1018,10 +1015,7 @@ export function ThreadRelationshipsPanel(props: {
         {agent ? null : (
           <ArrowRightIcon className="size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
         )}
-        {agent &&
-        !failed &&
-        !parked &&
-        (deriveSubagentElapsedMs(agent, 0) !== null || canStopWorkflow) ? (
+        {agent && !failed && (deriveSubagentElapsedMs(agent, 0) !== null || canStopWorkflow) ? (
           <span
             className={`shrink-0 text-2xs font-normal tabular-nums text-muted-foreground ${canStopWorkflow ? "min-w-6 text-end" : ""} ${trailingVisibilityClass}`}
           >
@@ -1038,7 +1032,7 @@ export function ThreadRelationshipsPanel(props: {
             {/* fork-hook: upstream-fixes/lineage-parent-label */}
             {isParent && edge.kind === "fork" ? "Parent · " : null}
             {/* fork-hook-end */}
-            {threadRelationshipStatusLabel(parked ? "waiting" : rowStatus, m)}
+            {threadRelationshipStatusLabel(rowStatus, m)}
           </span>
         ) : null}
       </>

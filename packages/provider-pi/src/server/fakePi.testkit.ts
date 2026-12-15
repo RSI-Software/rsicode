@@ -13,7 +13,12 @@ import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { makePiAdapter, PI_PROVIDER, PiAdapterDriver, type PiAdapterOptions } from "./adapter.ts";
+import {
+  makePiAdapterV2,
+  PI_PROVIDER,
+  PiAdapterV2Driver,
+  type PiAdapterV2Options,
+} from "./adapter.ts";
 import {
   PI_T3_COMPACTION_POINT_COMMAND,
   PI_T3_PREPARED_COMPACTION_COMMAND,
@@ -622,13 +627,13 @@ export const makeSessionTreeFake = Effect.fn("FakePi.makeSessionTreeFake")(funct
   return { fake, sessions, sessionRequests, liveFile: () => liveFile };
 });
 
-export const makeFakePiAdapter = Effect.fn("FakePi.makeAdapter")(function* (
+export const makePiAdapter = Effect.fn("FakePi.makeAdapter")(function* (
   fake: FakePi,
   options: {
     readonly instanceId?: ProviderInstanceId;
     readonly forkFake?: FakePi;
     readonly spawner?: ChildProcessSpawner.ChildProcessSpawner["Service"];
-    readonly continuationRequests?: PiAdapterOptions["continuationRequests"];
+    readonly continuationRequests?: PiAdapterV2Options["continuationRequests"];
   } = {},
 ) {
   const instanceId = options.instanceId ?? PI_INSTANCE_ID;
@@ -643,7 +648,7 @@ export const makeFakePiAdapter = Effect.fn("FakePi.makeAdapter")(function* (
             : fake.spawner.spawn(command),
         ));
   if (options.continuationRequests !== undefined) {
-    return yield* PiAdapterDriver.create({
+    return yield* PiAdapterV2Driver.create({
       instanceId,
       displayName: undefined,
       enabled: true,
@@ -658,7 +663,7 @@ export const makeFakePiAdapter = Effect.fn("FakePi.makeAdapter")(function* (
       }),
     );
   }
-  return yield* makePiAdapter({ instanceId, settings: config, environment: {} }).pipe(
+  return yield* makePiAdapterV2({ instanceId, settings: config, environment: {} }).pipe(
     Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
   );
 });

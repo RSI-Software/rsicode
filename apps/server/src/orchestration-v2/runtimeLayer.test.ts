@@ -93,14 +93,14 @@ import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProviderRuntimeRecoveryService from "./ProviderRuntimeRecoveryService.ts";
 import * as EventStore from "./EventStore.ts";
-import * as ProjectionReplay from "../../testkit/ProjectionReplay.ts";
+import * as ProjectionReplay from "./testkit/ProjectionReplay.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
-import { layerNoTaskFolders } from "../../testkit/ProviderTurnStartFixtures.ts";
+import { layerNoTaskFolders } from "./ProviderTurnStartService.testkit.ts";
 import * as RuntimeLayer from "./runtimeLayer.ts";
 import { shellStreamItemFromThreadShell } from "./ShellStream.ts";
-import { CodexProviderCapabilities } from "./Adapters/CodexAdapter.ts";
+import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
@@ -230,10 +230,10 @@ const driver = ProviderDriverKind.make("codex");
 const orchestrationAdapter = {
   instanceId: modelSelection.instanceId,
   driver,
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
   openSession: () => Effect.die("sessions are not used by lifecycle tests"),
-} as ProviderAdapter.ProviderAdapter["Service"];
+} as ProviderAdapter.ProviderAdapterV2["Service"];
 const providerInstance = {
   instanceId: modelSelection.instanceId,
   driverKind: driver,
@@ -289,8 +289,8 @@ const antigravityProviderInstance = {
     driver: antigravityDriver,
     getCapabilities: () =>
       Effect.succeed({
-        ...CodexProviderCapabilities,
-        turns: { ...CodexProviderCapabilities.turns, supportsNativeGoals: true },
+        ...CodexProviderCapabilitiesV2,
+        turns: { ...CodexProviderCapabilitiesV2.turns, supportsNativeGoals: true },
       }),
   },
 } satisfies ProviderInstance;
@@ -1313,7 +1313,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-non-git-rewind-" });
       const threadId = ThreadId.make("runtime-non-git-rewind");
       const rollbackThread = vi.fn(
-        ({ providerThread }: ProviderAdapter.ProviderAdapterRollbackThreadInput) =>
+        ({ providerThread }: ProviderAdapter.ProviderAdapterV2RollbackThreadInput) =>
           Effect.succeed({
             providerThread: {
               ...providerThread,
@@ -1328,7 +1328,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       const sessionSpy = vi.spyOn(sessions, "open").mockReturnValue(
         Effect.succeed({
           rollbackThread,
-        } as unknown as ProviderAdapter.ProviderAdapterSessionRuntime),
+        } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime),
       );
       yield* Effect.addFinalizer(() => Effect.sync(() => sessionSpy.mockRestore()));
       yield* orchestrator.dispatch({
@@ -3315,29 +3315,6 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         })
         .pipe(Effect.flip);
       assert.instanceOf(staleEdit, Orchestrator.OrchestratorDispatchError);
-      // A new icon is a change, and a client that predates icons still passes the membership check.
-      const iconGroup = {
-        ...group,
-        icon: { kind: "lucide" as const, name: "rocket", color: "violet" as const },
-      };
-      yield* orchestrator.dispatch({
-        type: "thread.group.set",
-        commandId: CommandId.make("lifecycle-group-icon"),
-        threadId,
-        group: iconGroup,
-        expectedGroup: group,
-      });
-      assert.deepEqual(shellOf(yield* orchestrator.getShellSnapshot()).group, iconGroup);
-      const longMonogram = yield* orchestrator
-        .dispatch({
-          type: "thread.group.set",
-          commandId: CommandId.make("lifecycle-group-long-monogram"),
-          threadId,
-          group: { ...group, icon: { kind: "monogram", text: "ABC", color: "violet" } },
-        })
-        .pipe(Effect.flip);
-      assert.instanceOf(longMonogram, Orchestrator.OrchestratorDispatchError);
-      yield* setGroup("lifecycle-group-no-icon", group);
       const groupedShell = shellOf(yield* orchestrator.getShellSnapshot());
       assert.deepEqual(groupedShell.group, group);
       assert.equal(
@@ -4490,7 +4467,7 @@ it.layer(layerSharedApplicationDataPlaneTest)("pending provider interruption", (
       const sessionSpy = vi.spyOn(sessions, "open").mockReturnValue(
         Effect.succeed({
           rollbackThread,
-        } as unknown as ProviderAdapter.ProviderAdapterSessionRuntime),
+        } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime),
       );
       yield* Effect.addFinalizer(() => Effect.sync(() => sessionSpy.mockRestore()));
       const rewindCommandId = CommandId.make("runtime-layer-unsent-edit-rewind");
@@ -4891,7 +4868,7 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
               status: "ready",
               cwd: missing,
               model: modelSelection.model,
-              capabilities: CodexProviderCapabilities,
+              capabilities: CodexProviderCapabilitiesV2,
               createdAt: now,
               updatedAt: now,
               lastError: null,

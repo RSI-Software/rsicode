@@ -79,7 +79,7 @@ import {
   useOrchestrationCommand,
 } from "../../state/use-orchestration-command";
 import {
-  backgroundWorkNowItems,
+  backgroundWorkNowItem,
   childInputNowItem,
   goalNowItem,
   runStopNowItem,
@@ -128,8 +128,8 @@ interface ThreadLifecycleInput {
   readonly isWorking: boolean;
   /** Also true while the server prepares, starts, or queues a run this client did not send. */
   readonly runIsLive: boolean;
-  readonly pendingBackgroundTasks: Parameters<typeof backgroundWorkNowItems>[0]["tasks"];
-  readonly turnItems: Parameters<typeof backgroundWorkNowItems>[0]["turnItems"];
+  readonly pendingBackgroundTasks: Parameters<typeof backgroundWorkNowItem>[0]["tasks"];
+  readonly turnItems: Parameters<typeof backgroundWorkNowItem>[0]["turnItems"];
   readonly activePendingApproval: PendingThreadRequests["activePendingApproval"];
   readonly activePendingUserInput: PendingThreadRequests["activePendingUserInput"];
   readonly localCheckoutBranchMismatch: {
@@ -654,7 +654,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         })
       : null;
   const backgroundWorkNow = activeThread
-    ? backgroundWorkNowItems(
+    ? backgroundWorkNowItem(
         {
           environmentId,
           threadId: activeThread.id,
@@ -796,11 +796,8 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     acknowledgeActiveThreadWoke,
     activeBranchMismatchKey,
     // A Stop that went unanswered needs the user; one in progress is the thread's work.
-    attentionNow:
-      runStop?.state === "unresponsive"
-        ? runStopNow
-        : (backgroundWorkNow?.userAction ?? childInputNow),
-    workNow: runStop?.state === "stopping" ? runStopNow : (backgroundWorkNow?.background ?? null),
+    attentionNow: runStop?.state === "unresponsive" ? runStopNow : childInputNow,
+    workNow: runStop?.state === "stopping" ? runStopNow : backgroundWorkNow,
     childInputNow,
     goalNow,
     handleSwitchCheckoutToThread,

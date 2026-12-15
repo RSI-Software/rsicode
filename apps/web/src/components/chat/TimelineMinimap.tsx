@@ -18,19 +18,18 @@ import { observeResize } from "~/lib/observeResize";
 
 // A release outside the window can skip `mouseup`, so the next button-free
 // `mousemove` also counts.
-function onMouseButtonsReleased(target: HTMLElement, onRelease: () => void): () => void {
-  const view = target.ownerDocument.defaultView ?? window;
+function onMouseButtonsReleased(onRelease: () => void): () => void {
   const check = (event: globalThis.MouseEvent) => {
     if (event.buttons !== 0) return;
     stop();
     onRelease();
   };
   const stop = () => {
-    view.removeEventListener("mouseup", check);
-    view.removeEventListener("mousemove", check);
+    window.removeEventListener("mouseup", check);
+    window.removeEventListener("mousemove", check);
   };
-  view.addEventListener("mouseup", check);
-  view.addEventListener("mousemove", check);
+  window.addEventListener("mouseup", check);
+  window.addEventListener("mousemove", check);
   return stop;
 }
 
@@ -150,17 +149,17 @@ export function TimelineMinimap({
             hitStripWidth > 0 && !passThrough ? "pointer-events-auto" : "pointer-events-none",
           )}
           ref={railRef}
-          onMouseDown={(event) => {
+          onMouseDown={() => {
             if (pressedOnStripRef.current) return;
             pressedOnStripRef.current = true;
-            onMouseButtonsReleased(event.currentTarget, () => {
+            onMouseButtonsReleased(() => {
               pressedOnStripRef.current = false;
             });
           }}
           onMouseMove={(event) => {
             if (event.buttons === 0 || pressedOnStripRef.current || passThrough) return;
             setPassThrough(true);
-            onMouseButtonsReleased(event.currentTarget, () => setPassThrough(false));
+            onMouseButtonsReleased(() => setPassThrough(false));
           }}
           style={{
             height: resolveTimelineMinimapHeightStyle(items.length),

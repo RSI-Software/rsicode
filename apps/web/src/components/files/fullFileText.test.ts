@@ -5,7 +5,7 @@ import * as Stream from "effect/Stream";
 import * as Tracer from "effect/Tracer";
 import { FetchHttpClient } from "effect/http";
 
-import { countLineBreaks, downloadText } from "./fullFileText";
+import { downloadText } from "./fullFileText";
 import { RENDERED_MAX_LINES } from "./largeTextProtocol";
 
 const encoder = new TextEncoder();
@@ -63,11 +63,4 @@ describe("downloadText", () => {
       expect(spans).toEqual([]);
     }),
   );
-});
-
-describe("countLineBreaks", () => {
-  it("counts a CRLF split across chunks once", () => {
-    expect(countLineBreaks("a\r") + countLineBreaks("\nb\nc", true)).toBe(2);
-    expect(countLineBreaks("a\r\nb\rc\n")).toBe(3);
-  });
 });

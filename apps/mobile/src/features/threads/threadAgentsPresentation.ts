@@ -11,11 +11,7 @@ import {
   type SubagentWorkflowGroup,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import { REASONING_EFFORT_OPTION_IDS } from "@t3tools/client-runtime/state/thread-execution";
-import {
-  orchestrationV2SubagentDisplayStatus,
-  type OrchestrationV2Subagent,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import type { OrchestrationV2Subagent, ServerProvider } from "@t3tools/contracts";
 import { resolveSelectableModel } from "@t3tools/shared/model";
 import { msg } from "gt-react-native";
 
@@ -78,14 +74,7 @@ function rowStatusLabel(
 export function resolveSubagentRowPresentation(
   subagent: Pick<
     OrchestrationV2Subagent,
-    | "title"
-    | "prompt"
-    | "status"
-    | "parked"
-    | "progress"
-    | "result"
-    | "childThreadId"
-    | "remoteChild"
+    "title" | "prompt" | "status" | "progress" | "result" | "childThreadId" | "remoteChild"
   >,
   canOpenRemote = false,
   resolve: MessageResolver = m,
@@ -94,7 +83,7 @@ export function resolveSubagentRowPresentation(
   return {
     title: rowTitle(subagent, resolve),
     detail: subagentCardPreview(subagent),
-    statusLabel: rowStatusLabel(orchestrationV2SubagentDisplayStatus(subagent), resolve),
+    statusLabel: rowStatusLabel(subagent.status, resolve),
     tone: rowTone(subagent.status),
     live,
     canOpenThread:

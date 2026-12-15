@@ -16,7 +16,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 
 import { MuseSettings } from "../settings.ts";
-import { makeMuseAdapter, type MuseAdapterOptions } from "./adapter.ts";
+import { makeMuseAdapterV2, type MuseAdapterV2Options } from "./adapter.ts";
 import type { MuseItem } from "./protocol.ts";
 import type { MuseSdkHost, MuseSdkHostOptions } from "./sdk.ts";
 
@@ -239,12 +239,12 @@ export const openMuseHarness = Effect.fn("MuseTest.openHarness")(function* (
     readonly instanceId?: ProviderInstanceId;
     readonly threadId?: ThreadId;
     readonly modelSelection: ModelSelection;
-    readonly runtimePolicy?: Partial<ProviderAdapter.ProviderAdapterRuntimePolicy>;
+    readonly runtimePolicy?: Partial<ProviderAdapter.ProviderAdapterV2RuntimePolicy>;
     readonly initialNativeThreadId?: string | undefined;
     readonly replacement?: FakeMuse;
     readonly existingProviderThread?: OrchestrationV2ProviderThread;
     readonly adapterOverrides?: Pick<
-      MuseAdapterOptions,
+      MuseAdapterV2Options,
       "createHost" | "nativeEventLogger" | "modelCatalog" | "continuationRequests" | "onUsageLimits"
     >;
   },
@@ -258,7 +258,7 @@ export const openMuseHarness = Effect.fn("MuseTest.openHarness")(function* (
     ...options.runtimePolicy,
   };
   let hostCount = 0;
-  const adapter = yield* makeMuseAdapter({
+  const adapter = yield* makeMuseAdapterV2({
     instanceId,
     settings: ENABLED_MUSE_SETTINGS,
     environment: { PATH: "/fake/bin" },

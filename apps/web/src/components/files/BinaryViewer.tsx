@@ -27,7 +27,7 @@ import {
 import {
   BINARY_PREVIEW_MAX_BYTES,
   compareArchiveRows,
-  createArchiveModifiedDateFormatter,
+  formatArchiveModifiedDate,
   SQLITE_PAGE_SIZE,
   type BinaryWorkerRequest,
   type BinaryWorkerResult,
@@ -253,7 +253,6 @@ export default function BinaryViewer(props: {
     setRows(null);
     send({ type: "rows", table: name, page: next });
   };
-  const formatArchiveModifiedDate = createArchiveModifiedDateFormatter(locale);
   const children = new Map<
     string,
     {
@@ -493,7 +492,7 @@ export default function BinaryViewer(props: {
                     {formatAttachmentSize(item.size, messages, locale)}
                   </td>
                   <td className="w-28 border-b border-border/60 px-3 py-2 text-right whitespace-nowrap text-muted-foreground">
-                    {formatArchiveModifiedDate(item.modified)}
+                    {formatArchiveModifiedDate(item.modified, locale)}
                   </td>
                 </tr>
               ))}

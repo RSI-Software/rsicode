@@ -109,11 +109,7 @@ export interface BranchToolbarHandle {
 
 interface BranchToolbarProps {
   layout?: "composer" | "panel";
-  panelSection?: "all" | "machine" | "workspace" | "branch";
-  /** Marks the machine row's icon with local checkout or worktree, for when no workspace row shows. */
-  badgeWorkspaceMode?: boolean;
-  /** The machine row is hidden, so the workspace row shows even for a folder with no worktrees. */
-  machineRowHidden?: boolean;
+  panelSection?: "all" | "workspace" | "branch";
   forceNewWorktree?: boolean;
   ref?: Ref<BranchToolbarHandle>;
   environmentId: EnvironmentId;
@@ -181,7 +177,6 @@ function showWorkspaceContextMenu(event: ReactMouseEvent, workspacePath: string)
 
 interface RunContextSelectorProps {
   mode?: "toolbar" | "machine" | "workspace";
-  badgeWorkspaceMode?: boolean;
   workspaceRoot?: string;
   forceNewWorktree: boolean;
   /** False when the folder has no repository a worktree could come from. */
@@ -208,7 +203,6 @@ interface RunContextSelectorProps {
 
 const RunContextSelector = memo(function RunContextSelector({
   mode = "toolbar",
-  badgeWorkspaceMode = false,
   workspaceRoot,
   forceNewWorktree: requestedForceNewWorktree,
   offersWorkspaceModes,
@@ -297,10 +291,7 @@ const RunContextSelector = memo(function RunContextSelector({
     </SharedTooltipTrigger>
   );
   const environmentIcon = (
-    <SharedTooltipTrigger
-      render={<span className="relative inline-flex shrink-0" />}
-      label={badgeWorkspaceMode ? `${machineLabel} · ${workspaceLabel}` : machineLabel}
-    >
+    <SharedTooltipTrigger render={<span className="inline-flex shrink-0" />} label={machineLabel}>
       {/* fork-hook: colleague-collab/person-pictures */}
       {!autoEnvironmentLabel && activeEnvironment ? (
         <MachineAvatarFork
@@ -323,13 +314,6 @@ const RunContextSelector = memo(function RunContextSelector({
           }
         />
       )}
-      {badgeWorkspaceMode ? (
-        <WorkspaceIcon
-          className="absolute -end-1 -bottom-1 size-2.5 rounded-xs bg-popover text-muted-foreground"
-          strokeWidth={2.5}
-          aria-hidden="true"
-        />
-      ) : null}
     </SharedTooltipTrigger>
   );
   const icon = showEnvironmentIndicator ? environmentIcon : workspaceIcon;
@@ -723,8 +707,6 @@ function useLabelsOverflow(): readonly [
 export const BranchToolbar = memo(function BranchToolbar({
   layout = "composer",
   panelSection = "all",
-  badgeWorkspaceMode = false,
-  machineRowHidden = false,
   forceNewWorktree = false,
   ref,
   environmentId,
@@ -860,24 +842,17 @@ export const BranchToolbar = memo(function BranchToolbar({
       !!autoEnvironmentLabel ||
       showEnvironmentPicker ||
       (!envLocked && addTargets.length > 0);
-    const showMachineRow = showMachine && (panelSection === "all" || panelSection === "machine");
-    const showWorkspaceRow =
-      (showGitControls || !showMachine || machineRowHidden) &&
-      (panelSection === "all" || panelSection === "workspace");
-    const showBranchRow = panelSection === "all" || panelSection === "branch";
-    // Thread details hides a block only when it is `:empty`, so skip the wrapper too.
-    if (!showMachineRow && !showWorkspaceRow && !showBranchRow) return null;
     return (
       <div className="flex w-full flex-col" data-thread-panel-run-context>
-        {showMachineRow ? (
-          <RunContextSelector
-            {...runContextProps}
-            mode="machine"
-            badgeWorkspaceMode={badgeWorkspaceMode && showGitControls}
-          />
+        {panelSection !== "branch" ? (
+          <>
+            {showMachine ? <RunContextSelector {...runContextProps} mode="machine" /> : null}
+            {showGitControls || !showMachine ? (
+              <RunContextSelector {...runContextProps} mode="workspace" />
+            ) : null}
+          </>
         ) : null}
-        {showWorkspaceRow ? <RunContextSelector {...runContextProps} mode="workspace" /> : null}
-        {showBranchRow ? (
+        {panelSection !== "workspace" ? (
           <BranchToolbarBranchSelector
             displayMode="panel"
             forceNewWorktree={forceNewWorktree}

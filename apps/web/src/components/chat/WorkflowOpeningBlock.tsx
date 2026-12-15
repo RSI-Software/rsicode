@@ -24,7 +24,7 @@ import ChatMarkdown from "../ChatMarkdown";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipTrigger } from "../ui/tooltip";
-import { WorkflowMemberElapsed } from "./AgentElapsed";
+import { AgentElapsed } from "./AgentElapsed";
 import { findRevealRef } from "./markdownFindContext";
 import { useTallEnoughToFold } from "./useTallEnoughToFold";
 import { SubagentTooltipContent } from "./SubagentTooltipContent";
@@ -175,9 +175,9 @@ function WorkflowMemberRow(props: {
               </span>
             ) : null}
           </span>
-          {member.cached || member.startedAt ? (
+          {member.startedAt ? (
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-              <WorkflowMemberElapsed member={member} />
+              <AgentElapsed agent={member} />
             </span>
           ) : null}
           {threadId !== null ? (
@@ -199,7 +199,7 @@ function WorkflowMemberRow(props: {
             )}
             providers={props.providers}
             driver={props.driver}
-            elapsed={<WorkflowMemberElapsed member={member} />}
+            elapsed={<AgentElapsed agent={member} />}
             status={member.status}
             result={member.result ?? member.error}
             progress={member.progress}

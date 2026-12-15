@@ -21,18 +21,20 @@ const driver = ProviderDriverKind.make("codex");
 const personalId = ProviderInstanceId.make("codex_personal");
 const workId = ProviderInstanceId.make("codex_work");
 
-const makeAdapter = (instanceId: ProviderInstanceId): ProviderAdapter.ProviderAdapter["Service"] =>
+const makeAdapter = (
+  instanceId: ProviderInstanceId,
+): ProviderAdapter.ProviderAdapterV2["Service"] =>
   ({
     instanceId,
     driver,
     getCapabilities: () => Effect.die("capabilities are not used by this registry test"),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: () => Effect.die("sessions are not used by this registry test"),
-  }) as ProviderAdapter.ProviderAdapter["Service"];
+  }) as ProviderAdapter.ProviderAdapterV2["Service"];
 
 const makeInstance = (
   instanceId: ProviderInstanceId,
-  orchestrationAdapter: ProviderAdapter.ProviderAdapter["Service"],
+  orchestrationAdapter: ProviderAdapter.ProviderAdapterV2["Service"],
   version: string | null = null,
   refreshedVersion = version,
 ): ProviderInstance => ({
@@ -62,20 +64,17 @@ const layerRegistry = ProviderAdapterRegistry.layerFromProviderInstanceRegistry.
   Layer.provide(ModelManifest.layerTest),
 );
 
-const providerInstanceRegistryLayer = (
-  list: ReadonlyArray<ProviderInstance>,
-): Layer.Layer<ProviderInstanceRegistry.ProviderInstanceRegistry> =>
-  Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
-    getInstance: (id) => Effect.succeed(list.find((instance) => instance.instanceId === id)),
-    listInstances: Effect.succeed(list),
-    listUnavailable: Effect.succeed([]),
-    streamChanges: Stream.empty,
-    subscribeChanges: Effect.never,
-  });
-
 const openOn = Effect.fn("openOn")(function* (instance: ProviderInstance) {
   const registry = yield* Effect.service(ProviderAdapterRegistry.ProviderAdapterRegistryV2).pipe(
-    Effect.provide(layerRegistry.pipe(Layer.provide(providerInstanceRegistryLayer([instance])))),
+    Effect.provide(
+      layerRegistry.pipe(
+        Layer.provide(
+          Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
+            getInstance: () => Effect.succeed(instance),
+          }),
+        ),
+      ),
+    ),
   );
   return yield* (yield* registry.get(instance.instanceId))
     .openSession({
@@ -123,7 +122,17 @@ it.effect(
       const registry = yield* Effect.service(
         ProviderAdapterRegistry.ProviderAdapterRegistryV2,
       ).pipe(
-        Effect.provide(layerRegistry.pipe(Layer.provide(providerInstanceRegistryLayer(related)))),
+        Effect.provide(
+          layerRegistry.pipe(
+            Layer.provide(
+              Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
+                getInstance: (id) =>
+                  Effect.succeed(related.find((instance) => instance.instanceId === id)),
+                listInstances: Effect.succeed(related),
+              }),
+            ),
+          ),
+        ),
       );
       const adapter = yield* registry.get(personalId);
       const error = yield* adapter

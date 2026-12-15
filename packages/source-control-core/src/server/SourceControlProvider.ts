@@ -138,12 +138,7 @@ export class SourceControlProvider extends Context.Service<
       readonly state: "open" | "all";
       /** `owner:branch` to read instead of bare names, when the caller knows the head's owner. */
       readonly ownerHeadSelector?: string | undefined;
-    }) => {
-      readonly headSelectors: ReadonlyArray<string>;
-      readonly limit: number;
-      /** Concurrent listings for these selectors can share a host request. */
-      readonly batches?: boolean;
-    };
+    }) => { readonly headSelectors: ReadonlyArray<string>; readonly limit: number };
     readonly readChangeRequestTemplate?: (input: {
       readonly cwd: string;
       readonly treeish: string;

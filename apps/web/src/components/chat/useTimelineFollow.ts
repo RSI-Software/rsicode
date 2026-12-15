@@ -18,9 +18,7 @@ import {
   type TimelineRunObservation,
 } from "./timelineScrollAnchoring";
 import {
-  animatePageScroll,
   createPageScrollController,
-  getPageScrollEnv,
   type PageScrollKey,
   type TimelineScrollKey,
 } from "./pageScrollController";
@@ -161,43 +159,6 @@ interface TimelineFollowInput {
   readonly timelineEntries: ReadonlyArray<TimelineEntry>;
   readonly timelineAnchorMessageId: MessageId | null;
   readonly setTimelineAnchor: Dispatch<SetStateAction<TimelineAnchor>>;
-}
-
-async function scrollToTimelineBoundary(
-  viewport: TimelineViewport,
-  list: LegendListRef,
-  key: "Home" | "End",
-  signal: AbortSignal,
-  loadOldestHistory: TimelineFollowInput["loadOldestHistory"],
-) {
-  if (key === "Home" && loadOldestHistory) await loadOldestHistory(signal);
-  // Let the list lay out prepended history or remove the anchored end space.
-  const view = viewport.scrollNode.ownerDocument.defaultView ?? window;
-  await new Promise<void>((resolve) => view.requestAnimationFrame(() => resolve()));
-  if (signal.aborted) return;
-
-  const releaseHold = viewport.holdProgrammaticScroll();
-  const cancelListScroll = () => list.cancelScroll();
-  signal.addEventListener("abort", cancelListScroll, { once: true });
-  const target = key === "Home" ? () => 0 : measuredEndOffset;
-  try {
-    const start = viewport.scrollNode.scrollTop;
-    if (start !== target(viewport.scrollNode)) {
-      // A frame can cross the entire render buffer. Let the list mount its rows before paint.
-      await animatePageScroll(
-        (progress) => {
-          const offset = start + (target(viewport.scrollNode) - start) * progress;
-          void list.scrollToOffset({ offset, animated: false });
-        },
-        signal,
-        getPageScrollEnv(view),
-      );
-    }
-    if (!signal.aborted) await settleListScroll(list, target, () => signal.aborted);
-  } finally {
-    signal.removeEventListener("abort", cancelListScroll);
-    releaseHold();
-  }
 }
 
 /**
@@ -344,16 +305,13 @@ export function useTimelineFollow(input: TimelineFollowInput) {
     pageScrollControllerRef.current?.releaseActiveKey();
   };
   const onComposerPageScrollReleaseStable = useStableCallback(onComposerPageScrollRelease);
-  const followEnd = () => {
+  const scrollToEnd = (animated: boolean = false) => {
     // Stops a running position restore; follow itself is re-armed below.
     viewportRef.current?.navigate({ releasesFollow: false });
     followStore.dispatch(visit, { type: "followEnd" });
     visitScroll().showScrollDebouncer.cancel();
     setShowScrollToBottom(false);
     setTimelineAnchor(releaseChatTimelineAnchor);
-  };
-  const scrollToEnd = (animated: boolean = false) => {
-    followEnd();
     // The anchored end space must be gone before the scroll measures, or the
     // list lands short of the real end.
     requestAnimationFrame(() => {
@@ -376,37 +334,53 @@ export function useTimelineFollow(input: TimelineFollowInput) {
   };
   const scrollToEndStable = useStableCallback(scrollToEnd);
 
-  const boundaryScrollRef = useRef<{
-    key: "Home" | "End";
+  const scrollToStartRef = useRef<{
     visit: TimelineFollowVisit;
     controller: AbortController;
   } | null>(null);
-  const cancelBoundaryScroll = () => {
-    boundaryScrollRef.current?.controller.abort();
-    boundaryScrollRef.current = null;
+  const cancelScrollToStart = () => {
+    scrollToStartRef.current?.controller.abort();
+    scrollToStartRef.current = null;
   };
-  const cancelBoundaryScrollStable = useStableCallback(cancelBoundaryScroll);
+  const cancelScrollToStartStable = useStableCallback(cancelScrollToStart);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels a pending history fetch or scroll when its visit ends
   useLayoutEffect(
     () => () => {
-      if (boundaryScrollRef.current?.visit === visit) cancelBoundaryScrollStable();
+      if (scrollToStartRef.current?.visit === visit) cancelScrollToStartStable();
     },
-    [visit, cancelBoundaryScrollStable],
+    [visit, cancelScrollToStartStable],
   );
 
-  const scrollToBoundary = (key: "Home" | "End") => {
+  const scrollToStart = async () => {
     const viewport = viewportRef.current;
     const list = legendListRef.current;
-    if (!viewport || !list || boundaryScrollRef.current?.key === key) return;
-    if (key === "Home") viewport.navigate({ releasesFollow: true });
-    else followEnd();
+    if (!viewport || !list || scrollToStartRef.current) return;
+    viewport.navigate({ releasesFollow: true });
     const scroll = new AbortController();
-    boundaryScrollRef.current = { key, visit, controller: scroll };
-    void scrollToTimelineBoundary(viewport, list, key, scroll.signal, loadOldestHistory).finally(
-      () => {
-        if (boundaryScrollRef.current?.controller === scroll) boundaryScrollRef.current = null;
-      },
+    scrollToStartRef.current = { visit, controller: scroll };
+
+    if (loadOldestHistory) await loadOldestHistory(scroll.signal);
+    // The history command publishes its rows before LegendList lays them out.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    if (scroll.signal.aborted) return;
+
+    const releaseHold = viewport.holdProgrammaticScroll();
+    const cancelListScroll = () => list.cancelScroll();
+    scroll.signal.addEventListener("abort", cancelListScroll, { once: true });
+    await list.scrollToOffset({
+      offset: 0,
+      animated:
+        viewport.scrollNode.ownerDocument.defaultView?.matchMedia(
+          "(prefers-reduced-motion: reduce)",
+        ).matches !== true,
+    });
+    await settleListScroll(
+      list,
+      () => 0,
+      () => scroll.signal.aborted,
     );
+    releaseHold();
+    if (scrollToStartRef.current?.controller === scroll) scrollToStartRef.current = null;
   };
   const onComposerPageScrollKeyDown = (key: TimelineScrollKey, repeat: boolean) => {
     if (key === "Home" || key === "End") {
@@ -419,10 +393,11 @@ export function useTimelineFollow(input: TimelineFollowInput) {
       }
       if (repeat) return true;
       pageScrollControllerRef.current?.dispose();
-      scrollToBoundary(key);
+      if (key === "Home") void scrollToStart();
+      else scrollToEnd(true);
       return true;
     }
-    cancelBoundaryScroll();
+    cancelScrollToStart();
     pageScrollControllerRef.current?.handleKeyDown(key);
     return true;
   };
@@ -438,7 +413,7 @@ export function useTimelineFollow(input: TimelineFollowInput) {
   }, [composerTimelineInset, readCurrentFollow, scrollToEndStable]);
 
   const handleNavigation = (navigation: TimelineNavigation) => {
-    cancelBoundaryScroll();
+    cancelScrollToStart();
     const awayFromEnd = () => resolveTimelineIsAtEnd(legendListRef.current?.getState()) === false;
     const releases = navigationReleasesFollow(navigation, {
       contentScrollsUp: timelineRealContentOverflowsViewport,
@@ -463,7 +438,7 @@ export function useTimelineFollow(input: TimelineFollowInput) {
     return () => {
       unsubscribe();
       controller.dispose();
-      cancelBoundaryScroll();
+      cancelScrollToStart();
       if (pageScrollControllerRef.current === controller) pageScrollControllerRef.current = null;
       if (viewportRef.current === viewport) viewportRef.current = null;
       const scroll = visitScrollRef.current;
@@ -625,7 +600,7 @@ export function useTimelineFollow(input: TimelineFollowInput) {
 
   /** Arms the anchor for a message the user just sent, before its run exists. */
   const anchorNewTurn = (threadKey: string, messageId: MessageId) => {
-    if (boundaryScrollRef.current?.visit === visit) cancelBoundaryScroll();
+    if (scrollToStartRef.current?.visit === visit) cancelScrollToStart();
     followStore.dispatch(visit, { type: "followEnd" });
     visitScroll().showScrollDebouncer.cancel();
     setShowScrollToBottom(false);

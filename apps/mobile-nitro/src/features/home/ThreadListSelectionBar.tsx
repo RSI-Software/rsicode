@@ -1,6 +1,6 @@
 import {
-  resolveThreadListSnoozeMenuSelection,
-  resolveThreadListSnoozePresets,
+  resolveThreadListV2SnoozeMenuSelection,
+  resolveThreadListV2SnoozePresets,
 } from "@t3tools/client-runtime/state/thread-list";
 import type { BulkThreadActionsPlan } from "@t3tools/client-runtime/state/thread-selection";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
@@ -106,7 +106,7 @@ export function ThreadListSelectionBar(props: {
 
   const displayedSnoozePresets =
     plan.snooze.length > 0
-      ? resolveThreadListSnoozePresets(
+      ? resolveThreadListV2SnoozePresets(
           { secondary: "snooze", now: props.now, presets: props.snoozePresetSettings },
           m,
         )
@@ -136,7 +136,7 @@ export function ThreadListSelectionBar(props: {
       });
       return;
     }
-    const selection = resolveThreadListSnoozeMenuSelection({
+    const selection = resolveThreadListV2SnoozeMenuSelection({
       event: id,
       displayedPresets: displayedSnoozePresets,
       now: new Date(),

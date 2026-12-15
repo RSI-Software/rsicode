@@ -42,7 +42,10 @@ import {
   type HardwareKeyboardCommand,
 } from "../keyboard/hardwareKeyboardCommands";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
-import { resolveThreadListSnoozeMenuSelection, resolveThreadListSnoozePresets } from "./threadList";
+import {
+  resolveThreadListV2SnoozeMenuSelection,
+  resolveThreadListV2SnoozePresets,
+} from "./threadListV2";
 
 export interface BulkThreadListHandlers {
   readonly settleThreads: (threads: ReadonlyArray<EnvironmentThreadShell>) => Promise<number>;
@@ -200,7 +203,7 @@ export function useThreadListSelection(input: {
     snoozeEnvironmentId === undefined
       ? EMPTY_PRESETS
       : (input.resolvedSnoozePresets.get(snoozeEnvironmentId) ??
-        resolveThreadListSnoozePresets(
+        resolveThreadListV2SnoozePresets(
           { secondary: "snooze", now: input.now, presets: snoozePresetSettings },
           m,
         ));
@@ -343,7 +346,7 @@ function ThreadListSelectionBar(props: {
       setCustomSnoozeOpen(true);
       return;
     }
-    const selection = resolveThreadListSnoozeMenuSelection({
+    const selection = resolveThreadListV2SnoozeMenuSelection({
       event,
       displayedPresets: props.snoozePresets,
       now: new Date(),

@@ -70,14 +70,11 @@ export const make = Effect.gen(function* () {
       }
     }
 
-    // Dialing a VPN tunnel address can loop inside the VPN client (Zscaler on macOS).
-    const tunnelAddresses = yield* yield* HostProcess.TunnelAddresses;
     const lanAddresses = hostAddresses.filter(
       (address) =>
         !isLocalLoopbackHost(address) &&
         !IPV6_LINK_LOCAL.test(address) &&
-        !tailnetAddresses.has(address) &&
-        !tunnelAddresses.has(address),
+        !tailnetAddresses.has(address),
     );
     if (!(yield* sshdListensOnAny(lanAddresses))) return targets;
 

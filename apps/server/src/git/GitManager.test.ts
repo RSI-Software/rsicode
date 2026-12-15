@@ -20,7 +20,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
-import * as Queue from "effect/Queue";
 import * as Result from "effect/Result";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
@@ -90,7 +89,10 @@ type FakeChangeRequest = Omit<ChangeRequest, "provider" | "state" | "updatedAt">
 };
 
 interface FakeProviderScenario {
-  prListGate?: (head: string) => Effect.Effect<void>;
+  prListGate?: {
+    readonly started: Deferred.Deferred<void>;
+    readonly release: Deferred.Deferred<void>;
+  };
   /** The kind the fake host reports itself as. */
   kind?: string;
   /** False for a host that opens every change request ready for review. */
@@ -509,7 +511,13 @@ function createFakeSourceControlProvider(scenario: FakeProviderScenario = {}): {
                 [])
             ).map(toChangeRequest),
           ),
-          Effect.tap(() => scenario.prListGate?.(input.headSelector) ?? Effect.void),
+          Effect.tap(() =>
+            scenario.prListGate
+              ? Deferred.succeed(scenario.prListGate.started, undefined).pipe(
+                  Effect.andThen(Deferred.await(scenario.prListGate.release)),
+                )
+              : Effect.void,
+          ),
         ),
       createChangeRequest: (input) =>
         record(input.cwd, {
@@ -650,7 +658,6 @@ function makeManager(input?: {
   serverSettings?: Parameters<typeof ServerSettings.layerTest>[0];
   setupScriptRunner?: ProjectSetupScriptRunner.ProjectSetupScriptRunner["Service"];
   gitConfigReads?: string[];
-  defaultBranchRead?: Deferred.Deferred<void>;
   gitCommands?: string[];
   gitSpawnGate?: {
     readonly matches: (args: ReadonlyArray<string>) => boolean;
@@ -706,21 +713,15 @@ function makeManager(input?: {
         }),
       ).pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)))
     : Layer.empty;
-  const defaultBranchRead = input?.defaultBranchRead
-    ? Deferred.succeed(input.defaultBranchRead, undefined)
-    : Effect.void;
-  const watchGitReads = input?.gitConfigReads || input?.defaultBranchRead;
-  const gitVcsDriver = watchGitReads
+  const gitVcsDriver = input?.gitConfigReads
     ? Layer.effect(
         GitVcsDriver.GitVcsDriver,
         GitVcsDriver.make.pipe(
           Effect.map((service) =>
             GitVcsDriver.GitVcsDriver.of({
               ...service,
-              resolveDefaultBranchName: (cwd, remote) =>
-                service.resolveDefaultBranchName(cwd, remote).pipe(Effect.tap(defaultBranchRead)),
               readConfigValue: (cwd, key) =>
-                Effect.sync(() => input?.gitConfigReads?.push(key)).pipe(
+                Effect.sync(() => input.gitConfigReads?.push(key)).pipe(
                   Effect.andThen(service.readConfigValue(cwd, key)),
                 ),
             }),
@@ -918,7 +919,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         commands.filter((args) => args.startsWith("config -z --get-regexp ")).length;
       expect(hostingConfigReads(gitCommands)).toBe(1);
       expect(count("config --get branch.feature/turn-end.remote")).toBe(0);
-      expect(count("config -z --get-all remote.origin.url")).toBe(0);
+      expect(count("config --get-all remote.origin.url")).toBe(0);
 
       // The thread's PR backfill can reach the lookup before the status refresh does.
       const backfillCommands: string[] = [];
@@ -946,7 +947,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         { cwd: repoDir, branch: "feature/turn-end" },
         { freshGitState: true },
       );
-      expect(count("config -z --get-all remote.origin.url")).toBe(1);
+      expect(count("config --get-all remote.origin.url")).toBe(1);
     }),
   );
 
@@ -1280,40 +1281,8 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
     }),
   );
 
-  it.effect("lets five batchable branch lookups reach the provider before any reply", () =>
+  it.effect("branch PR lookup does not reuse a cached PR after the remote is repointed", () =>
     Effect.gen(function* () {
-      const cwd = yield* makeTempDir("t3code-git-manager-");
-      yield* initRepo(cwd);
-      yield* runGit(cwd, ["remote", "add", "origin", "git@github.com:owner/repo.git"]);
-      const branches = ["a", "b", "c", "d", "e"];
-      for (const branch of branches) {
-        yield* runGit(cwd, ["update-ref", `refs/remotes/origin/${branch}`, "HEAD"]);
-      }
-      const started = yield* Queue.unbounded<string>();
-      const release = yield* Deferred.make<void>();
-      const { manager } = yield* makeManager({
-        providerScenario: {
-          headBranchProbe: ({ headSelectors }) => ({ headSelectors, limit: 100, batches: true }),
-          prListGate: (head) =>
-            Queue.offer(started, head).pipe(Effect.andThen(Deferred.await(release))),
-        },
-      });
-      const sweep = yield* Effect.forEach(
-        branches,
-        (branch) => manager.branchPullRequest({ cwd, branch }),
-        { concurrency: "unbounded" },
-      ).pipe(Effect.provideService(GitVcsDriver.BackgroundGitWork, true), Effect.forkChild);
-      expect((yield* Queue.takeN(started, branches.length)).toSorted()).toEqual(branches);
-      yield* Deferred.succeed(release, undefined);
-      yield* Fiber.join(sweep);
-    }),
-  );
-
-  function makeRepointedLookup(
-    prListGate?: FakeProviderScenario["prListGate"],
-    defaultBranchRead?: Deferred.Deferred<void>,
-  ) {
-    return Effect.gen(function* () {
       const repoDir = yield* makeTempDir("t3code-git-manager-");
       yield* initRepo(repoDir);
       const originalRemoteDir = yield* createBareRemote();
@@ -1327,9 +1296,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         originalRemoteDir,
       );
       const { manager, providerCalls } = yield* makeManager({
-        ...(defaultBranchRead && { defaultBranchRead }),
         providerScenario: {
-          ...(prListGate && { prListGate }),
           prListSequence: [
             [
               {
@@ -1347,71 +1314,27 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         },
       });
 
+      const first = yield* manager.branchPullRequest({
+        cwd: repoDir,
+        branch: "feature/repointed-lookup",
+      });
+      expect(first?.state).toBe("merged");
+
       const replacementRemoteDir = yield* createBareRemote();
-      const repoint = configureVisibleRemoteUrlWithLocalRewrite(
+      yield* configureVisibleRemoteUrlWithLocalRewrite(
         repoDir,
         "origin",
         "git@github.com:new-owner/new-repository.git",
         replacementRemoteDir,
       );
 
-      return { cwd: repoDir, branch: "feature/repointed-lookup", manager, providerCalls, repoint };
-    });
-  }
+      const second = yield* manager.branchPullRequest({
+        cwd: repoDir,
+        branch: "feature/repointed-lookup",
+      });
 
-  it.effect("branch PR lookup does not reuse a cached PR after the remote is repointed", () =>
-    Effect.gen(function* () {
-      const { cwd, branch, manager, providerCalls, repoint } = yield* makeRepointedLookup();
-      const lookup = manager.branchPullRequest({ cwd, branch });
-      expect((yield* lookup)?.state).toBe("merged");
-      yield* repoint;
-      expect(yield* lookup).toBeNull();
+      expect(second).toBeNull();
       expect(listed(providerCalls)).toHaveLength(2);
-    }),
-  );
-
-  it.effect("rejects the old PR if origin changes while waiting for a branch lookup permit", () =>
-    Effect.gen(function* () {
-      const started = yield* Queue.unbounded<string>();
-      const releaseStatus = yield* Deferred.make<void>();
-      const blockers = ["a", "b", "c", "d"];
-      const defaultBranchRead = yield* Deferred.make<void>();
-      const { cwd, branch, manager, repoint } = yield* makeRepointedLookup(
-        (head) =>
-          Queue.offer(started, head).pipe(
-            Effect.andThen(blockers.includes(head) ? Effect.never : Deferred.await(releaseStatus)),
-          ),
-        defaultBranchRead,
-      );
-      for (const name of blockers) {
-        yield* runGit(cwd, ["update-ref", `refs/remotes/origin/${name}`, "HEAD"]);
-      }
-      // Discovery reuses local status's URL and waits for the pending host response.
-      yield* manager.localStatus({ cwd });
-      const status = yield* manager
-        .remoteStatus({ cwd }, { refreshUpstream: false })
-        .pipe(Effect.forkChild);
-      expect(yield* Queue.take(started)).toBe(branch);
-
-      // Let discovery finish its last Git read and join the pending status lookup.
-      const lookup = yield* manager
-        .branchPullRequest({ cwd, branch }, { confirmTerminal: false })
-        .pipe(Effect.provideService(GitVcsDriver.BackgroundGitWork, true), Effect.forkChild);
-      yield* Deferred.await(defaultBranchRead);
-      const held = yield* Effect.forEach(
-        blockers,
-        (other) => manager.branchPullRequest({ cwd, branch: other }),
-        { concurrency: "unbounded" },
-      ).pipe(Effect.provideService(GitVcsDriver.BackgroundGitWork, true), Effect.forkChild);
-      expect((yield* Queue.takeN(started, blockers.length)).toSorted()).toEqual(blockers);
-      yield* Deferred.succeed(releaseStatus, undefined);
-      expect((yield* Fiber.join(status))?.pr?.number).toBe(219);
-      yield* repoint;
-      // Four unbatched calls still hold all permits, including the one needed to verify origin.
-      expect(lookup.pollUnsafe()).toBeUndefined();
-      yield* manager.invalidateStatus(cwd);
-      yield* Fiber.interrupt(held);
-      expect(yield* Fiber.join(lookup)).toBeNull();
     }),
   );
 
@@ -1632,20 +1555,12 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         "git@github.example.com:team/repository.git",
         originDir,
       );
-      // Git 2.46+ treats the empty value as a reset and fetches from Alice; older Git fetches from Bob.
-      yield* runGit(repoDir, [
-        "config",
-        "remote.fork.url",
-        "git@github.example.com:bob/repository.git",
-      ]);
-      for (const url of [
-        "",
+      yield* configureVisibleRemoteUrlWithLocalRewrite(
+        repoDir,
+        "fork",
         "git@github.example.com:alice/repository.git",
-        "git@github.example.com:mirror/repository.git",
-      ]) {
-        yield* runGit(repoDir, ["config", "--add", "remote.fork.url", url]);
-      }
-      const fetchUrl = (yield* runGit(repoDir, ["remote", "get-url", "fork"])).stdout.trim();
+        forkDir,
+      );
       const output: FakeChangeRequest[] = [
         {
           number: 2,
@@ -1679,17 +1594,10 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
           },
         },
       });
-      const expected = { number: fetchUrl.includes(":alice/") ? 1 : 2 };
       expect(yield* manager.branchPullRequest({ cwd: repoDir, branch: "feature" })).toMatchObject({
-        ...expected,
+        number: 1,
         repositoryKey: "github.example.com/team/repository",
       });
-      expect(
-        yield* manager.branchPullRequest(
-          { cwd: repoDir, branch: "feature" },
-          { freshGitState: true },
-        ),
-      ).toMatchObject(expected);
     }),
   );
 

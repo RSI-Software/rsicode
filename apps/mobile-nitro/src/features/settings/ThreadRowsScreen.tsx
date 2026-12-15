@@ -20,7 +20,6 @@ import {
   setSidebarRowTokenForm,
   SIDEBAR_ROW_ITEMS,
   sidebarRowItemForms,
-  sidebarRowLayoutEditedAt,
   storedSidebarRowLayout,
   withoutSidebarRowItem,
   type SidebarRowItemForm,
@@ -210,15 +209,13 @@ export function ThreadRowsScreen() {
   const sameHeight = layout.keepLines.length > 0;
 
   const edit = (change: (current: SidebarRowLayout) => SidebarRowLayout) => {
-    const saved = readPreferences();
-    const current = resolveSidebarRowLayout(saved.threadRowLayout, MOBILE_DEFAULT_STORED_LAYOUT);
+    const current = resolveSidebarRowLayout(
+      readPreferences().threadRowLayout,
+      MOBILE_DEFAULT_STORED_LAYOUT,
+    );
     const next = change(current);
     void savePreferences({
       threadRowLayout: storedSidebarRowLayout(next, MOBILE_DEFAULT_STORED_LAYOUT),
-      threadRowLayoutSetAt: sidebarRowLayoutEditedAt(
-        saved.threadRowLayoutSetAt,
-        new Date().toISOString(),
-      ),
     });
   };
 
@@ -586,15 +583,7 @@ export function ThreadRowsScreen() {
           label={m(msg("Reset to default"))}
           tone="secondary"
           disabled={isDefault}
-          onPress={() =>
-            void savePreferences({
-              threadRowLayout: {},
-              threadRowLayoutSetAt: sidebarRowLayoutEditedAt(
-                readPreferences().threadRowLayoutSetAt,
-                new Date().toISOString(),
-              ),
-            })
-          }
+          onPress={() => void savePreferences({ threadRowLayout: {} })}
         />
       </Fragment>
       <GroupedSection

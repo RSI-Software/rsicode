@@ -135,7 +135,7 @@ const seedMcpSession = Effect.fn("CursorTest.seedMcpSession")(function* (
   return mcpSessions;
 });
 
-describe("CursorAdapter", () => {
+describe("CursorAdapterV2", () => {
   it.effect.each([
     { status: "finished", model: undefined },
     { status: "cancelled", model: "claude-opus-4-6" },
@@ -1360,7 +1360,10 @@ describe("CursorAdapter", () => {
         );
 
         const formatUpdate = (
-          event: Extract<ProviderAdapter.ProviderAdapterEvent, { type: "provider_thread.updated" }>,
+          event: Extract<
+            ProviderAdapter.ProviderAdapterV2Event,
+            { type: "provider_thread.updated" }
+          >,
         ) => ({
           tasks: (event.providerThread.pendingBackgroundTasks ?? []).map(
             ({ taskId, awaited }) => `${taskId}${awaited === true ? " awaited" : ""}`,
@@ -1751,7 +1754,7 @@ describe("CursorAdapter", () => {
           }),
         );
         const sendTurn = (
-          runtimeMode?: ProviderAdapter.ProviderAdapterRuntimePolicy["runtimeMode"],
+          runtimeMode?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["runtimeMode"],
         ) =>
           withHomeEnv(
             Effect.exit(

@@ -412,7 +412,6 @@ export function renderThreadRowToken(
 export function ThreadRowLines(props: {
   readonly content: ThreadRowItemContent;
   readonly layout: SidebarRowLayout;
-  readonly projectIconReplacement?: ReactNode;
   readonly error?: { readonly text: string; readonly color: string } | null;
   readonly status?: ReactNode;
   readonly topTrailing?: ReactNode;
@@ -428,13 +427,7 @@ export function ThreadRowLines(props: {
   const itemNode = (token: SidebarRowToken) => {
     if (nodes.has(token)) return nodes.get(token);
     const node =
-      token.id === "time" && status !== null
-        ? status
-        : token.id === "projectIcon" &&
-            props.projectIconReplacement !== undefined &&
-            content.project !== null
-          ? props.projectIconReplacement
-          : renderThreadRowToken(token, content, theme);
+      token.id === "time" && status !== null ? status : renderThreadRowToken(token, content, theme);
     nodes.set(token, node);
     return node;
   };

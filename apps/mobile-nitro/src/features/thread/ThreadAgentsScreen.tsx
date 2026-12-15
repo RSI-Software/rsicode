@@ -452,18 +452,20 @@ export function ThreadAgentsScreen(props?: { readonly inspector?: ThreadAgentsIn
 
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
-      <NavigationBar
-        title={{
-          text: m(msg("Agents")),
-          ...(running > 0
-            ? {
-                subtitle: m(
-                  msg`${plural({ count: running }, { one: part`${{ count: running }} running`, other: part`${{ count: running }} running` })}`,
-                ),
-              }
-            : {}),
-        }}
-      />
+      {inspector === undefined ? null : (
+        <NavigationBar
+          title={{
+            text: m(msg("Agents")),
+            ...(running > 0
+              ? {
+                  subtitle: m(
+                    msg`${plural({ count: running }, { one: part`${{ count: running }} running`, other: part`${{ count: running }} running` })}`,
+                  ),
+                }
+              : {}),
+          }}
+        />
+      )}
       <ScrollPage gap={16} paddingHorizontal={20} paddingTop={8} paddingBottom={24}>
         {sections.length === 0 ? (
           <Text

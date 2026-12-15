@@ -283,10 +283,7 @@ describe("AgentDevice startup", () => {
         { httpPort: 12345, token: "previous-token", pid: process.pid, version: "0.0.1" },
       );
       yield* host.stop;
-      yield* host.stop;
-      const daemonStops = runs.filter((run) => run.args.includes("daemon"));
-      expect(daemonStops).toHaveLength(1);
-      expect(daemonStops[0]?.args).toEqual([
+      expect(runs.find((run) => run.args.includes("daemon"))?.args).toEqual([
         path.join(
           baseDir,
           "tools",

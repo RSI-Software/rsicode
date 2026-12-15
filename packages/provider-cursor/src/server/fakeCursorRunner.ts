@@ -14,7 +14,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 
-import { makeCursorAdapter } from "./adapter.ts";
+import { makeCursorAdapterV2 } from "./adapter.ts";
 import * as CursorAgentSdk from "./CursorAgentSdk.ts";
 
 export const CURSOR_PLATFORM_LAYER = Layer.mergeAll(
@@ -126,7 +126,7 @@ export const openCursorHarness = Effect.fn("CursorTest.openHarness")(function* (
     readonly modelSelection?: ModelSelection;
     readonly cwd?: string;
     readonly environment?: Record<string, string>;
-    readonly runtimePolicy?: Partial<ProviderAdapter.ProviderAdapterRuntimePolicy>;
+    readonly runtimePolicy?: Partial<ProviderAdapter.ProviderAdapterV2RuntimePolicy>;
     readonly continuationRequests?: ReturnType<
       typeof ProviderContinuationRequests.ProviderContinuationRequests.defaultValue
     >;
@@ -141,14 +141,14 @@ export const openCursorHarness = Effect.fn("CursorTest.openHarness")(function* (
     instanceId,
     model: options.model ?? "composer-2.5",
   };
-  const runtimePolicy: Partial<ProviderAdapter.ProviderAdapterRuntimePolicy> = {
+  const runtimePolicy: Partial<ProviderAdapter.ProviderAdapterV2RuntimePolicy> = {
     runtimeMode: "full-access",
     interactionMode: "default",
     cwd: workspace,
     ...options.runtimePolicy,
   };
   const runner = makeCursorRunner(options);
-  let adapterEffect = makeCursorAdapter({
+  let adapterEffect = makeCursorAdapterV2({
     instanceId,
     environment: { HOME: workspace, ...options.environment },
   }).pipe(

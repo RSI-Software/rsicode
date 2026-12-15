@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   resolveWorkflowOpening,
-  workflowMemberCachedLabel,
   workflowMemberModelSelection,
   workflowOpeningHeadline,
   workflowOpeningParentThreadId,
@@ -114,13 +113,7 @@ export function ThreadWorkflowOpening(props: {
         <SubagentRow
           environmentId={props.environmentId}
           subagent={memberRowSubagent(member, opening, props.threadId)}
-          elapsed={
-            member.cached ? (
-              <Text className="shrink-0 text-xs text-foreground-muted">
-                {workflowMemberCachedLabel(messages)}
-              </Text>
-            ) : null
-          }
+          elapsed={null}
         />
       </Pressable>
     );

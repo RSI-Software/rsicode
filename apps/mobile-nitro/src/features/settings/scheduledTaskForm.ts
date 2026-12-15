@@ -6,7 +6,6 @@ import {
   type WebhookFilterDraft,
 } from "@t3tools/client-runtime/scheduled-task-webhook";
 import { scheduleTimeZoneLabel } from "@t3tools/client-runtime/scheduled-task-time-zone";
-import { weekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
 import {
   isWebhookDedupeTemplate,
   type ScheduledTask,
@@ -167,6 +166,13 @@ export function scheduleFromDraft(draft: ScheduleDraft): ScheduledTaskUpsertSche
 /** Monday first, as apps/mobile lists them. */
 export const DAYS: ReadonlyArray<number> = [1, 2, 3, 4, 5, 6, 0];
 
+// 2024-01-07 was a Sunday, so day index 0 to 6 maps onto Sunday to Saturday.
+export function weekdayLabel(index: number, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(
+    Date.UTC(2024, 0, 7 + index),
+  );
+}
+
 function isWeekdays(weekdays: ReadonlyArray<number>): boolean {
   const days = new Set(weekdays);
   return days.size === 5 && [1, 2, 3, 4, 5].every((day) => days.has(day));
@@ -182,7 +188,7 @@ export function repeatLabel(
   if (isWeekdays(weekdays)) return resolve(msg("Weekdays"));
   return (
     DAYS.filter((day) => days.has(day))
-      .map((day) => weekdayShortLabel(day, locale))
+      .map((day) => weekdayLabel(day, locale))
       .join(", ") || resolve(msg("Choose days"))
   );
 }

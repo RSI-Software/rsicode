@@ -40,7 +40,7 @@ import {
   createThreadMovePlanner,
   threadDropLifecycle,
 } from "../threads/threadOrder";
-import { getThreadListOrderedSection } from "../threads/threadList";
+import { getThreadListV2OrderedSection } from "../threads/threadListV2";
 import { threadCanArchive } from "./threadArchive";
 import { resolveThreadTitleRename } from "../threads/thread-title-rename";
 import { useStableCallback } from "../../lib/useStableCallback";
@@ -878,7 +878,7 @@ export function useThreadListActions(): {
       );
       return false;
     }
-    const ordered = getThreadListOrderedSection({
+    const ordered = getThreadListV2OrderedSection({
       threads: shells,
       section,
       now: new Date().toISOString(),

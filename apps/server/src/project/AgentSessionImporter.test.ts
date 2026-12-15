@@ -35,7 +35,10 @@ import * as ProjectionMaintenance from "../orchestration-v2/ProjectionMaintenanc
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
-import { CLAUDE_MODEL_SELECTION, CODEX_MODEL_SELECTION } from "../../testkit/fixtures/shared.ts";
+import {
+  CLAUDE_MODEL_SELECTION,
+  CODEX_MODEL_SELECTION,
+} from "../orchestration-v2/testkit/fixtures/shared.ts";
 import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -645,7 +648,7 @@ it.effect(
       const source = candidate(CODEX_MODEL_SELECTION, "native-history");
       const threadId = yield* seedOwner(source);
       const resolved: Array<ProviderInstanceId> = [];
-      const opened: Array<ProviderAdapter.ProviderAdapterOpenSessionInput> = [];
+      const opened: Array<ProviderAdapter.ProviderAdapterV2OpenSessionInput> = [];
       let closed = false;
       let failRead = true;
       const replayed = (role: "user" | "assistant", text: string) => ({
@@ -663,7 +666,7 @@ it.effect(
         updatedAt: now,
       });
       const adapter = {
-        openSession: (input: ProviderAdapter.ProviderAdapterOpenSessionInput) =>
+        openSession: (input: ProviderAdapter.ProviderAdapterV2OpenSessionInput) =>
           Effect.acquireRelease(
             Effect.sync(() => {
               opened.push(input);
@@ -688,14 +691,14 @@ it.effect(
                           replayed("assistant", " "),
                         ],
                       }),
-              } as Pick<ProviderAdapter.ProviderAdapterSessionRuntime, "readThreadSnapshot">;
+              } as Pick<ProviderAdapter.ProviderAdapterV2SessionRuntime, "readThreadSnapshot">;
             }),
             () =>
               Effect.sync(() => {
                 closed = true;
               }),
           ),
-      } as unknown as ProviderAdapter.ProviderAdapter["Service"];
+      } as unknown as ProviderAdapter.ProviderAdapterV2["Service"];
       const importer = yield* makeImporter([], Effect.void, (instanceId) =>
         Effect.sync(() => {
           resolved.push(instanceId);
@@ -792,9 +795,9 @@ it.effect("releases the ACP import lock when a native session never answers", ()
                   },
                 ],
               }),
-          } as Pick<ProviderAdapter.ProviderAdapterSessionRuntime, "readThreadSnapshot">);
+          } as Pick<ProviderAdapter.ProviderAdapterV2SessionRuntime, "readThreadSnapshot">);
         }),
-    } as unknown as ProviderAdapter.ProviderAdapter["Service"];
+    } as unknown as ProviderAdapter.ProviderAdapterV2["Service"];
     const importer = yield* makeImporter([], Effect.void, () => Effect.succeed(adapter));
     const importHistory = coordinator.withSessionMutation(
       importer.importNativeHistory({ threadId, workspaceRoot: "/workspace/project" }),
@@ -867,8 +870,8 @@ const importDuringCommand = Effect.fn(function* (
               ],
             }),
           ),
-      } as Pick<ProviderAdapter.ProviderAdapterSessionRuntime, "readThreadSnapshot">),
-  } as unknown as ProviderAdapter.ProviderAdapter["Service"];
+      } as Pick<ProviderAdapter.ProviderAdapterV2SessionRuntime, "readThreadSnapshot">),
+  } as unknown as ProviderAdapter.ProviderAdapterV2["Service"];
   const importer = yield* makeImporter(
     [],
     committing.pipe(Effect.andThen(Deferred.await(commandWritten))),

@@ -140,7 +140,6 @@ export class VoiceInputSession {
   private readonly levelHistory = new Float32Array(VOICE_LEVEL_HISTORY);
   private readonly listeners = new Set<() => void>();
   private readonly activityListeners = new Set<() => void>();
-  private readonly levelListeners = new Set<() => void>();
   private disposed = false;
   private onSpeechStatus: ((status: EnvironmentSpeechStatus) => void) | undefined;
 
@@ -198,7 +197,6 @@ export class VoiceInputSession {
       onLevel: (level: number) => {
         this.levelHistory.copyWithin(0, 1);
         this.levelHistory[VOICE_LEVEL_HISTORY - 1] = level;
-        for (const listener of this.levelListeners) listener();
         this.publishActivity({ ...this.activity, level, levels: this.activity.levels + 1 });
       },
       onError: (message: string, code?: VoiceInputErrorCode) => {
@@ -330,12 +328,6 @@ export class VoiceInputSession {
     return () => this.activityListeners.delete(listener);
   };
 
-  /** Notifies as each level joins the history, so a meter can draw it without a React render. */
-  readonly subscribeLevel = (listener: () => void): (() => void) => {
-    this.levelListeners.add(listener);
-    return () => this.levelListeners.delete(listener);
-  };
-
   readonly getActivity = (): VoiceInputSessionActivity => this.activity;
 
   /** The recording's levels so far, mutated in place as each one arrives. */
@@ -355,7 +347,6 @@ export class VoiceInputSession {
     this.target = target;
     this.onSpeechStatus = onSpeechStatus;
     this.levelHistory.fill(0);
-    for (const listener of this.levelListeners) listener();
     this.publishActivity(SILENT_ACTIVITY);
     const draftHadText = (target.readDraft()?.text.trim().length ?? 0) > 0;
     this.publish({ ...this.snapshot, target, draftHadText });
@@ -545,19 +536,17 @@ export function useVoiceInputSessionSnapshot(
   );
 }
 
-export function useVoiceInputSessionActivity<T>(
+export function useVoiceInputSessionActivity(
   session: VoiceInputSession | null,
   ownerKey: string | null,
-  select: (activity: VoiceInputSessionActivity) => T,
-): T {
-  // Activity changes many times a second, so only the owning editor reads it, and only the part
-  // it shows: a reader of the live text does not re-render for each level.
+): VoiceInputSessionActivity {
+  // Activity changes many times a second, so only the owning editor reads it.
   const owns = useSyncExternalStore(
     session?.subscribe ?? noSubscription,
     () => session !== null && ownerKey !== null && session.ownerKey === ownerKey,
   );
   return useSyncExternalStore(owns && session ? session.subscribeActivity : noSubscription, () =>
-    select(owns && session ? session.getActivity() : SILENT_ACTIVITY),
+    owns && session ? session.getActivity() : SILENT_ACTIVITY,
   );
 }
 

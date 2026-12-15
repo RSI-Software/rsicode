@@ -13,7 +13,7 @@ import { useVoiceTranscriptionDestination } from "~/speech/useEnvironmentSpeechI
 import {
   SILENT_LEVEL_HISTORY,
   useRetainedVoiceInputSession,
-  useVoiceInputSessionSnapshot,
+  useVoiceInputSessionActivity,
 } from "~/speech/voiceInputSession";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
@@ -254,12 +254,11 @@ export function ComposerDictationLevel(props: {
   size?: "row" | "pill" | "compact";
 }) {
   const { session } = useRetainedVoiceInputSession(useVoiceTranscriptionDestination());
-  const { target } = useVoiceInputSessionSnapshot(session);
-  const owns = session !== null && target?.ownerKey === props.ownerKey;
+  const { levels } = useVoiceInputSessionActivity(session, props.ownerKey);
   // After Stop the bars hold their last shape, dimmed, until the transcript takes their place.
   return (
     <VoiceLevelLine
-      subscribe={owns ? session.subscribeLevel : undefined}
+      revision={levels}
       history={session?.getLevelHistory() ?? SILENT_LEVEL_HISTORY}
       fadeEdges
       className={cn(

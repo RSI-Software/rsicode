@@ -33,41 +33,25 @@ export const FX_MODE_CONFIG_ID = "mode";
 const FX_EFFORT_CONFIG_ID = "effort";
 const FX_DEFAULT_EFFORT = "medium";
 
-export const FX_DEFAULT_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
+const FX_EFFORT_LABELS = {
+  auto: "Auto",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra High",
+  max: "Max",
+} as const;
 
-const FX_EFFORT_LABELS = new Map<string, string>([
-  ["auto", "Auto"],
-  ["none", "None"],
-  ["minimal", "Minimal"],
-  ["low", "Low"],
-  ["medium", "Medium"],
-  ["high", "High"],
-  ["xhigh", "Extra High"],
-  ["max", "Max"],
-]);
-
-/**
- * Builds the Effort select descriptor for an fx model from the levels
- * `fx models --json` advertises. Always prepends `auto`; returns undefined
- * when the model advertises no effort levels.
- */
-export function fxEffortOptionDescriptor(
-  efforts: ReadonlyArray<string>,
-): ProviderOptionDescriptor | undefined {
-  const levels = efforts.filter((id) => id !== "auto");
-  if (levels.length === 0) return undefined;
-  const defaultEffort = levels.includes(FX_DEFAULT_EFFORT) ? FX_DEFAULT_EFFORT : "auto";
-  return {
-    id: FX_EFFORT_CONFIG_ID,
-    label: "Effort",
-    type: "select",
-    options: ["auto", ...levels].map((id) => ({
-      id,
-      label: FX_EFFORT_LABELS.get(id) ?? id,
-      ...(id === defaultEffort ? { isDefault: true } : {}),
-    })),
-  };
-}
+export const FX_EFFORT_OPTION_DESCRIPTOR: ProviderOptionDescriptor = {
+  id: FX_EFFORT_CONFIG_ID,
+  label: "Effort",
+  type: "select",
+  options: Object.entries(FX_EFFORT_LABELS).map(([id, label]) => ({
+    id,
+    label,
+    ...(id === FX_DEFAULT_EFFORT ? { isDefault: true } : {}),
+  })),
+};
 
 /** Every fx offers these; the provider snapshot adds Full access where `fx status` lists `full-access`. */
 export const FX_SUPPORTED_RUNTIME_MODES = [
@@ -139,7 +123,7 @@ export function fxToolCallWasCancelled(payload: unknown): boolean {
  * never launches a mode that performs writes the policy meant to confine.
  */
 export function fxSessionModeForPolicy(
-  policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
+  policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
 ): "ask" | "auto" | typeof FX_FULL_ACCESS_MODE_ID {
   if (policy.approvalPolicy !== undefined || policy.sandboxPolicy !== undefined) return "ask";
   switch (policy.runtimeMode) {
@@ -157,7 +141,7 @@ export function fxSessionModeForPolicy(
  * prompt reaches the user. Full access answers by the shared ACP policy.
  */
 export function fxPermissionDisposition(
-  policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
+  policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
   request: EffectAcpSchema.RequestPermissionRequest,
 ): AcpPermissionDisposition {
   switch (fxSessionModeForPolicy(policy)) {
@@ -340,27 +324,20 @@ export const applyFxModelSelection = Effect.fn("applyFxModelSelection")(function
   );
 });
 
-/** The shared option loop writes a stored effort; a thread without one starts at medium, or auto if medium is not advertised. */
+/** The shared option loop writes a stored effort; a thread without one starts at medium. */
 export const applyFxEffortDefault = Effect.fn("applyFxEffortDefault")(function* (
-  runtime: Pick<
-    AcpSessionRuntime.AcpSessionRuntime["Service"],
-    "getConfigOptions" | "setConfigOption"
-  >,
+  runtime: AcpSessionRuntime.AcpSessionRuntime["Service"],
   modelSelection: ModelSelection,
 ): Effect.fn.Return<void, EffectAcpErrors.AcpError> {
   if (getModelSelectionStringOptionValue(modelSelection, FX_EFFORT_CONFIG_ID)) return;
   const option = (yield* runtime.getConfigOptions).find(
     (entry) => entry.id === FX_EFFORT_CONFIG_ID && entry.type === "select",
   );
-  if (option === undefined) return;
-  const values = collectSessionConfigOptionValues(option);
-  const target = values.includes(FX_DEFAULT_EFFORT)
-    ? FX_DEFAULT_EFFORT
-    : values.includes("auto")
-      ? "auto"
-      : undefined;
-  if (target !== undefined) {
-    yield* runtime.setConfigOption(FX_EFFORT_CONFIG_ID, target);
+  if (
+    option !== undefined &&
+    collectSessionConfigOptionValues(option).includes(FX_DEFAULT_EFFORT)
+  ) {
+    yield* runtime.setConfigOption(FX_EFFORT_CONFIG_ID, FX_DEFAULT_EFFORT);
   }
 });
 

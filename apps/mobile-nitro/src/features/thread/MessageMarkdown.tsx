@@ -35,7 +35,7 @@ import { orchestrationEnvironment } from "../../state/orchestration.ts";
 import { peerLinkEnvironment } from "../../state/peerLinks.ts";
 import { readEnvironmentPreviewTunnelOff } from "../../state/preview.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { environmentSession, serverEnvironment } from "../../state/server.ts";
+import { environmentSession } from "../../state/server.ts";
 import {
   environmentProjects,
   environmentThreadDetails,
@@ -593,7 +593,6 @@ function InlineResolvedMarkdown(props: {
   readonly onLinkMenuAction: (url: string, id: string) => void;
   readonly linksJson?: string | undefined;
   readonly variant?: MarkdownStyleVariant | undefined;
-  readonly windowsDrivePaths: boolean | undefined;
   readonly onImagePress: (url: string) => void;
   readonly renderImage: (image: MarkdownImage, index: number) => React.ReactNode;
 }) {
@@ -638,7 +637,6 @@ function InlineResolvedMarkdown(props: {
         onLinkMenuAction={props.onLinkMenuAction}
         linksJson={props.linksJson}
         variant={props.variant}
-        windowsDrivePaths={props.windowsDrivePaths}
         onImagePress={props.onImagePress}
         renderImage={props.renderImage}
       />
@@ -691,10 +689,6 @@ const MessageMarkdownContent = memo(function MessageMarkdownContent(
   const navigation = useNavigation<Navigation>();
   const m = useMessages();
   const workspaceRoot = useThreadWorkspaceRoot(threadRef);
-  const windowsDrivePaths = useAtomValue(
-    serverEnvironment.configValueAtom(threadRef.environmentId),
-    (config) => config?.environment.capabilities.windowsDrivePaths,
-  );
   const openLink = useThreadLinkPress(threadRef, directory);
   // apps/mobile: a model mention says what it is, a skill mention opens its instructions.
   const onLinkPress = useCallback(
@@ -872,7 +866,6 @@ const MessageMarkdownContent = memo(function MessageMarkdownContent(
         onLinkMenuAction={onLinkMenuAction}
         linksJson={props.linksJson}
         variant={props.variant}
-        windowsDrivePaths={windowsDrivePaths}
         onImagePress={onImagePress}
         renderImage={renderImage}
       />
@@ -888,7 +881,6 @@ const MessageMarkdownContent = memo(function MessageMarkdownContent(
       onLinkMenuAction={onLinkMenuAction}
       linksJson={props.linksJson}
       variant={props.variant}
-      windowsDrivePaths={windowsDrivePaths}
       onImagePress={onImagePress}
       renderImage={renderImage}
     />

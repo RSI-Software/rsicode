@@ -43,8 +43,8 @@ import * as CheckpointService from "./CheckpointService.ts";
 import * as EventSink from "./EventSink.ts";
 import * as EventStore from "./EventStore.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import type { ProviderAdapterEvent } from "@t3tools/provider-core/server/ProviderAdapter";
-import { CodexProviderCapabilities } from "./Adapters/CodexAdapter.ts";
+import type { ProviderAdapterV2Event } from "@t3tools/provider-core/server/ProviderAdapter";
+import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as RunExecutionService from "./RunExecutionService.ts";
@@ -232,7 +232,7 @@ function task(owner = old, status: "running" | "completed" = "running", at = now
       completedAt: status === "completed" ? at : null,
       updatedAt: at,
     },
-  } satisfies Extract<ProviderAdapterEvent, { type: "subagent.updated" }>;
+  } satisfies Extract<ProviderAdapterV2Event, { type: "subagent.updated" }>;
 }
 function childNode(status: "running" | "completed" = "running") {
   return {
@@ -250,7 +250,7 @@ function childNode(status: "running" | "completed" = "running") {
       status,
       completedAt: status === "completed" ? lagAt : null,
     },
-  } satisfies Extract<ProviderAdapterEvent, { type: "node.updated" }>;
+  } satisfies Extract<ProviderAdapterV2Event, { type: "node.updated" }>;
 }
 function command(status: "running" | "completed" | "cancelled" = "running", sibling = false) {
   return {
@@ -274,12 +274,12 @@ function command(status: "running" | "completed" | "cancelled" = "running", sibl
       completedAt: status === "running" ? null : lagAt,
       updatedAt: lagAt,
     },
-  } satisfies Extract<ProviderAdapterEvent, { type: "turn_item.updated" }>;
+  } satisfies Extract<ProviderAdapterV2Event, { type: "turn_item.updated" }>;
 }
 function terminal(
   owner: OrchestrationV2Run,
   status: "completed" | "cancelled" = "completed",
-): ProviderAdapterEvent {
+): ProviderAdapterV2Event {
   return {
     type: "turn.terminal",
     driver,
@@ -293,7 +293,7 @@ function terminal(
 }
 
 type Delivery = {
-  readonly event: ProviderAdapterEvent;
+  readonly event: ProviderAdapterV2Event;
   readonly processed: Deferred.Deferred<void>;
 };
 
@@ -445,7 +445,7 @@ function fixture(gate: "snapshot" | "cascade" | "nested" | "model") {
               status: "ready",
               cwd: process.cwd(),
               model: modelSelection.model,
-              capabilities: CodexProviderCapabilities,
+              capabilities: CodexProviderCapabilitiesV2,
               createdAt: now,
               updatedAt: now,
               lastError: null,
@@ -504,7 +504,7 @@ function fixture(gate: "snapshot" | "cascade" | "nested" | "model") {
           },
         });
       });
-    const publish = (event: ProviderAdapterEvent) =>
+    const publish = (event: ProviderAdapterV2Event) =>
       Effect.gen(function* () {
         const done = yield* Ref.get(closed);
         const acknowledgements = new Map<RunId, Deferred.Deferred<void>>();
@@ -516,7 +516,7 @@ function fixture(gate: "snapshot" | "cascade" | "nested" | "model") {
         }
         return acknowledgements;
       });
-    const send = (event: ProviderAdapterEvent) =>
+    const send = (event: ProviderAdapterV2Event) =>
       publish(event).pipe(
         Effect.flatMap((acks) =>
           Effect.forEach([...acks.values()], Deferred.await, { concurrency: "unbounded" }),
@@ -552,7 +552,7 @@ it.effect("a gated null-run nested snapshot checks its containing child's owner"
             kind: "subagent",
             parentNodeId: childRootId,
           },
-        }) satisfies Extract<ProviderAdapterEvent, { type: "node.updated" }>;
+        }) satisfies Extract<ProviderAdapterV2Event, { type: "node.updated" }>;
       const nestedCard = (status: "running" | "completed") =>
         ({
           type: "turn_item.updated",
@@ -581,7 +581,7 @@ it.effect("a gated null-run nested snapshot checks its containing child's owner"
             completedAt: status === "completed" ? now : null,
             updatedAt: now,
           },
-        }) satisfies Extract<ProviderAdapterEvent, { type: "turn_item.updated" }>;
+        }) satisfies Extract<ProviderAdapterV2Event, { type: "turn_item.updated" }>;
       yield* test.start(old);
       for (const event of [
         task(),

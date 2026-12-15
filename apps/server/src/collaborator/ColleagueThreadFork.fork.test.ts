@@ -27,12 +27,12 @@ import * as Stream from "effect/Stream";
 import { createPendingAttachmentId, resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
-import { ClaudeProviderCapabilities } from "../orchestration-v2/Adapters/ClaudeAdapter.ts";
+import { ClaudeProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
-import { CLAUDE_MODEL_SELECTION } from "../../testkit/fixtures/shared.ts";
-import { layerWithRegistry } from "../../testkit/ProviderReplayHarness.ts";
+import { CLAUDE_MODEL_SELECTION } from "../orchestration-v2/testkit/fixtures/shared.ts";
+import { layerWithRegistry } from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
 import * as ColleagueThreadFork from "./ColleagueThreadFork.fork.ts";
 
 const driver = ProviderDriverKind.make("claudeAgent");
@@ -47,11 +47,11 @@ function recordingAdapter(sent: Ref.Ref<ReadonlyArray<SentTurn>>) {
   return {
     instanceId: CLAUDE_MODEL_SELECTION.instanceId,
     driver,
-    getCapabilities: () => Effect.succeed(ClaudeProviderCapabilities),
+    getCapabilities: () => Effect.succeed(ClaudeProviderCapabilitiesV2),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
     openSession: (sessionInput) =>
       Effect.gen(function* () {
-        const events = yield* PubSub.unbounded<ProviderAdapter.ProviderAdapterEvent>();
+        const events = yield* PubSub.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
         const now = yield* DateTime.now;
         const providerSession: OrchestrationV2ProviderSession = {
           id: sessionInput.providerSessionId,
@@ -60,14 +60,14 @@ function recordingAdapter(sent: Ref.Ref<ReadonlyArray<SentTurn>>) {
           status: "ready",
           cwd: sessionInput.runtimePolicy.cwd ?? process.cwd(),
           model: CLAUDE_MODEL_SELECTION.model,
-          capabilities: ClaudeProviderCapabilities,
+          capabilities: ClaudeProviderCapabilitiesV2,
           createdAt: now,
           updatedAt: now,
           lastError: null,
         };
         const unused = (detail: string) =>
           Effect.fail(new ProviderAdapter.ProviderAdapterProtocolError({ driver, detail }));
-        const startTurn = (turn: ProviderAdapter.ProviderAdapterTurnInput) =>
+        const startTurn = (turn: ProviderAdapter.ProviderAdapterV2TurnInput) =>
           Effect.gen(function* () {
             yield* Ref.update(sent, (turns) => [
               ...turns,
@@ -142,9 +142,9 @@ function recordingAdapter(sent: Ref.Ref<ReadonlyArray<SentTurn>>) {
           respondToRuntimeRequest: () => Effect.void,
           readThreadSnapshot: () => unused("readThreadSnapshot"),
           rollbackThread: () => unused("rollbackThread"),
-        } satisfies ProviderAdapter.ProviderAdapterSessionRuntime;
+        } satisfies ProviderAdapter.ProviderAdapterV2SessionRuntime;
       }),
-  } satisfies ProviderAdapter.ProviderAdapter["Service"];
+  } satisfies ProviderAdapter.ProviderAdapterV2["Service"];
 }
 
 const threadId = ThreadId.make("thread:colleague-fork");

@@ -121,20 +121,17 @@ function inferHomeFromCwd(cwd: string): string | undefined {
   return undefined;
 }
 
-/** `~/rest` under the home folder `cwd` sits in, or undefined when `cwd` names none. */
-export function expandHomePath(path: string, cwd: string): string | undefined {
-  const home = inferHomeFromCwd(cwd);
-  if (!home) return undefined;
-  return joinPath(home, path.slice(2), isWindowsAbsolutePath(home) ? "\\" : "/");
-}
-
 export function resolvePathLinkTarget(rawPath: string, cwd: string): string {
   const position = splitFilePathPosition(rawPath);
   const { path } = position;
 
   let resolvedPath = path;
   if (path.startsWith("~/") || (isWindowsAbsolutePath(cwd) && path.startsWith("~\\"))) {
-    resolvedPath = expandHomePath(path, cwd) ?? path;
+    const home = inferHomeFromCwd(cwd);
+    if (home) {
+      const separator: "/" | "\\" = isWindowsAbsolutePath(home) ? "\\" : "/";
+      resolvedPath = joinPath(home, path.slice(2), separator);
+    }
   } else if (!isAbsolutePath(path)) {
     const separator: "/" | "\\" = isWindowsAbsolutePath(cwd) ? "\\" : "/";
     resolvedPath = joinPath(cwd, path.replace(/^(?:\.\/)+/, ""), separator);

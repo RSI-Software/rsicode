@@ -1,6 +1,5 @@
 import { cutLineNoteStart } from "@t3tools/shared/diffCutLines";
 import { diffChangeMarker, findDiffExcerpt } from "@t3tools/shared/diffExcerpt";
-import { quoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
 import { isFileReviewSectionId } from "@t3tools/shared/reviewCommentFormat";
 import type {
   NativeReviewDiffFile,
@@ -103,9 +102,12 @@ export function buildReviewCommentPatch(comment: ReviewInlineComment): string {
   }
 
   const normalizedPath = comment.filePath.replaceAll("\\", "/");
-  const oldPath = quoteGitPatchPath(`a/${normalizedPath}`);
-  const newPath = quoteGitPatchPath(`b/${normalizedPath}`);
-  return [`diff --git ${oldPath} ${newPath}`, `--- ${oldPath}`, `+++ ${newPath}`, diff].join("\n");
+  return [
+    `diff --git a/${normalizedPath} b/${normalizedPath}`,
+    `--- a/${normalizedPath}`,
+    `+++ b/${normalizedPath}`,
+    diff,
+  ].join("\n");
 }
 
 function opaqueNativeHexColor(color: string, background: string): string {

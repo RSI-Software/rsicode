@@ -68,12 +68,10 @@ export function PullRequestChangeBreakdownStat({
  * details card. It reads on mount, so it costs the host a request only once the card opens.
  */
 export function PullRequestChangeBreakdownRows({
-  formatCount,
   environmentId,
   reference,
   className,
 }: {
-  formatCount: (count: number) => string;
   environmentId: EnvironmentId;
   reference: PullRequestRef;
   className: string;
@@ -84,7 +82,7 @@ export function PullRequestChangeBreakdownRows({
   if (!query.data) return null;
   return (
     <div className={className}>
-      <ChangeBreakdownGrid formatCount={formatCount} breakdown={query.data} />
+      <ChangeBreakdownGrid breakdown={query.data} />
     </div>
   );
 }

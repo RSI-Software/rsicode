@@ -10,7 +10,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import { AcpRegistrySettings } from "../settings.ts";
 import * as AcpRegistrySupport from "./AcpRegistrySupport.ts";
-import { ACP_REGISTRY_PROVIDER, makeAcpRegistryAdapter } from "./adapter.ts";
+import { ACP_REGISTRY_PROVIDER, makeAcpRegistryAdapterV2 } from "./adapter.ts";
 
 const FIXTURE_SETTINGS = Schema.decodeSync(AcpRegistrySettings)({
   enabled: true,
@@ -28,14 +28,14 @@ const stubHttpLayer = Layer.succeed(
 
 const acpRegistryLayer = AcpRegistrySupport.layerFromHost.pipe(Layer.provide(stubHttpLayer));
 
-AdapterContract.suite("AcpRegistryAdapter", {
+AdapterContract.suite("AcpRegistryAdapterV2", {
   ...makeAcpContractDriver({
     driver: ACP_REGISTRY_PROVIDER,
     defaultModel: "default",
     makeAdapter: ({ attach }) =>
       Effect.gen(function* () {
         const selfInvocation = yield* resolveSelfInvocation();
-        return yield* makeAcpRegistryAdapter({
+        return yield* makeAcpRegistryAdapterV2({
           instanceId: ProviderInstanceId.make("acp-registry-contract"),
           settings: FIXTURE_SETTINGS,
           environment: {},

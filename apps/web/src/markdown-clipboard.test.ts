@@ -307,18 +307,18 @@ describe("serializeRenderedMarkdownFragment", () => {
     );
   });
 
-  it.each(["* only", "获取文档"])("keeps %s outside the copied URL", (suffix) => {
+  it("keeps a copied bare URL separate from a following wildcard", () => {
     const url = "https://example.com/api/";
     const anchor = new FakeElement("A", [], { href: url }).append(new FakeText(url));
     const container = new FakeElement("DIV").append(
       new FakeText("CORS allows "),
       anchor,
-      new FakeText(suffix),
+      new FakeText("* only"),
     );
 
     const paragraph = readUserBack(serializeRenderedMarkdownFragment(asNode(container)));
     expect(elementsOf(paragraph)[0]?.properties.href).toBe(url);
-    expect(textOf(paragraph)).toBe(`CORS allows ${url}${suffix}`);
+    expect(textOf(paragraph)).toBe(`CORS allows ${url}* only`);
   });
 
   it.each([

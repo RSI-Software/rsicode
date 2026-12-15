@@ -2,7 +2,7 @@ import type { ProjectId, ThreadId } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 
-import type { ProviderAdapterSessionRuntime } from "./ProviderAdapter.ts";
+import type { ProviderAdapterV2SessionRuntime } from "./ProviderAdapter.ts";
 
 /**
  * Environment variables every provider subprocess receives so tooling the agent runs can name
@@ -122,7 +122,7 @@ export const providerSessionProjectId = <E>(
   );
 
 type ThreadProjectRuntime = Pick<
-  ProviderAdapterSessionRuntime,
+  ProviderAdapterV2SessionRuntime,
   "ensureThread" | "resumeThread" | "forkThread" | "rollbackThread"
 >;
 

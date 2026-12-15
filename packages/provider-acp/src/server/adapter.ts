@@ -75,7 +75,6 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import * as Struct from "effect/Struct";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as EffectAcpErrors from "effect-acp/errors";
@@ -89,7 +88,6 @@ import {
 } from "@t3tools/shared/toolActivity";
 import { viewedImagePreviewPath } from "@t3tools/shared/mediaPreview";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import { offerablePromptSuggestion } from "@t3tools/provider-core/server/promptSuggestion";
 import { makeAcpMcpOverAcpBridge, type AcpMcpOverAcpBridge } from "./mcpOverAcpBridge.ts";
 import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -201,7 +199,7 @@ function isAgentBusyPromptError(error: EffectAcpErrors.AcpError): boolean {
 }
 
 type AcpAppContextEntry = NonNullable<
-  ProviderAdapter.ProviderAdapterTurnInput["appContext"]
+  ProviderAdapter.ProviderAdapterV2TurnInput["appContext"]
 >[number];
 
 function formatAcpAppContextEntry(entry: AcpAppContextEntry): string {
@@ -210,7 +208,7 @@ function formatAcpAppContextEntry(entry: AcpAppContextEntry): string {
 }
 
 function unsentAcpAppContext(
-  appContext: ProviderAdapter.ProviderAdapterTurnInput["appContext"],
+  appContext: ProviderAdapter.ProviderAdapterV2TurnInput["appContext"],
   seen: ReadonlyMap<string, string> | undefined,
   isNativeSlashCommand: boolean,
 ): ReadonlyArray<AcpAppContextEntry> {
@@ -278,9 +276,9 @@ const ACP_PROMPT_ACTIVITY_UPDATES: ReadonlySet<string> = new Set([
   "compaction_summary_chunk",
 ]);
 
-export interface AcpAdapterRuntimeInput {
+export interface AcpAdapterV2RuntimeInput {
   readonly cwd: string;
-  readonly runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy;
+  readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
   readonly extraRoots?: ReadonlyArray<string>;
   readonly mcpServers: ReadonlyArray<EffectAcpSchema.McpServer>;
   readonly acpMcpServers?: ReadonlyArray<EffectAcpSchema.McpServer>;
@@ -303,18 +301,18 @@ export interface AcpAdapterRuntimeInput {
   readonly onUndecodableNotification?: AcpSessionRuntime.AcpSessionRuntimeOptions["onUndecodableNotification"];
 }
 
-export type AcpAdapterNativeLogging = Pick<
+export type AcpAdapterV2NativeLogging = Pick<
   AcpSessionRuntime.AcpSessionRuntimeOptions,
   "requestLogger" | "protocolLogging"
 >;
 
-export interface AcpAdapterUserInputRequest {
+export interface AcpAdapterV2UserInputRequest {
   readonly nativeItemId: string;
   readonly nativeRequestId: string;
   readonly questions: ReadonlyArray<OrchestrationV2UserInputQuestion>;
 }
 
-export interface AcpAdapterExtensionContext {
+export interface AcpAdapterV2ExtensionContext {
   readonly runtime: AcpSessionRuntime.AcpSessionRuntime["Service"];
   readonly reportProviderRetry: (input: {
     readonly sessionId: string;
@@ -344,7 +342,7 @@ export interface AcpAdapterExtensionContext {
     readonly state: "running" | "idle";
   }) => Effect.Effect<void>;
   readonly requestUserInput: (
-    input: AcpAdapterUserInputRequest,
+    input: AcpAdapterV2UserInputRequest,
     requestContext: EffectAcpProtocol.AcpRequestContext,
   ) => Effect.Effect<
     {
@@ -480,7 +478,7 @@ export interface AcpApprovalPresentation {
   readonly prompt?: string;
 }
 
-export interface AcpAdapterFlavor {
+export interface AcpAdapterV2Flavor {
   readonly buildAttachmentPrompt?: (input: {
     readonly text: string;
     readonly attachments: ReadonlyArray<ChatAttachment>;
@@ -507,7 +505,7 @@ export interface AcpAdapterFlavor {
    */
   readonly rewriteUserText?: (
     text: string,
-    turnInput: ProviderAdapter.ProviderAdapterTurnInput,
+    turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
   ) => Effect.Effect<string, never, ChildProcessSpawner.ChildProcessSpawner>;
   readonly driver: ProviderDriverKind;
   readonly capabilities: OrchestrationV2ProviderCapabilities;
@@ -557,7 +555,7 @@ export interface AcpAdapterFlavor {
   ) => ElicitationQuestionForm | undefined;
   readonly withRuntimeStartup?: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
   readonly makeRuntime: (
-    input: AcpAdapterRuntimeInput,
+    input: AcpAdapterV2RuntimeInput,
   ) => Effect.Effect<
     AcpSessionRuntime.AcpSessionRuntime["Service"],
     EffectAcpErrors.AcpError,
@@ -600,7 +598,7 @@ export interface AcpAdapterFlavor {
   readonly ownedModelOptionIds?: ReadonlyArray<string>;
   readonly lockSessionModeToPolicy?: true;
   readonly sessionModeForPolicy?: (
-    policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
+    policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
   ) => string | undefined;
   /**
    * Native select-option values to apply for a runtime policy (e.g. Kiro's
@@ -608,7 +606,7 @@ export interface AcpAdapterFlavor {
    * not advertise is skipped; an agent rejecting it fails the session.
    */
   readonly sessionConfigForPolicy?: (
-    policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
+    policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
   ) => ReadonlyArray<{ readonly id: string; readonly value: string }>;
   /**
    * The runtime mode a native session mode grants, for flavors whose modes are permission levels.
@@ -637,7 +635,7 @@ export interface AcpAdapterFlavor {
     | undefined;
   /** Grok Auto asks only about classifier refusals; T3 policy must not auto-approve them. */
   readonly permissionDisposition?: (
-    policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
+    policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
     request: EffectAcpSchema.RequestPermissionRequest,
   ) => AcpPermissionDisposition;
   readonly approvalOptions?: (
@@ -659,28 +657,20 @@ export interface AcpAdapterFlavor {
   ) => Effect.Effect<void>;
   readonly subagentsIdleOnTurnCompletion?: boolean;
   /**
-   * Subagents that outlive the prompt with no end update; asked when a prompt or reply ends. `atWork`
-   * holds the turn open, `parked` are idle but alive and polled (`parkedChildrenOnly`) until they wake
-   * or show in `ended`, which needs proof of a kill or stop. Known `parkedTaskIds` wake only by roster.
+   * Subagents the agent goes on running after its prompt, with no update when one ends. Asked
+   * when the prompt ends and whenever a reply ends, including mid-prompt and in a steered prompt
+   * that stays open; the native task ids it returns hold the turn open and the rest become idle.
    */
   readonly subagentsOutlivingPrompt?: (input: {
     readonly sessionId: string;
     readonly nativeTaskIds: ReadonlyArray<string>;
-    readonly childSessionIds?: ReadonlyMap<string, ReadonlyArray<string>>;
-    readonly parkedChildrenOnly?: boolean;
-    readonly parkedTaskIds?: ReadonlyArray<string>;
-  }) => Effect.Effect<{
-    readonly atWork: ReadonlyArray<string>;
-    readonly parked: ReadonlyArray<string>;
-    readonly ended: ReadonlyArray<string>;
-    readonly workerIds?: ReadonlyMap<string, ReadonlyArray<string>>;
-  }>;
+    readonly childSessionIds?: ReadonlyMap<string, string>;
+  }) => Effect.Effect<ReadonlyArray<string>>;
   /** Tool calls that can wake, park, or kill an outliving subagent (e.g. Antigravity swarm tools). */
   readonly toolMayChangeOutlivingSubagents?: (toolCall: AcpToolCallState) => boolean;
   /**
-   * Outliving subagents of the session the agent reports alive, keyed by launching tool call id.
-   * Ones this adapter no longer tracks (a restart or failed run lost them) rejoin the current run,
-   * `parked` ones as idle so they are watched for a wake.
+   * Outliving subagents of the session the agent reports at work, keyed by launching tool call id.
+   * Ones this adapter no longer tracks (a restart or failed run lost them) rejoin the current run.
    */
   readonly outlivingSubagentsAtWork?: (input: { readonly sessionId: string }) => Effect.Effect<
     ReadonlyArray<{
@@ -688,7 +678,6 @@ export interface AcpAdapterFlavor {
       readonly childSessionId: string;
       readonly title: string;
       readonly prompt: string;
-      readonly parked?: boolean;
     }>
   >;
   /**
@@ -779,14 +768,14 @@ export interface AcpAdapterFlavor {
   };
   readonly runtimeHarness?: string;
   readonly registerExtensions?: (
-    context: AcpAdapterExtensionContext,
+    context: AcpAdapterV2ExtensionContext,
   ) => Effect.Effect<void, EffectAcpErrors.AcpError>;
   readonly extractSubagentSessionEvent?: (
     notification: EffectAcpSchema.SessionNotification,
   ) => AcpSubagentSessionEvent | undefined;
   readonly extractSubagentUpdate?: (
     toolCall: AcpToolCallState,
-  ) => AcpAdapterSubagentUpdate | undefined;
+  ) => AcpAdapterV2SubagentUpdate | undefined;
   readonly isProvisionalSubagentTool?: (toolCall: AcpToolCallState) => boolean;
   readonly normalizeToolCall?: (toolCall: AcpToolCallState) => AcpToolCallState;
   readonly isCancelledToolCall?: (payload: unknown) => boolean;
@@ -993,7 +982,7 @@ export type AcpSubagentSessionEvent =
       readonly recipientSessionId: string | null;
     };
 
-export interface AcpAdapterSubagentUpdate {
+export interface AcpAdapterV2SubagentUpdate {
   readonly nativeTaskId: string;
   readonly prompt: string;
   readonly title: string | null;
@@ -1009,8 +998,6 @@ export interface AcpAdapterSubagentUpdate {
   readonly childSessionId: string | null;
   readonly result: string | null;
   readonly suppressNormalTool?: boolean;
-  /** With `idle`: the child is alive and waits to be woken. */
-  readonly parked?: boolean;
 }
 
 export type AcpSubagentTranscriptEntry = (
@@ -1052,15 +1039,15 @@ export type AcpSubagentTranscriptEntry = (
   readonly childKey?: string | undefined;
 };
 
-export interface AcpAdapterOptions {
+export interface AcpAdapterV2Options {
   readonly instanceId: ProviderInstanceId;
-  readonly flavor: AcpAdapterFlavor;
+  readonly flavor: AcpAdapterV2Flavor;
   readonly selfInvocation: SelfInvocation;
   readonly clientTerminals?: {
     readonly environment?: NodeJS.ProcessEnv;
     readonly shellCommands?: boolean;
   };
-  readonly nativeLogging?: (threadId: ThreadId) => AcpAdapterNativeLogging;
+  readonly nativeLogging?: (threadId: ThreadId) => AcpAdapterV2NativeLogging;
   readonly continuationRequests?: {
     readonly offer: (
       request: ProviderContinuationRequests.ProviderContinuationRequest,
@@ -1093,7 +1080,7 @@ export interface AcpAdapterOptions {
   };
 }
 
-export const AcpProviderCapabilities = {
+export const AcpProviderCapabilitiesV2 = {
   sessions: {
     supportsMultipleProviderThreadsPerSession: false,
     supportsModelSwitchInSession: false,
@@ -1204,9 +1191,9 @@ const STEER_DELIVERY_BOUND = "2 seconds";
  */
 function forkFromTurnMetaFor(input: {
   readonly driver: ProviderDriverKind;
-  readonly flavor: Pick<AcpAdapterFlavor, "forkFromTurn">;
+  readonly flavor: Pick<AcpAdapterV2Flavor, "forkFromTurn">;
   readonly canForkFromTurn: boolean;
-  readonly forkInput: ProviderAdapter.ProviderAdapterForkThreadInput;
+  readonly forkInput: ProviderAdapter.ProviderAdapterV2ForkThreadInput;
 }): NonNullable<EffectAcpSchema.ForkSessionRequest["_meta"]> | undefined | null {
   const { forkInput } = input;
   if (forkInput.providerTurnId === undefined) return undefined;
@@ -1230,12 +1217,12 @@ function forkFromTurnMetaFor(input: {
   return input.flavor.forkFromTurn.forkMeta(ref.nativeId);
 }
 
-function isCompactionMessage(message: ProviderAdapter.ProviderAdapterTurnMessage): boolean {
+function isCompactionMessage(message: ProviderAdapter.ProviderAdapterV2TurnMessage): boolean {
   return message.text.trim() === "/compact" && message.attachments.length === 0;
 }
 
 /** `/compact`, optionally followed by preservation instructions that some agents accept. */
-function isCompactCommand(message: ProviderAdapter.ProviderAdapterTurnMessage): boolean {
+function isCompactCommand(message: ProviderAdapter.ProviderAdapterV2TurnMessage): boolean {
   return /^\/compact(?:\s|$)/.test(message.text.trim()) && message.attachments.length === 0;
 }
 
@@ -1313,7 +1300,7 @@ const ACP_MCP_CALL_LAUNCHER = [
   "",
 ].join("\r\n");
 
-const writeAcpMcpCallLauncher = Effect.fn("AcpAdapter.writeAcpMcpCallLauncher")(function* (
+const writeAcpMcpCallLauncher = Effect.fn("AcpAdapterV2.writeAcpMcpCallLauncher")(function* (
   stateDir: string,
 ) {
   if (!(yield* HostProcess.isWindows)) return undefined;
@@ -2139,7 +2126,7 @@ interface PendingPromptSteer {
 }
 
 interface ActiveAcpTurn {
-  readonly input: ProviderAdapter.ProviderAdapterTurnInput;
+  readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
   readonly providerTurnId: OrchestrationV2ProviderTurn["id"];
   readonly nativeThreadId: string;
   readonly nativeTurnId: string;
@@ -2306,7 +2293,7 @@ const acpIsMonitorChatter = (text: string) =>
 
 export function acpPostSettleWakeEvidence(
   notification: EffectAcpSchema.SessionNotification,
-  flavor: Pick<AcpAdapterFlavor, "extractBackgroundToolMutation"> = {},
+  flavor: Pick<AcpAdapterV2Flavor, "extractBackgroundToolMutation"> = {},
 ): boolean {
   if (!acpRootSessionUpdateIngestsOutput(notification)) return false;
   const update = notification.update;
@@ -2326,7 +2313,7 @@ export function acpPostSettleWakeEvidence(
 /** Still-running tool updates can outlast the quiet window; they must not offer completion wakes. */
 function acpPostSettleContinuationOfferEvidence(
   notification: EffectAcpSchema.SessionNotification,
-  flavor: Pick<AcpAdapterFlavor, "extractBackgroundToolMutation" | "normalizeToolCall"> = {},
+  flavor: Pick<AcpAdapterV2Flavor, "extractBackgroundToolMutation" | "normalizeToolCall"> = {},
 ): boolean {
   if (!acpPostSettleWakeEvidence(notification, flavor)) {
     return false;
@@ -2405,7 +2392,7 @@ function acpPostSettleMonitorPromptShouldSuppress(
 
 function acpCompletedTurnShouldTerminalizeTool(
   tool: AcpToolCallState & { readonly backgroundCommandTaskId?: string },
-  flavor: Pick<AcpAdapterFlavor, "extractBackgroundTaskId" | "extractSubagentUpdate">,
+  flavor: Pick<AcpAdapterV2Flavor, "extractBackgroundTaskId" | "extractSubagentUpdate">,
 ): boolean {
   const status = toolStatus(tool.status);
   if (status !== "pending" && status !== "running") return false;
@@ -2425,9 +2412,6 @@ interface ActiveAcpSubagent {
   providerTurnId: OrchestrationV2ProviderTurn["id"];
   readonly parentProviderThreadId: ProviderThreadId;
   childSessionId: string | null;
-  /** One swarm launch can share a task across multiple worker sessions. */
-  workerIds?: ReadonlyArray<string>;
-  wakeTranscript: "pending" | "retry" | undefined;
   assistantText: string;
   readonly assistantMessages: Map<string, string>;
   // Messages whose latest text waits for a delayed flush.
@@ -2489,7 +2473,6 @@ function acpSubagentTranscriptEntryFingerprint(entry: AcpSubagentTranscriptEntry
 }
 
 const ACP_SUBAGENT_TRANSCRIPT_POLL_MS = [1_000, 2_000, 5_000] as const;
-const ACP_PARKED_SUBAGENT_POLL_MS = 3_000;
 // A subagent can report idle to its parent before its transcript records the closing reply.
 const ACP_SUBAGENT_TRAILING_DRAIN_POLL_MS = [
   500, 1_000, 1_500, 2_000, 2_000, 3_000, 4_000, 5_000, 5_000, 6_000,
@@ -2704,14 +2687,6 @@ function acpSubagentStatusBlocksTurnSettlement(status: OrchestrationV2Subagent["
   return status === "running" || status === "pending";
 }
 
-function withSubagentParked(
-  task: OrchestrationV2Subagent,
-  parked: boolean,
-): OrchestrationV2Subagent {
-  const unparked = Struct.omit(task, ["parked"]);
-  return parked ? { ...unparked, parked: true } : unparked;
-}
-
 function acpSubagentHasPendingBackgroundWork(subagent: ActiveAcpSubagent): boolean {
   return (
     acpSubagentStatusBlocksTurnSettlement(subagent.task.status) || !subagent.terminalStatusProjected
@@ -2789,7 +2764,9 @@ function shouldPersistToolUpdate(
   return persist;
 }
 
-export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: AcpAdapterOptions) {
+export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
+  options: AcpAdapterV2Options,
+) {
   const random = yield* SecureRandom.SecureRandom;
   const fileSystem = yield* FileSystem.FileSystem;
   // ripgrep leaves out the filename when it searches one file, so grep output needs to know.
@@ -2864,7 +2841,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
     };
   });
 
-  return ProviderAdapter.ProviderAdapter.of({
+  return ProviderAdapter.ProviderAdapterV2.of({
     instanceId: options.instanceId,
     driver,
     checksVersionAtHandshake: flavor.checksVersionAtHandshake === true,
@@ -2874,8 +2851,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
     planSelectionTransition: Effect.fn("AcpAdapter.planSelectionTransition")(function (input) {
       return Effect.succeed(acpSelectionTransition(input));
     }),
-    openSession: Effect.fn("AcpAdapter.openSession")(
-      function* (input: ProviderAdapter.ProviderAdapterOpenSessionInput) {
+    openSession: Effect.fn("AcpAdapterV2.openSession")(
+      function* (input: ProviderAdapter.ProviderAdapterV2OpenSessionInput) {
         const sessionScope = yield* Effect.scope;
         let itemIdentityVersion: 2 | undefined =
           input.initialProviderItemIdentityVersion ??
@@ -3044,13 +3021,10 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           });
         // Client terminals run with server privileges; apply turn policy and prior user approvals.
         const clientPolicyGrants = makeAcpClientPolicyGrants();
-        let latestRuntimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy = input.runtimePolicy;
-        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
+        let latestRuntimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy =
+          input.runtimePolicy;
+        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
         const activeTurn = yield* Ref.make<ActiveAcpTurn | null>(null);
-        const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
-        // Agents read client capabilities once at initialize, so the setting reaches new sessions.
-        const advertisePromptSuggestions = yield* promptSuggestionsEnabled;
-        const lastPromptedTurn = yield* Ref.make<ActiveAcpTurn | null>(null);
         // Foreground completion releases the turn while its prompt RPC can remain open.
         const pendingWirePrompts = new Set<object>();
         // Keyed by the agent's steer id; an injection can arrive before its send returns.
@@ -3199,7 +3173,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           return modes;
         });
         const configuredRuntimeMode = yield* Ref.make<
-          ProviderAdapter.ProviderAdapterRuntimePolicy["runtimeMode"] | null
+          ProviderAdapter.ProviderAdapterV2RuntimePolicy["runtimeMode"] | null
         >(null);
         const promptInstructionStates = yield* Ref.make(new Map<string, T3AcpInstructionState>());
         const promptRuntimeInstructions = yield* Ref.make(new Map<string, string>());
@@ -3210,7 +3184,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         const completedCompactionIds = yield* Ref.make(new Set<string>());
         // The next prompt in a compacted session resends T3's instructions and runtime notes.
         // Only root sessions get prompts, so a marker on a child session is never read.
-        const markSessionCompacted = Effect.fn("AcpAdapter.markSessionCompacted")(function* (
+        const markSessionCompacted = Effect.fn("AcpAdapterV2.markSessionCompacted")(function* (
           sessionId: string,
           compactionId?: string,
         ) {
@@ -3503,7 +3477,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             offered,
           }));
         });
-        const continuationRequested = yield* Ref.make<false | "worker" | "provider">(false);
+        const continuationRequested = yield* Ref.make(false);
         const continuationGeneration = yield* Ref.make(0);
         const continuationPermit = yield* Semaphore.make(1);
         const continuationClosed = yield* Ref.make(false);
@@ -3737,7 +3711,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             }
           });
 
-        const emitProviderEvent = (event: ProviderAdapter.ProviderAdapterEvent) =>
+        const emitProviderEvent = (event: ProviderAdapter.ProviderAdapterV2Event) =>
           Queue.offer(events, event).pipe(Effect.asVoid);
         const withModelContextWindow = Effect.fnUntraced(function* (
           sessionId: string,
@@ -4030,7 +4004,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           ).pipe(Effect.asVoid);
         // A tool-call notification that was dropped may have named a path, so the calls it
         // could describe are recorded before the next message is read.
-        const noteUndecodableNotification = Effect.fn("AcpAdapter.noteUndecodableNotification")(
+        const noteUndecodableNotification = Effect.fn("AcpAdapterV2.noteUndecodableNotification")(
           function* (method: string, payload: unknown) {
             const unread = unreadToolCallUpdate(method, payload);
             if (unread === undefined) return;
@@ -4048,9 +4022,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           agentRequests: Set<string>,
           mcpContext: AcpMcpContext,
           resumeSessionId?: string,
-          onTermination: AcpAdapterRuntimeInput["onTermination"] = () =>
+          onTermination: AcpAdapterV2RuntimeInput["onTermination"] = () =>
             handleRuntimeTerminationAtGeneration(runtimeGeneration),
-        ): AcpAdapterRuntimeInput => {
+        ): AcpAdapterV2RuntimeInput => {
           const forkSessionIdentity = providerSessionIdentity(input); // fork-hook: upstream-fixes/acp-adapter-session-identity
           return {
             cwd: input.runtimePolicy.cwd ?? process.cwd(),
@@ -4074,7 +4048,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               },
               terminal: clientTerminals !== undefined,
               elicitation: { form: {}, ...(flavor.onUrlElicitation ? { url: {} } : {}) },
-              ...(advertisePromptSuggestions ? { session: { promptSuggestions: {} } } : {}),
               ...(flavor.clientCapabilitiesMeta ? { _meta: flavor.clientCapabilitiesMeta } : {}),
             },
             clientInfo: { name: "t3-code", version: "0.0.0" },
@@ -4767,8 +4740,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           for (const kind of ["assistant", "reasoning"] as const) {
             const segment = textStreamFor(context, kind).current;
             if (
-              segment !== null &&
-              (segment.sourceMessageId !== null || !acpUnnamedTextEndsInsideCode(segment.text))
+              segment?.sourceMessageId == null &&
+              !acpUnnamedTextEndsInsideCode(segment?.text ?? "")
             ) {
               yield* closeTextStream(context, kind);
             }
@@ -5364,7 +5337,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   subagent: subagent.task,
                 });
               }
-              const previousReply = subagent.assistantText;
               let changed = false;
               const seenIds = new Set<string>();
               for (const entry of entries) {
@@ -5399,24 +5371,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   subagent.transcriptOpenEntries.delete(itemId);
                 }
               }
-              if (
-                subagent.wakeTranscript === "retry" &&
-                subagent.assistantText !== previousReply &&
-                subagent.assistantText.length > 0
-              ) {
-                subagent.task = {
-                  ...subagent.task,
-                  result: subagent.assistantText,
-                  updatedAt: yield* DateTime.now,
-                };
-                yield* emitProviderEvent({
-                  type: "subagent.updated",
-                  driver,
-                  subagent: subagent.task,
-                  sessionScoped: true,
-                });
-                subagent.wakeTranscript = undefined;
-              }
               return changed;
             }),
           );
@@ -5449,9 +5403,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             ...trailingTranscriptDrains,
           ]);
           idleOutlivingSubagents.clear();
-          for (const subagent of subagents) {
-            if (subagent.task.parked) yield* setSubagentParked(subagent, false, true);
-          }
           yield* Effect.forEach(subagents, stopSubagentTranscriptFollower, { discard: true });
         });
 
@@ -5596,10 +5547,10 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
 
         const emitSubagent = Effect.fnUntraced(function* (
           context: ActiveAcpTurn,
-          reported: AcpAdapterSubagentUpdate,
+          reported: AcpAdapterV2SubagentUpdate,
         ) {
           // Providers with cancellation detection already classify their subagent failures.
-          const update: AcpAdapterSubagentUpdate =
+          const update: AcpAdapterV2SubagentUpdate =
             flavor.isCancelledToolCall === undefined &&
             context.interrupted &&
             reported.status === "failed"
@@ -5619,13 +5570,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           ) {
             return;
           }
-          const parked = update.status === "idle" && update.parked === true;
           if (
             existing !== undefined &&
             existing.task.status === update.status &&
             updateIsTerminal &&
-            existing.terminalStatusProjected &&
-            (existing.task.parked === true) === parked
+            existing.terminalStatusProjected
           ) {
             return;
           }
@@ -5657,33 +5606,30 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           const turnItemOrdinal =
             existing?.turnItemOrdinal ?? (yield* resolveItemOrdinal(context, nativeTaskId));
           const taskStatus = update.status;
-          const task: OrchestrationV2Subagent = withSubagentParked(
-            {
-              ...(existing?.task ?? {
-                id: nodeId,
-                threadId: context.input.threadId,
-                runId: context.input.runId,
-                parentNodeId: context.input.rootNodeId,
-                origin: "provider_native" as const,
-                createdBy: "agent" as const,
-                driver,
-                providerInstanceId: context.input.modelSelection.instanceId,
-                providerThreadId: null,
-                childThreadId,
-                nativeTaskRef: nativeItemRef,
-                prompt: update.prompt,
-                title: update.title,
-                result: null,
-                startedAt: now,
-              }),
-              model: update.model?.trim() || existing?.task.model || null,
-              status: taskStatus,
-              result: update.result ?? existing?.task.result ?? null,
-              completedAt: acpSubagentStatusIsTerminal(taskStatus) ? now : null,
-              updatedAt: now,
-            },
-            parked,
-          );
+          const task: OrchestrationV2Subagent = {
+            ...(existing?.task ?? {
+              id: nodeId,
+              threadId: context.input.threadId,
+              runId: context.input.runId,
+              parentNodeId: context.input.rootNodeId,
+              origin: "provider_native" as const,
+              createdBy: "agent" as const,
+              driver,
+              providerInstanceId: context.input.modelSelection.instanceId,
+              providerThreadId: null,
+              childThreadId,
+              nativeTaskRef: nativeItemRef,
+              prompt: update.prompt,
+              title: update.title,
+              result: null,
+              startedAt: now,
+            }),
+            model: update.model?.trim() || existing?.task.model || null,
+            status: taskStatus,
+            result: update.result ?? existing?.task.result ?? null,
+            completedAt: acpSubagentStatusIsTerminal(taskStatus) ? now : null,
+            updatedAt: now,
+          };
           const previousStatus = existing?.task.status;
           const subagent: ActiveAcpSubagent = existing ?? {
             task,
@@ -5695,7 +5641,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             providerTurnId: context.providerTurnId,
             parentProviderThreadId: context.input.providerThread.id,
             childSessionId: null,
-            wakeTranscript: undefined,
             assistantText: "",
             assistantMessages: new Map(),
             pendingAssistantMessages: new Set(),
@@ -6032,7 +5977,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
 
         const publishNativeChildStatus = Effect.fnUntraced(function* (
           child: AcpNativeChildSession,
-          status: AcpAdapterSubagentUpdate["status"],
+          status: AcpAdapterV2SubagentUpdate["status"],
         ) {
           const { subagent, owner } = child;
           if (subagent === undefined || owner === undefined) return;
@@ -6418,280 +6363,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             yield* scheduleDeferredFinalize(context);
           });
 
-        interface OutlivingSubagentCandidate {
-          readonly subagent: ActiveAcpSubagent;
-          readonly status: OrchestrationV2Subagent["status"];
-          readonly epoch: number;
-        }
-        type OutlivingSubagentCandidates = ReadonlyMap<string, OutlivingSubagentCandidate>;
-        type OutlivingSubagentsReport = Effect.Success<
-          ReturnType<NonNullable<AcpAdapterFlavor["subagentsOutlivingPrompt"]>>
-        >;
-        const canIdleOutlivingSubagent = (
-          context: ActiveAcpTurn,
-          taskId: string,
-          subagent: ActiveAcpSubagent,
-          allowIdle: boolean,
-        ) => {
-          if (!allowIdle || subagent.task.status !== "running") return false;
-          const launchTool = context.tools.get(taskId);
-          return (
-            launchTool === undefined ||
-            launchTool.status === "completed" ||
-            launchTool.status === "failed"
-          );
-        };
-        const setSubagentParked = Effect.fnUntraced(function* (
-          subagent: ActiveAcpSubagent,
-          parked: boolean,
-          sessionScoped: boolean,
-        ) {
-          subagent.task = {
-            ...withSubagentParked(subagent.task, parked),
-            updatedAt: yield* DateTime.now,
-          };
-          yield* emitProviderEvent({
-            type: "subagent.updated",
-            driver,
-            subagent: subagent.task,
-            ...(sessionScoped ? { sessionScoped: true } : {}),
-          });
-        });
-
-        /** Applies one read of outliving subagents to the open turn: idle, park, unpark, or wake. */
-        const applyOutlivingSubagentsReport = Effect.fn("applyOutlivingSubagentsReport")(function* (
-          context: ActiveAcpTurn,
-          candidates: OutlivingSubagentCandidates,
-          reported: OutlivingSubagentsReport,
-          allowIdle: boolean,
-        ) {
-          const isTurnActive = Effect.map(
-            Ref.get(activeTurn),
-            (current) => !context.finalized && !context.interrupted && current === context,
-          );
-          const atWork = new Set(reported.atWork);
-          const parked = new Set(reported.parked);
-          const ended = new Set(reported.ended);
-          for (const [taskId, candidate] of candidates) {
-            if (!(yield* isTurnActive)) return;
-            const { subagent } = candidate;
-            if (
-              subagent.task.status !== candidate.status ||
-              subagent.lifecycleEpoch !== candidate.epoch
-            ) {
-              continue;
-            }
-            const workers = reported.workerIds?.get(taskId);
-            if (workers !== undefined) subagent.workerIds = workers;
-            // A worker can finish and park again before the queued wake starts. No running
-            // transcript follower will pick up its reply in that case.
-            if (
-              subagent.wakeTranscript === "pending" &&
-              (parked.has(taskId) || ended.has(taskId))
-            ) {
-              // Mark the retry before reading. If the turn ends during the read, its
-              // final drain waits on the same permit until the reply has been published.
-              subagent.wakeTranscript = "retry";
-              yield* drainSubagentTranscript(subagent, true);
-            }
-            if (canIdleOutlivingSubagent(context, taskId, subagent, allowIdle)) {
-              if (atWork.has(taskId)) continue;
-              yield* emitSubagent(context, {
-                nativeTaskId: taskId,
-                prompt: subagent.task.prompt,
-                title: subagent.task.title,
-                model: subagent.task.model,
-                status: "idle",
-                childSessionId: subagent.childSessionId,
-                result: null,
-                parked: parked.has(taskId),
-              });
-              continue;
-            }
-            // Only a recorded kill or stop unparks; an unreadable roster proves nothing.
-            const nextParked =
-              parked.has(taskId) || (subagent.task.parked === true && !ended.has(taskId));
-            if (
-              subagent.task.status === "idle" &&
-              !atWork.has(taskId) &&
-              (subagent.task.parked === true) !== nextParked
-            ) {
-              // An earlier run's subagent: that run's subscriber is gone, so persist it directly.
-              yield* setSubagentParked(
-                subagent,
-                nextParked,
-                subagent.task.runId !== context.input.runId,
-              );
-              continue;
-            }
-            if (subagent.task.status === "idle" && atWork.has(taskId)) {
-              yield* stopSubagentTranscriptFollower(subagent);
-              if (!(yield* isTurnActive)) return;
-              if (
-                subagent.task.status !== candidate.status ||
-                subagent.lifecycleEpoch !== candidate.epoch
-              ) {
-                continue;
-              }
-              subagent.wakeTranscript = undefined;
-              idleOutlivingSubagents.get(subagent.rootSessionId)?.delete(taskId);
-              if (subagent.task.runId !== context.input.runId) {
-                subagent.task = {
-                  ...subagent.task,
-                  runId: context.input.runId,
-                  parentNodeId: context.input.rootNodeId,
-                };
-                subagent.providerTurnId = context.providerTurnId;
-                subagent.turnItemOrdinal = yield* resolveItemOrdinal(context, taskId);
-              }
-              subagent.lifecycleEpoch += 1;
-              subagent.task = {
-                ...subagent.task,
-                status: "running",
-                result: null,
-                completedAt: null,
-              };
-              subagent.terminalStatusProjected = false;
-              subagent.assistantText = "";
-              subagent.lastTranscriptEntryKinds.clear();
-              subagent.transcriptExecutionEntryIds.clear();
-              context.subagents.set(taskId, subagent);
-              if (subagent.childSessionId !== null) {
-                context.subagentsBySessionId.set(subagent.childSessionId, subagent);
-              }
-              yield* emitSubagent(context, {
-                nativeTaskId: taskId,
-                prompt: subagent.task.prompt,
-                title: subagent.task.title,
-                model: subagent.task.model,
-                status: "running",
-                childSessionId: subagent.childSessionId,
-                result: null,
-              });
-            }
-          }
-        });
-
-        const knownChildSessions = (candidates: OutlivingSubagentCandidates) => {
-          const ids = new Map<string, ReadonlyArray<string>>();
-          for (const [taskId, { subagent }] of candidates) {
-            if (subagent.workerIds !== undefined) ids.set(taskId, subagent.workerIds);
-            else if (subagent.childSessionId !== null) ids.set(taskId, [subagent.childSessionId]);
-          }
-          return ids;
-        };
-
-        let parkedSubagentWatcher: object | undefined;
-        const parkedSubagentsBySession = () =>
-          [...idleOutlivingSubagents].flatMap(([sessionId, entries]) => {
-            const parked = [...entries].filter(([, subagent]) => subagent.task.parked === true);
-            return parked.length === 0 ? [] : [[sessionId, parked] as const];
-          });
-        /**
-         * Parked subagents can wake or die with no root update. One poller reads off the callback
-         * permit and applies the read under it only if the session, turn and subagent are unchanged:
-         * a wake rejoins the open turn or offers a continuation, a kill or stop clears the marker.
-         */
-        const watchParkedSubagents = Effect.suspend(() => {
-          const readSubagents = flavor.subagentsOutlivingPrompt;
-          if (
-            readSubagents === undefined ||
-            parkedSubagentWatcher !== undefined ||
-            parkedSubagentsBySession().length === 0
-          ) {
-            return Effect.void;
-          }
-          const watcher = {};
-          parkedSubagentWatcher = watcher;
-          return Effect.gen(function* () {
-            while (true) {
-              yield* Effect.sleep(Duration.millis(ACP_PARKED_SUBAGENT_POLL_MS));
-              const sessions = parkedSubagentsBySession();
-              if (sessions.length === 0) return;
-              for (const [sessionId, parked] of sessions) {
-                const generation = yield* Ref.get(continuationGeneration);
-                const turn = yield* Ref.get(activeTurn);
-                const candidates: OutlivingSubagentCandidates = new Map(
-                  parked.map(([taskId, subagent]) => [
-                    taskId,
-                    { subagent, status: subagent.task.status, epoch: subagent.lifecycleEpoch },
-                  ]),
-                );
-                const childSessionIds = knownChildSessions(candidates);
-                const reported = yield* readSubagents({
-                  sessionId,
-                  nativeTaskIds: [...candidates.keys()],
-                  childSessionIds,
-                  parkedChildrenOnly: true,
-                });
-                // A cancelled offer can leave a reply pending after its worker has parked again.
-                const pendingReply = (taskId: string) =>
-                  candidates.get(taskId)?.subagent.wakeTranscript === "pending";
-                if (
-                  reported.atWork.length === 0 &&
-                  reported.ended.length === 0 &&
-                  !reported.parked.some(pendingReply)
-                ) {
-                  continue;
-                }
-                yield* runtimeCallbackPermit.withPermit(
-                  Effect.gen(function* () {
-                    if (
-                      (yield* Ref.get(stoppedRunQuarantine)) ||
-                      (yield* Ref.get(activeSessionId)) !== sessionId ||
-                      (yield* Ref.get(continuationGeneration)) !== generation ||
-                      (yield* Ref.get(activeTurn)) !== turn
-                    ) {
-                      return;
-                    }
-                    const unchanged = new Map(
-                      [...candidates].filter(
-                        ([taskId, { subagent, status, epoch }]) =>
-                          idleOutlivingSubagents.get(sessionId)?.get(taskId) === subagent &&
-                          subagent.task.status === status &&
-                          subagent.task.parked === true &&
-                          subagent.lifecycleEpoch === epoch &&
-                          (subagent.workerIds === undefined ||
-                            subagent.workerIds === childSessionIds.get(taskId)),
-                      ),
-                    );
-                    if (turn !== null) {
-                      if (turn.nativeThreadId === sessionId) {
-                        yield* applyOutlivingSubagentsReport(turn, unchanged, reported, false);
-                      }
-                      return;
-                    }
-                    let sawWake = false;
-                    for (const [taskId, { subagent }] of unchanged) {
-                      const ended = reported.ended.includes(taskId);
-                      if (pendingReply(taskId) && (ended || reported.parked.includes(taskId))) {
-                        // Let the turn subscriber receive the final reply before we stop watching.
-                        sawWake = true;
-                      } else if (ended) {
-                        yield* setSubagentParked(subagent, false, true);
-                      } else if (reported.atWork.includes(taskId)) {
-                        subagent.wakeTranscript = "pending";
-                        sawWake = true;
-                      }
-                    }
-                    if (sawWake) yield* offerContinuationRun(sessionId, "worker");
-                  }),
-                );
-              }
-            }
-          }).pipe(
-            Effect.ensuring(
-              Effect.sync(() => {
-                if (parkedSubagentWatcher === watcher) parkedSubagentWatcher = undefined;
-              }),
-            ),
-            Effect.ignoreCause,
-            Effect.forkIn(sessionScope),
-            Effect.asVoid,
-          );
-        });
-
-        reconcileOutlivingSubagents = Effect.fn("AcpAdapter.reconcileOutlivingSubagents")(
+        reconcileOutlivingSubagents = Effect.fn("AcpAdapterV2.reconcileOutlivingSubagents")(
           function* (
             context: ActiveAcpTurn,
             reconcileOptions?: {
@@ -6710,6 +6382,15 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               reconcileOptions?.rearmOnClear === true && hasDeferredBackgroundWork(context);
             const nativeTaskId = (subagent: ActiveAcpSubagent) =>
               subagent.task.nativeTaskRef?.nativeId ?? String(subagent.task.id);
+            const canIdleSubagent = (taskId: string, subagent: ActiveAcpSubagent) => {
+              if (!allowIdle || subagent.task.status !== "running") return false;
+              const launchTool = context.tools.get(taskId);
+              return (
+                launchTool === undefined ||
+                launchTool.status === "completed" ||
+                launchTool.status === "failed"
+              );
+            };
             if (flavor.outlivingSubagentsAtWork !== undefined) {
               const carryover = yield* Ref.get(carryoverSubagents);
               const tracked = new Set([
@@ -6733,18 +6414,22 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 yield* emitSubagent(context, {
                   ...child,
                   model: null,
-                  status: child.parked === true ? "idle" : "running",
+                  status: "running",
                   result: null,
                 });
               }
             }
-            const candidates = new Map<string, OutlivingSubagentCandidate>();
+            const candidates = new Map<
+              string,
+              {
+                readonly subagent: ActiveAcpSubagent;
+                readonly status: OrchestrationV2Subagent["status"];
+                readonly epoch: number;
+              }
+            >();
             for (const subagent of context.subagents.values()) {
               const taskId = nativeTaskId(subagent);
-              if (
-                canIdleOutlivingSubagent(context, taskId, subagent, allowIdle) ||
-                subagent.task.status === "idle"
-              ) {
+              if (canIdleSubagent(taskId, subagent) || subagent.task.status === "idle") {
                 candidates.set(taskId, {
                   subagent,
                   status: subagent.task.status,
@@ -6763,16 +6448,86 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               }
             }
             if (candidates.size === 0) return;
-            const reported = yield* flavor.subagentsOutlivingPrompt({
-              sessionId: context.nativeThreadId,
-              nativeTaskIds: [...candidates.keys()],
-              childSessionIds: knownChildSessions(candidates),
-              parkedTaskIds: [...candidates]
-                .filter(([, { subagent }]) => subagent.task.parked)
-                .map(([id]) => id),
-            });
-            yield* applyOutlivingSubagentsReport(context, candidates, reported, allowIdle);
-            yield* watchParkedSubagents;
+            const childSessionIds = new Map<string, string>();
+            for (const [taskId, { subagent }] of candidates) {
+              if (subagent.childSessionId !== null) {
+                childSessionIds.set(taskId, subagent.childSessionId);
+              }
+            }
+            const atWork = new Set(
+              yield* flavor.subagentsOutlivingPrompt({
+                sessionId: context.nativeThreadId,
+                nativeTaskIds: [...candidates.keys()],
+                ...(childSessionIds.size === 0 ? {} : { childSessionIds }),
+              }),
+            );
+            for (const [taskId, candidate] of candidates) {
+              if (!(yield* isTurnActive)) return;
+              const { subagent } = candidate;
+              if (
+                subagent.task.status !== candidate.status ||
+                subagent.lifecycleEpoch !== candidate.epoch
+              ) {
+                continue;
+              }
+              if (canIdleSubagent(taskId, subagent)) {
+                if (atWork.has(taskId)) continue;
+                yield* emitSubagent(context, {
+                  nativeTaskId: taskId,
+                  prompt: subagent.task.prompt,
+                  title: subagent.task.title,
+                  model: subagent.task.model,
+                  status: "idle",
+                  childSessionId: subagent.childSessionId,
+                  result: null,
+                });
+                continue;
+              }
+              if (subagent.task.status === "idle" && atWork.has(taskId)) {
+                yield* stopSubagentTranscriptFollower(subagent);
+                if (!(yield* isTurnActive)) return;
+                if (
+                  subagent.task.status !== candidate.status ||
+                  subagent.lifecycleEpoch !== candidate.epoch
+                ) {
+                  continue;
+                }
+                idleOutlivingSubagents.get(subagent.rootSessionId)?.delete(taskId);
+                if (subagent.task.runId !== context.input.runId) {
+                  subagent.task = {
+                    ...subagent.task,
+                    runId: context.input.runId,
+                    parentNodeId: context.input.rootNodeId,
+                  };
+                  subagent.providerTurnId = context.providerTurnId;
+                  subagent.turnItemOrdinal = yield* resolveItemOrdinal(context, taskId);
+                }
+                subagent.lifecycleEpoch += 1;
+                subagent.task = {
+                  ...subagent.task,
+                  status: "running",
+                  result: null,
+                  completedAt: null,
+                };
+                subagent.terminalStatusProjected = false;
+                subagent.assistantText = "";
+                subagent.lastTranscriptEntryKinds.clear();
+                subagent.transcriptExecutionEntryIds.clear();
+                context.subagents.set(taskId, subagent);
+                if (subagent.childSessionId !== null) {
+                  context.subagentsBySessionId.set(subagent.childSessionId, subagent);
+                }
+                yield* emitSubagent(context, {
+                  nativeTaskId: taskId,
+                  prompt: subagent.task.prompt,
+                  title: subagent.task.title,
+                  model: subagent.task.model,
+                  status: "running",
+                  childSessionId: subagent.childSessionId,
+                  result: null,
+                });
+              }
+            }
             if (hadDeferredWork && (yield* isTurnActive) && !hasDeferredBackgroundWork(context)) {
               yield* rearmDeferredFinalize(context);
             }
@@ -7664,10 +7419,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             });
           });
 
-        const offerContinuationRun = Effect.fnUntraced(function* (
-          _sessionId: string,
-          source: "worker" | "provider" = "provider",
-        ) {
+        const offerContinuationRun = Effect.fnUntraced(function* (_sessionId: string) {
           if (continuationRequests === undefined) {
             return false;
           }
@@ -7678,7 +7430,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               if (yield* Ref.get(continuationRequested)) return Option.none();
               const route = yield* Ref.get(lastTurnRoute);
               if (route === null) return Option.none();
-              yield* Ref.set(continuationRequested, source);
+              yield* Ref.set(continuationRequested, true);
               const generation = yield* Ref.updateAndGet(
                 continuationGeneration,
                 (value) => value + 1,
@@ -7699,22 +7451,20 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             threadId: route.threadId,
             providerThreadId: route.providerThreadId,
           });
-          const clearIfCurrent = () =>
-            continuationPermit.withPermit(
-              Effect.gen(function* () {
-                if ((yield* Ref.get(continuationGeneration)) === generation) {
-                  yield* Ref.set(continuationRequested, false);
-                }
-              }),
-            );
           yield* continuationRequests.offer({
             threadId: route.threadId,
             providerThreadId: route.providerThreadId,
             driver,
             detail: null,
             ...(notification === null ? {} : { notification }),
-            clearIfCurrent,
-            onRunEndedWithoutStarting: clearIfCurrent,
+            clearIfCurrent: () =>
+              continuationPermit.withPermit(
+                Effect.gen(function* () {
+                  if ((yield* Ref.get(continuationGeneration)) === generation) {
+                    yield* Ref.set(continuationRequested, false);
+                  }
+                }),
+              ),
             dispatchIfCurrent: (effect) =>
               continuationPermit.withPermit(
                 Effect.gen(function* () {
@@ -8991,7 +8741,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         });
 
         const beginUserInputRequest = Effect.fnUntraced(function* (
-          makeRequest: (context: ActiveAcpTurn) => Effect.Effect<AcpAdapterUserInputRequest>,
+          makeRequest: (context: ActiveAcpTurn) => Effect.Effect<AcpAdapterV2UserInputRequest>,
           generation: number,
           transportRequestId: string,
         ) {
@@ -9116,10 +8866,12 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           } as const;
         });
 
-        const requestUserInputWithAdmission = Effect.fn("AcpAdapter.requestUserInputWithAdmission")(
+        const requestUserInputWithAdmission = Effect.fn(
+          "AcpAdapterV2.requestUserInputWithAdmission",
+        )(
           function* (
             generation: number,
-            makeRequest: (context: ActiveAcpTurn) => Effect.Effect<AcpAdapterUserInputRequest>,
+            makeRequest: (context: ActiveAcpTurn) => Effect.Effect<AcpAdapterV2UserInputRequest>,
             transportRequestId: string,
           ) {
             if (!(yield* awaitRequestTurn(generation))) {
@@ -9452,7 +9204,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
 
           const applyTerminal = Effect.fnUntraced(function* (
             subagent: ActiveAcpSubagent,
-            update: AcpAdapterSubagentUpdate,
+            update: AcpAdapterV2SubagentUpdate,
           ) {
             if (!acpSubagentStatusIsTerminal(update.status)) return false;
             if (acpSubagentStatusIsTerminal(subagent.task.status)) {
@@ -9585,59 +9337,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           if (!promptStarts(notification.update)) return;
           yield* Deferred.succeed(context.promptStarted, undefined);
         });
-        // The client offers a suggestion only while its run is the thread's latest completed run,
-        // so one sent before the prompt response still lands on the right turn.
-        const offerPromptSuggestion = Effect.fnUntraced(function* (
-          sessionId: string,
-          suggestions: ReadonlyArray<{
-            readonly prompt: ReadonlyArray<EffectAcpSchema.ContentBlock>;
-          }>,
-        ) {
-          const turn = yield* Ref.get(lastPromptedTurn);
-          if (
-            turn === null ||
-            turn.nativeThreadId !== sessionId ||
-            acpIsProviderContinuationMessage(turn.input.message) ||
-            !(yield* promptSuggestionsEnabled)
-          ) {
-            return;
-          }
-          // Accepting inserts plain text, so only text-only suggestions can be offered.
-          const textOnly = suggestions.find((suggestion) =>
-            suggestion.prompt.every((block) => block.type === "text"),
-          );
-          // Each update replaces the list, so one with nothing offerable withdraws the last.
-          const text =
-            textOnly === undefined
-              ? null
-              : offerablePromptSuggestion(
-                  turn.input,
-                  textOnly.prompt
-                    .map((block) => (block.type === "text" ? block.text : ""))
-                    .join(""),
-                );
-          yield* emitProviderEvent({
-            type: "prompt_suggestion.updated",
-            driver,
-            threadId: turn.input.threadId,
-            runId: turn.input.runId,
-            text: text ?? "",
-          });
-        });
         const projectAcpRuntimeSessionUpdateEffect =
           /* Provider events include streaming deltas; avoid a span for each update. */
           Effect.fnUntraced(
             function* (rawNotification: EffectAcpSchema.SessionNotification) {
               if (flavor.ignoreSessionUpdate?.(rawNotification) === true) return;
-              if (rawNotification.update.sessionUpdate === "prompt_suggestions_update") {
-                if (!sessionUpdateIsReplay(rawNotification)) {
-                  yield* offerPromptSuggestion(
-                    rawNotification.sessionId,
-                    rawNotification.update.suggestions,
-                  );
-                }
-                return;
-              }
               // Replayed history feeds snapshots only; it must not drive live turn or wake state.
               if (sessionUpdateIsReplay(rawNotification)) {
                 const normalized =
@@ -9886,7 +9590,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             Effect.forkIn(handlerOptions.scope ?? runtimeScope ?? sessionScope),
           );
           const requestUserInput = (
-            request: AcpAdapterUserInputRequest,
+            request: AcpAdapterV2UserInputRequest,
             requestContext: EffectAcpProtocol.AcpRequestContext,
           ) =>
             requestUserInputWithAdmission(
@@ -9973,7 +9677,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   ? params
                   : { ...params, options: flavor.answerablePermissionOptions(params) };
               const dispositionFor = (
-                policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
+                policy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
                 request: EffectAcpSchema.RequestPermissionRequest,
               ) => (flavor.permissionDisposition ?? acpPermissionDisposition)(policy, request);
               // Kiro leaves the kind off the permission request for a `tool_call` it already
@@ -10448,7 +10152,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             | { readonly _tag: "Terminated"; readonly error: EffectAcpErrors.AcpError }
             | { readonly _tag: "Committed" };
           const candidateLifecycle = yield* Ref.make<CandidateLifecycle>({ _tag: "Starting" });
-          const handleCandidateTermination: AcpAdapterRuntimeInput["onTermination"] = (error) =>
+          const handleCandidateTermination: AcpAdapterV2RuntimeInput["onTermination"] = (error) =>
             Ref.modify(
               candidateLifecycle,
               (current): readonly [Effect.Effect<void>, CandidateLifecycle] => {
@@ -10601,7 +10305,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           return replacementExit.value.started;
         });
 
-        const commitReplacementSession = Effect.fn("AcpAdapter.commitReplacementSession")(
+        const commitReplacementSession = Effect.fn("AcpAdapterV2.commitReplacementSession")(
           function* (
             threadId: ThreadId | null,
             candidate: AcpSessionRuntime.AcpSessionRuntimeStartResult,
@@ -10765,7 +10469,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           return activated;
         });
 
-        const validateModelSelection = Effect.fn("AcpAdapter.validateModelSelection")(function* (
+        const validateModelSelection = Effect.fn("AcpAdapterV2.validateModelSelection")(function* (
           modelSelection: ModelSelection,
         ) {
           const model = flavor.resolveModelId?.(modelSelection) ?? modelSelection.model;
@@ -10796,7 +10500,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         const configureSession = Effect.fnUntraced(function* (
           startResult: AcpSessionRuntime.AcpSessionRuntimeStartResult,
           modelSelection: ModelSelection,
-          runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy,
+          runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
           unsetOptionDefaults: NonNullable<ModelSelection["options"]> = [],
         ) {
           yield* Ref.set(activeSelection, null);
@@ -11143,7 +10847,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           };
           yield* emitProviderEvent({ type: "provider_session.updated", driver, providerSession });
         });
-        reportStartupPhase = Effect.fn("AcpAdapter.reportStartupPhase")(function* (
+        reportStartupPhase = Effect.fn("AcpAdapterV2.reportStartupPhase")(function* (
           requested: string | undefined,
         ) {
           const updatedAt = yield* DateTime.now;
@@ -11376,14 +11080,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             }
           }
           if (settledStatus === "completed") {
-            // A quick worker's transcript can lag its roster. Retry once before the turn
-            // subscriber leaves, without extending the turn or polling an idle transcript.
-            for (const subagent of idleOutlivingSubagents.get(context.nativeThreadId)?.values() ??
-              []) {
-              if (subagent.wakeTranscript !== "retry") continue;
-              yield* drainSubagentTranscript(subagent, true);
-              subagent.wakeTranscript = undefined;
-            }
             yield* terminalizeOpenForegroundTools(context);
           } else if (settledStatus === "interrupted" || settledStatus === "cancelled") {
             // Nothing owns a cancelled turn's open tools afterwards, not even the agent's exit.
@@ -11637,7 +11333,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           ? isDetachableOpenPromptCommand
           : undefined;
 
-        const retireFinishedSilentPrompt = Effect.fn("AcpAdapter.retireFinishedSilentPrompt")(
+        const retireFinishedSilentPrompt = Effect.fn("AcpAdapterV2.retireFinishedSilentPrompt")(
           function* (
             context: ActiveAcpTurn,
             runtimeGeneration: number,
@@ -11764,7 +11460,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         );
 
         scheduleUnsettledReplyVerification = Effect.fn(
-          "AcpAdapter.scheduleUnsettledReplyVerification",
+          "AcpAdapterV2.scheduleUnsettledReplyVerification",
         )(function* (context: ActiveAcpTurn) {
           if (unsettledReplyVerifyGraceMillis === undefined) return;
           yield* cancelUnsettledReplyVerification(context);
@@ -11813,7 +11509,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           );
         });
 
-        const schedulePostSettleHoldExpiry = Effect.fn("AcpAdapter.schedulePostSettleHoldExpiry")(
+        const schedulePostSettleHoldExpiry = Effect.fn("AcpAdapterV2.schedulePostSettleHoldExpiry")(
           function* (context: ActiveAcpTurn) {
             const hold = flavor.postSettleCommandHold;
             if (hold === undefined) return;
@@ -11846,7 +11542,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           },
         );
 
-        const readPromptBackgroundActivity = Effect.fn("AcpAdapter.readPromptBackgroundActivity")(
+        const readPromptBackgroundActivity = Effect.fn("AcpAdapterV2.readPromptBackgroundActivity")(
           function* (sessionId: string) {
             if (flavor.readPromptBackgroundActivity === undefined) return undefined;
             // A failed or hung read reports no background work, so a silent prompt still retires.
@@ -11862,7 +11558,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           },
         );
 
-        const promptInactivityPaused = Effect.fn("AcpAdapter.promptInactivityPaused")(function* (
+        const promptInactivityPaused = Effect.fn("AcpAdapterV2.promptInactivityPaused")(function* (
           context: ActiveAcpTurn,
           ignoreTool?: (tool: AcpToolCallState) => boolean,
         ) {
@@ -11883,7 +11579,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
          * Holds the transition permit from the deadline check through process teardown,
          * so Stop and the next turn see either a running prompt or a replaced runtime.
          */
-        const retireInactivePrompt = Effect.fn("AcpAdapter.retireInactivePrompt")(function* (
+        const retireInactivePrompt = Effect.fn("AcpAdapterV2.retireInactivePrompt")(function* (
           context: ActiveAcpTurn,
           generation: number,
           timeoutMillis: number,
@@ -11973,7 +11669,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           return "retired" as const;
         });
 
-        const watchPromptInactivity = Effect.fn("AcpAdapter.watchPromptInactivity")(function* (
+        const watchPromptInactivity = Effect.fn("AcpAdapterV2.watchPromptInactivity")(function* (
           context: ActiveAcpTurn,
           generation: number,
           timeoutMillis: number,
@@ -12111,7 +11807,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         });
 
         const resolvePromptParts = Effect.fnUntraced(function* (
-          turnInput: ProviderAdapter.ProviderAdapterTurnInput,
+          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
           sessionId: string,
         ) {
           const mcpSession = yield* mcpSessions.read(turnInput.threadId);
@@ -12283,7 +11979,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   readonly sequence: number;
                 }
               | undefined;
-            readonly compactSession: AcpAdapterFlavor["compactSession"];
+            readonly compactSession: AcpAdapterV2Flavor["compactSession"];
           },
         ): Effect.Effect<void> => {
           const sequence = ++context.promptSequence;
@@ -12592,8 +12288,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           );
         };
 
-        const startTurnUnlocked = Effect.fn("AcpAdapter.startTurn")(
-          function* (turnInput: ProviderAdapter.ProviderAdapterTurnInput) {
+        const startTurnUnlocked = Effect.fn("AcpAdapterV2.startTurn")(
+          function* (turnInput: ProviderAdapter.ProviderAdapterV2TurnInput) {
             yield* awaitRuntimeTeardown();
             const existing = yield* Ref.get(activeTurn);
             if (existing !== null) {
@@ -12695,7 +12391,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               Effect.gen(function* () {
                 const wasRequested = yield* Ref.get(continuationRequested);
                 const preserveBufferedContinuation = acpTurnStartShouldPreserveContinuation({
-                  continuationRequested: wasRequested !== false,
+                  continuationRequested: wasRequested,
                   isContinuationTurn,
                   wakeBufferLength: (yield* Ref.get(wakeBuffer)).length,
                 });
@@ -12727,7 +12423,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   flavor.outlivingSubagentsAtWork === undefined
                     ? []
                     : yield* flavor.outlivingSubagentsAtWork({ sessionId: requestedSessionId });
-                if (detachedSubagents.every((child) => child.parked === true)) {
+                if (detachedSubagents.length === 0) {
                   yield* runtime.cancel.pipe(
                     Effect.catchCause((cause) =>
                       Effect.logWarning("orchestration-v2.acp-resume-auto-cancel-failed", {
@@ -12863,7 +12559,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               });
             }
             yield* Ref.set(activeTurn, context);
-            yield* Ref.set(lastPromptedTurn, context);
             yield* Ref.set(stoppedRunQuarantine, false);
             const runningTurn = providerTurnPayload(context, "running", null);
             yield* emitProviderEvent({
@@ -12877,23 +12572,20 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               (yield* readCapabilities).turns.supportsNativeGoals === true
                 ? parseGoalCommand(turnInput.message)
                 : null;
-            const runningAwaitedTaskIds = new Set(
-              (yield* pendingDetachedAwaitedTasks(requestedSessionId)).map((task) => task.taskId),
-            );
-            const knownPendingBackgroundTasks = (
+            const knownPendingBackgroundTasks =
               turnInput.providerThread.pendingBackgroundTasks ??
               (yield* Ref.get(providerThreadByNativeSessionId)).get(requestedSessionId)
-                ?.pendingBackgroundTasks
-            )?.filter((task) => task.awaited !== true || runningAwaitedTaskIds.has(task.taskId));
+                ?.pendingBackgroundTasks;
             const activeProviderThread: OrchestrationV2ProviderThread = {
               ...turnInput.providerThread,
               providerSessionId: input.providerSessionId,
               status: "active",
               contextUsage: context.contextUsage,
               nativeMetadata: context.nativeMetadata,
-              ...(knownPendingBackgroundTasks === undefined
-                ? {}
-                : { pendingBackgroundTasks: knownPendingBackgroundTasks }),
+              ...(knownPendingBackgroundTasks !== undefined &&
+              knownPendingBackgroundTasks.length > 0
+                ? { pendingBackgroundTasks: knownPendingBackgroundTasks }
+                : {}),
               ...(goalCommand?.type === "set"
                 ? { goal: { objective: goalCommand.objective, status: "active" as const } }
                 : turnInput.providerThread.goal == null
@@ -13003,11 +12695,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               yield* runtimeCallbackPermit.withPermit(reconcileOutlivingSubagents(context));
               if (drainedWakeCount === 0) {
                 if (continuationWasRequested && defersFinalizeForBackgroundWork) {
-                  // A roster wake has no coordinator reply to close with a usage update.
-                  if (
-                    continuationWasRequested !== "worker" &&
-                    flavor.replyEndsWithUsageUpdate === true
-                  ) {
+                  if (flavor.replyEndsWithUsageUpdate === true) {
                     context.replyOpen = true;
                   }
                   yield* schedulePostSettleHoldExpiry(context);
@@ -13109,14 +12797,14 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             ),
         );
 
-        const startTurn = Effect.fn("AcpAdapter.startTurn.transition")(function* (
-          turnInput: ProviderAdapter.ProviderAdapterTurnInput,
+        const startTurn = Effect.fn("AcpAdapterV2.startTurn.transition")(function* (
+          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
         ) {
           return yield* runtimeTransitionPermit.withPermit(startTurnUnlocked(turnInput));
         });
 
-        const steerWithPrompt = Effect.fn("AcpAdapter.steerWithPrompt")(function* (
-          turnInput: ProviderAdapter.ProviderAdapterSteerInput,
+        const steerWithPrompt = Effect.fn("AcpAdapterV2.steerWithPrompt")(function* (
+          turnInput: ProviderAdapter.ProviderAdapterV2SteerInput,
           trackSteer = true,
         ) {
           const isNativeSlashCommand = turnInput.message.text.trimStart().startsWith("/");
@@ -13526,7 +13214,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           }
           return false;
         });
-        const sessionRuntime: ProviderAdapter.ProviderAdapterSessionRuntime = {
+        const sessionRuntime: ProviderAdapter.ProviderAdapterV2SessionRuntime = {
           instanceId: options.instanceId,
           driver,
           providerSessionId: input.providerSessionId,
@@ -13560,8 +13248,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                       subagent.rootSessionId === providerThread.nativeThreadRef?.nativeId,
                   ),
                 ),
-          ensureThread: Effect.fn("AcpAdapter.ensureThread")(
-            function* (threadInput: ProviderAdapter.ProviderAdapterEnsureThreadInput) {
+          ensureThread: Effect.fn("AcpAdapterV2.ensureThread")(
+            function* (threadInput: ProviderAdapter.ProviderAdapterV2EnsureThreadInput) {
               return yield* runtimeTransitionPermit.withPermit(
                 Effect.gen(function* () {
                   if (threadInput.forceNewNativeThread) {
@@ -13638,11 +13326,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 ),
               ),
           ),
-          resumeThread: Effect.fn("AcpAdapter.resumeThread")(
+          resumeThread: Effect.fn("AcpAdapterV2.resumeThread")(
             function* (threadInput: {
               readonly providerThread: OrchestrationV2ProviderThread;
               readonly modelSelection?: ModelSelection;
-              readonly runtimePolicy?: ProviderAdapter.ProviderAdapterRuntimePolicy;
+              readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
             }) {
               if (threadInput.providerThread.status === "error") {
                 // A broken turn left this native history unusable; the caller recovers in a fresh session.
@@ -13706,8 +13394,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           startTurn,
           ...(compactsContext
             ? {
-                compactThread: Effect.fn("AcpAdapter.compactThread")(function* (
-                  turnInput: ProviderAdapter.ProviderAdapterTurnInput,
+                compactThread: Effect.fn("AcpAdapterV2.compactThread")(function* (
+                  turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
                 ) {
                   return yield* startTurn({
                     ...turnInput,
@@ -13716,7 +13404,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 }),
               }
             : {}),
-          steerTurn: Effect.fn("AcpAdapter.steerTurn")(
+          steerTurn: Effect.fn("AcpAdapterV2.steerTurn")(
             function* (turnInput) {
               if (steersWithPrompt) return yield* steerWithPrompt(turnInput);
               const steering = flavor.steering;
@@ -13842,7 +13530,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             ? {}
             : {
                 holdsTurnForBackgroundWait: true as const,
-                awaitBackgroundTasks: Effect.fn("AcpAdapter.awaitBackgroundTasks")(function* ({
+                awaitBackgroundTasks: Effect.fn("AcpAdapterV2.awaitBackgroundTasks")(function* ({
                   providerThread,
                   taskIds,
                   awaited,
@@ -13880,8 +13568,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   return { matched: [...new Set(taskIds)] };
                 }),
               }),
-          interruptTurn: Effect.fn("AcpAdapter.interruptTurn")(
-            function* (turnInput: ProviderAdapter.ProviderAdapterInterruptInput) {
+          interruptTurn: Effect.fn("AcpAdapterV2.interruptTurn")(
+            function* (turnInput: ProviderAdapter.ProviderAdapterV2InterruptInput) {
               return yield* Effect.uninterruptibleMask((restore) =>
                 Effect.gen(function* () {
                   yield* restore(runtimeTransitionPermit.take(1));
@@ -14282,7 +13970,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   }),
               ),
             ),
-          readThreadSnapshot: Effect.fn("AcpAdapter.readThreadSnapshot")(
+          readThreadSnapshot: Effect.fn("AcpAdapterV2.readThreadSnapshot")(
             function* (snapshotInput) {
               return yield* runtimeTransitionPermit.withPermit(
                 Effect.gen(function* () {
@@ -14407,7 +14095,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     }),
                 ),
               ),
-          forkThread: Effect.fn("AcpAdapter.forkThread")(
+          forkThread: Effect.fn("AcpAdapterV2.forkThread")(
             function* (forkInput) {
               return yield* runtimeTransitionPermit.withPermit(
                 Effect.gen(function* () {

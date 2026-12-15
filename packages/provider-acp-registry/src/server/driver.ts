@@ -27,7 +27,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import { AcpRegistryAdapterDriver, type AcpRegistryAdapterDriverEnv } from "./adapter.ts";
+import { AcpRegistryAdapterV2Driver, type AcpRegistryAdapterV2DriverEnv } from "./adapter.ts";
 import { makeAcpRegistryTextGeneration } from "./textGeneration.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
@@ -643,7 +643,7 @@ const checkAcpRegistryProviderReadiness = Effect.fn("AcpRegistryDriver.checkProv
 );
 
 export type AcpRegistryDriverEnv =
-  | AcpRegistryAdapterDriverEnv
+  | AcpRegistryAdapterV2DriverEnv
   | Digest.Digest
   | ProviderHost.ProviderHost;
 
@@ -700,7 +700,7 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
       DRIVER_KIND,
       hostEnvironment,
     ); // fork-hook: upstream-fixes/provider-driver-instance-env
-    const orchestrationAdapter = yield* AcpRegistryAdapterDriver.create({
+    const orchestrationAdapter = yield* AcpRegistryAdapterV2Driver.create({
       instanceId,
       displayName,
       accentColor,

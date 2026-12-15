@@ -26,7 +26,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { CodexProviderCapabilities } from "./Adapters/CodexAdapter.ts";
+import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
 import * as EventStore from "./EventStore.ts";
@@ -36,8 +36,8 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as PullRequestWatchReactor from "./PullRequestWatchReactor.ts";
 import * as RuntimeLayer from "./runtimeLayer.ts";
-import * as ProjectionReplay from "../../testkit/ProjectionReplay.ts";
-import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
+import * as ProjectionReplay from "./testkit/ProjectionReplay.ts";
+import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
 
 const modelSelection = {
   instanceId: ProviderInstanceId.make("codex"),
@@ -48,10 +48,10 @@ const driver = ProviderDriverKind.make("codex");
 const orchestrationAdapter = {
   instanceId: modelSelection.instanceId,
   driver,
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
   openSession: () => Effect.die("sessions are not used by pull request watch tests"),
-} as ProviderAdapter.ProviderAdapter["Service"];
+} as ProviderAdapter.ProviderAdapterV2["Service"];
 
 const layerDatabase = SqlitePersistence.layerMemory;
 const layerProjectionReplayTest = ProjectionReplay.layer.pipe(
@@ -915,8 +915,7 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
       }),
   );
 
-  const wakeCases = ["single page", "page failure", "top-level truncated"];
-  it.effect.each(wakeCases)("wakes a watched thread once: %s", (mode) =>
+  it.effect.each(["single page", "page failure"])("wakes a watched thread once: %s", (mode) =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const threadId = ThreadId.make(`runtime-pull-request-watch-wake-${mode}`);
@@ -964,16 +963,12 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
       const detail = watchedPullRequestDetail({ projectId, number: key.number, at });
       const initialWatch = (yield* orchestrator.getThreadShell(threadId))?.pullRequests?.[0]?.watch;
       assert.isDefined(initialWatch);
-      const remarkAt = (seconds: number) =>
-        DateTime.formatIso(
-          DateTime.makeUnsafe(Date.parse(initialWatch.remarksThrough) + seconds * 1_000),
-        );
       const remark: PullRequestComment = {
         id: "review-1",
         kind: "review-comment",
         author: { login: "reviewer", name: null, avatarUrl: null },
         body: "One more thing.",
-        createdAt: remarkAt(3),
+        createdAt: "2999-01-01T00:00:03.000Z",
         url: null,
         path: "src/index.ts",
         reviewState: null,
@@ -987,17 +982,15 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
         ...remark,
         id: "reply-11",
         body: "Eleventh reply.",
-        createdAt: remarkAt(1),
+        createdAt: "2999-01-01T00:00:01.000Z",
       };
       const twelfth = {
         ...remark,
         id: "reply-12",
         body: "Twelfth reply.",
-        createdAt: remarkAt(2),
+        createdAt: "2999-01-01T00:00:02.000Z",
       };
       const incomplete = mode !== "single page" && mode !== "paginated" && mode !== "hidden reply";
-      const overflow = mode === "top-level truncated";
-      const cursors: Array<string | null> = [];
       let recovering = false;
       let pagesRead = 0;
       const reactor = yield* PullRequestWatchReactor.makeFromSource.pipe(
@@ -1007,56 +1000,14 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
             NodeCrypto.layer,
             layerWatchSource({
               detail: () => Effect.succeed(detail),
-              activity: (ref, read) => {
-                if (overflow && ref.projectId === projectId) {
-                  cursors.push(typeof read === "object" ? read.commentsAfter : null);
-                }
-                if (typeof read === "object") {
-                  if (ref.projectId === projectId && cursors.length === 3) {
-                    return Effect.fail(
-                      new PullRequestOperationError({
-                        operation: "activity",
-                        detail: "Page unavailable",
-                      }),
-                    );
-                  }
-                  const middle = read.commentsAfter === "1000";
-                  const last = {
-                    ...remark,
-                    id: "last",
-                    body: "Last page.",
-                    createdAt: eleventh.createdAt,
-                  };
-                  return Effect.succeed({
-                    comments: [middle ? remark : last],
-                    commentCount: 1,
-                    commentsTruncated: middle || !recovering,
-                    reviewThreadsTruncated: false,
-                    ...((middle || !recovering) && {
-                      nextRemarks: { commentsAfter: middle ? "2000" : "1000", reviewsAfter: null },
-                    }),
-                    reviewThreads: [],
-                    commits: [],
-                  });
-                }
-                return Effect.succeed({
+              activity: () =>
+                Effect.succeed({
                   comments:
                     mode === "single page"
                       ? [remark]
-                      : overflow
-                        ? Array.from({ length: 1_000 }, (_, index) => ({
-                            ...firstTen[0]!,
-                            id: String(index),
-                          }))
-                        : [...firstTen, { ...remark, kind: "issue-comment" }],
+                      : [...firstTen, { ...remark, kind: "issue-comment" }],
                   commentCount: mode === "single page" ? 1 : 13,
                   commentsTruncated: mode !== "single page",
-                  ...(overflow
-                    ? {
-                        remarksReadAt: Date.parse(remark.createdAt),
-                        nextRemarks: { commentsAfter: "1000", reviewsAfter: null },
-                      }
-                    : {}),
                   reviewThreadsTruncated: mode === "thread list truncated" && !recovering,
                   reviewThreads:
                     mode === "single page"
@@ -1075,8 +1026,7 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
                           },
                         ],
                   commits: [],
-                });
-              },
+                }),
               threadComments: (input) => {
                 pagesRead += 1;
                 assert.equal(input.threadId, "review-thread");
@@ -1108,13 +1058,6 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
           ),
         ),
       );
-      if (overflow) {
-        // The watch clock is behind the host. A failed continuation retries, a cycle restarts.
-        for (const expected of [null, "1000", "2000"]) {
-          yield* reactor.sweep;
-          assert.equal(cursors.at(-1), expected);
-        }
-      }
       if (incomplete) {
         yield* reactor.sweep;
         const held = (yield* orchestrator.getThreadShell(threadId))?.pullRequests?.[0]?.watch;
@@ -1127,16 +1070,9 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
         recovering = true;
       }
       yield* reactor.sweep;
-      if (overflow) {
-        yield* reactor.sweep;
-        yield* reactor.sweep;
-      }
       const pagesBefore = pagesRead;
       yield* reactor.sweep;
       assert.equal(pagesRead, pagesBefore);
-      if (overflow) {
-        assert.deepEqual(cursors, [null, "1000", "2000", "2000", null, "1000", "2000"]);
-      }
 
       const { messages } = yield* orchestrator.getThreadRecords(threadId, ["messages"]);
       assert.deepEqual(
@@ -1147,8 +1083,7 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
       );
       if (mode !== "single page") {
         const wake = messages.at(-1);
-        assert.include(wake?.text ?? "", overflow ? "4 new comments" : "3 new comments");
-        if (overflow) assert.include(wake?.text ?? "", "Last page.");
+        assert.include(wake?.text ?? "", "3 new comments");
         assert.include(wake?.text ?? "", "Eleventh reply.");
         assert.include(wake?.text ?? "", "Twelfth reply.");
       }

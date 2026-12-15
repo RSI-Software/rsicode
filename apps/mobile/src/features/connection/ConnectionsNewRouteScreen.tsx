@@ -40,7 +40,6 @@ import { splitEnvironmentSections } from "./environmentSections";
 import { leaveSettingsPage } from "../settings/settings-navigation";
 import { workspaceHasColumns } from "../layout/workspace/workspace-selection-store";
 import { m } from "../../i18n/messages";
-import { openAccount } from "../layout/account-presentation";
 
 type ConnectionsNewRouteParams = {
   readonly mode?: string;
@@ -234,7 +233,7 @@ function PairingForm({
         tone="primary"
         label={gt`Sign in to ${{ product: "T3 Connect" }}`}
         disabled={account === "loading"}
-        onPress={openAccount}
+        onPress={() => navigation.navigate("SettingsAuth")}
       />
       <Text className="px-2 text-center text-sm leading-normal text-foreground-muted">
         {gt`Connect to all your computers automatically.`}

@@ -1,15 +1,15 @@
 import { useSyncExternalStore } from "react";
 
-import { useOwnerWindow } from "../lib/ownerWindow";
+const subscribeToViewport = (onChange: () => void) => {
+  window.addEventListener("resize", onChange);
+  return () => window.removeEventListener("resize", onChange);
+};
+const readViewportWidth = () => window.innerWidth;
+const readViewportHeight = () => window.innerHeight;
 
 /** The window's CSS viewport, re-read on every resize. */
 export function useViewportSize() {
-  const view = useOwnerWindow();
-  const subscribe = (onChange: () => void) => {
-    view.addEventListener("resize", onChange);
-    return () => view.removeEventListener("resize", onChange);
-  };
-  const width = useSyncExternalStore(subscribe, () => view.innerWidth);
-  const height = useSyncExternalStore(subscribe, () => view.innerHeight);
+  const width = useSyncExternalStore(subscribeToViewport, readViewportWidth);
+  const height = useSyncExternalStore(subscribeToViewport, readViewportHeight);
   return { width, height };
 }

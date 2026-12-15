@@ -49,7 +49,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { OpenCodeSettings } from "../settings.ts";
 import {
   advanceOpenCodePromptAdmission,
-  makeOpenCodeAdapter,
+  makeOpenCodeAdapterV2,
   makeOpenCodeProtocolLogger,
   openCodeBoundaryAfterProviderTurn,
   openCodeChildPermissionRules,
@@ -120,10 +120,10 @@ function asyncEventStream() {
   };
 }
 
-type Policy = ProviderAdapter.ProviderAdapterRuntimePolicy;
+type Policy = ProviderAdapter.ProviderAdapterV2RuntimePolicy;
 type Rules = ReturnType<typeof openCodePermissionRules>;
 const policyOf = (runtimeMode: Policy["runtimeMode"], ov: Partial<Policy> = {}) =>
-  ProviderAdapter.ProviderAdapterRuntimePolicy.make({
+  ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
     runtimeMode,
     interactionMode: "default",
     cwd: null,
@@ -403,7 +403,7 @@ const openHarness = Effect.fn("openHarness")(function* (
     interactionMode: opts.interactionMode ?? "default",
   });
   const baseHost = yield* ProviderHost.ProviderHost;
-  const adapter = yield* makeOpenCodeAdapter({
+  const adapter = yield* makeOpenCodeAdapterV2({
     instanceId,
     settings: TEST_SETTINGS,
     environment: {},
@@ -728,7 +728,7 @@ const openWakeFixture = Effect.fn("openWakeFixture")(function* (
   };
 });
 
-it.layer(testLayer)("OpenCodeAdapter", (it) => {
+it.layer(testLayer)("OpenCodeAdapterV2", (it) => {
   it.effect.each([
     ["empty", "prompt"],
     ["unsupported", "command"],
@@ -3119,7 +3119,7 @@ it.live.each([true, false])("opens an authenticated OpenCode session (external=%
       Layer.provideMerge(NodeServices.layer),
     );
     const instanceId = ProviderInstanceId.make("opencode-auth");
-    const adapter = yield* makeOpenCodeAdapter({
+    const adapter = yield* makeOpenCodeAdapterV2({
       instanceId,
       settings: yield* decodeSettings({
         serverUrl: external ? url : "",
