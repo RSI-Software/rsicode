@@ -9,13 +9,13 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapter.ts";
 import * as Orchestrator from "./Orchestrator.ts";
-import type { ProviderAdapterV2 } from "@t3tools/provider-core/server/ProviderAdapter";
-type ProviderAdapterV2Shape = ProviderAdapterV2["Service"];
+import type { ProviderAdapter } from "@t3tools/provider-core/server/ProviderAdapter";
+type ProviderAdapterShape = ProviderAdapter["Service"];
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import { pullRequestWatchWakePrefix } from "./pullRequestWatch.ts";
-import { layerWithRegistry } from "./testkit/ProviderReplayHarness.ts";
+import { layerWithRegistry } from "../../testkit/ProviderReplayHarness.ts";
 
 // Fork: a pull request watch wake queued behind a busy turn is cancelled when its watch ends,
 // so the agent is not woken about a pull request it stopped watching or that merged meanwhile.
@@ -23,10 +23,10 @@ import { layerWithRegistry } from "./testkit/ProviderReplayHarness.ts";
 const driver = ProviderDriverKind.make("codex");
 const instanceId = ProviderInstanceId.make("codex");
 const modelSelection = { instanceId, model: "test-model" };
-const adapter: ProviderAdapterV2Shape = {
+const adapter: ProviderAdapterShape = {
   instanceId,
   driver,
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
   openSession: () => Effect.die("watch wake tests start no session"),
 };

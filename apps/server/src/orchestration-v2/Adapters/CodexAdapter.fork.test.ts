@@ -11,7 +11,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import { resolveCodexTurnAgent } from "../../provider/CodexAgentOptions.fork.ts";
-import * as CodexAdapterV2 from "./CodexAdapterV2.ts";
+import * as CodexAdapter from "./CodexAdapter.ts";
 
 const SELECTION = {
   instanceId: ProviderInstanceId.make("codex"),
@@ -52,7 +52,7 @@ it.layer(NodeServices.layer)("Codex main-thread agent selection", (it) => {
         cwd: null,
         fileSystem,
       });
-      return yield* CodexAdapterV2.buildCodexTurnStartParams({
+      return yield* CodexAdapter.buildCodexTurnStartParams({
         nativeThreadId: "native-agent",
         codexInput: [{ type: "text", text: "review this" }],
         runtimePolicy: { runtimeMode: "full-access", interactionMode, cwd: null },
@@ -92,7 +92,7 @@ it.layer(NodeServices.layer)("Codex main-thread agent selection", (it) => {
 
   it.effect("starts the turn unchanged without an agent or with default", () =>
     Effect.gen(function* () {
-      const baseline = yield* CodexAdapterV2.buildCodexTurnStartParams({
+      const baseline = yield* CodexAdapter.buildCodexTurnStartParams({
         nativeThreadId: "native-agent",
         codexInput: [{ type: "text", text: "review this" }],
         runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: null },
@@ -126,12 +126,12 @@ describe("codexThreadRuntimeParams thread identity", () => {
       browserToolsAvailable: false,
     };
     const input = { mcpSession, threadId, backgroundCompaction: true };
-    const { config } = CodexAdapterV2.codexThreadRuntimeParams({
+    const { config } = CodexAdapter.codexThreadRuntimeParams({
       ...input,
       projectId: "project-1",
     });
     expect(config).toEqual({
-      ...CodexAdapterV2.codexThreadRuntimeParams(input).config,
+      ...CodexAdapter.codexThreadRuntimeParams(input).config,
       "shell_environment_policy.set.T3CODE_THREAD_ID": "thread-1",
       "shell_environment_policy.set.T3CODE_PROJECT_ID": "project-1",
     });
@@ -139,11 +139,11 @@ describe("codexThreadRuntimeParams thread identity", () => {
 
   it("sends no policy for a request without an app thread", () => {
     expect(
-      CodexAdapterV2.codexThreadRuntimeParams({
+      CodexAdapter.codexThreadRuntimeParams({
         mcpSession: undefined,
         threadId: null,
         backgroundCompaction: false,
       }).config,
-    ).toEqual(CodexAdapterV2.CODEX_THREAD_CONFIG);
+    ).toEqual(CodexAdapter.CODEX_THREAD_CONFIG);
   });
 });

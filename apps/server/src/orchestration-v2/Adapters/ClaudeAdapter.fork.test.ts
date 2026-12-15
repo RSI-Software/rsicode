@@ -8,13 +8,13 @@ import {
   applyClaudeAgentQueryIdentity,
   canApplyClaudeAgentSelectionLiveFork,
 } from "../../provider/ClaudeAgentOptions.fork.ts";
-import * as ClaudeAdapterV2 from "./ClaudeAdapterV2.ts";
-import { runClaudeResumeReplayFork } from "../testkit/ResumedSubagentReplay.fork.ts";
-import { projectionFor } from "../testkit/fixtures/shared.ts";
+import * as ClaudeAdapter from "./ClaudeAdapter.ts";
+import { runClaudeResumeReplayFork } from "../../../testkit/ResumedSubagentReplay.fork.ts";
+import { projectionFor } from "../../../testkit/fixtures/shared.ts";
 
 const SETTINGS = Schema.decodeSync(ClaudeSettings)({});
 const SELECTION = {
-  instanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
+  instanceId: ProviderInstanceId.make(ClaudeAdapter.CLAUDE_PROVIDER),
   model: "claude-sonnet-4-6",
 } satisfies ModelSelection;
 
@@ -24,7 +24,7 @@ const withAgent = (agent: string): ModelSelection => ({
 });
 
 const queryOptions = (modelSelection: ModelSelection, launchArgs = "", resume = false) =>
-  ClaudeAdapterV2.makeClaudeQueryOptions({
+  ClaudeAdapter.makeClaudeQueryOptions({
     modelSelection,
     nativeThreadId: "agent-thread",
     resume,

@@ -17,7 +17,7 @@ import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
-import { v2PullRequestThread } from "../orchestration-v2/testkit/pullRequestFixtures.ts";
+import { v2PullRequestThread } from "../../testkit/PullRequestFixtures.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ThreadArtifactService from "./ThreadArtifactService.fork.ts";
 
