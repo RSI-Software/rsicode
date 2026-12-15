@@ -22,15 +22,15 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { forkRuntimeEntryName } from "@t3tools/shared/cliLauncherName.fork";
-import { SERVER_MODE_FILE_FORK } from "@t3tools/shared/desktopBrowserSocket.fork";
+import { SERVER_MODE_FILE_FORK } from "@t3tools/shared/desktopSocket.fork";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 
 import * as DesktopHomeOwner from "../backend/DesktopHomeOwner.ts";
 import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
-import * as DesktopBrowserServiceLinkFork from "../preview/DesktopBrowserServiceLink.fork.ts";
 import * as DesktopCliShim from "./DesktopCliShim.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import { makeComponentLogger } from "./DesktopObservability.ts";
+import * as DesktopServiceLinkFork from "./DesktopServiceLink.fork.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopWindow from "../window/DesktopWindow.ts";
 
@@ -373,9 +373,9 @@ export const startAsPrimary = withService(
         port: service.value.port,
       });
       yield* desktopWindow.handleBackendReady(service.value.url);
-      // A spawned server gets the browser channel as fds; the service takes it on a socket.
+      // A spawned server gets the app's channels as fds; the service takes them on sockets.
       const { stateDir } = yield* DesktopEnvironment.DesktopEnvironment;
-      yield* DesktopBrowserServiceLinkFork.link(stateDir).pipe(Effect.forkScoped);
+      yield* DesktopServiceLinkFork.linkAll(stateDir).pipe(Effect.forkScoped);
       return true;
     }),
   Effect.succeed(false),
