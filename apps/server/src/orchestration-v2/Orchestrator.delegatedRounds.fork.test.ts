@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   CommandId,
+  EnvironmentId,
   EventId,
   MessageId,
   NodeId,
@@ -10,7 +11,7 @@ import {
   ProviderInstanceId,
   ProviderSessionId,
   ProviderThreadId,
-  type RunId,
+  RunId,
   ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -47,38 +48,119 @@ const testLayer = Layer.mergeAll(
   ),
 );
 
+const startParent = Effect.gen(function* () {
+  const orchestrator = yield* Orchestrator.OrchestratorV2;
+  const projections = yield* ProjectionStore.ProjectionStoreV2;
+  const parentThreadId = ThreadId.make("thread:rounds-parent");
+  yield* orchestrator.dispatch({
+    type: "thread.create",
+    commandId: CommandId.make("create-rounds-parent"),
+    threadId: parentThreadId,
+    projectId: ProjectId.make("project:rounds"),
+    title: "Rounds parent",
+    modelSelection,
+    runtimeMode: "full-access",
+    interactionMode: "default",
+    branch: null,
+    worktreePath: null,
+    createdBy: "user",
+    creationSource: "web",
+  });
+  const startRun = (text: string) =>
+    Effect.gen(function* () {
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(`start-rounds-parent:${text}`),
+        threadId: parentThreadId,
+        messageId: MessageId.make(`message:rounds-parent:${text}`),
+        text,
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "user",
+        creationSource: "web",
+      });
+      return (yield* projections.getThreadProjection(parentThreadId)).runs.at(-1)!;
+    });
+  const parentRun = yield* startRun("Delegate a review");
+  return { orchestrator, projections, parentThreadId, parentRun, startRun };
+});
+
+it.effect("only the current peer run can finish a reopened remote task", () =>
+  Effect.gen(function* () {
+    const { orchestrator, projections, parentThreadId, parentRun, startRun } = yield* startParent;
+    const read = projections.getThreadProjection(parentThreadId);
+    const request = (name: string, continueTaskId?: NodeId, owner = parentRun) =>
+      orchestrator.dispatch({
+        type: "delegated_task.remote.request",
+        commandId: CommandId.make(`remote:${name}`),
+        parentThreadId,
+        parentRunId: owner.id,
+        parentNodeId: owner.rootNodeId!,
+        task: name,
+        driver: ProviderDriverKind.make("remote"),
+        modelSelection,
+        completionWake: "always",
+        remoteChild: {
+          environmentId: EnvironmentId.make("peer"),
+          threadId: ThreadId.make("child"),
+          label: "Peer",
+          runId: RunId.make(name),
+        },
+        ...(continueTaskId === undefined ? {} : { continueTaskId }),
+      });
+    yield* request("first");
+    const taskId = (yield* read).subagents[0]!.id;
+    const complete = (name: string, result: string) =>
+      orchestrator.dispatch({
+        type: "delegated_task.remote.complete",
+        commandId: CommandId.make(result),
+        parentThreadId,
+        taskId,
+        remoteRunId: RunId.make(name),
+        status: "completed",
+        result,
+        stoppedThere: "ran-out",
+      });
+    yield* complete("first", "First result");
+    yield* orchestrator.dispatch({
+      type: "delegated_task.completion-delivery.acknowledge",
+      commandId: CommandId.make("ack-first"),
+      parentThreadId,
+      taskId,
+      observedByRunId: parentRun.id,
+    });
+    yield* orchestrator.dispatch({
+      type: "run.interrupt",
+      commandId: CommandId.make("end-first-parent"),
+      threadId: parentThreadId,
+      runId: parentRun.id,
+    });
+    const nextRun = yield* startRun("Continue the review");
+    yield* request("second", taskId, nextRun);
+    const reopened = yield* read;
+    assert.lengthOf(reopened.subagents, 1);
+    const items = reopened.turnItems.filter((item) => item.type === "subagent");
+    assert.lengthOf(items, 1);
+    assert.equal(items[0]!.prompt, "first");
+    assert.equal(items[0]!.runId, parentRun.id);
+    assert.equal(reopened.subagents[0]!.runId, nextRun.id);
+    assert.equal(items[0]!.remoteChild?.runId, RunId.make("second"));
+    assert.equal(reopened.subagents[0]!.prompt, "first");
+    assert.equal(reopened.subagents[0]!.completionDelivery?.state, "pending");
+    yield* complete("first", "Late result");
+    assert.isNull((yield* read).subagents[0]!.result);
+    yield* complete("second", "Second result");
+    const done = (yield* read).subagents[0]!;
+    assert.equal(done.id, taskId);
+    assert.equal(done.result, "Second result");
+    assert.equal(done.completionDelivery?.state, "claimed");
+  }).pipe(Effect.provide(testLayer)),
+);
+
 it.effect("a delegated task continues on the same child, one result per round", () =>
   Effect.gen(function* () {
-    const orchestrator = yield* Orchestrator.OrchestratorV2;
-    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const { orchestrator, projections, parentThreadId, parentRun } = yield* startParent;
     const eventSink = yield* EventSink.EventSinkV2;
-    const parentThreadId = ThreadId.make("thread:rounds-parent");
-    yield* orchestrator.dispatch({
-      type: "thread.create",
-      commandId: CommandId.make("create-rounds-parent"),
-      threadId: parentThreadId,
-      projectId: ProjectId.make("project:rounds"),
-      title: "Rounds parent",
-      modelSelection,
-      runtimeMode: "full-access",
-      interactionMode: "default",
-      branch: null,
-      worktreePath: null,
-      createdBy: "user",
-      creationSource: "web",
-    });
-    yield* orchestrator.dispatch({
-      type: "message.dispatch",
-      commandId: CommandId.make("start-rounds-parent"),
-      threadId: parentThreadId,
-      messageId: MessageId.make("message:rounds-parent"),
-      text: "Delegate a review",
-      attachments: [],
-      dispatchMode: { type: "start_immediately" },
-      createdBy: "user",
-      creationSource: "web",
-    });
-    const parentRun = (yield* projections.getThreadProjection(parentThreadId)).runs[0]!;
     const delegate = (round: string, continueTaskId?: NodeId) =>
       orchestrator.dispatch({
         type: "delegated_task.request",
