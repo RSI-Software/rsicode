@@ -53,6 +53,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import { forkParked } from "../serverActivation.ts";
+import { makeRemoteRoundFork, followerFork, type RemoteRoundFork } from "./remoteRounds.fork.ts"; // fork-hook: delegated-rounds/remote-import
 import * as PeerForwarding from "./PeerForwarding.ts";
 import {
   REMOTE_QUESTION_MESSAGE_PREFIX,
@@ -103,6 +104,7 @@ export class RemoteDelegation extends Context.Service<
     readonly delegate: (
       scope: ThreadScope,
       input: OrchestratorMcpDelegateTaskInput & {
+        readonly roundFork?: RemoteRoundFork; // fork-hook: delegated-rounds/remote-round-input
         readonly target: NonNullable<OrchestratorMcpDelegateTaskInput["target"]> & {
           readonly environmentId: EnvironmentId;
         };
@@ -179,6 +181,9 @@ const make = Effect.gen(function* () {
   );
   // Followers live as long as this service, so shutting down stops them.
   const followers = yield* Scope.Scope;
+  const roundsFork = yield* makeRemoteRoundFork((parent, task) =>
+    followOne(parent, task).pipe(Effect.forkIn(followers)),
+  ); // fork-hook: delegated-rounds/remote-round
 
   // One follower runs per open task and holds what it read across a wait of
   // up to FOLLOW_WAIT_MS, so it reads its own task, never the parent's whole
@@ -279,6 +284,9 @@ const make = Effect.gen(function* () {
 
   const delegate: RemoteDelegation["Service"]["delegate"] = Effect.fn("RemoteDelegation.delegate")(
     function* (scope, input) {
+      if (input.roundFork) {
+        return yield* roundsFork.continueRound(scope, input.roundFork);
+      } // fork-hook: delegated-rounds/remote-round-delegate
       const parent = yield* threads.getThreadRecords(scope.thread.threadId, ["runs"]).pipe(
         Effect.mapError(
           () =>
@@ -580,12 +588,15 @@ const make = Effect.gen(function* () {
     stoppedThere: "ran-out" | "stopped" | undefined,
     stopCount?: number,
     executedModel?: string,
+    cancelFork?: { remote: OrchestrationV2RemoteTaskChild; commandId: CommandId }, // fork-hook: delegated-rounds/cancel-context
   ) {
     const attempt = yield* random.uuidV4();
     yield* threads
       .dispatch({
         type: "delegated_task.remote.complete",
         commandId: CommandId.make(`command:remote-task-complete:${taskId}:${attempt}`),
+        ...(cancelFork && { commandId: cancelFork.commandId }), // fork-hook: delegated-rounds/cancel-id
+        remoteRunId: (cancelFork?.remote ?? followerFork(following, taskId).child)?.runId ?? null, // fork-hook: delegated-rounds/remote-complete
         parentThreadId,
         taskId,
         status,
@@ -866,6 +877,7 @@ const make = Effect.gen(function* () {
     questions: Set<RuntimeRequestId>,
   ): Effect.Effect<void> =>
     Effect.suspend(() => {
+      followerFork(following, taskId).child = undefined; // fork-hook: delegated-rounds/reset-follow-run
       let defects = 0;
       const noDefect = Effect.sync(() => {
         defects = 0;
@@ -899,6 +911,7 @@ const make = Effect.gen(function* () {
               const remote = task?.remoteChild;
               // A task with its result keeps it; completing it again would owe another stop there.
               if (remote === undefined || task?.result !== null) return;
+              followerFork(following, taskId).child ??= remote; // fork-hook: delegated-rounds/failed-before-read
               const result = `Following the thread ${remote.threadId} in ${remote.label} failed repeatedly, so it may still run there (task_cancel stops it).`;
               yield* complete(parentThreadId, taskId, "failed", result, undefined);
             },
@@ -930,6 +943,7 @@ const make = Effect.gen(function* () {
     const { thread, task } = yield* readTask(parentThreadId, taskId);
     if (task?.remoteChild === undefined) return true;
     const remote = task.remoteChild;
+    followerFork(following, taskId).child = remote; // fork-hook: delegated-rounds/follow-run
     const scope = followScope(
       { threadId: parentThreadId, providerInstanceId: thread.providerInstanceId },
       remote,
@@ -1015,6 +1029,10 @@ const make = Effect.gen(function* () {
           .dispatch({
             type: "delegated_task.remote.start",
             commandId: CommandId.make(`command:remote-task-start:${taskId}`),
+            ...(remote.runId && {
+              commandId: CommandId.make(`command:remote-task-start:${taskId}:${remote.runId}`),
+            }), // fork-hook: delegated-rounds/remote-start
+            remoteRunId: remote.runId ?? null, // fork-hook: delegated-rounds/start-run
             parentThreadId,
             taskId,
           })
@@ -1163,6 +1181,16 @@ const make = Effect.gen(function* () {
       const key = `cancel:${encodeURIComponent(scope.requestNamespace)}:${
         input.clientRequestId ?? (yield* random.uuidV4())
       }`;
+      const cancelFork = yield* roundsFork.cancelReceipt(
+        task.id,
+        remote,
+        key,
+        task.result === null ? "cancel_requested" : terminalStatus(task.status),
+        input.clientRequestId !== undefined,
+      ); // fork-hook: delegated-rounds/cancel-key
+      if (cancelFork.replay) {
+        return cancelFork.replay;
+      } // fork-hook: delegated-rounds/cancel-retry
       if (task.result !== null) {
         // Best effort: the result stands whether or not the stop gets there.
         yield* stopThere(there, remote, key, reason).pipe(
@@ -1174,6 +1202,8 @@ const make = Effect.gen(function* () {
               task.result,
               "stopped",
               remote.stopCount,
+              undefined, // fork-hook: delegated-rounds/no-finished-model
+              cancelFork, // fork-hook: delegated-rounds/cancel-finished-report
             ),
           ),
           Effect.ignoreCause({ log: true }),
@@ -1202,6 +1232,8 @@ const make = Effect.gen(function* () {
           : `${cancelled} It could not be stopped in ${remote.label} and may still run there: ${unstopped}`,
         unstopped === undefined ? "stopped" : undefined,
         remote.stopCount,
+        undefined, // fork-hook: delegated-rounds/no-cancel-model
+        cancelFork, // fork-hook: delegated-rounds/cancel-report
       ).pipe(
         Effect.tapError((cause) =>
           Effect.logWarning("remote-delegation.cancel-record-failed", { taskId: task.id, cause }),
