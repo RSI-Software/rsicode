@@ -233,7 +233,12 @@ database("CollaboratorSessionFork", (it) => {
         const items = yield* Queue.unbounded<OrchestrationV2ShellStreamItem>();
         shellEvents.queue = yield* Queue.unbounded<OrchestrationV2ShellStreamItem>();
         const fiber = yield* wrapped["orchestration.subscribeShell"](
-          { afterSequence: 7, omitIdleSubagents: true, omitOlderSettled: true },
+          {
+            afterSequence: 7,
+            omitIdleSubagents: true,
+            omitOlderSettled: true,
+            acceptShellDeltas: true,
+          },
           undefined as never,
         ).pipe(
           Stream.runForEach((item) => Queue.offer(items, item)),
