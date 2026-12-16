@@ -51,31 +51,6 @@ export const followerFork = (
   taskId: NodeId,
 ) => following.get(taskId)!;
 
-// A task spans runs. A retry must return the original cancel outcome even after a reopen.
-export const remoteCancelFork = Effect.fn("RemoteDelegation.cancelReceipt")(function* (
-  threads: ThreadManagement.ThreadManagementService["Service"],
-  taskId: NodeId,
-  remote: OrchestrationV2RemoteTaskChild,
-  key: string,
-  outcome: OrchestratorMcpTaskCancelResult["status"],
-  keyed: boolean,
-) {
-  const id = (status: typeof outcome) =>
-    CommandId.make(`command:remote-cancel:${taskId}:${status}:${key}`);
-  if (keyed) {
-    for (const status of [
-      "cancel_requested",
-      "completed",
-      "failed",
-      "cancelled",
-      "interrupted",
-    ] as const) {
-      if (yield* threads.hasReceipt(id(status))) return { replay: { taskId, status } };
-    }
-  }
-  return { commandId: id(outcome), remote };
-});
-
 export const makeRemoteRoundFork = Effect.fn("RemoteDelegation.makeRemoteRound")(function* (
   follow: (parentThreadId: ThreadId, taskId: NodeId) => Effect.Effect<unknown>,
 ) {
@@ -84,6 +59,30 @@ export const makeRemoteRoundFork = Effect.fn("RemoteDelegation.makeRemoteRound")
   const forwarding = yield* PeerForwarding.PeerForwarding;
   const links = yield* PeerLinks.PeerLinks;
   const locks = yield* KeyedLock.make<NodeId>();
+
+  // A task spans runs. A retry must return the original cancel outcome even after a reopen.
+  const cancelReceipt = Effect.fn("RemoteDelegation.cancelReceipt")(function* (
+    taskId: NodeId,
+    remote: OrchestrationV2RemoteTaskChild,
+    key: string,
+    outcome: OrchestratorMcpTaskCancelResult["status"],
+    keyed: boolean,
+  ) {
+    const id = (status: typeof outcome) =>
+      CommandId.make(`command:remote-cancel:${taskId}:${status}:${key}`);
+    if (keyed) {
+      for (const status of [
+        "cancel_requested",
+        "completed",
+        "failed",
+        "cancelled",
+        "interrupted",
+      ] as const) {
+        if (yield* threads.hasReceipt(id(status))) return { replay: { taskId, status } };
+      }
+    }
+    return { commandId: id(outcome), remote };
+  });
 
   const prepare = Effect.fn("RemoteDelegation.prepareRound")(function* (
     scope: McpInvocationContext.McpThreadInvocationScope,
@@ -194,7 +193,7 @@ export const makeRemoteRoundFork = Effect.fn("RemoteDelegation.makeRemoteRound")
   });
 
   // Cancellation can interrupt the lock wait and peer I/O. Once sent, finish recording and following.
-  return Effect.fn("RemoteDelegation.continueRound")(
+  const continueRound = Effect.fn("RemoteDelegation.continueRound")(
     function* (scope: McpInvocationContext.McpThreadInvocationScope, input: RemoteRoundFork) {
       const { taskId } = input;
       const { task, remote, sent, commandId, parentThreadId, model } = yield* prepare(
@@ -253,4 +252,6 @@ export const makeRemoteRoundFork = Effect.fn("RemoteDelegation.makeRemoteRound")
     },
     (effect, _scope, input) => locks.withLock(input.taskId, effect).pipe(Effect.interruptible),
   );
+
+  return { continueRound, cancelReceipt };
 });

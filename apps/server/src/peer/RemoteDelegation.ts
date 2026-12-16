@@ -50,12 +50,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import { forkParked } from "../serverActivation.ts";
-import {
-  makeRemoteRoundFork,
-  followerFork,
-  remoteCancelFork,
-  type RemoteRoundFork,
-} from "./remoteRounds.fork.ts"; // fork-hook: delegated-rounds/remote-import
+import { makeRemoteRoundFork, followerFork, type RemoteRoundFork } from "./remoteRounds.fork.ts"; // fork-hook: delegated-rounds/remote-import
 import * as PeerForwarding from "./PeerForwarding.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 
@@ -178,7 +173,7 @@ const make = Effect.gen(function* () {
   );
   // Followers live as long as this service, so shutting down stops them.
   const followers = yield* Scope.Scope;
-  const continueRoundFork = yield* makeRemoteRoundFork((parent, task) =>
+  const roundsFork = yield* makeRemoteRoundFork((parent, task) =>
     followOne(parent, task).pipe(Effect.forkIn(followers)),
   ); // fork-hook: delegated-rounds/remote-round
 
@@ -280,7 +275,7 @@ const make = Effect.gen(function* () {
   const delegate: RemoteDelegation["Service"]["delegate"] = Effect.fn("RemoteDelegation.delegate")(
     function* (scope, input) {
       if (input.roundFork) {
-        return yield* continueRoundFork(scope, input.roundFork);
+        return yield* roundsFork.continueRound(scope, input.roundFork);
       } // fork-hook: delegated-rounds/remote-round-delegate
       const parent = yield* threads.getThreadRecords(scope.thread.threadId, ["runs"]).pipe(
         Effect.mapError(
@@ -1094,8 +1089,7 @@ const make = Effect.gen(function* () {
       const key = `cancel:${encodeURIComponent(scope.requestNamespace)}:${
         input.clientRequestId ?? (yield* random.uuidV4())
       }`;
-      const cancelFork = yield* remoteCancelFork(
-        threads,
+      const cancelFork = yield* roundsFork.cancelReceipt(
         task.id,
         remote,
         key,
