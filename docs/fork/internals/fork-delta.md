@@ -273,7 +273,9 @@ Upstream **calls Git directly**; the fork runs a project's `.config/wt.toml` hoo
 ## delegated-rounds
 
 Upstream cannot give a finished delegated child **a new round**; the fork **continues the same child** with `continueTaskId`, keeping its context.
-**Archiving the child releases** it; tool descriptions **stay upstream**.
+**Archiving the child releases** it.
+A **remote round** uses the saved peer and thread.
+Only the **current remote run** can finish it.
 
 **Retires when** upstream delivers a follow-up to a finished child as its own result, with status, parent wake, and cancel (`pingdotgg/t3code#15004`, `pingdotgg/t3code#13490`).
 Retention and release stay fork scope until upstream keeps one task across rounds.
@@ -282,6 +284,8 @@ Retention and release stay fork scope until upstream keeps one task across round
 
 | Path                                                                                                                                                                                                                                                            | Why          |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| `apps/server/src/peer/remoteRounds.fork.ts`                                                                                                                                                                                                                     | Fork-only    |
+| `apps/server/src/peer/RemoteDelegation.ts`, `apps/server/src/peer/PeerForwarding.ts`                                                                                                                                                                            | Shared paths |
 | `apps/server/src/orchestration-v2/delegatedRounds.fork.ts`, `packages/provider-core/src/server/T3OrchestrationInstructions.fork.ts`                                                                                                                             | Fork-only    |
 | `apps/server/src/orchestration-v2/Orchestrator.ts`, `apps/server/src/mcp/OrchestratorMcpService.ts`, `packages/provider-core/src/server/orchestrationInstructions.ts`, `packages/contracts/src/orchestrationV2.ts`, `packages/contracts/src/orchestratorMcp.ts` | Shared paths |
 
