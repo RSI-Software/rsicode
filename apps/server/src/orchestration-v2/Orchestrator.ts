@@ -282,6 +282,9 @@ import {
   delegatedRoundIsLaterFork,
   delegatedRoundProgressFork,
   dispatchDelegatedRoundFork,
+  isDelegatedRoundFork,
+  isLateRemoteReportFork,
+  remoteReportNoOpAcceptedFork,
 } from "./delegatedRounds.fork.ts"; // fork-hook: delegated-rounds/orchestrator-import
 
 const isMessageQuestionAnswer = Schema.is(
@@ -11618,40 +11621,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: `Parent node ${command.parentNodeId} is not part of active run ${parentRun.id}.`,
         });
       }
-      if (command.continueTaskId !== undefined)
+      if (isDelegatedRoundFork(command)) {
         return yield* dispatchDelegatedRoundFork({
-          command: { ...command, continueTaskId: command.continueTaskId },
-          parentRunId: parentRun.id,
-          ...(yield* projectionStore
-            .getThreadRecords(command.parentThreadId, ["subagents", "turnItems"], {
-              subagentIds: [command.continueTaskId],
-              turnItemNodeIds: [command.continueTaskId],
-              turnItemTypes: ["subagent"],
-            })
-            .pipe(
-              Effect.mapError(
-                (cause) =>
-                  new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
-              ),
-            )),
-          loadChild: (threadId) =>
-            projectionStore
-              .getThreadRecords(threadId, ["runs"])
-              .pipe(
-                Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
-              ),
+          command,
+          getThreadRecords: projectionStore.getThreadRecords,
           emit: emit(events, command),
           sendToChild: (message) => dispatchMessage(message, events, effects),
           childMessageId: idAllocator.derive.delegatedTaskMessage({ commandId: command.commandId }),
-          refuse: (cause) =>
-            Effect.fail(
-              new OrchestratorDispatchError({
-                commandId: command.commandId,
-                commandType: command.type,
-                cause,
-              }),
-            ),
-        }); // fork-hook: delegated-rounds/request-continue-dispatch
+          projectionError: (threadId, cause) =>
+            new OrchestratorProjectionError({ threadId, cause }),
+          refuse: (cause) => mapDispatchError(command)(Effect.fail(cause)),
+        });
+      } // fork-hook: delegated-rounds/request-continue-dispatch
 
       const targetAdapter = yield* providerAdapters.get(command.modelSelection.instanceId).pipe(
         Effect.mapError(
@@ -12335,6 +12316,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: `Parent run ${command.parentRunId} is stopping.`,
       });
     }
+    if (isDelegatedRoundFork(command)) {
+      return yield* dispatchDelegatedRoundFork({
+        command,
+        subagents: parentProjection.subagents,
+        getThreadRecords: projectionStore.getThreadRecords,
+        emit: emit(events, command),
+        projectionError: (threadId, cause) => new OrchestratorProjectionError({ threadId, cause }),
+        refuse: (cause) => mapDispatchError(command)(Effect.fail(cause)),
+      });
+    } // fork-hook: delegated-rounds/remote-continue-dispatch
     const now = yield* DateTime.now;
     const taskNodeId = idAllocator.derive.delegatedTaskNode({ commandId: command.commandId });
     const taskTurnItemId = idAllocator.derive.delegatedTaskTurnItem({
@@ -12483,6 +12474,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: `Delegated task ${command.taskId} is not a remote task of thread ${command.parentThreadId}.`,
       });
     }
+    if (isLateRemoteReportFork(command, task)) {
+      return;
+    } // fork-hook: delegated-rounds/ignore-late-result
     if (
       command.stoppedThere === "stopped" &&
       (command.stopCount ?? 0) !== (task.remoteChild?.stopCount ?? 0)
@@ -12663,6 +12657,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: `Delegated task ${command.taskId} is not a pending remote task of thread ${command.parentThreadId}.`,
       });
     }
+    if (isLateRemoteReportFork(command, task)) {
+      return;
+    } // fork-hook: delegated-rounds/ignore-late-start
     const now = yield* DateTime.now;
     const emitEvent = emit(events, command);
     yield* emitEvent({
@@ -19551,6 +19548,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         (planned) =>
           planned.events.length > 0 ||
           // A pending restart may already have a stop marker from another command.
+          remoteReportNoOpAcceptedFork(command) || // fork-hook: delegated-rounds/remote-report-receipt
           pendingRestartStop !== undefined ||
           isUnobservedAcknowledgement(command) ||
           command.type === "thread.background-work.settle" ||

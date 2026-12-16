@@ -5,24 +5,52 @@
 import {
   isOrchestrationV2WorkActive,
   type MessageId,
+  type NodeId,
   type OrchestrationV2AppThread,
   type OrchestrationV2Command,
   type OrchestrationV2ContextTransfer,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2DomainEvent,
+  type OrchestrationV2InternalCommand,
   type OrchestrationV2Run,
+  type OrchestrationV2ServerCommand,
   type OrchestrationV2Subagent,
-  type OrchestrationV2TurnItem,
+  type ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import { delegatedTaskProgress } from "@t3tools/provider-core/server/subagentProjection";
 
-export type DelegatedRoundCommandFork = Extract<
+import type { ProjectionStoreV2Error, ProjectionStoreV2Shape } from "./ProjectionStore.ts";
+
+type RemoteRoundCommand = Extract<
+  OrchestrationV2InternalCommand,
+  { readonly type: "delegated_task.remote.request" }
+>;
+
+type DelegatedRoundCommandFork = Extract<
   OrchestrationV2Command,
   { readonly type: "delegated_task.request" }
 >;
+
+export const isDelegatedRoundFork = <C extends { readonly continueTaskId?: NodeId | undefined }>(
+  command: C,
+): command is C & { readonly continueTaskId: NodeId } => command.continueTaskId !== undefined;
+
+// A stale report or a replayed cancel still needs a receipt without changing the current round.
+export const remoteReportNoOpAcceptedFork = (command: OrchestrationV2ServerCommand) =>
+  (command.type === "delegated_task.remote.complete" ||
+    command.type === "delegated_task.remote.start") &&
+  command.remoteRunId !== undefined;
+
+export const isLateRemoteReportFork = (
+  command: Extract<
+    OrchestrationV2InternalCommand,
+    { type: "delegated_task.remote.start" | "delegated_task.remote.complete" }
+  >,
+  task: OrchestrationV2Subagent,
+) => command.remoteRunId !== undefined && command.remoteRunId !== (task.remoteChild?.runId ?? null);
 
 const TERMINAL_RUN_STATUSES = new Set<OrchestrationV2Run["status"]>([
   "completed",
@@ -43,10 +71,11 @@ const isTerminalTask = (status: OrchestrationV2Subagent["status"]) =>
  * finished app-owned task whose child is neither released nor busy.
  */
 export const decideDelegatedRoundFork = (input: {
-  readonly continueTaskId: string;
+  readonly continueTaskId: NodeId;
   readonly parentThreadId: string;
   readonly parentRunId: OrchestrationV2Run["id"];
   readonly subagents: ReadonlyArray<OrchestrationV2Subagent>;
+  readonly remote?: RemoteRoundCommand;
   readonly child:
     | {
         readonly thread: Pick<OrchestrationV2AppThread, "id" | "archivedAt" | "deletedAt">;
@@ -60,7 +89,7 @@ export const decideDelegatedRoundFork = (input: {
     (candidate) =>
       candidate.id === input.continueTaskId &&
       candidate.origin === "app_owned" &&
-      candidate.childThreadId !== null,
+      (input.remote !== undefined || candidate.childThreadId !== null),
   );
   if (task === undefined) {
     return {
@@ -70,7 +99,16 @@ export const decideDelegatedRoundFork = (input: {
   if (!isTerminalTask(task.status)) {
     return { refused: `Task ${task.id} is still running a round; wait for its result first.` };
   }
-  if (
+  if (input.remote !== undefined) {
+    if (
+      task.result === null ||
+      task.remoteChild?.environmentId !== input.remote.remoteChild.environmentId ||
+      task.remoteChild.threadId !== input.remote.remoteChild.threadId ||
+      task.remoteChild.stoppedThere === false
+    ) {
+      return { refused: "Only a finished remote task of this thread can be continued." };
+    }
+  } else if (
     input.child === undefined ||
     input.child.thread.deletedAt !== null ||
     input.child.thread.archivedAt !== null
@@ -78,8 +116,7 @@ export const decideDelegatedRoundFork = (input: {
     return {
       refused: `Task ${task.id} was released: its child thread is archived or deleted. Unarchive it or delegate a fresh task.`,
     };
-  }
-  if (input.child.runs.some((run) => !TERMINAL_RUN_STATUSES.has(run.status))) {
+  } else if (input.child.runs.some((run) => !TERMINAL_RUN_STATUSES.has(run.status))) {
     return { refused: `Task ${task.id} has child work still running; wait for it to finish.` };
   }
   // The projection keeps a stored delivery when a payload omits it, so the
@@ -90,7 +127,14 @@ export const decideDelegatedRoundFork = (input: {
     runId: input.parentRunId,
     ...(input.completionWake === undefined ? {} : { completionWake: input.completionWake }),
     completionDelivery: { state: "pending", observedByRunId: null },
-    status: "running",
+    ...(input.remote === undefined
+      ? {}
+      : {
+          remoteChild: input.remote.remoteChild,
+          parentNodeId: input.remote.parentNodeId,
+          executedModel: undefined,
+        }),
+    status: input.remote?.queued ? "pending" : "running",
     result: null,
     startedAt: input.now,
     completedAt: null,
@@ -182,91 +226,116 @@ export const delegatedRoundProgressFork = (
   return { ...progress, resultRun: round };
 };
 
-/**
- * Dispatches one round inside the parent's command transaction: reopen the
- * task, then send the brief to the child. The orchestrator passes its own
- * reads, emitter, message dispatch and error mapping, so this module never
- * imports `Orchestrator.ts` back.
- */
+// The peer has already received its brief. Both routes reopen the existing timeline item.
 export const dispatchDelegatedRoundFork = Effect.fn("dispatchDelegatedRoundFork")(function* <
   E1,
   E2,
-  E3,
-  E4,
-  R1,
-  R2,
-  R3,
->(input: {
-  readonly command: DelegatedRoundCommandFork & { readonly continueTaskId: string };
-  readonly parentRunId: OrchestrationV2Run["id"];
-  readonly subagents: ReadonlyArray<OrchestrationV2Subagent>;
-  readonly turnItems: ReadonlyArray<OrchestrationV2TurnItem>;
-  readonly loadChild: (threadId: OrchestrationV2AppThread["id"]) => Effect.Effect<
+  E3 = never,
+  R = never,
+>(
+  input: {
+    readonly getThreadRecords: ProjectionStoreV2Shape["getThreadRecords"];
+    readonly projectionError: (threadId: ThreadId, cause: ProjectionStoreV2Error) => E1;
+    readonly emit: (event: Omit<OrchestrationV2DomainEvent, "id">) => Effect.Effect<unknown, E2>;
+    readonly refuse: (cause: string) => Effect.Effect<never, E2>;
+  } & (
     | {
-        readonly thread: OrchestrationV2AppThread;
-        readonly runs: ReadonlyArray<OrchestrationV2Run>;
+        readonly command: RemoteRoundCommand & { readonly continueTaskId: NodeId };
+        readonly subagents: ReadonlyArray<OrchestrationV2Subagent>;
       }
-    | undefined,
-    E1,
-    R1
-  >;
-  readonly emit: (event: Omit<OrchestrationV2DomainEvent, "id">) => Effect.Effect<unknown, E2, R2>;
-  readonly sendToChild: (
-    message: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
-  ) => Effect.Effect<unknown, E3, R3>;
-  readonly childMessageId: MessageId;
-  readonly refuse: (cause: string) => Effect.Effect<never, E4>;
-}) {
+    | {
+        readonly command: DelegatedRoundCommandFork & { readonly continueTaskId: NodeId };
+        readonly sendToChild: (
+          message: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
+        ) => Effect.Effect<unknown, E3, R>;
+        readonly childMessageId: MessageId;
+      }
+  ),
+) {
   const { command } = input;
-  const known = input.subagents.find((candidate) => candidate.id === command.continueTaskId);
+  const { parentThreadId, continueTaskId } = command;
+  const isRemote = "subagents" in input;
+  const rows = yield* input
+    .getThreadRecords(
+      parentThreadId,
+      isRemote ? ["nodes", "turnItems"] : ["subagents", "turnItems"],
+      {
+        subagentIds: [continueTaskId],
+        nodeIds: [continueTaskId],
+        turnItemNodeIds: [continueTaskId],
+        turnItemTypes: ["subagent"],
+      },
+    )
+    .pipe(Effect.mapError((cause) => input.projectionError(parentThreadId, cause)));
+  const subagents = isRemote ? input.subagents : rows.subagents;
+  const childId = isRemote ? undefined : subagents[0]?.childThreadId;
   const child =
-    known?.childThreadId === undefined || known.childThreadId === null
+    childId == null
       ? undefined
-      : yield* input.loadChild(known.childThreadId);
-  const now = command.createdAt ?? (yield* DateTime.now);
+      : yield* input
+          .getThreadRecords(childId, ["runs"])
+          .pipe(Effect.mapError((cause) => input.projectionError(childId, cause)));
+  const now = (isRemote ? undefined : input.command.createdAt) ?? (yield* DateTime.now);
   const decided = decideDelegatedRoundFork({
-    continueTaskId: command.continueTaskId,
-    parentThreadId: command.parentThreadId,
-    parentRunId: input.parentRunId,
-    subagents: input.subagents,
+    continueTaskId,
+    parentThreadId,
+    parentRunId: command.parentRunId,
+    subagents,
     child,
+    ...(isRemote ? { remote: input.command } : {}),
     completionWake: command.completionWake,
     now,
   });
   if ("refused" in decided) return yield* input.refuse(decided.refused);
-  if (child === undefined) return yield* input.refuse(`Task ${decided.id} has no child thread.`);
+  const common = { threadId: parentThreadId, driver: decided.driver, occurredAt: now };
   yield* input.emit({
+    ...common,
     type: "subagent.updated",
-    threadId: command.parentThreadId,
-    runId: input.parentRunId,
+    runId: command.parentRunId,
     nodeId: decided.id,
-    driver: decided.driver,
     providerInstanceId: decided.providerInstanceId,
-    occurredAt: now,
     payload: decided,
   });
+  const node = isRemote ? rows.nodes[0] : undefined;
+  if (node !== undefined) {
+    yield* input.emit({
+      ...common,
+      type: "node.updated",
+      ...(node.runId === null ? {} : { runId: node.runId }),
+      nodeId: node.id,
+      payload: { ...node, status: decided.status, completedAt: null },
+    });
+  }
   // The reopened row is what marks the parent Waiting once its own run ends.
-  const turnItem = input.turnItems.find(
+  const turnItem = rows.turnItems.find(
     (candidate) => candidate.type === "subagent" && candidate.subagentId === decided.id,
   );
   if (turnItem !== undefined) {
     yield* input.emit({
+      ...common,
       type: "turn-item.updated",
-      threadId: command.parentThreadId,
       ...(turnItem.runId === null ? {} : { runId: turnItem.runId }),
       ...(turnItem.nodeId === null ? {} : { nodeId: turnItem.nodeId }),
-      driver: decided.driver,
-      occurredAt: now,
-      payload: { ...turnItem, status: "running", completedAt: null, updatedAt: now },
+      payload: {
+        ...turnItem,
+        status: decided.status,
+        completedAt: null,
+        updatedAt: now,
+        ...(decided.remoteChild === undefined
+          ? {}
+          : { remoteChild: decided.remoteChild, result: null }),
+      },
     });
   }
+  if (isRemote) return;
+  if (child === undefined) return yield* input.refuse(`Task ${decided.id} has no child thread.`);
   yield* input.sendToChild({
     type: "message.dispatch",
-    createdBy: command.createdBy,
-    creationSource: command.creationSource,
+    createdBy: input.command.createdBy,
+    creationSource: input.command.creationSource,
     commandId: command.commandId,
     threadId: child.thread.id,
-    senderThreadId: command.parentThreadId,
+    senderThreadId: parentThreadId,
     messageId: input.childMessageId,
     text: command.task,
     attachments: [],
