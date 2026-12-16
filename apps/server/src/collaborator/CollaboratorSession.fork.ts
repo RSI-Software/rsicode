@@ -627,11 +627,13 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
     ) => Stream.Stream<OrchestrationV2ShellStreamItem, SE, SR>,
   ) => {
     // Always a full, untrimmed snapshot: a resume could skip a thread shared since the last
-    // connection, and the omissions could hide a shared thread.
+    // connection, and the omissions could hide a shared thread. Full rows only: the filter redacts
+    // a whole thread, so a sparse patch would be dropped and leave the guest's row stale.
     const {
       afterSequence: _resume,
       omitIdleSubagents: _idle,
       omitOlderSettled: _settled,
+      acceptShellDeltas: _deltas,
       ...fresh
     } = input;
     // A shared thread moving to a project the collaborator cannot see re-snapshots to bring it in.
