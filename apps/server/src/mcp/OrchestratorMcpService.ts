@@ -1,4 +1,7 @@
-import { delegatedRoundProgressFork } from "../orchestration-v2/delegatedRounds.fork.ts"; // fork-hook: delegated-rounds/mcp-progress-import
+import {
+  delegatedRoundProgressFork,
+  isDelegatedRoundFork,
+} from "../orchestration-v2/delegatedRounds.fork.ts"; // fork-hook: delegated-rounds/mcp-progress-import
 import {
   CommandId,
   ProviderDriverKind,
@@ -3251,6 +3254,10 @@ const make = Effect.gen(function* () {
       };
     }),
     delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, input) {
+      if (isDelegatedRoundFork(input) && input.target !== undefined) {
+        const { target: _ignored, ...round } = input;
+        input = round;
+      } // fork-hook: delegated-rounds/ignore-round-target
       const title = firstLineTitle(input.title);
       const environmentId =
         input.target === undefined
@@ -3299,6 +3306,34 @@ const make = Effect.gen(function* () {
         requestKey: key,
         operation: "delegate-task",
       });
+      if (isDelegatedRoundFork(input)) {
+        const taskId = input.continueTaskId;
+        const remote = (yield* loadTasks(scope.thread.threadId, [taskId])).find(
+          (task) => task.id === taskId && task.origin === "app_owned",
+        )?.remoteChild;
+        if (remote !== undefined) {
+          const parentNodeId = parentRun.rootNodeId;
+          return yield* Effect.uninterruptibleMask((restore) =>
+            Effect.gen(function* () {
+              yield* remoteDelegation.delegate(scope, {
+                ...input,
+                target: { environmentId: remote.environmentId },
+                roundFork: {
+                  taskId,
+                  commandId,
+                  parentRunId: parentRun.id,
+                  parentNodeId,
+                  message: taskPrompt(input),
+                  completionWake: input.mode === "wait" ? "settled_only" : "always",
+                },
+              });
+              return yield* input.mode === "wait"
+                ? awaitTask(scope, taskId, key, input.timeoutMs, restore)
+                : restore(readTask(scope, taskId, false, true));
+            }),
+          );
+        }
+      } // fork-hook: delegated-rounds/remote-continue
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
       const target = yield* resolveTargetRechecking({
         parent,

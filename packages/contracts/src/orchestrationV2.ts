@@ -4174,6 +4174,7 @@ const OrchestrationV2InternalCommand = Schema.Union([
    */
   Schema.Struct({
     type: Schema.Literal("delegated_task.remote.request"),
+    continueTaskId: Schema.optional(NodeId), // fork-hook: delegated-rounds/remote-request
     commandId: CommandId,
     parentThreadId: ThreadId,
     parentRunId: RunId,
@@ -4190,6 +4191,7 @@ const OrchestrationV2InternalCommand = Schema.Union([
   /** The queued run there of a pending remote task started: the task runs. */
   Schema.Struct({
     type: Schema.Literal("delegated_task.remote.start"),
+    remoteRunId: Schema.optional(Schema.NullOr(RunId)), // fork-hook: delegated-rounds/remote-start-run
     commandId: CommandId,
     parentThreadId: ThreadId,
     taskId: NodeId,
@@ -4202,6 +4204,7 @@ const OrchestrationV2InternalCommand = Schema.Union([
    */
   Schema.Struct({
     type: Schema.Literal("delegated_task.remote.complete"),
+    remoteRunId: Schema.optional(Schema.NullOr(RunId)), // fork-hook: delegated-rounds/remote-complete-run
     commandId: CommandId,
     parentThreadId: ThreadId,
     taskId: NodeId,

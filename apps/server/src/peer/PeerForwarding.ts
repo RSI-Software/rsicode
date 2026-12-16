@@ -46,6 +46,7 @@ type Scope = McpInvocationContext.McpInvocationScope;
 export class PeerForwarding extends Context.Service<
   PeerForwarding,
   {
+    readonly scopedRequestId: (namespace: string, key: string) => Effect.Effect<string>; // fork-hook: delegated-rounds/request-id-type
     /**
      * Runs `tool` in the linked environment `environmentId` with `params`. A
      * `t3_thread_wait` goes in pieces short enough to survive any route.
@@ -314,6 +315,7 @@ const make = Effect.gen(function* () {
   );
 
   return PeerForwarding.of({
+    scopedRequestId, // fork-hook: delegated-rounds/request-id
     call,
     readThread,
     interruptThread,
