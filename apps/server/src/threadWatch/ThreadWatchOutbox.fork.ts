@@ -29,11 +29,11 @@ export const clientWatcherId = (scope: McpInvocationContext.McpInvocationScope |
 
 /** Appends one client's events and prunes its oldest; run inside the cursor's transaction. */
 export const append = Effect.fn("ThreadWatchOutbox.append")(function* (
-  sql: SqlClient.SqlClient,
   watcherId: string,
   events: ReadonlyArray<WatchEvent>,
 ) {
   if (events.length === 0) return;
+  const sql = yield* SqlClient.SqlClient;
   const now = yield* DateTime.now;
   const at = DateTime.formatIso(now);
   for (const event of events) {
@@ -56,21 +56,24 @@ export const append = Effect.fn("ThreadWatchOutbox.append")(function* (
 });
 
 /** Everything a revoked client left: its watches and its unread events. */
-export const dropClient = (sql: SqlClient.SqlClient, watcherId: string) =>
-  sql.withTransaction(
+export const dropClient = Effect.fn("ThreadWatchOutbox.dropClient")(function* (watcherId: string) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql.withTransaction(
     Effect.all([
       sql`DELETE FROM fork_thread_watch_outbox WHERE watcher_id = ${watcherId}`,
       sql`DELETE FROM fork_thread_watches WHERE watcher_kind = 'client' AND watcher_id = ${watcherId}`,
     ]),
   );
+});
 
 /** Clients with watches or unread events, to follow their sessions after a restart. */
-export const storedClients = (sql: SqlClient.SqlClient) =>
-  sql<{ watcher_id: string }>`SELECT watcher_id FROM fork_thread_watches
+export const storedClients = Effect.fn("ThreadWatchOutbox.storedClients")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql<{ watcher_id: string }>`SELECT watcher_id FROM fork_thread_watches
     WHERE watcher_kind = 'client'
-    UNION SELECT watcher_id FROM fork_thread_watch_outbox`.pipe(
-    Effect.map((rows) => rows.map((row) => row.watcher_id)),
-  );
+    UNION SELECT watcher_id FROM fork_thread_watch_outbox`;
+  return rows.map((row) => row.watcher_id);
+});
 
 interface Row {
   readonly seq: number;
@@ -80,10 +83,10 @@ interface Row {
 }
 
 const read = Effect.fn("ThreadWatchOutbox.read")(function* (
-  sql: SqlClient.SqlClient,
   watcherId: string,
   request: McpServer.EventPollRequest,
 ) {
+  const sql = yield* SqlClient.SqlClient;
   // "From now": the newest seq any client got, so nothing stored before it is replayed.
   if (request.cursor === null) {
     const [latest] = yield* sql<{ seq: number }>`SELECT seq FROM sqlite_sequence
@@ -131,9 +134,16 @@ export const eventFork = Effect.map(SqlClient.SqlClient, (sql) => ({
         message: "thread.watch needs an outside client's sign-in",
       });
     }
-    return yield* read(sql, watcherId, request).pipe(
+    return yield* read(watcherId, request).pipe(
+      Effect.provideService(SqlClient.SqlClient, sql),
+      // The SQL error stays in the log; an outside client gets a fixed message.
       Effect.catchTags({
-        SqlError: (error) => Effect.fail(new McpSchema.InternalError({ message: error.message })),
+        SqlError: (error) =>
+          Effect.logWarning("thread.watch poll failed", error).pipe(
+            Effect.andThen(
+              Effect.fail(new McpSchema.InternalError({ message: "thread.watch poll failed" })),
+            ),
+          ),
       }),
     );
   }),

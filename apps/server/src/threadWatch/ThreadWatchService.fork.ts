@@ -39,7 +39,13 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as MilestoneHub from "../milestones/MilestoneHub.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import { type McpInvocationScope, threadLinkFor } from "../mcp/McpInvocationContext.ts";
-import { MAX_WAIT_TIMEOUT_MS, unavailable } from "../mcp/threadAccess.ts";
+import { assertNotLinked } from "../mcp/linkOrigin.ts";
+import {
+  MAX_WAIT_TIMEOUT_MS,
+  readCaller,
+  threadNotFound,
+  unavailable,
+} from "../mcp/threadAccess.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
@@ -111,6 +117,8 @@ const toWatch = (row: Row): ThreadWatchFork => ({
 const linkBackoff = (failures: number) =>
   Duration.min(Duration.times(ERROR_BACKOFF, 2 ** Math.min(failures - 1, 10)), MAX_LINK_BACKOFF);
 
+const notFound = "The thread was not found.";
+
 const invalid = (message: string) =>
   new OrchestratorMcpFailure({ code: "invalid_request", message });
 
@@ -145,7 +153,12 @@ export class ThreadWatchServiceFork extends Context.Service<
         readonly environmentId?: EnvironmentId | undefined;
         readonly events?: ReadonlyArray<Kind> | undefined;
       },
-    ) => Effect.Effect<ThreadWatchResultFork, OrchestratorMcpFailure>;
+      /** The caller's own access, checked against the thread it watches. */
+    ) => Effect.Effect<
+      ThreadWatchResultFork,
+      OrchestratorMcpFailure,
+      McpInvocationContext.McpInvocationContext
+    >;
     readonly unwatch: (
       watcher: Watcher,
       input: ThreadUnwatchInputFork,
@@ -197,7 +210,10 @@ export const make = Effect.gen(function* () {
   const environmentId = yield* (yield* ServerEnvironment.ServerEnvironmentIdentity)
     .getEnvironmentId;
   const context = yield* Effect.context<
-    ThreadManagementService.ThreadManagementService | MilestoneHub.MilestoneHub
+    | ThreadManagementService.ThreadManagementService
+    | MilestoneHub.MilestoneHub
+    | SqlClient.SqlClient
+    | PeerLinks.PeerLinks
   >();
   const random = yield* SecureRandom.SecureRandom;
   const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
@@ -207,14 +223,12 @@ export const make = Effect.gen(function* () {
   const remoteWake = yield* Queue.sliding<void>(1);
   /** Restarts one linked environment's follower, so a watch added or removed there takes effect. */
   const targetWakes = new Map<string, Queue.Queue<void>>();
-  const wakeTarget = (target: string) =>
-    target === ""
-      ? Queue.offer(wake, undefined)
-      : Effect.gen(function* () {
-          const own = targetWakes.get(target);
-          if (own !== undefined) yield* Queue.offer(own, undefined);
-          yield* Queue.offer(remoteWake, undefined);
-        });
+  const wakeTarget = Effect.fn("ThreadWatch.wakeTarget")(function* (target: string) {
+    if (target === "") return yield* Queue.offer(wake, undefined);
+    const own = targetWakes.get(target);
+    if (own !== undefined) yield* Queue.offer(own, undefined);
+    yield* Queue.offer(remoteWake, undefined);
+  });
   const forwarding = yield* PeerForwarding.PeerForwarding;
   const links = yield* PeerLinks.PeerLinks;
   const passes = yield* Semaphore.make(1);
@@ -347,6 +361,13 @@ export const make = Effect.gen(function* () {
   const watch: ThreadWatchServiceFork["Service"]["watch"] = Effect.fn("ThreadWatch.watch")(
     function* (watcher, input) {
       const target = targetOf(input.environmentId);
+      // The caller must be able to read the thread it watches.
+      const caller = yield* readCaller().pipe(Effect.provide(context));
+      if (target !== "") {
+        if (caller.scope.linkedEnvironments === false)
+          return yield* PeerForwarding.linkedEnvironmentsOff;
+        yield* assertNotLinked(caller, "watch threads in linked environments");
+      }
       if (target === "" && watcher.kind === "thread" && watcher.id === input.threadId)
         return yield* invalid("A thread cannot watch itself.");
       const events = input.events === undefined ? null : [...new Set(input.events)];
@@ -362,18 +383,22 @@ export const make = Effect.gen(function* () {
         }
         return { ...toWatch({ ...existing, events_json: updated }), created: false };
       });
-      const found = yield* passes.withPermits(1)(existingWatch);
-      if (found !== undefined) return found;
-      // Read outside the lock, as a linked baseline waits on the link.
-      const baseline =
+      // Read outside the lock, as a linked baseline waits on the link. A local thread is read
+      // first, so a deleted one's old watch is never handed back.
+      const local =
         target === ""
           ? yield* changesSince(loadShell, input.threadId, null).pipe(Effect.provide(context))
-          : yield* remoteBaseline(target, input.threadId);
+          : undefined;
+      if (local?.gone === true) {
+        return yield* threadNotFound(threads, caller.scope, input.threadId, notFound).pipe(
+          Effect.provide(context),
+        );
+      }
+      const found = yield* passes.withPermits(1)(existingWatch);
+      if (found !== undefined) return found;
+      const baseline = local ?? (yield* remoteBaseline(target, input.threadId));
       if (baseline.gone) {
-        return yield* new OrchestratorMcpFailure({
-          code: "thread_not_found",
-          message: "The thread was not found.",
-        });
+        return yield* new OrchestratorMcpFailure({ code: "thread_not_found", message: notFound });
       }
       const at = yield* now;
       const row: Row = {
@@ -498,21 +523,22 @@ export const make = Effect.gen(function* () {
     if (kind === "client") {
       // The events and the cursor that covers them commit together, so a crash repeats neither.
       return yield* run(
-        sql.withTransaction(
-          Outbox.append(
-            sql,
-            watcherId,
-            // The thread-watcher loop guard is not a client's concern.
-            group.flatMap((item) =>
-              wanted(item).map((change) => ({
-                watchId: item.row.id,
-                environmentId: item.row.target_environment_id || null,
-                threadId: ThreadId.make(item.row.thread_id),
-                change,
-              })),
-            ),
-          ).pipe(Effect.andThen(commit(group))),
-        ),
+        sql
+          .withTransaction(
+            Outbox.append(
+              watcherId,
+              // The thread-watcher loop guard is not a client's concern.
+              group.flatMap((item) =>
+                wanted(item).map((change) => ({
+                  watchId: item.row.id,
+                  environmentId: item.row.target_environment_id || null,
+                  threadId: ThreadId.make(item.row.thread_id),
+                  change,
+                })),
+              ),
+            ).pipe(Effect.andThen(commit(group))),
+          )
+          .pipe(Effect.provide(context)),
       );
     }
     const watcher = yield* loadShell(ThreadId.make(watcherId));
@@ -756,7 +782,9 @@ export const make = Effect.gen(function* () {
     Option.isNone(sessions)
       ? Effect.void
       : sessions.value.awaitInvalidation(AuthSessionId.make(sessionId)).pipe(
-          Effect.andThen(passes.withPermits(1)(run(Outbox.dropClient(sql, sessionId)))),
+          Effect.andThen(
+            passes.withPermits(1)(run(Outbox.dropClient(sessionId).pipe(Effect.provide(context)))),
+          ),
           Effect.andThen(wakeTarget("")),
           Effect.catchCause((cause) =>
             Effect.logWarning("thread watch session follower failed", cause),
@@ -766,18 +794,24 @@ export const make = Effect.gen(function* () {
     FiberMap.run(sessionFollowers, sessionId, { onlyIfMissing: true })(
       untilRevoked(sessionId),
     ).pipe(Effect.asVoid);
-  const revocations = run(Outbox.storedClients(sql)).pipe(
+  const revocations = run(Outbox.storedClients().pipe(Effect.provide(context))).pipe(
     Effect.flatMap((ids) => Effect.forEach(ids, followSession, { discard: true })),
   );
 
-  const list: ThreadWatchServiceFork["Service"]["list"] = (watcher) =>
-    rowsOf(watcher).pipe(Effect.map((rows) => ({ watches: rows.map(toWatch) })));
+  const list: ThreadWatchServiceFork["Service"]["list"] = Effect.fn("ThreadWatch.list")(
+    function* (watcher) {
+      return { watches: (yield* rowsOf(watcher)).map(toWatch) };
+    },
+  );
 
-  const changes: ThreadWatchServiceFork["Service"]["changes"] = (input) =>
-    waitForChanges(loadShell, input.entries, input.timeoutMs ?? 0).pipe(
-      Effect.map((answers) => ({ answers })),
-      Effect.provide(context),
-    );
+  const changes: ThreadWatchServiceFork["Service"]["changes"] = Effect.fn("ThreadWatch.changes")(
+    function* (input) {
+      const answers = yield* waitForChanges(loadShell, input.entries, input.timeoutMs ?? 0).pipe(
+        Effect.provide(context),
+      );
+      return { answers };
+    },
+  );
 
   return {
     service: ThreadWatchServiceFork.of({ watch, unwatch, list, deliverNow, changes }),

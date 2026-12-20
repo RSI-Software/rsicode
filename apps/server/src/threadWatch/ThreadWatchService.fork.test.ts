@@ -36,6 +36,14 @@ import * as Outbox from "./ThreadWatchOutbox.fork.ts";
 import type * as ThreadWatch from "./ThreadWatchService.fork.ts";
 
 const watcher = { kind: "thread", id: lead } satisfies ThreadWatch.Watcher;
+const bot = { kind: "client", id: "session:bot" } satisfies ThreadWatch.Watcher;
+
+/** `thread.watch` as rsibot polls it, signed in as that session. */
+const poll = (cursor: string | null) =>
+  Outbox.eventFork.pipe(
+    Effect.flatMap((event) => event.poll({}, { cursor })),
+    Effect.provideService(McpInvocationContext.McpInvocationContext, clientScope(bot.id)),
+  );
 
 const box = EnvironmentId.make("env:box");
 const Wire = Schema.fromJsonString(ThreadChangesResultFork);
@@ -358,6 +366,8 @@ describe("ThreadWatchService", () => {
         const world = yield* makeWorld;
         const first = yield* start(world);
         yield* first.service.watch(watcher, { threadId: worker });
+        yield* first.service.watch(bot, { threadId: worker });
+        const { cursor } = yield* poll(null);
 
         world.endRun(worker, "failed");
         const { service } = yield* start(world);
@@ -366,6 +376,11 @@ describe("ThreadWatchService", () => {
         const notices = yield* drained(world);
         assert.strictEqual(notices.length, 1);
         assert.include(notices[0]!.text, "run 1 ended: failed");
+        const page = yield* poll(cursor);
+        assert.deepStrictEqual(
+          page.events.map(({ data }) => data.change.runOrdinal),
+          [1],
+        );
       }).pipe(Effect.provide(layerTest)),
     );
 
@@ -507,23 +522,6 @@ describe("ThreadWatchService on a linked environment", () => {
       }).pipe(Effect.provide(layerTest)),
     );
 
-    it.effect("a run a watch notice started there does not ping thread watchers back", () =>
-      Effect.gen(function* () {
-        const here = yield* makeWorld;
-        const there = yield* makeWorld;
-        const { service } = yield* start(here, linkTo(there));
-        yield* service.watch(watcher, remote);
-        there.endRun(worker, "completed", "message:thread-watch:thread:worker:abc");
-        yield* service.deliverNow;
-        assert.deepStrictEqual(yield* drained(here), []);
-        there.endRun(worker);
-        yield* service.deliverNow;
-        const [notice] = yield* drained(here);
-        assert.include(notice!.text, "run 2 ended");
-        assert.notInclude(notice!.text, "run 1 ended");
-      }).pipe(Effect.provide(layerTest)),
-    );
-
     it.effect("a replayed notice does not cancel the notice that took it in", () =>
       Effect.gen(function* () {
         const here = yield* makeWorld;
@@ -578,21 +576,14 @@ describe("ThreadWatchService on a linked environment", () => {
       Effect.gen(function* () {
         const here = yield* makeWorld;
         const there = yield* makeWorld;
-        const bot = { kind: "client", id: "session:bot" } satisfies ThreadWatch.Watcher;
         const { service } = yield* start(here, linkTo(there));
         const { watchId } = yield* service.watch(bot, remote);
-        // `thread.watch` as rsibot polls it, signed in as that session.
-        const event = yield* Outbox.eventFork;
-        const poll = (cursor: string | null) =>
-          event
-            .poll({}, { cursor })
-            .pipe(
-              Effect.provideService(McpInvocationContext.McpInvocationContext, clientScope(bot.id)),
-            );
         const { cursor } = yield* poll(null);
 
         // A queued notice a busy coordinator's merged notice replaced never ran.
         there.endRun(worker, "cancelled", "message:thread-watch:thread:lead:superseded");
+        // A run a notice started keeps its flag over the link; only thread watchers skip it.
+        there.endRun(worker, "completed", "message:thread-watch:thread:lead:abc");
         there.endRun(worker);
         yield* service.deliverNow;
         yield* service.deliverNow;
@@ -604,6 +595,7 @@ describe("ThreadWatchService on a linked environment", () => {
               kind: data.change.kind,
               runOrdinal: data.change.runOrdinal,
               settled: data.change.settled,
+              fromWatchNotice: data.change.fromWatchNotice,
             },
           })),
           [
@@ -611,7 +603,18 @@ describe("ThreadWatchService on a linked environment", () => {
               watchId,
               environmentId: box,
               threadId: worker,
-              change: { kind: "run_ended", runOrdinal: 2, settled: true },
+              change: { kind: "run_ended", runOrdinal: 2, settled: false, fromWatchNotice: true },
+            },
+            {
+              watchId,
+              environmentId: box,
+              threadId: worker,
+              change: {
+                kind: "run_ended",
+                runOrdinal: 3,
+                settled: true,
+                fromWatchNotice: undefined,
+              },
             },
           ],
         );

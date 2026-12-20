@@ -15,7 +15,7 @@ import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import type * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
+import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as MilestoneHub from "../milestones/MilestoneHub.ts";
 import {
   OrchestratorCommandPreviouslyRejectedError,
@@ -170,8 +170,19 @@ export const makeWorld = Effect.gen(function* () {
   return { threads, sent, attempts, fake, hub, endRun, rejects, gates, busy };
 });
 
-// Each test gets its own database and hub.
+/** An outside client signed in as `sessionId`, as rsibot calls. */
+export const clientScope = (sessionId: string): McpInvocationContext.McpInvocationScope => ({
+  environmentId,
+  requestNamespace: sessionId,
+  thread: undefined,
+  client: { sessionId, label: "Bot", access: "read-only" },
+  capabilities: new Set(["orchestration"]),
+  issuedAt: 1,
+});
+
+// Each test gets its own database and hub; service calls come from a signed-in client.
 export const layerTest = Layer.mergeAll(
+  Layer.succeed(McpInvocationContext.McpInvocationContext, clientScope("session:test")),
   SqlitePersistence.layerMemory,
   MilestoneHub.layer,
   SecureRandom.layerWebCrypto,
@@ -195,13 +206,3 @@ export const start = (
     Effect.provideService(PeerForwarding.PeerForwarding, peers.forwarding),
     Effect.provideService(PeerLinks.PeerLinks, peers.links),
   );
-
-/** An outside client signed in as `sessionId`, as rsibot calls. */
-export const clientScope = (sessionId: string): McpInvocationContext.McpInvocationScope => ({
-  environmentId,
-  requestNamespace: sessionId,
-  thread: undefined,
-  client: { sessionId, label: "Bot", access: "read-only" },
-  capabilities: new Set(["orchestration"]),
-  issuedAt: 1,
-});

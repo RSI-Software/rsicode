@@ -179,27 +179,10 @@ it.effect("a client polls each run end once, from now, paged, and only its own",
   }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );
 
-it.effect("a poll after a restart resumes from its stored cursor", () =>
-  Effect.gen(function* () {
-    const world = yield* makeWorld;
-    const first = yield* world.start;
-    const { poll } = yield* serve(world, first.service);
-    yield* first.service.watch(bot, { threadId: worker });
-    const { cursor } = yield* poll({ cursor: null });
-
-    world.endRun();
-    const { service } = yield* world.start;
-    yield* service.deliverNow;
-    const after = yield* poll({ cursor });
-    expect(after.events.map((event) => event.change.runOrdinal)).toEqual([1]);
-  }).pipe(Effect.scoped, Effect.provide(layerTest)),
-);
-
 it.effect("retention drops a client's oldest events and the next poll says so", () =>
   Effect.gen(function* () {
     const world = yield* makeWorld;
     const { poll } = yield* serve(world, (yield* world.start).service);
-    const sql = yield* SqlClient.SqlClient;
     const event = {
       watchId: "watch:1",
       environmentId: null,
@@ -207,7 +190,6 @@ it.effect("retention drops a client's oldest events and the next poll says so", 
       change: { kind: "quiet", threadId: worker, runId: null, runOrdinal: null, status: "idle" },
     } as const;
     yield* Outbox.append(
-      sql,
       bot.id,
       Array.from({ length: Outbox.MAX_ROWS_PER_CLIENT + 1 }, () => event),
     );

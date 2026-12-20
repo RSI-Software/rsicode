@@ -3,22 +3,14 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
-import { linkedEnvironmentsOff } from "../../../peer/PeerForwarding.ts";
 import { clientWatcherId } from "../../../threadWatch/ThreadWatchOutbox.fork.ts";
 import {
   ThreadWatchServiceFork,
   type Watcher,
 } from "../../../threadWatch/ThreadWatchService.fork.ts";
-import { assertNotLinked } from "../../linkOrigin.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
-import {
-  assertLiveCaller,
-  loadCaller,
-  readCaller,
-  threadNotFound,
-  unavailable,
-} from "../../threadAccess.ts";
+import { assertLiveCaller, loadCaller, readCaller } from "../../threadAccess.ts";
 import { ThreadWatchToolkitFork } from "./tools.fork.ts";
 
 const watcherOf = Effect.gen(function* () {
@@ -39,23 +31,11 @@ const watcherOf = Effect.gen(function* () {
 
 export const ThreadWatchToolkitHandlersLiveFork = McpToolAccess.toLayer(ThreadWatchToolkitFork, {
   t3_thread_watch: McpToolAccess.reads((input) =>
-    Effect.gen(function* () {
-      const watcher = yield* watcherOf;
-      // The caller must be able to read the thread it watches.
-      const caller = yield* readCaller();
-      const { threads, scope } = caller;
-      if (input.environmentId !== undefined && input.environmentId !== scope.environmentId) {
-        if (scope.linkedEnvironments === false) return yield* linkedEnvironmentsOff;
-        yield* assertNotLinked(caller, "watch threads in linked environments");
-      } else {
-        const shell = yield* threads
-          .getThreadShell(input.threadId)
-          .pipe(Effect.mapError(unavailable));
-        if (shell === null || shell.deletedAt !== null)
-          return yield* threadNotFound(threads, scope, input.threadId, "The thread was not found.");
-      }
-      return yield* ThreadWatchServiceFork.use((watches) => watches.watch(watcher, input));
-    }),
+    watcherOf.pipe(
+      Effect.flatMap((watcher) =>
+        ThreadWatchServiceFork.use((watches) => watches.watch(watcher, input)),
+      ),
+    ),
   ),
   t3_thread_unwatch: McpToolAccess.reads((input) =>
     watcherOf.pipe(
