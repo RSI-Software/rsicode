@@ -65,7 +65,11 @@ it.live(
           await runtime.create("lead", "Lead", lead);
           await expect(
             runtime.create("unknown", "Unknown", { ...lead, model: "unavailable" }),
-          ).rejects.toThrow("Route unavailable");
+          ).rejects.toMatchObject({
+            _tag: "RouteUnavailableError",
+            threadId: "unknown",
+            message: "Route unavailable",
+          });
           const first = await runtime.send("lead", "one", "Launch");
           const result = await runtime.wait("lead", first, {
             timeoutMs: 15000,
@@ -88,7 +92,11 @@ it.live(
           expect(source).toBeDefined();
           await expect(
             source!.send({ key: "late", threadId: reviewId, text: "Too late" }),
-          ).rejects.toThrow();
+          ).rejects.toMatchObject({
+            _tag: "AttemptExpiredError",
+            threadId: editorId,
+            message: "Attempt expired",
+          });
           const second = await runtime.send("lead", "two", "Continue");
           expect((await runtime.wait("lead", second, { timeoutMs: 5000 })).answer).toBe("Next");
           const count = turns.length;

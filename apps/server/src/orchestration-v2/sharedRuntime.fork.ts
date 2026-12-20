@@ -81,22 +81,77 @@ export interface Runtime {
 
 const id = (...parts: string[]) => linkedSnapshotHash(JSON.stringify(parts));
 const modes = { runtimeMode: "approval-required", interactionMode: "default" } as const;
-class ThreadCommandError extends Schema.TaggedError<ThreadCommandError>()("ThreadCommandError", {
-  threadId: Schema.String,
-  reason: Schema.Literals([
-    "Route unavailable",
-    "Unknown thread",
-    "Attempt expired",
-    "Missing restart source",
-    "Missing restart attempt",
-    "Missing delegation receipt",
-    "No matching child",
-    "Not a peer",
-    "Different delegation",
-  ]),
-}) {
+const threadFields = { threadId: Schema.String };
+class RouteUnavailableError extends Schema.TaggedError<RouteUnavailableError>()(
+  "RouteUnavailableError",
+  threadFields,
+) {
   override get message() {
-    return this.reason;
+    return "Route unavailable";
+  }
+}
+class UnknownThreadError extends Schema.TaggedError<UnknownThreadError>()(
+  "UnknownThreadError",
+  threadFields,
+) {
+  override get message() {
+    return "Unknown thread";
+  }
+}
+class AttemptExpiredError extends Schema.TaggedError<AttemptExpiredError>()(
+  "AttemptExpiredError",
+  threadFields,
+) {
+  override get message() {
+    return "Attempt expired";
+  }
+}
+class MissingRestartSourceError extends Schema.TaggedError<MissingRestartSourceError>()(
+  "MissingRestartSourceError",
+  threadFields,
+) {
+  override get message() {
+    return "Missing restart source";
+  }
+}
+class MissingRestartAttemptError extends Schema.TaggedError<MissingRestartAttemptError>()(
+  "MissingRestartAttemptError",
+  threadFields,
+) {
+  override get message() {
+    return "Missing restart attempt";
+  }
+}
+class MissingDelegationReceiptError extends Schema.TaggedError<MissingDelegationReceiptError>()(
+  "MissingDelegationReceiptError",
+  threadFields,
+) {
+  override get message() {
+    return "Missing delegation receipt";
+  }
+}
+class DelegationChildMismatchError extends Schema.TaggedError<DelegationChildMismatchError>()(
+  "DelegationChildMismatchError",
+  threadFields,
+) {
+  override get message() {
+    return "No matching child";
+  }
+}
+class NotPeerThreadError extends Schema.TaggedError<NotPeerThreadError>()(
+  "NotPeerThreadError",
+  threadFields,
+) {
+  override get message() {
+    return "Not a peer";
+  }
+}
+class DifferentDelegationError extends Schema.TaggedError<DifferentDelegationError>()(
+  "DifferentDelegationError",
+  threadFields,
+) {
+  override get message() {
+    return "Different delegation";
   }
 }
 class ThreadConsumerError extends Schema.TaggedError<ThreadConsumerError>()("ThreadConsumerError", {
@@ -125,7 +180,7 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
   const routes = options.routes.map((route) => ({ ...route }));
   const selection = (threadId: string, { provider, model }: Route) => {
     if (!routes.some((r) => r.provider === provider && r.model === model))
-      return Effect.fail(new ThreadCommandError({ threadId, reason: "Route unavailable" }));
+      return Effect.fail(new RouteUnavailableError({ threadId }));
     return Effect.succeed({ instanceId: ProviderInstanceId.make(provider), model });
   };
   const drivers = [...new Set(routes.map((r) => r.provider))];
@@ -186,7 +241,7 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
   const read = Effect.fn("SharedRuntime.read")(function* (threadId: ThreadId) {
     const snapshot = yield* store.getThreadSnapshot(threadId);
     if (snapshot.projection.thread.projectId !== projectId)
-      return yield* new ThreadCommandError({ threadId, reason: "Unknown thread" });
+      return yield* new UnknownThreadError({ threadId });
     return snapshot;
   });
   const post = Effect.fn("SharedRuntime.post")(function* (
@@ -226,7 +281,7 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
         active?.activeAttemptId !== turn.attemptId ||
         !["starting", "running"].includes(active.status)
       )
-        return yield* new ThreadCommandError({ threadId, reason: "Attempt expired" });
+        return yield* new AttemptExpiredError({ threadId });
       return projection;
     });
     const projection = yield* current;
@@ -240,12 +295,11 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
     while (original?.restartContinuationOfRunId) {
       const previous = projection.runs.find((r) => r.id === original?.restartContinuationOfRunId);
       if (!previous || previous.ordinal >= original.ordinal)
-        return yield* new ThreadCommandError({ threadId, reason: "Missing restart source" });
+        return yield* new MissingRestartSourceError({ threadId });
       const attempt = projection.attempts
         .filter((a) => a.runId === previous.id)
         .sort((a, b) => b.attemptOrdinal - a.attemptOrdinal)[0];
-      if (!attempt)
-        return yield* new ThreadCommandError({ threadId, reason: "Missing restart attempt" });
+      if (!attempt) return yield* new MissingRestartAttemptError({ threadId });
       restartOf = { runId: previous.id, attemptId: attempt.id };
       chain.add(previous.id);
       original = previous;
@@ -275,7 +329,7 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
       });
       const created = receipt.storedEvents.find(({ event }) => event.type === "subagent.updated");
       if (created?.event.type !== "subagent.updated")
-        return yield* new ThreadCommandError({ threadId, reason: "Missing delegation receipt" });
+        return yield* new MissingDelegationReceiptError({ threadId });
       const childId = created.event.payload.id;
       const child = (yield* current).subagents.find(
         (t) =>
@@ -286,8 +340,7 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
           t.prompt === task &&
           t.providerInstanceId === modelSelection.instanceId,
       );
-      if (!child?.childThreadId)
-        return yield* new ThreadCommandError({ threadId, reason: "No matching child" });
+      if (!child?.childThreadId) return yield* new DelegationChildMismatchError({ threadId });
       return child.childThreadId;
     });
     const send = Effect.fn("SharedRuntime.send")(function* ({
@@ -303,14 +356,14 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
         !from.lineage.parentThreadId ||
         from.lineage.parentThreadId !== peer.lineage.parentThreadId
       )
-        return yield* new ThreadCommandError({ threadId, reason: "Not a peer" });
+        return yield* new NotPeerThreadError({ threadId });
       const parent = (yield* read(from.lineage.parentThreadId)).projection;
       const source = parent.subagents.find((t) => t.childThreadId === threadId);
       if (
         !source?.runId ||
         !parent.subagents.some((t) => t.runId === source.runId && t.childThreadId === to)
       )
-        return yield* new ThreadCommandError({ threadId, reason: "Different delegation" });
+        return yield* new DifferentDelegationError({ threadId });
       yield* current;
       return yield* post(to, id(root, key), text, threadId);
     });
