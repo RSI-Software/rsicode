@@ -11,7 +11,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import { resolveCodexTurnAgent } from "../../provider/CodexAgentOptions.fork.ts";
-import * as CodexAdapterV2 from "./CodexAdapterV2.ts";
+import * as CodexAdapterV2 from "./CodexAdapter.ts";
 
 const SELECTION = {
   instanceId: ProviderInstanceId.make("codex"),
