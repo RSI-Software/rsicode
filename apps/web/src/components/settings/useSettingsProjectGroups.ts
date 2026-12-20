@@ -25,7 +25,7 @@ export function useSettingsProjectGroups() {
       settings: { sidebarProjectGroupingMode, sidebarProjectGroupingOverrides },
       primaryEnvironmentId,
       resolveEnvironmentLabel: (id) => labels.get(id) ?? null,
-    colleagueEnvironmentIdsFork: useAtomValue(colleagueEnvironmentsAtomFork), // fork-hook: colleague-collab/own-checkouts
+      colleagueEnvironmentIdsFork: useAtomValue(colleagueEnvironmentsAtomFork), // fork-hook: colleague-collab/own-checkouts
     },
     m,
   ).sort((a, b) => a.displayName.localeCompare(b.displayName));

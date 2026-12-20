@@ -115,7 +115,7 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
         settings: selectProjectGroupingSettings(getClientSettings()),
         primaryEnvironmentId: appAtomRegistry.get(primaryEnvironmentIdAtom),
         resolveEnvironmentLabel: () => null,
-      colleagueEnvironmentIdsFork: appAtomRegistry.get(colleagueEnvironmentsAtomFork), // fork-hook: colleague-collab/own-checkouts
+        colleagueEnvironmentIdsFork: appAtomRegistry.get(colleagueEnvironmentsAtomFork), // fork-hook: colleague-collab/own-checkouts
       },
       m,
     );

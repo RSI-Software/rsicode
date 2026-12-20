@@ -21,8 +21,7 @@ import { environmentProjects } from "../state/projects";
 import { environmentThreadShells } from "../state/threads";
 import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
 import { useClientSettings } from "./useSettings";
-import { useAtomValue } from "@effect/atom-react"; // fork-hook: colleague-collab/own-checkouts
-import { colleagueEnvironmentsAtomFork } from "../state/colleagues.fork"; // fork-hook: colleague-collab/own-checkouts
+import { useColleagueEnvironmentsFork } from "../state/colleagues.fork"; // fork-hook: colleague-collab/own-checkouts
 
 interface ProjectSortRankEntry {
   readonly physicalProjectKey: string;
@@ -169,6 +168,7 @@ export function sortLogicalProjectsByRanks<
 
 export function useSidebarProjectGroups(excludedEnvironmentIds?: ReadonlySet<EnvironmentId>) {
   const projects = useProjects();
+  const colleagueEnvironmentIdsFork = useColleagueEnvironmentsFork(); // fork-hook: colleague-collab/own-checkouts
   const projectOrder = useUiStateStore((store) => store.projectOrder);
   const sortOrder = useClientSettings((s) => s.sidebarProjectSortOrder);
   const ranks = useProjectSortRanks(sortOrder, "visible");
@@ -196,7 +196,7 @@ export function useSidebarProjectGroups(excludedEnvironmentIds?: ReadonlySet<Env
       settings: groupingSettings,
       primaryEnvironmentId,
       resolveEnvironmentLabel: (environmentId) => labels.get(environmentId) ?? null,
-      colleagueEnvironmentIdsFork: useAtomValue(colleagueEnvironmentsAtomFork), // fork-hook: colleague-collab/own-checkouts
+      colleagueEnvironmentIdsFork, // fork-hook: colleague-collab/own-checkouts
     },
     resolve,
   );
