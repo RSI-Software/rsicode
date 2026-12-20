@@ -1,7 +1,6 @@
 import type { DesktopServerModeStateFork } from "@t3tools/contracts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useEffect, useState } from "react";
 
 import {
@@ -31,7 +30,7 @@ function useServerModeStateFork() {
 
 /** The service runs without the app's Tailscale Serve settings, so that control is unavailable. */
 export function useTailscaleManagedFork(
-  endpoint: { readonly status: string } | null,
+  tailscaleEnabled: boolean,
   remoteClientsDenial: string | undefined,
 ): string | undefined {
   const gt = useGT();
@@ -39,13 +38,14 @@ export function useTailscaleManagedFork(
   if (state?.mode === "service" && state.error === null) {
     return gt`Not available with the background service.`;
   }
-  return endpoint?.status === "available" ? undefined : remoteClientsDenial;
+  return tailscaleEnabled ? undefined : remoteClientsDenial;
 }
 
 // Replaces upstream's local-environment switch: the desktop always runs this machine's server,
 // in the app or as the background service. Changing it relaunches the app.
 export function ServerModeSettingFork() {
   const gt = useGT();
+  const messages = useMessages();
   const searchableSetting = useSearchableSetting();
   const { bridge, state } = useServerModeStateFork();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -62,7 +62,7 @@ export function ServerModeSettingFork() {
     } catch (cause) {
       setError(
         cause instanceof Error
-          ? (thrownErrorMessage(cause, m) ?? cause.message)
+          ? (thrownErrorMessage(cause, messages) ?? cause.message)
           : gt`Couldn't change this setting.`,
       );
       setIsUpdating(false);

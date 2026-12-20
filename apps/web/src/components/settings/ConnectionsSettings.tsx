@@ -868,7 +868,6 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
     }
   };
   const tailscaleHttpsEndpoint = desktopAdvertisedEndpoints.find(isTailscaleHttpsEndpoint) ?? null;
-  const tailscaleManaged = useTailscaleManagedFork(tailscaleHttpsEndpoint, remoteClientsDenial); // fork-hook: distribution/server-mode-tailscale-managed
   const visibleDesktopNetworkAdvertisedEndpoints = isLocalBackendNetworkAccessible
     ? desktopAdvertisedEndpoints.filter((endpoint) => !isTailscaleHttpsEndpoint(endpoint))
     : [];
@@ -1167,6 +1166,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
   };
 
   const tailscaleEnabled = desktopServerExposureState?.tailscaleServeEnabled === true;
+  const tailscaleManaged = useTailscaleManagedFork(tailscaleEnabled, remoteClientsDenial); // fork-hook: distribution/server-mode-tailscale-managed
   const renderTailscaleRow = () => (
     <SettingsRow
       title={searchableSetting("tailscale-https").title}
