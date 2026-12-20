@@ -1,6 +1,6 @@
 import { SERVICE_LAUNCHER_CONTEXT_ENV } from "./serviceProtocol.ts";
 
-let held: string | undefined;
+const held = new WeakMap<NodeJS.ProcessEnv, string>();
 
 /**
  * Moves the launcher context out of `process.env` at process start. A trial
@@ -11,11 +11,14 @@ let held: string | undefined;
 export function takeServiceLauncherContextFork(env: NodeJS.ProcessEnv = process.env): void {
   const raw = env[SERVICE_LAUNCHER_CONTEXT_ENV];
   if (raw === undefined) return;
-  held = raw;
+  held.set(env, raw);
   delete env[SERVICE_LAUNCHER_CONTEXT_ENV];
 }
 
-/** The context this process was started with, after `takeServiceLauncherContextFork`. */
-export function heldServiceLauncherContextFork(): string | undefined {
-  return held;
+/**
+ * The only way to read the launcher context: `environment`'s own, or the one
+ * `takeServiceLauncherContextFork` moved out of it.
+ */
+export function serviceLauncherContextFork(environment: NodeJS.ProcessEnv): string | undefined {
+  return environment[SERVICE_LAUNCHER_CONTEXT_ENV] ?? held.get(environment);
 }
