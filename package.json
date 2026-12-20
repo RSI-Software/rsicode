@@ -65,6 +65,7 @@
     "clip:whats-new": "node scripts/whats-new-clip.ts",
     "fork:delta": "node scripts/fork-delta.ts",
     "fork:fold": "node scripts/fork-fold.ts",
+    "fork:shared-runtime": "node scripts/build-shared-runtime.fork.ts",
     "fork:scan": "node scripts/fork-scan.ts",
     "fork:stale-delete": "node scripts/lib/fork-stale-delete.ts",
     "fork:fixup-fold": "node scripts/fork-fixup-fold.ts",
