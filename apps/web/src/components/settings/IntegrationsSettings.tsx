@@ -1440,8 +1440,8 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
                           environmentName: resolveEnvironmentOptionLabel(
                             {
                               isPrimary: true,
-                            environmentId: localEnvironment.environmentId,
-                            runtimeLabel: localEnvironment.label,
+                              environmentId: localEnvironment.environmentId,
+                              runtimeLabel: localEnvironment.label,
                             },
                             messages,
                           ),
