@@ -136,6 +136,31 @@ const FORK_TABLES = [
     text TEXT NOT NULL,
     queued_at TEXT NOT NULL
   )`,
+  // A caller's watch on a thread (thread-watch); the cursor is what it was already told.
+  `CREATE TABLE IF NOT EXISTS fork_thread_watches (
+    id TEXT PRIMARY KEY,
+    watcher_kind TEXT NOT NULL,
+    watcher_id TEXT NOT NULL,
+    target_environment_id TEXT NOT NULL,
+    thread_id TEXT NOT NULL,
+    events_json TEXT NOT NULL,
+    cursor_json TEXT NOT NULL,
+    suspended TEXT,
+    attempt INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (watcher_kind, watcher_id, target_environment_id, thread_id)
+  )`,
+  // What an outside client's watches found, until it polls the `thread.watch` event (thread-watch).
+  `CREATE TABLE IF NOT EXISTS fork_thread_watch_outbox (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    watcher_id TEXT NOT NULL,
+    watch_id TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS fork_thread_watch_outbox_watcher_idx
+    ON fork_thread_watch_outbox (watcher_id, seq)`,
   // Projects marked team for the colleague-collab domain; unmarking deletes the row.
   `CREATE TABLE IF NOT EXISTS fork_team_projects (
     project_id TEXT PRIMARY KEY,
