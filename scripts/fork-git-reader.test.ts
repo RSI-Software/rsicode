@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest";
 
 import {
+  buildGuardInput,
   commitFilesArguments,
   parseCommitFiles,
   matchReplayCounterparts,
@@ -8,6 +9,7 @@ import {
   withFixupOwnerTrailers,
   resolveGuardedCommits,
 } from "./fork-git-reader.ts";
+import { hookGuardWarnings } from "./lib/fork-hook-guard.ts";
 
 const RS = "";
 
@@ -74,6 +76,43 @@ it("keeps every bounded replay commit for line-level guard filtering", () => {
     resolveGuardedCommits(git, options, range, commits).map(({ sha }) => sha),
     ["same", "changed", "new", "duplicate"],
   );
+});
+
+it("credits a replayed line only once and only at its upstream rename destination", () => {
+  const git = {
+    run: (args: ReadonlyArray<string>) => {
+      if (args[0] === "merge-base") return "old-base";
+      if (args.includes("old-base..landed")) return `original\x1ffix: adapter${RS}`;
+      if (args[0] === "diff" && args.slice(-2).join(" ") === "old-base target") {
+        return "R093\0AdapterV2.ts\0Adapter.ts\0";
+      }
+      if (args.at(-1) === "original") return "+++ b/AdapterV2.ts\n+claim();";
+      return "";
+    },
+    readBlobs: () => new Map<string, string>(),
+  };
+  const range = { base: "target", head: "head", target: "target" };
+  const commit = { sha: "head", short: "head", subject: "fix: adapter", domain: "example" };
+  const guard = buildGuardInput(
+    git,
+    { ...range, typecheck: false, since: null, replayOf: "landed" },
+    range,
+    [commit],
+    new Map(),
+  );
+  const files = ["Adapter.ts", "Other.ts"];
+  const warnings = hookGuardWarnings({
+    commit,
+    files,
+    upstreamFiles: new Set(files),
+    changedLines: new Map([
+      ["Adapter.ts", { added: ["claim();", "claim();", "extra();"] }],
+      ["Other.ts", { added: ["claim();"] }],
+    ]),
+    replayAddedLines: guard?.replayAddedLines?.get(commit.sha),
+  });
+  assert.include(warnings[0] ?? "", "Adapter.ts: 2 added line(s)");
+  assert.include(warnings[1] ?? "", "Other.ts: 1 added line(s)");
 });
 
 it("matches duplicate replay subjects by oldest-first ordinal", () => {
