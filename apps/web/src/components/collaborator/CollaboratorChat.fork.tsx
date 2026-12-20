@@ -289,7 +289,7 @@ export function useCollaboratorChatFork(
       type: "error",
       title,
       description:
-        collaboratorErrorTextFork(squashAtomCommandFailure(result)) ??
+        collaboratorErrorTextFork(squashAtomCommandFailure(result), messages) ??
         gt`Could not deliver the message.`,
     });
   };

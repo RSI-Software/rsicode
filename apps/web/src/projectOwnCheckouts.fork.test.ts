@@ -1,6 +1,8 @@
 import { EnvironmentId, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { useProjectGroupUpdate } from "./hooks/useProjectGroupUpdate";
@@ -66,7 +68,14 @@ const group = (projects: Project[]) =>
 const write = async (projects: Project[], input: object, refuse: EnvironmentId[] = []) => {
   writer.writes = [];
   writer.refuse = new Set(refuse.map((environmentId) => `${environmentId}-project`));
-  await useProjectGroupUpdate().updateProjectGroup(group(projects).memberProjects, input, "");
+  let update!: ReturnType<typeof useProjectGroupUpdate>;
+  renderToStaticMarkup(
+    createElement(() => {
+      update = useProjectGroupUpdate();
+      return null;
+    }),
+  );
+  await update.updateProjectGroup(group(projects).memberProjects, input, "");
   return writer.writes.map(({ environmentId, input }) => [environmentId, input]);
 };
 

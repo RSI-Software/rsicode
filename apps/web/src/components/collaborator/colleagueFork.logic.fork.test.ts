@@ -130,6 +130,7 @@ const read = (input: {
         saveShell: () => Effect.void,
         loadThread: () => Effect.succeed(Option.fromNullishOr(input.copy)),
         saveThread: () => Effect.void,
+        saveThreadIfNewer: () => Effect.succeed(false),
         removeThread: () => Effect.void,
         loadServerConfig: () => Effect.succeedNone,
         saveServerConfig: () => Effect.void,

@@ -26,7 +26,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { part, n, plural, useGT } from "gt-react";
+import { part, n, plural, useGT, useMessages } from "gt-react";
 import { useEffect, useState } from "react";
 
 import { environmentCatalog } from "~/connection/catalog";
@@ -132,6 +132,7 @@ function ColleagueForkDialog({
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const navigate = useNavigate();
   const thread = useThreadShell(threadRef);
   const sharer = useSharerNamesFork().get(threadRef.environmentId);
@@ -208,7 +209,9 @@ function ColleagueForkDialog({
       return setState({
         status: "failed",
         read: state.read,
-        message: collaboratorErrorTextFork(cause) ?? gt`Could not fork the thread to this machine.`,
+        message:
+          collaboratorErrorTextFork(cause, messages) ??
+          gt`Could not fork the thread to this machine.`,
       });
     }
     const childRef = { environmentId: to, threadId };

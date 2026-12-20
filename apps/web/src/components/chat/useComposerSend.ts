@@ -430,9 +430,11 @@ export function useComposerSend(input: ComposerSendInput) {
   const handleNewThread = useNewThreadHandler();
   const navigate = useNavigate();
   const clientSettingsHydrated = useClientSettingsHydrated();
-  const startThreadTurn = useOrchestrationCommand(startComposerTurn, {
-    reportFailure: false,
-  });
+  const startThreadTurn = useOrchestrationCommand(
+    startComposerTurn,
+    { reportFailure: false },
+    (id) => readSendPermittedFork(id, activeThread),
+  ); // fork-hook: colleague-collab/send-inbox
   const uploadThreadFeedback = useOrchestrationCommand(threadEnvironment.uploadFeedback, {
     reportFailure: false,
   });

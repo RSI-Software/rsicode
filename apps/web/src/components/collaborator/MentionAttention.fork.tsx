@@ -11,14 +11,13 @@ import {
 } from "@t3tools/contracts";
 import { msg } from "gt-react";
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { m } from "~/i18n/messages";
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { useServerConfigs } from "~/state/entities";
 import { createMergedEnvironmentQueryFork } from "~/state/pullRequests.fork";
 import { useThreadFamiliesFork } from "./useCollaboratorRequests.fork";
 
 export const readMentionFork = createEnvironmentRpcCommand(connectionAtomRuntime, {
-  label: m(msg("Mark mention as read")),
+  label: msg("Mark mention as read"),
   tag: WS_METHODS.collaboratorReadMentionFork,
 });
 

@@ -1,12 +1,16 @@
 // Fork-only: the fork's WS RPC handlers, spread into upstream's handler table in `ws.ts`
 // (`upstream-fixes/ws-rpc-handlers`). Upstream registers that table as two smaller groups to stay
 // under TypeScript's instantiation limit, so the fork's handlers ride the same table.
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { RpcGroup } from "effect/rpc";
 import {
   type AuthEnvironmentScope,
   type AuthSessionId,
+  ORCHESTRATION_V2_WS_METHODS,
   RpcScopeAuthorization,
+  WsRpcGroup,
   wsRpcsFork,
 } from "@t3tools/contracts";
 
@@ -16,12 +20,52 @@ import * as ColleagueThreadFork from "./collaborator/ColleagueThreadFork.fork.ts
 import * as IssueService from "./issue/IssueService.ts";
 import { RpcInstrumentation } from "./observability/RpcInstrumentation.ts";
 import * as PullRequestService from "./pullRequest/PullRequestService.ts";
+import type { WsConnectionContext } from "./ws.ts";
 
 // The middleware only types the handlers; `RpcServer.make` runs upstream's full group, whose
 // middleware wraps these RPCs too.
 const WsRpcGroupFork = RpcGroup.make(...wsRpcsFork)
   .middleware(RpcScopeAuthorization)
   .middleware(RpcInstrumentation);
+
+type SharesFork = CollaboratorShares.CollaboratorSharesFork["Service"];
+type ThreadHandlersFork = Parameters<SharesFork["wrapHandlers"]>[1];
+
+export const guardWsRpcHandlersFork =
+  (collaborators: SharesFork, connection: WsConnectionContext) =>
+  <Services, Failure, Input>(layer: Layer.Layer<Services, Failure, Input>) =>
+    Layer.flatMap(layer, (context) => {
+      const { subject } = connection.session;
+      const entries = new Map<string, unknown>(context.mapUnsafe);
+      const lookup = (tag: string) => {
+        const rpc = WsRpcGroup.requests.get(tag);
+        const entry = rpc && entries.get(rpc.key);
+        if (!rpc || !entry || typeof entry !== "object" || !("handler" in entry)) {
+          throw new Error(`Missing WebSocket handler: ${tag}`);
+        }
+        return { key: rpc.key, entry };
+      };
+      const original = <Tag extends keyof ThreadHandlersFork>(tag: Tag) =>
+        lookup(tag).entry.handler as ThreadHandlersFork[Tag];
+      const methods = ORCHESTRATION_V2_WS_METHODS;
+      const wrapped = collaborators.wrapHandlers(subject, {
+        [methods.dispatchCommand]: original(methods.dispatchCommand),
+        [methods.launchThread]: original(methods.launchThread),
+        [methods.subscribeShell]: original(methods.subscribeShell),
+        [methods.subscribeThread]: original(methods.subscribeThread),
+        [methods.subscribeCommandOutput]: original(methods.subscribeCommandOutput),
+        [methods.getArchivedShellSnapshot]: original(methods.getArchivedShellSnapshot),
+      });
+      for (const [tag, handler] of Object.entries(wrapped)) {
+        const { key, entry } = lookup(tag);
+        entries.set(key, { ...entry, handler });
+      }
+      const authorize = Effect.service(RpcScopeAuthorization).pipe(collaborators.guardRpc(subject));
+      return Layer.merge(
+        Layer.succeedContext(Context.makeUnsafe<Services>(entries)),
+        Layer.effect(RpcScopeAuthorization, authorize).pipe(Layer.provide(connection.middleware)),
+      );
+    });
 
 export const makeWsRpcHandlersFork = Effect.fn("makeWsRpcHandlersFork")(function* (session: {
   readonly subject: string;

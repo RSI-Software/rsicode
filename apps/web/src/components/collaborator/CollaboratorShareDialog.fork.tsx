@@ -18,13 +18,12 @@ import {
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { msg, useGT } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import { CheckIcon, CopyIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipboard";
-import { m } from "~/i18n/messages";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useServerConfigs } from "~/state/entities";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -105,6 +104,7 @@ function CollaboratorShareDialog({
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const canShare = useAtomValue(
     shareThreadWithCollaboratorCommand.permissionAtom(threadRef.environmentId),
   );
@@ -140,7 +140,7 @@ function CollaboratorShareDialog({
   });
 
   const fail = (fallback: string, error: unknown) =>
-    setState({ status: "failed", message: collaboratorErrorTextFork(error) ?? fallback });
+    setState({ status: "failed", message: collaboratorErrorTextFork(error, messages) ?? fallback });
 
   // A saved colleague's app already reaches this server, so no link is minted.
   const shareColleague = async (colleague: { subject: string; name: string }) => {
@@ -156,7 +156,7 @@ function CollaboratorShareDialog({
     }
     if (isAtomCommandInterrupted(result)) return setState({ status: "idle" });
     fail(
-      m(msg`Could not share with ${{ name: colleague.name }}`),
+      messages(msg`Could not share with ${{ name: colleague.name }}`),
       squashAtomCommandFailure(result),
     );
   };
@@ -232,7 +232,7 @@ function CollaboratorShareDialog({
             </label>
             {suggestions.colleagues.length > 0 ? (
               <div className="-mt-2 flex flex-wrap items-center gap-1.5 text-muted-foreground text-xs">
-                <span>{m(msg("Colleagues, no link needed:"))}</span>
+                <span>{messages(msg("Colleagues, no link needed:"))}</span>
                 {suggestions.colleagues.map((colleague) => (
                   <Button
                     key={colleague.subject}
@@ -266,7 +266,9 @@ function CollaboratorShareDialog({
             ) : null}
             {state.status === "shared" ? (
               <p role="status" className="text-sm">
-                {m(msg`${{ name: state.name }} sees it in their sidebar now. No link needed.`)}
+                {messages(
+                  msg`${{ name: state.name }} sees it in their sidebar now. No link needed.`,
+                )}
               </p>
             ) : null}
             {state.status === "created" ? (

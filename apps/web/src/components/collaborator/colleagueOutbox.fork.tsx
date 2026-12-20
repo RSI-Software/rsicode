@@ -3,6 +3,7 @@
 // a send where the share allows it, else a request for approval. Each keeps its id, so a repeat
 // lands once. Their files wait here too, and copy over as each one goes out.
 import { useAtomValue } from "@effect/atom-react";
+import { MarkedText, translatableMessage } from "@t3tools/client-runtime/errors";
 import { deletePendingAttachmentUpload } from "@t3tools/client-runtime/state/attachments";
 import {
   createEnvironmentRpcCommand,
@@ -28,22 +29,20 @@ import {
 import { isAttachmentOnlyBootstrapPrompt } from "@t3tools/shared/composerContextReferences";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { msg, useGT } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import { Atom } from "effect/reactivity";
 import { CircleAlertIcon, Clock3Icon, PencilIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { ComposerFileAttachment, ComposerImageAttachment } from "~/composerDraftStore";
 import { connectionAtomRuntime } from "~/connection/runtime";
-import { m } from "~/i18n/messages";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { attachmentEnvironment } from "~/state/attachments";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
-import { useThreadShells } from "~/state/entities";
 import { useEnvironments } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import { useEnvironmentsWithScope } from "~/state/session";
-import { threadEnvironment } from "~/state/threads";
+import { environmentThreadShells, threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { MessageCopyButton } from "../chat/MessageCopyButton";
 import { TimelineRowTimestamp } from "../chat/TimelineRowParts";
@@ -93,7 +92,7 @@ type ComposerAttachment = ComposerImageAttachment | ComposerFileAttachment;
 /** A queued message's file that did not reach its server; `message` is the sender's copy. */
 class QueuedAttachmentErrorFork extends Schema.TaggedError<QueuedAttachmentErrorFork>()(
   "QueuedAttachmentErrorFork",
-  { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
+  { message: Schema.String, i18nMessage: MarkedText, cause: Schema.optional(Schema.Defect()) },
 ) {}
 
 /** Uploads every attachment's bytes to `to`, or fails with what to tell the sender. */
@@ -106,14 +105,12 @@ const uploadAllCommand = createRuntimeCommand(connectionAtomRuntime, {
     const upload = uploadColleagueAttachmentFork(registry, input.to);
     return uploadEach(input.to, input.attachments, (attachment) => {
       const { file, type, name, mimeType, sizeBytes } = attachment;
-      const missing = new QueuedAttachmentErrorFork({
-        message: m(msg`Attach ${{ name }} again to queue it.`),
-      });
+      const missing = translatableMessage(msg`Attach ${{ name }} again to queue it.`);
       return file === null
-        ? Effect.fail(missing)
+        ? Effect.fail(new QueuedAttachmentErrorFork(missing))
         : Effect.tryPromise({
             try: () => file.arrayBuffer(),
-            catch: (cause) => new QueuedAttachmentErrorFork({ message: missing.message, cause }),
+            catch: (cause) => new QueuedAttachmentErrorFork({ ...missing, cause }),
           }).pipe(
             Effect.flatMap((bytes) =>
               upload(
@@ -123,7 +120,7 @@ const uploadAllCommand = createRuntimeCommand(connectionAtomRuntime, {
             ),
             Effect.filterOrFail(
               (copy): copy is ChatAttachment => copy !== null,
-              () => missing,
+              () => new QueuedAttachmentErrorFork(missing),
             ),
           );
     });
@@ -147,9 +144,9 @@ const copyAllCommand = createRuntimeCommand(connectionAtomRuntime, {
         Effect.filterOrFail(
           (copied): copied is ChatAttachment => copied !== null,
           () =>
-            new QueuedAttachmentErrorFork({
-              message: m(msg`Could not copy ${{ name: attachment.name }}.`),
-            }),
+            new QueuedAttachmentErrorFork(
+              translatableMessage(msg`Could not copy ${{ name: attachment.name }}.`),
+            ),
         ),
       ),
     );
@@ -246,6 +243,7 @@ export function useColleagueOutboxFork(
   const queue = useAtomCommand(queueCommand, quiet);
   const uploadAll = useAtomCommand(uploadAllCommand, quiet);
   const gt = useGT();
+  const messages = useMessages();
   const unqueue = useAtomCommand(unqueueCommand, quiet);
   const queued = useOutbox(server).filter(
     (message) => message.environmentId === thread?.environmentId && message.threadId === thread.id,
@@ -300,7 +298,7 @@ export function useColleagueOutboxFork(
           type: "error",
           title: gt`Could not withdraw the message`,
           description:
-            collaboratorErrorTextFork(squashAtomCommandFailure(result)) ??
+            collaboratorErrorTextFork(squashAtomCommandFailure(result), messages) ??
             gt`Try again in a moment.`,
         });
       }
@@ -444,13 +442,18 @@ export function ColleagueOutboxFlushFork() {
   );
 }
 
+const noShells = Atom.make([] as const);
+
 function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
   const gt = useGT();
+  const messages = useMessages();
   const queued = useOutbox(server);
   const { environments } = useEnvironments();
   const colleagueNames = useSharerNamesFork();
   // The complete list: a thread the host's tag filter hides from the sidebar still takes its messages.
-  const shells = useThreadShells(queued.length > 0);
+  const shells = useAtomValue(
+    queued.length > 0 ? environmentThreadShells.threadShellsAtom : noShells,
+  );
   const submit = useAtomCommand(submitMessageCommand, quiet);
   // Only `send` and `approve` threads route here, which browsing their inbox never blocks
   // (`readSendPermittedFork`); the host's server checks each one.
@@ -566,7 +569,7 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
             message.environmentId,
         }}`,
         description:
-          collaboratorErrorTextFork(squashAtomCommandFailure(result)) ??
+          collaboratorErrorTextFork(squashAtomCommandFailure(result), messages) ??
           gt`Could not deliver the message.`,
       });
     }

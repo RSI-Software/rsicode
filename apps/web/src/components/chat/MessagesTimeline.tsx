@@ -760,15 +760,18 @@ const ConversationTimeline = memo(function ConversationTimeline({
     request: mentionRequestFork,
     entries: timelineEntries,
     foldRunIds: () =>
-      timelineTurnFoldRunIdsByEntryId({
-        timelineEntries,
-        latestRun,
-        runningRunId,
-        isWorking,
-        runlessWorkActive,
-        toolCallVisibility,
-        revealedMessageId,
-      }),
+      timelineTurnFoldRunIdsByEntryId(
+        {
+          timelineEntries,
+          latestRun,
+          runningRunId,
+          isWorking,
+          runlessWorkActive,
+          toolCallVisibility,
+          revealedMessageId,
+        },
+        m,
+      ),
     setExpandedRunIds,
     setExpandedAttemptIds,
   }); // fork-hook: colleague-collab/mention-navigation

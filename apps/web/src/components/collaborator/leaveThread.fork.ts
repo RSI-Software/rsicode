@@ -14,10 +14,9 @@ import {
   type ScopedThreadRef,
   WS_METHODS,
 } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 
 import { connectionAtomRuntime } from "~/connection/runtime";
-import { m } from "~/i18n/messages";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { colleagueNamesAtomFork } from "~/state/colleagues.fork";
 import { environmentProjects } from "~/state/projects";
@@ -74,6 +73,7 @@ export async function setJoinedFork(threadRef: ScopedThreadRef, joined: boolean)
   );
   if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
   const error = squashAtomCommandFailure(result);
+  const messages = await getMessages();
   // The share error's copy says "Could not share", which contradicts the title here.
   const shareError =
     typeof error === "object" && error !== null && "_tag" in error
@@ -81,9 +81,14 @@ export async function setJoinedFork(threadRef: ScopedThreadRef, joined: boolean)
       : false;
   toastManager.add({
     type: "error",
-    title: joined ? m(msg("Could not join the thread")) : m(msg("Could not leave the thread")),
+    title: joined
+      ? messages(msg("Could not join the thread"))
+      : messages(msg("Could not leave the thread")),
     ...(shareError
       ? {}
-      : { description: collaboratorErrorTextFork(error) ?? m(msg("An error occurred.")) }),
+      : {
+          description:
+            collaboratorErrorTextFork(error, messages) ?? messages(msg("An error occurred.")),
+        }),
   });
 }

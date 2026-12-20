@@ -381,7 +381,7 @@ export function useQueuedRunEdit(input: {
           (record): record is EnvironmentContextRecord => record.kind === "environment",
         ),
       );
-    store.setPersonMentionsFork(target, records.filter(isPersonMentionRecordFork)); // fork-hook: colleague-collab/person-mentions
+      store.setPersonMentionsFork(target, records.filter(isPersonMentionRecordFork)); // fork-hook: colleague-collab/person-mentions
       if (reply) store.setReplyTo(target, reply);
     }
     // Only the prompt was saved. As in the composer, a file goes with its last chip; an image stays.

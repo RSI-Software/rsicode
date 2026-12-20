@@ -90,6 +90,7 @@ const copyAll = (
       saveShell: () => Effect.void,
       loadThread: () => Effect.succeedSome(copy),
       saveThread: (_environmentId, saved) => Effect.sync(() => void (copy = saved)),
+      saveThreadIfNewer: () => Effect.succeed(false),
       removeThread: () => Effect.void,
       loadServerConfig: () => Effect.succeedNone,
       saveServerConfig: () => Effect.void,

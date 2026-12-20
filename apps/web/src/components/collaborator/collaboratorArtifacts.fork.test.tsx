@@ -7,7 +7,7 @@ vi.mock("~/state/query", () => ({
   useEnvironmentQuery: () => ({ data: { authenticated: true, scopes: [] }, error: null }),
 }));
 vi.mock("~/state/presentation", () => ({
-  useEnvironmentPresentation: () => ({ isReady: true, presentation: null }),
+  useEnvironmentConnection: () => ({ isReady: true, connection: null }),
 }));
 vi.mock("~/state/entities", () => ({
   useQuietThreadShell: (ref: unknown) =>

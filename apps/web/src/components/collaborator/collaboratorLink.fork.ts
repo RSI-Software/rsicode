@@ -18,7 +18,7 @@ import {
 } from "@t3tools/contracts";
 import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import { useRouter } from "@tanstack/react-router";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -63,12 +63,13 @@ export const sharedThreadPathFork = (threadId: string) =>
 /** Returns a handler that takes a collaborator link end to end; it returns false for any other link. */
 export function useCollaboratorLinkPairingFork() {
   const gt = useGT();
+  const messages = useMessages();
   const reportFailure = (error: unknown) =>
     toastManager.add(
       stackedThreadToast({
         type: "error",
         title: gt`Could not open the shared thread`,
-        description: collaboratorErrorTextFork(error) ?? gt`Failed to reach the host.`,
+        description: collaboratorErrorTextFork(error, messages) ?? gt`Failed to reach the host.`,
       }),
     );
   const router = useRouter();

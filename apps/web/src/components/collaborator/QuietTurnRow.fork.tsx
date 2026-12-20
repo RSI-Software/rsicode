@@ -9,7 +9,7 @@ import type {
   ThreadStructureTurnItem,
 } from "@t3tools/client-runtime/state/models";
 import type { OrchestrationV2TurnItem, RunId } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { EarIcon, MessageCircleQuestionIcon } from "lucide-react";
 import { use, useState } from "react";
 
@@ -91,6 +91,7 @@ export function QuietTurnRowFork({ row }: { readonly row: MessageRow }) {
 /** Offered on the thread's latest turn only, so it is gone once the agent answers. */
 function AskAgentFork({ quiet }: { readonly quiet: OrchestrationV2TurnItem }) {
   const gt = useGT();
+  const messages = useMessages();
   const ctx = use(TimelineRowCtx);
   const activity = use(TimelineRowActivityCtx);
   const shell = useQuietThreadShell(ctx.threadRef);
@@ -128,7 +129,7 @@ function AskAgentFork({ quiet }: { readonly quiet: OrchestrationV2TurnItem }) {
         type: "error",
         title: gt`Could not ask the agent`,
         description:
-          collaboratorErrorTextFork(squashAtomCommandFailure(result)) ??
+          collaboratorErrorTextFork(squashAtomCommandFailure(result), messages) ??
           gt`Could not deliver the message.`,
       });
     }

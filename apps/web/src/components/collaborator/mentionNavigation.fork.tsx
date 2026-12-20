@@ -17,8 +17,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { useLocation } from "@tanstack/react-router";
-import { T, msg } from "gt-react";
-import { m } from "~/i18n/messages";
+import { T, getMessages, msg } from "gt-react";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
@@ -219,9 +218,9 @@ const mentionHistory = Atom.family((request: MentionRequest) => {
             },
             { label: "load mentioned message", reportFailure: false },
           );
-          return result._tag === "Success"
-            ? result.value
-            : { _tag: "error", message: m(msg("Could not load message.")) };
+          if (result._tag === "Success") return result.value;
+          const resolve = await getMessages();
+          return { _tag: "error", message: resolve(msg("Could not load message.")) };
         },
         () => fresh(get.registry),
       ),

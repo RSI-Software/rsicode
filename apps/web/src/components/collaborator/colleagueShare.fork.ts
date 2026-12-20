@@ -22,10 +22,9 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 
 import { connectionAtomRuntime } from "~/connection/runtime";
-import { m } from "~/i18n/messages";
 import { readThreadShell, useServerConfigs } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
 import { environmentSession, readEnvironmentScope, sessionHasScope } from "~/state/session";
@@ -259,10 +258,11 @@ export async function shareMentionedColleaguesFork(
     sendInFlight.current = wasInFlight;
   }
   if (!draftChanged()) return true;
+  const messages = await getMessages();
   toastManager.add(
     stackedThreadToast({
       type: "warning",
-      title: m(msg("Draft changed while preparing this message. Review it and send again.")),
+      title: messages(msg("Draft changed while preparing this message. Review it and send again.")),
     }),
   );
   return false;
@@ -283,6 +283,7 @@ export async function toggleColleagueShareFork(
         reportFailure: false,
       });
   if (isAtomCommandInterrupted(result)) return false;
+  const messages = await getMessages();
   const name = target.name;
   toastManager.add(
     stackedThreadToast(
@@ -290,20 +291,20 @@ export async function toggleColleagueShareFork(
         ? {
             type: "success",
             title: target.shared
-              ? m(msg`Stopped sharing with ${{ name }}`)
-              : m(msg`Shared with ${{ name }}`),
+              ? messages(msg`Stopped sharing with ${{ name }}`)
+              : messages(msg`Shared with ${{ name }}`),
             description: target.shared
-              ? m(msg("The direct share ended."))
-              : m(msg("It shows in their sidebar now. No link needed.")),
+              ? messages(msg("The direct share ended."))
+              : messages(msg("It shows in their sidebar now. No link needed.")),
           }
         : {
             type: "error",
             title: target.shared
-              ? m(msg`Could not stop sharing with ${{ name }}`)
-              : m(msg`Could not share with ${{ name }}`),
+              ? messages(msg`Could not stop sharing with ${{ name }}`)
+              : messages(msg`Could not share with ${{ name }}`),
             description:
-              collaboratorErrorTextFork(squashAtomCommandFailure(result)) ??
-              m(msg("An error occurred.")),
+              collaboratorErrorTextFork(squashAtomCommandFailure(result), messages) ??
+              messages(msg("An error occurred.")),
           },
     ),
   );

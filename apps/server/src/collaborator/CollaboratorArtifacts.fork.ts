@@ -24,7 +24,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
-import { openMediaFile, readMediaFileHeader } from "../assets/MediaFile.ts";
+import { openMediaFile } from "../assets/MediaFile.ts";
 import {
   GUEST_UPLOAD_HEADER_BYTES,
   guestHostImageType,
@@ -122,8 +122,14 @@ export const makeCollaboratorArtifacts = Effect.fnUntraced(function* (access: {
       // A regular file only, opened without blocking, so a named pipe cannot hang the request.
       const file = yield* openMediaFile(real);
       if (file === null) return false;
-      const header = yield* readMediaFileHeader(real, file, GUEST_UPLOAD_HEADER_BYTES);
-      return matchesImageSignature(imageType, header);
+      const header = new Uint8Array(GUEST_UPLOAD_HEADER_BYTES);
+      const bytesRead = yield* Effect.promise(() =>
+        file.handle.read(header, 0, header.length, 0).then(
+          (result) => result.bytesRead,
+          () => 0,
+        ),
+      );
+      return matchesImageSignature(imageType, header.subarray(0, bytesRead));
     },
     Effect.scoped,
     Effect.orElseSucceed(() => false),

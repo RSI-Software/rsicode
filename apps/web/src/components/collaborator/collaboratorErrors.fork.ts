@@ -3,7 +3,7 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { msg } from "gt-react";
 
-import { type MessageResolver, m } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 
 const COPY: Readonly<Record<string, string>> = {
   CollaboratorThreadMissingErrorFork: msg("This thread no longer exists."),
@@ -16,10 +16,7 @@ const COPY: Readonly<Record<string, string>> = {
 };
 
 /** Collaborator errors by their copy here; any other by its marked text, else its message. */
-export function collaboratorErrorTextFork(
-  error: unknown,
-  resolve: MessageResolver = m,
-): string | null {
+export function collaboratorErrorTextFork(error: unknown, resolve: MessageResolver): string | null {
   const tag = typeof error === "object" && error !== null && "_tag" in error ? error._tag : null;
   const copy = typeof tag === "string" ? COPY[tag] : undefined;
   return copy === undefined ? errorDisplayMessage(error, resolve) : resolve(copy);
