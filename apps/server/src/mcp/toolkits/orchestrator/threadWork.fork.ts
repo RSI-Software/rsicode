@@ -26,6 +26,7 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import type { OrchestratorToolkit } from "./tools.ts";
 import { threadNotFound } from "../../threadAccess.ts";
+import { runLimitResetAt } from "../../../threadWatch/ThreadChanges.fork.ts";
 
 const loadShell = (
   threads: ThreadManagementService.ThreadManagementServiceShape,
@@ -112,8 +113,17 @@ export const waitForThreadFork = Effect.fn("OrchestratorMcpThreadWork.waitForThr
   const service = yield* OrchestratorMcpService.OrchestratorMcpService;
   const result = yield* service.waitForThread(scope, runWait);
   // The run's outcome stands; work reports what still runs after it.
-  const work = yield* workOf(threads, yield* loadShell(threads, scope, input.threadId));
-  return { ...result, work } satisfies McpThreadWaitResult;
+  const shell = yield* loadShell(threads, scope, input.threadId);
+  const work = yield* workOf(threads, shell);
+  const usageLimitResetAt =
+    input.runId === undefined || result.runId === null || result.timedOut
+      ? undefined
+      : yield* runLimitResetAt(threads, shell, result.runId);
+  return {
+    ...result,
+    work,
+    ...(usageLimitResetAt === undefined ? {} : { usageLimitResetAt }),
+  } satisfies McpThreadWaitResult;
 });
 
 const withScope =
