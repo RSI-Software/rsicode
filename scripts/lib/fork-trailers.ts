@@ -12,6 +12,7 @@ export const FORK_DOMAINS = [
   "github-issues",
   "markdown-editing",
   "pr-watch-step",
+  "shared-runtime",
   "thread-artifacts",
   "thread-ordering",
   "thread-watch",

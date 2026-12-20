@@ -256,6 +256,7 @@ const layerOrchestratorProvided = Orchestrator.layer.pipe(
     ),
   ),
 );
+export { layerOrchestratorProvided }; // fork-hook: shared-runtime/headless-dispatch
 
 // One scanner serves the wizard's scan and imports, so imports can reuse its candidates.
 const layerAgentSessionScannerProvided = AgentSessionScanner.layer.pipe(
@@ -286,6 +287,7 @@ const layerThreadManagementProvided = ThreadManagementService.layerWithLegacyImp
     ),
   ),
 );
+export { layerThreadManagementProvided }; // fork-hook: shared-runtime/headless-threads
 export const layerProjectSetupScriptRunner = ProjectSetupScriptRunner.layer.pipe(
   Layer.provide(layerProjectService),
   // Whether a thread came from a linked environment, which skips setup.
@@ -352,6 +354,7 @@ const layerProviderContinuationWorkerProvided = ProviderContinuationService.laye
     Layer.mergeAll(layerThreadManagementProvided, IdAllocator.layer, EffectOutbox.layer),
   ),
 );
+export { layerProviderContinuationWorkerProvided }; // fork-hook: shared-runtime/headless-continuations
 const layerThreadTitleRegenerationProvided = ThreadTitleRegenerationService.layer.pipe(
   Layer.provide(Layer.merge(layerThreadManagementProvided, ProjectStore.layer)),
 );
@@ -373,6 +376,7 @@ const layerEffectExecutorProvided = EffectWorker.layerExecutor.pipe(
 const layerEffectWorkerProvided = EffectWorker.layer.pipe(
   Layer.provide(Layer.merge(layerStores, layerEffectExecutorProvided)),
 );
+export { layerEffectWorkerProvided }; // fork-hook: shared-runtime/headless-worker
 const layerProviderRuntimeRecoveryProvided = ProviderRuntimeRecoveryService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
@@ -384,6 +388,7 @@ const layerProviderRuntimeRecoveryProvided = ProviderRuntimeRecoveryService.laye
     ),
   ),
 );
+export { layerProviderRuntimeRecoveryProvided }; // fork-hook: shared-runtime/headless-recovery
 
 const layerMcpAppRequestsProvided = McpAppRequests.layer.pipe(
   Layer.provide(

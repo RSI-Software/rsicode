@@ -20,6 +20,7 @@ import { piUsageReader, type PiUsageReaderEnv } from "./usage.ts";
 import { PiMaintenanceResolver } from "./maintenance.ts";
 import type { PiAdapterDriverEnv } from "./adapter.ts";
 import { PiProviderCapabilities } from "./capabilities.ts";
+export { PiProviderCapabilities }; // fork-hook: shared-runtime/pi-capabilities
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import {
   buildInitialPiProviderSnapshot,
