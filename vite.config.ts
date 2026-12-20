@@ -278,7 +278,7 @@ const EFFECT_RULES = {
 } as const;
 
 export const lintIgnorePatterns = [
-      "showreel/**", // fork-hook: fork-meta/showreel-lint-ignore
+  "showreel/**", // fork-hook: fork-meta/showreel-lint-ignore
   ".repos",
   ".repos/**",
   "infra/task-cache/vendor/**",
