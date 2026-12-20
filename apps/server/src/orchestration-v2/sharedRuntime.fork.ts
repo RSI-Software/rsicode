@@ -11,6 +11,7 @@ import {
   ProviderDriverKind,
   RunId,
   OrchestrationV2ThreadStreamItem,
+  type OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -267,6 +268,30 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
     });
     return result.run.id;
   });
+  const restartChain = Effect.fn("SharedRuntime.restartChain")(function* (
+    projection: OrchestrationV2ThreadProjection,
+    runId: RunId,
+  ) {
+    const threadId = projection.thread.id;
+    const source = projection.runs.find((r) => r.id === runId);
+    if (!source) return yield* new MissingRestartSourceError({ threadId });
+    const chain = new Set<RunId>([runId]);
+    let restartOf: JobTurn["restartOf"] = null;
+    let original = source;
+    while (original.restartContinuationOfRunId) {
+      const previous = projection.runs.find((r) => r.id === original.restartContinuationOfRunId);
+      if (!previous || previous.ordinal >= original.ordinal)
+        return yield* new MissingRestartSourceError({ threadId });
+      const attempt = projection.attempts
+        .filter((a) => a.runId === previous.id)
+        .sort((a, b) => b.attemptOrdinal - a.attemptOrdinal)[0];
+      if (!attempt) return yield* new MissingRestartAttemptError({ threadId });
+      restartOf = { runId: previous.id, attemptId: attempt.id };
+      chain.add(previous.id);
+      original = previous;
+    }
+    return { source, chain, root: original.id, restartOf };
+  });
   const perform = Effect.fn("SharedRuntime.perform")(function* (
     turn: Omit<JobTurn, "signal" | "delegate" | "send" | "restartOf" | "completion">,
     node: import("@t3tools/contracts").NodeId,
@@ -285,26 +310,10 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
       return projection;
     });
     const projection = yield* current;
-    const source = projection.runs.find((r) => r.id === runId);
+    const { source, chain, root, restartOf } = yield* restartChain(projection, runId);
     const completion = projection.messages.some(
-      (m) => m.id === source?.userMessageId && m.delegatedCompletion !== undefined,
+      (m) => m.id === source.userMessageId && m.delegatedCompletion !== undefined,
     );
-    let restartOf: JobTurn["restartOf"] = null;
-    const chain = new Set<RunId>([runId]);
-    let original = source;
-    while (original?.restartContinuationOfRunId) {
-      const previous = projection.runs.find((r) => r.id === original?.restartContinuationOfRunId);
-      if (!previous || previous.ordinal >= original.ordinal)
-        return yield* new MissingRestartSourceError({ threadId });
-      const attempt = projection.attempts
-        .filter((a) => a.runId === previous.id)
-        .sort((a, b) => b.attemptOrdinal - a.attemptOrdinal)[0];
-      if (!attempt) return yield* new MissingRestartAttemptError({ threadId });
-      restartOf = { runId: previous.id, attemptId: attempt.id };
-      chain.add(previous.id);
-      original = previous;
-    }
-    const root = original?.id ?? runId;
     const delegate = Effect.fn("SharedRuntime.delegate")(function* ({
       key,
       title,
@@ -358,10 +367,14 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
       )
         return yield* new NotPeerThreadError({ threadId });
       const parent = (yield* read(from.lineage.parentThreadId)).projection;
-      const source = parent.subagents.find((t) => t.childThreadId === threadId);
+      const senderRun = parent.subagents.find((t) => t.childThreadId === threadId)?.runId;
+      const peerRun = parent.subagents.find((t) => t.childThreadId === to)?.runId;
       if (
-        !source?.runId ||
-        !parent.subagents.some((t) => t.runId === source.runId && t.childThreadId === to)
+        !senderRun ||
+        !peerRun ||
+        (senderRun !== peerRun &&
+          (yield* restartChain(parent, senderRun)).root !==
+            (yield* restartChain(parent, peerRun)).root)
       )
         return yield* new DifferentDelegationError({ threadId });
       yield* current;
@@ -388,9 +401,9 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
     });
   });
   await Effect.runPromise(Deferred.succeed(ready, undefined));
-  const snapshot = async (threadId: string) => {
-    const { snapshotSequence, projection } = await Effect.runPromise(read(ThreadId.make(threadId)));
-    return {
+  const snapshot = Effect.fn("SharedRuntime.snapshot")(function* (threadId: string) {
+    const { snapshotSequence, projection } = yield* read(ThreadId.make(threadId));
+    const frame: Frame = {
       scopeId,
       projectId,
       threadId,
@@ -401,7 +414,8 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
         projection: projectThreadProjectionForWire(projection),
       }),
     };
-  };
+    return { frame, snapshotSequence };
+  });
   return {
     async create(threadId, title, route) {
       await Effect.runPromise(
@@ -464,23 +478,14 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
         }),
       );
     },
-    snapshot,
+    async snapshot(threadId) {
+      return (await Effect.runPromise(snapshot(threadId))).frame;
+    },
     async subscribe(threadId, receive, signal) {
-      const { snapshotSequence, projection } = await Effect.runPromise(
-        read(ThreadId.make(threadId)),
-      );
+      const { frame, snapshotSequence } = await Effect.runPromise(snapshot(threadId), { signal });
+      signal.throwIfAborted();
       let afterSequence = snapshotSequence;
-      await receive({
-        scopeId,
-        projectId,
-        threadId,
-        afterSequence: null,
-        item: encode({
-          kind: "snapshot",
-          snapshotSequence,
-          projection: projectThreadProjectionForWire(projection),
-        }),
-      });
+      await receive(frame);
       await Effect.runPromise(
         v2
           .streamStoredEventsFrom({

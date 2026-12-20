@@ -3,7 +3,7 @@ import { linkedSnapshotHash } from "../peer/linkedSnapshotHash.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Effect, FileSystem } from "effect";
 import { it } from "@effect/vitest";
-import { expect } from "vite-plus/test";
+import { expect, vi } from "vite-plus/test";
 import { openRuntime, type JobTurn, type RuntimeOptions } from "./sharedRuntime.fork.ts";
 
 const lead = { provider: "pi", model: "lead" } as const;
@@ -63,6 +63,9 @@ it.live(
         let runtime = await openRuntime(options);
         try {
           await runtime.create("lead", "Lead", lead);
+          const receive = vi.fn(async () => {});
+          await expect(runtime.subscribe("lead", receive, AbortSignal.abort())).rejects.toThrow();
+          expect(receive).not.toHaveBeenCalled();
           await expect(
             runtime.create("unknown", "Unknown", { ...lead, model: "unavailable" }),
           ).rejects.toMatchObject({
@@ -113,7 +116,7 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-it.live("adopts a delegated child after an interrupted turn and accepts the next route", () =>
+it.live("adopts a child, restores peer messages after restart, and accepts a new route", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const directory = yield* fs.makeTempDirectoryScoped();
@@ -123,6 +126,8 @@ it.live("adopts a delegated child after an interrupted turn and accepts the next
     yield* Effect.promise(async () => {
       const accepted = Promise.withResolvers<string>();
       let resumed: string | undefined;
+      let editorId: string | undefined;
+      const messages: JobTurn[] = [];
       const options: RuntimeOptions = {
         directory,
         scopeId: "tenant",
@@ -131,6 +136,14 @@ it.live("adopts a delegated child after an interrupted turn and accepts the next
         routes: [lead, reviewer, editor],
         async execute(turn) {
           if (turn.completion) return "Observed";
+          if (turn.provider === "claudeAgent" && turn.threadId !== "report") {
+            await turn.send({
+              key: "question",
+              threadId: await accepted.promise,
+              text: "Which field?",
+            });
+          }
+          if (turn.provider === "codex" && turn.text.includes("Which field?")) messages.push(turn);
           if (turn.provider !== "pi") return turn.model;
           const child = await turn.delegate({
             key: "stable",
@@ -140,11 +153,19 @@ it.live("adopts a delegated child after an interrupted turn and accepts the next
           });
           if (turn.restartOf) {
             resumed = child;
+            editorId = await turn.delegate({
+              key: "editor",
+              title: "Edit",
+              task: "Amend",
+              route: editor,
+            });
             return "Adopted";
           }
           accepted.resolve(child);
           return new Promise((_, reject) =>
-            turn.signal.addEventListener("abort", () => reject(turn.signal.reason), { once: true }),
+            turn.signal.addEventListener("abort", () => reject(turn.signal.reason), {
+              once: true,
+            }),
           );
         },
       };
@@ -170,6 +191,7 @@ it.live("adopts a delegated child after an interrupted turn and accepts the next
           untilDelegatedWorkSettled: true,
         });
         expect(resumed).toBe(expected);
+        expect(messages).toMatchObject([{ threadId: expected, senderThreadId: editorId }]);
         const next = await runtime.send("report", "more", "Next", editor);
         expect((await runtime.wait("report", next, { timeoutMs: 10000 })).answer).toBe(
           editor.model,
