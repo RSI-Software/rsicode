@@ -1,10 +1,14 @@
+import type { LocalApi } from "@t3tools/contracts";
+import { getMessages } from "gt-react";
+
 import { dismissContextMenu, showContextMenuFallback } from "./contextMenuFallback";
 
-export function themedDesktopContextMenuFork() {
+export function themedDesktopContextMenuFork(): Partial<Pick<LocalApi, "contextMenu">> {
   if (!window.desktopBridge) return {};
   return {
     contextMenu: {
-      show: showContextMenuFallback,
+      show: async (items, position, source, options) =>
+        showContextMenuFallback(items, position, source, await getMessages(), options?.minWidth),
       close: async () => dismissContextMenu(),
     },
   };

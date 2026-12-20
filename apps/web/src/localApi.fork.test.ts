@@ -70,7 +70,13 @@ describe("LocalApi", () => {
     const { createLocalApi } = await import("./localApi");
     const items = [{ id: "delete", label: "Delete" }] as const;
     await expect(createLocalApi().contextMenu.show(items, { x: 4, y: 5 })).resolves.toBe("delete");
-    expect(showContextMenuFallbackMock).toHaveBeenCalledWith(items, { x: 4, y: 5 });
+    expect(showContextMenuFallbackMock).toHaveBeenCalledWith(
+      items,
+      { x: 4, y: 5 },
+      undefined,
+      expect.any(Function),
+      undefined,
+    );
     expect(showContextMenu).not.toHaveBeenCalled();
   });
   it("dismisses an open themed context menu with a desktop bridge", async () => {
