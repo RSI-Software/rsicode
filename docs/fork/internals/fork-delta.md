@@ -429,24 +429,25 @@ The caller **keeps `next`** between passes; on `exhausted`, it delivers, then **
 ## thread-watch
 
 Upstream lets a caller **wait on one run** (`t3_thread_wait`); nothing pings it on **every** later run end.
-`t3_thread_watch` stores a watch on the **caller's machine** and pings its thread on each run end, input request, and quiet, until `t3_thread_unwatch`.
+`t3_thread_watch` stores a watch on the **caller's machine** and pings its thread on each run end, input request, usage limit, and quiet, until `t3_thread_unwatch`.
+A thread waiting on a usage-limit resume reads neither settled nor quiet, here and in `t3_thread_wait until:"work"`. A run end that hit a limit carries its reset, as does a run-pinned `t3_thread_wait`. A new watch skips past run ends but tells a pending question or active limit at once. An older linked peer is answered only the kinds it knows.
 The target stores nothing: a cursor reads its **durable runs and requests**, so a missed run end survives restarts.
 A watch on a **linked environment** long-polls it with the linked-only `t3_thread_changes`, one follower per link; while the link is down, expired, or too old, the watch shows `suspended` and resumes from its cursor.
-An **outside MCP client** (rsibot) watches as its sign-in session and polls the `thread.watch` MCP event: its changes wait in an outbox, and the session's end deletes its watches and outbox.
+An **outside MCP client** (rsibot) watches as its sign-in session and polls, streams, or gets webhooks of the `thread.watch` MCP event: its changes wait in an outbox, and the session's end deletes its watches and outbox.
 A provider-native subagent thread has **no runs**, so a watch on it reports `quiet` and `needs_input` only.
 A run a watch notice started never pings thread watchers on its end or quiet, so two watchers cannot loop. Its **questions still ping**, once each: hiding them would leave the thread stuck with nobody told.
 
-**Retires when** upstream ships a multi-run watch on **all three paths**: in-thread wake, linked machines, and outside-client polling.
+**Retires when** upstream ships a multi-run watch on **all three paths**: in-thread wake, linked machines, and outside-client poll, push and webhook.
 
 ### Rebase scan
 
-| Path                                                                                                                                                                                              | Why          |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| `apps/server/src/threadWatch/`, `apps/server/src/mcp/toolkits/threadWatch/`, `packages/contracts/src/threadWatch.fork.ts`                                                                         | Fork-only    |
-| `evals/mcp-tool-use/threadWatch.fork.ts`, `evals/mcp-tool-use/cases/thread-watch.fork.ndjson`                                                                                                     | Fork-only    |
-| `apps/server/src/mcp/McpHttpServer.ts`, `apps/server/src/server.ts`, `packages/contracts/src/index.ts`, `evals/mcp-tool-use/run.ts`                                                               | Hook lines   |
-| `apps/server/src/milestones/MilestoneHub.ts`, `apps/server/src/mcp/McpThreadWork.fork.ts`, `OrchestrationV2Run` contract, `SessionStore.awaitInvalidation`, effect `McpServer.registerEvent` poll | Shared paths |
-| `apps/server/src/peer/PeerForwarding.ts`, `apps/server/src/peer/PeerMcpClient.ts` (unknown-tool refusal text)                                                                                     | Shared paths |
+| Path                                                                                                                                                                                                                                                                                                                                                                              | Why          |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| `apps/server/src/threadWatch/`, `apps/server/src/mcp/toolkits/threadWatch/`, `packages/contracts/src/threadWatch.fork.ts`                                                                                                                                                                                                                                                         | Fork-only    |
+| `evals/mcp-tool-use/threadWatch.fork.ts`, `evals/mcp-tool-use/cases/thread-watch.fork.ndjson`                                                                                                                                                                                                                                                                                     | Fork-only    |
+| `apps/server/src/mcp/McpHttpServer.ts`, `apps/server/src/server.ts`, `packages/contracts/src/index.ts`, `packages/contracts/src/orchestratorMcp.ts`, `evals/mcp-tool-use/run.ts`                                                                                                                                                                                                  | Hook lines   |
+| `apps/server/src/milestones/MilestoneHub.ts`, `apps/server/src/mcp/McpThreadWork.fork.ts`, `OrchestrationV2Run` contract, `SessionStore.awaitInvalidation`, effect `McpServer.registerEvent` poll and stream, `ProjectionStore.getLimitRecoveryCandidates` and `hasRunInterruptRequest`, `getThreadEventSequence`, `apps/server/src/mcp/toolkits/orchestrator/threadWork.fork.ts` | Shared paths |
+| `apps/server/src/peer/PeerForwarding.ts`, `apps/server/src/peer/PeerMcpClient.ts` (unknown-tool refusal text)                                                                                                                                                                                                                                                                     | Shared paths |
 
 ## Adding a domain
 

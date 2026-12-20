@@ -369,6 +369,8 @@ const makeHarness = () => {
   const runWaits: Array<ThreadManagementService.ThreadManagementWaitInput> = [];
   /** Runs a restart cut whose continuation has not started yet. */
   const pendingContinuations = new Set<RunId>();
+  /** While set, every sequence read sees a new event, as on a thread that never holds still. */
+  const busy = { on: false, ticks: 0 };
   const projection = (threadId: ThreadId) => projections.get(threadId)!;
   const threadManagement = Layer.mock(ThreadManagementService.ThreadManagementService)({
     getThreadShell: (threadId) =>
@@ -386,6 +388,16 @@ const makeHarness = () => {
           .map(threadShellFromProjection),
         archivedThreads: [],
       })),
+    // A run change moves the sequence, as each one appends an event.
+    getThreadEventSequence: (threadId) =>
+      Effect.sync(
+        () =>
+          (busy.on
+            ? busy.ticks++
+            : projection(threadId)
+                .runs.map((entry) => entry.status)
+                .join()) as never,
+      ),
     getProjectThreadRecords: (input) => Effect.sync(() => projection(input.threadId) as never),
     getThreadRecords: (threadId) => Effect.sync(() => projection(threadId) as never),
     getRunCount: (threadId) => Effect.sync(() => projection(threadId).runs.length),
@@ -404,10 +416,13 @@ const makeHarness = () => {
       Effect.gen(function* () {
         runWaits.push(input);
         const runs = projection(input.threadId).runs;
-        const run =
+        const pinned =
           (input.runId === undefined
             ? runs.at(-1)
             : runs.find((candidate) => candidate.id === input.runId)) ?? null;
+        // A run a restart cut answers with its continuation, as upstream's pinned wait does.
+        const run =
+          runs.find((candidate) => candidate.restartContinuationOfRunId === pinned?.id) ?? pinned;
         const live =
           run !== null &&
           (!ThreadManagementService.isTerminalRunStatus(run.status) ||
@@ -416,7 +431,7 @@ const makeHarness = () => {
         return { threadId: input.threadId, run, timedOut: live, pendingRequestCount: 0 };
       }),
   });
-  return { projections, runWaits, pendingContinuations, threadManagement };
+  return { projections, runWaits, pendingContinuations, busy, threadManagement };
 };
 
 /** The fork handlers over upstream's real in-thread service, on the harness's projections. */
@@ -485,6 +500,64 @@ describe("in-thread MCP thread work", () => {
         [ownerRun, "completed", false, "waiting_on_background"],
       );
       assert.deepStrictEqual(harness.runWaits.length, 1);
+
+      // Pinned to a run that hit a usage limit, it adds the limit's reset; any other end, none.
+      const resetAt = "2099-01-01T00:00:00.000Z";
+      const ended = (failure?: { class: string; message: string; resetAt: string }) =>
+        projectionOf({
+          id: owner,
+          runs: [run(owner, ownerRun, "failed" as RunStatus)],
+          turnItems:
+            failure === undefined
+              ? []
+              : [
+                  {
+                    id: "item:limit",
+                    type: "error",
+                    threadId: owner,
+                    runId: ownerRun,
+                    nodeId: null,
+                    ordinal: 1,
+                    status: "failed",
+                    failure,
+                    updatedAt: runEnd,
+                  },
+                ],
+        });
+      const pinned = () =>
+        ThreadWorkFork.waitForThreadFork(scope, { threadId: owner, runId: ownerRun });
+      harness.projections.set(
+        owner,
+        ended({ class: "usage_limit", message: "Usage limit hit", resetAt }),
+      );
+      assert.propertyVal(yield* pinned(), "usageLimitResetAt", resetAt);
+      harness.projections.set(owner, ended());
+      assert.notProperty(yield* pinned(), "usageLimitResetAt");
+
+      // A restart continuation that hit the limit answers for the pinned run, with its reset.
+      const continued = RunId.make(`run:${owner}:ordinal:3`);
+      const [limitItem] = ended({
+        class: "usage_limit",
+        message: "Usage limit hit",
+        resetAt,
+      }).turnItems;
+      harness.projections.set(
+        owner,
+        projectionOf({
+          id: owner,
+          runs: [
+            run(owner, ownerRun, "interrupted"),
+            {
+              ...run(owner, continued, "failed" as RunStatus, 3),
+              restartContinuationOfRunId: ownerRun,
+            },
+          ],
+          turnItems: [{ ...limitItem!, runId: continued }],
+        }),
+      );
+      const answered = yield* pinned();
+      assert.strictEqual(answered.runId, continued);
+      assert.propertyVal(answered, "usageLimitResetAt", resetAt);
     }).pipe(inThread(harness));
   });
 
@@ -534,6 +607,28 @@ describe("in-thread MCP thread work", () => {
         harness.runWaits.map((wait) => wait.runId),
         [ownerRun],
       );
+
+      // The held run starts while a read waits on the ended one: that read is retried, not settled.
+      const push = harness.runWaits.push.bind(harness.runWaits);
+      harness.runWaits.push = (...waits) => {
+        harness.runWaits.push = push;
+        harness.projections.set(
+          owner,
+          projectionOf({
+            id: owner,
+            runs: [run(owner, ownerRun, "completed"), run(owner, held, "running", 3)],
+          }),
+        );
+        return push(...waits);
+      };
+      const again = yield* ThreadWorkFork.waitForThreadFork(scope, {
+        threadId: owner,
+        until: "work",
+        timeoutMs: 60_000,
+      }).pipe(Effect.forkChild);
+      yield* TestClock.adjust("1 millis");
+      assert.isUndefined(again.pollUnsafe());
+      yield* Fiber.interrupt(again);
     }).pipe(inThread(harness));
   });
 
@@ -570,6 +665,55 @@ describe("in-thread MCP thread work", () => {
     }).pipe(inThread(harness));
   });
 
+  it.effect("a work wait stays open while a usage-limit resume is pending", () => {
+    const harness = makeHarness();
+    const resumed = RunId.make(`run:${owner}:ordinal:3`);
+    const resetAt = "2099-01-01T00:00:00.000Z";
+    const limited = projectionOf({
+      id: owner,
+      runs: [run(owner, ownerRun, "failed" as RunStatus)],
+      turnItems: [
+        {
+          id: "item:limit",
+          type: "error",
+          threadId: owner,
+          runId: ownerRun,
+          nodeId: null,
+          ordinal: 1,
+          status: "failed",
+          failure: { class: "usage_limit", message: "Usage limit hit", resetAt },
+          updatedAt: runEnd,
+        },
+      ],
+    });
+    Object.assign(limited.thread, {
+      limitRecovery: { runId: ownerRun, resetAt, autoResume: true },
+    });
+    harness.projections.set(owner, limited);
+    return Effect.gen(function* () {
+      const fiber = yield* ThreadWorkFork.waitForThreadFork(scope, {
+        threadId: owner,
+        until: "work",
+        timeoutMs: 60_000,
+      }).pipe(Effect.forkChild);
+      yield* TestClock.adjust("2 seconds");
+      assert.isUndefined(fiber.pollUnsafe());
+      harness.projections.set(
+        owner,
+        projectionOf({
+          id: owner,
+          runs: [run(owner, ownerRun, "failed" as RunStatus), run(owner, resumed, "completed", 3)],
+        }),
+      );
+      yield* TestClock.adjust("1 second");
+      const result = yield* Fiber.join(fiber);
+      assert.deepStrictEqual(
+        [result.runId, result.timedOut, result.work.state],
+        [resumed, false, "idle"],
+      );
+    }).pipe(inThread(harness));
+  });
+
   it.effect("a work wait that runs out during a pending continuation times out", () => {
     const harness = makeHarness();
     harness.projections.set(
@@ -586,6 +730,17 @@ describe("in-thread MCP thread work", () => {
       yield* TestClock.adjust("3 seconds");
       const result = yield* Fiber.join(fiber);
       assert.deepStrictEqual([result.timedOut, result.work.state], [true, "idle"]);
+
+      // A thread that never holds still cannot settle a wait, and the wait keeps its timeout.
+      harness.pendingContinuations.clear();
+      harness.busy.on = true;
+      const busy = yield* ThreadWorkFork.waitForThreadFork(scope, {
+        threadId: owner,
+        until: "work",
+        timeoutMs: 2_000,
+      }).pipe(Effect.forkChild);
+      yield* TestClock.adjust("3 seconds");
+      assert.strictEqual((yield* Fiber.join(busy)).timedOut, true);
     }).pipe(inThread(harness));
   });
 
