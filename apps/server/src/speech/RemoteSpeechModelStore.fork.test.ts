@@ -1,9 +1,11 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerConfig from "../config.ts";
 import * as RemoteSpeechModelStore from "./RemoteSpeechModelStore.fork.ts";
 
 // The shape the fork's first dictation settings saved, still on disk for existing installs.
@@ -18,29 +20,20 @@ const legacy = {
 
 const withStore = <A, E>(
   use: (store: RemoteSpeechModelStore.RemoteSpeechModelStoreFork["Service"]) => Effect.Effect<A, E>,
-) => {
-  const secrets = new Map<string, Uint8Array>([
-    ["fork-voice-input", new TextEncoder().encode(JSON.stringify(legacy))],
-  ]);
-  return Effect.flatMap(RemoteSpeechModelStore.RemoteSpeechModelStoreFork, use).pipe(
+) =>
+  Effect.gen(function* () {
+    const secrets = yield* ServerSecretStore.ServerSecretStore;
+    yield* secrets.set("fork-voice-input", new TextEncoder().encode(JSON.stringify(legacy)));
+    return yield* use(yield* RemoteSpeechModelStore.RemoteSpeechModelStoreFork);
+  }).pipe(
     Effect.provide(
       RemoteSpeechModelStore.layer.pipe(
-        Layer.provide(
-          Layer.succeed(
-            ServerSecretStore.ServerSecretStore,
-            ServerSecretStore.ServerSecretStore.of({
-              get: (name) => Effect.sync(() => Option.fromUndefinedOr(secrets.get(name))),
-              set: (name, value) => Effect.sync(() => void secrets.set(name, value)),
-              create: () => Effect.die("not used"),
-              getOrCreateRandom: () => Effect.die("not used"),
-              remove: (name) => Effect.sync(() => void secrets.delete(name)),
-            }),
-          ),
-        ),
+        Layer.provideMerge(ServerSecretStore.layer),
+        Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-remote-speech-store-" })),
+        Layer.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
       ),
     ),
   );
-};
 
 describe("remote speech model settings", () => {
   it.each([

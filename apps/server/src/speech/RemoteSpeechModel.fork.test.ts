@@ -1,23 +1,27 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
   SPEECH_REMOTE_MODEL_ID_FORK,
   type EnvironmentSpeechModel,
-  type ServerSettings as ServerSettingsValue,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Socket from "effect/socket/Socket";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as SpeechCleanupTagger from "./cleanup/CleanupTagger.ts";
+import { SPEECH_MODELS } from "./model.ts";
 import * as RemoteSpeechModel from "./RemoteSpeechModel.fork.ts";
 import * as RemoteSpeechModelStore from "./RemoteSpeechModelStore.fork.ts";
+import * as SpeechModelStore from "./SpeechModelStore.ts";
 import * as SpeechService from "./SpeechService.ts";
 
 // The shape the fork's first dictation settings saved, still on disk for existing installs.
@@ -29,11 +33,13 @@ const legacy = {
   model: "nemo",
   apiKey: "private-key",
 };
-const localModel = {
+const localModel: EnvironmentSpeechModel = {
+  ...SPEECH_MODELS[0]!,
   id: "local",
   active: true,
+  state: "installed",
   languages: ["en"],
-} as unknown as EnvironmentSpeechModel;
+};
 const options = {
   ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
   speechLanguage: "en",
@@ -41,11 +47,14 @@ const options = {
 };
 const audio = new Uint8Array(new Float32Array([0, 0.5, -0.5, 0.25]).buffer);
 
-const harness = Effect.fn(function* () {
-  const secrets = new Map<string, Uint8Array>([
-    ["fork-voice-input", new TextEncoder().encode(JSON.stringify(legacy))],
-  ]);
-  const settings = { speechModelId: "local" };
+const harness = Effect.fn(function* (speechModelId = "local") {
+  const settings = yield* ServerSettings.ServerSettingsService.pipe(
+    Effect.provide(ServerSettings.layerTest({ speechModelId })),
+  );
+  const selectLocal = (modelId: string) =>
+    settings
+      .updateSettings({ speechModelId: modelId })
+      .pipe(Effect.orDie, Effect.as({ models: [localModel] }));
   const requests: Array<HttpClientRequest.HttpClientRequest> = [];
   const socket = {
     input: yield* Queue.make<string, Socket.SocketError>(),
@@ -68,59 +77,26 @@ const harness = Effect.fn(function* () {
       });
     }),
   ).pipe(
-    Layer.provide(RemoteSpeechModelStore.layer),
+    Layer.updateService(SpeechService.SpeechService, (local) => ({
+      ...local,
+      models: () => Effect.succeed({ models: [localModel] }),
+      downloadModel: () =>
+        Effect.sync(() => ({ models: [localModel], cancelled: hooks.downloadCancelled })),
+      transcribe: () => Effect.succeed("local text"),
+      unloadModel: () => Effect.sync(() => void (hooks.localModelLoaded = false)),
+      updateAcceleration: () => Effect.succeed({ supported: false, reason: "local status" }),
+      linkModels: () => selectLocal("local"),
+      // Upstream replaces a selection it reads as its removed default model.
+      removeModel: () => selectLocal("local").pipe(Effect.tap(() => hooks.removing)),
+      selectModel: selectLocal,
+    })),
+    Layer.provide(Layer.merge(SpeechService.layer, RemoteSpeechModelStore.layer)),
+    Layer.provide(Layer.merge(SpeechModelStore.layer, SpeechCleanupTagger.layer)),
+    Layer.provideMerge(ServerSecretStore.layer),
     Layer.provide(
       Layer.mergeAll(
-        Layer.mock(SpeechService.SpeechService)({
-          models: () => Effect.succeed({ models: [localModel] }),
-          downloadModel: () =>
-            Effect.sync(() => ({ models: [localModel], cancelled: hooks.downloadCancelled })),
-          transcribe: () => Effect.succeed("local text"),
-          unloadModel: () => Effect.sync(() => void (hooks.localModelLoaded = false)),
-          updateAcceleration: () => Effect.succeed({ supported: false, reason: "local status" }),
-          linkModels: () =>
-            Effect.sync(() => {
-              settings.speechModelId = "local";
-              return { models: [localModel] };
-            }),
-          // Upstream replaces a selection it reads as its removed default model.
-          removeModel: () =>
-            Effect.gen(function* () {
-              settings.speechModelId = "local";
-              yield* hooks.removing;
-              return { models: [localModel] };
-            }),
-          selectModel: (modelId) =>
-            Effect.sync(() => {
-              settings.speechModelId = modelId;
-              return { models: [localModel] };
-            }),
-        }),
-        Layer.mock(ServerSettings.ServerSettingsService)({
-          getSettings: Effect.sync(
-            () =>
-              ({
-                ...settings,
-                speechAcceleration: "auto",
-                speechModelUnloadTimeout: "min_15",
-              }) as unknown as ServerSettingsValue,
-          ),
-          updateSettings: (patch) =>
-            Effect.sync(() => {
-              settings.speechModelId = patch.speechModelId ?? settings.speechModelId;
-              return settings as unknown as ServerSettingsValue;
-            }),
-        }),
-        Layer.succeed(
-          ServerSecretStore.ServerSecretStore,
-          ServerSecretStore.ServerSecretStore.of({
-            get: (name) => Effect.sync(() => Option.fromUndefinedOr(secrets.get(name))),
-            set: (name, value) => Effect.sync(() => void secrets.set(name, value)),
-            create: () => Effect.die("not used"),
-            getOrCreateRandom: () => Effect.die("not used"),
-            remove: (name) => Effect.sync(() => void secrets.delete(name)),
-          }),
-        ),
+        ServerConfig.layerTest(process.cwd(), { prefix: "t3-remote-speech-" }),
+        Layer.succeed(ServerSettings.ServerSettingsService, settings),
         Layer.succeed(
           HttpClient.HttpClient,
           HttpClient.make((request) =>
@@ -135,10 +111,16 @@ const harness = Effect.fn(function* () {
         ),
       ),
     ),
+    Layer.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
   );
   const run = <A, E, R>(
     use: (service: SpeechService.SpeechService["Service"]) => Effect.Effect<A, E, R>,
-  ) => Effect.flatMap(SpeechService.SpeechService, use).pipe(Effect.provide(layer));
+  ) =>
+    Effect.gen(function* () {
+      const secrets = yield* ServerSecretStore.ServerSecretStore;
+      yield* secrets.set("fork-voice-input", new TextEncoder().encode(JSON.stringify(legacy)));
+      return yield* use(yield* SpeechService.SpeechService);
+    }).pipe(Effect.provide(layer));
   return Object.assign(hooks, { settings, requests, socket, opened, run });
 });
 
@@ -157,7 +139,7 @@ describe("remote speech model", () => {
           expect(yield* speech.transcribe(audio, options)).toBe("local text");
 
           const selected = yield* speech.selectModel(SPEECH_REMOTE_MODEL_ID_FORK);
-          expect(h.settings.speechModelId).toBe(SPEECH_REMOTE_MODEL_ID_FORK);
+          expect((yield* h.settings.getSettings).speechModelId).toBe(SPEECH_REMOTE_MODEL_ID_FORK);
           expect(selected.models.map(({ active }) => active)).toEqual([true, false]);
           yield* speech.unloadModel();
           expect(h.localModelLoaded).toBe(false);
@@ -175,7 +157,7 @@ describe("remote speech model", () => {
           });
 
           const linked = yield* speech.linkModels("/models");
-          expect(h.settings.speechModelId).toBe(SPEECH_REMOTE_MODEL_ID_FORK);
+          expect((yield* h.settings.getSettings).speechModelId).toBe(SPEECH_REMOTE_MODEL_ID_FORK);
           expect(linked.models.map(({ id, active }) => [id, active])).toEqual([
             [SPEECH_REMOTE_MODEL_ID_FORK, true],
             ["local", false],
@@ -192,25 +174,27 @@ describe("remote speech model", () => {
           }
 
           const removed = yield* speech.removeModel("local");
-          expect(h.settings.speechModelId).toBe(SPEECH_REMOTE_MODEL_ID_FORK);
+          expect((yield* h.settings.getSettings).speechModelId).toBe(SPEECH_REMOTE_MODEL_ID_FORK);
           expect(removed.models.map(({ id, active }) => [id, active])).toEqual([
             [SPEECH_REMOTE_MODEL_ID_FORK, true],
             ["local", false],
           ]);
 
           // A selection made during removal waits for the restore, so it is not overwritten.
+          const started = yield* Deferred.make<void>();
           const gate = yield* Deferred.make<void>();
-          h.removing = Deferred.await(gate);
-          const removing = yield* speech
-            .removeModel("local")
-            .pipe(Effect.forkChild({ startImmediately: true }));
+          h.removing = Deferred.succeed(started, undefined).pipe(
+            Effect.andThen(Deferred.await(gate)),
+          );
+          const removing = yield* speech.removeModel("local").pipe(Effect.forkChild);
+          yield* Deferred.await(started);
           const selecting = yield* speech
             .selectModel("local")
             .pipe(Effect.forkChild({ startImmediately: true }));
           yield* Deferred.succeed(gate, undefined);
           yield* Fiber.join(removing);
           yield* Fiber.join(selecting);
-          expect(h.settings.speechModelId).toBe("local");
+          expect((yield* h.settings.getSettings).speechModelId).toBe("local");
         }),
       );
     }),
@@ -218,8 +202,7 @@ describe("remote speech model", () => {
 
   it.effect("relays a live recording over OpenAI Realtime", () =>
     Effect.gen(function* () {
-      const h = yield* harness();
-      h.settings.speechModelId = SPEECH_REMOTE_MODEL_ID_FORK;
+      const h = yield* harness(SPEECH_REMOTE_MODEL_ID_FORK);
       yield* h.run((speech) =>
         Effect.gen(function* () {
           const starting = yield* speech.startStream(options).pipe(Effect.forkChild);
