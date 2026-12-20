@@ -86,20 +86,16 @@ const AGENT_STEPS: ReadonlySet<string> = new Set(["carry", "hooks", "ci"]);
 /**
  * Every labelling write stamps its time. An unlabelled issue whose body has not
  * moved since then holds a job that failed, lost its push, or made no progress;
- * once its sticky comment settles, or the job budget has surely passed, that
- * body relabels once, and a second miss waits for a human.
+ * retry a missed delivery or a recoverable result once. An explicit blocker
+ * waits for a human or a different failure key.
  */
 const AGENT_STAMP_PATTERN = /^<!-- agent-labelled:(\S+)( retried)? -->$/m;
-/** `timeout` in `.rsi-agent/workflows/fork-sync.md`, then its push. */
-const AGENT_RUN_MS = 45 * 60 * 1000;
-const AGENT_PUSH_MS = 12 * 60 * 1000;
-/** rsi-agent's `MAX_TRIES` and 1 then 2 min backoff; its sticky reads running until the last try ends. */
-const AGENT_TRIES = 3;
-const AGENT_BACKOFF_MS = (1 + 2) * 60 * 1000;
-const AGENT_RETRY_AFTER_MS = AGENT_TRIES * AGENT_RUN_MS + AGENT_BACKOFF_MS + AGENT_PUSH_MS;
+// rsi-agent can wait for admission, start and run both jobs on each of three
+// attempts, with 1 then 2 minutes of backoff. A live sticky spans all three.
+const AGENT_ATTEMPT_MINUTES = 30 + 5 + 45 + (5 + 5 + 5);
+const AGENT_RETRY_AFTER_MS = (3 * AGENT_ATTEMPT_MINUTES + 1 + 2) * 60_000;
 /** rsi-agent's one sticky comment per issue; rsi-sync-resolution.yml reads the same states. */
 const AGENT_STICKY_MARKER = "<!-- rsi:fork-sync -->";
-const AGENT_LIVE_STATES = ["**running**", "**pushing**"];
 /** rsi-agent's own stop after repeated failed jobs; it refuses every `rsi:` label while set. */
 const AGENT_HALTED_LABEL = "rsi:agent-halted";
 const AGENT_HALTED_LINE =
@@ -1664,7 +1660,10 @@ export interface OpenBlockIssue {
   readonly title: string;
   readonly body: string;
   readonly labels?: ReadonlyArray<{ readonly name: string }>;
-  readonly comments?: ReadonlyArray<{ readonly body: string }>;
+  readonly comments?: ReadonlyArray<{
+    readonly author: { readonly login: string };
+    readonly body: string;
+  }>;
 }
 
 /**
@@ -1866,14 +1865,18 @@ const upsertStandingIssue = (
   // only the issue's key line makes a run new and earns a fresh label
   const keyOf = (text: string): string | undefined => text.match(ISSUE_KEY_PATTERN)?.at(-1);
   const newKey = keyOf(standing.body) !== keyOf(body);
-  const sticky = standing.comments?.findLast(({ body }) => body.includes(AGENT_STICKY_MARKER));
-  const jobSettled =
-    sticky !== undefined && !AGENT_LIVE_STATES.some((state) => sticky.body.includes(state));
+  const sticky = standing.comments?.findLast(
+    ({ author, body }) =>
+      author?.login === "rsi-software-agent" && body.includes(AGENT_STICKY_MARKER),
+  );
+  const state = sticky?.body.match(/^\*\*(\w+)\*\*/m)?.[1];
+  const jobSettled = state !== undefined && state !== "running" && state !== "pushing";
   const labelled = standingLabels.includes(AGENT_LABEL);
   const stale = stamp !== null && Date.parse(now) - Date.parse(stamp[1]!) >= AGENT_RETRY_AFTER_MS;
   // a label still on past the job budget means its delivery never started a job
   const retryDue =
-    stamp?.[2] === undefined && (labelled ? stale : stamp === null || jobSettled || stale);
+    stamp?.[2] === undefined &&
+    (labelled ? stale : state !== "blocked" && (stamp === null || jobSettled || stale));
   const relabel =
     labels.length > 0 && !halted && (newKey || retryDue) ? (labelled ? "readd" : "add") : null;
   // the machine title suffix never matches the render, so the decision is on
@@ -2203,6 +2206,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
       "--tags",
       "--force",
       "upstream",
+      "main",
     ]);
     git(runner, root, ["fetch", "origin", `+${refs.trunk}:refs/remotes/origin/${refs.trunk}`]);
     const expectedOld = git(runner, root, ["rev-parse", `origin/${refs.trunk}`]);
