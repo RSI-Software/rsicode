@@ -5,9 +5,9 @@ import {
 } from "@t3tools/client-runtime/state/shell";
 import { hasQueuedTurnStart } from "@t3tools/client-runtime/state/thread-settled";
 
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 
-import { m, type MessageResolver } from "../i18n/messages";
+import type { MessageResolver } from "../i18n/messages";
 import { colleagueShareMenuIdFork } from "./collaborator/colleagueShare.logic.fork.ts";
 import type {
   SidebarThreadMenuState,
@@ -39,7 +39,7 @@ export type ColleagueShareMenuIdFork = "share-with" | `share-colleague:${string}
  */
 export function collaboratorShareMenuItems(
   state: Pick<ThreadActionMenuState, "canShareWithCollaboratorFork" | "colleaguesFork">,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   if (state.canShareWithCollaboratorFork !== true) return [];
   const colleagues = state.colleaguesFork ?? [];
@@ -141,7 +141,7 @@ export function forkThreadMenuItems(
 /** Fork (colleague-collab): copy a colleague's shared thread into a project on this machine. */
 export function colleagueForkMenuItemsFork(
   state: Pick<ThreadActionMenuState, "colleagueForkFork">,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   return state.colleagueForkFork === true
     ? [{ id: "fork-to-my-machine", label: resolve(msg("Fork to my machine…")), icon: "git-fork" }]
@@ -167,7 +167,7 @@ export function sidebarThreadMenuItemsFork(
 /** Fork (colleague-collab): leave a thread someone else hosts, where its Settle would sit. */
 export function leaveMenuItemsFork(
   state: Pick<ThreadActionMenuState, "leaveFork">,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   return state.leaveFork === true
     ? [{ id: "leave-thread", label: resolve(msg("Leave thread")), icon: "log-out" }]
