@@ -17,9 +17,14 @@ import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 
 import * as ServiceLauncherClient from "./cloud/serviceLauncherClient.ts";
+import {
+  SERVICE_LAUNCHER_CONTEXT_ENV,
+  SERVICE_LAUNCHER_PROTOCOL,
+} from "./cloud/serviceProtocol.ts";
 import * as ServerConfig from "./config.ts";
 import * as DesktopBridge from "./desktopBridge.fork.ts";
 import * as DesktopBrowserChannel from "./preview/DesktopBrowserChannel.ts";
+import * as ProcessRunner from "./processRunner.ts";
 import * as DesktopTelemetryReceiver from "./resourceTelemetry/DesktopTelemetryReceiver.ts";
 import * as ServerSettings from "./serverSettings.ts";
 
@@ -61,14 +66,22 @@ const socketPath = (stateDir: string, channel: DesktopChannelFork) =>
     })!;
   });
 
-const managedLauncher = Layer.succeed(
+const managedLauncher = Layer.effect(
   ServiceLauncherClient.ServiceLauncherClient,
-  ServiceLauncherClient.ServiceLauncherClient.of({
-    managed: true,
-    protocol: undefined,
-    requestUpdate: () => Effect.die("unused"),
-    prepareTrial: () => Effect.die("unused"),
-  }),
+  ServiceLauncherClient.make({ currentVersion: "1.0.0" }).pipe(
+    Effect.provide(ProcessRunner.layer),
+    Effect.provideService(ServiceLauncherClient.ServiceLauncherHostProcess, {
+      ...ServiceLauncherClient.ServiceLauncherHostProcess.defaultValue(),
+      connected: true,
+      send: () => expect.unreachable("The bridge must not send launcher messages"),
+    }),
+    Effect.provideService(HostProcess.Environment, {
+      [SERVICE_LAUNCHER_CONTEXT_ENV]: JSON.stringify({
+        protocol: SERVICE_LAUNCHER_PROTOCOL,
+        childVersion: "1.0.0",
+      }),
+    }),
+  ),
 );
 
 const writeMode = (mode: string) =>
