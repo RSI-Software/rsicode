@@ -63,7 +63,7 @@ const layerTest = (options: {
     Record<"run.updated" | "runtime-request.updated", Queue.Queue<OrchestrationV2StoredEvent>>
   >;
   readonly subscribed: Deferred.Deferred<void>;
-  readonly dispatched?: Array<string>;
+  readonly settledRuns?: Array<RunId>;
 }) =>
   ThreadManagementService.layer.pipe(
     Layer.provide(Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({})),
@@ -86,10 +86,10 @@ const layerTest = (options: {
           );
         },
         getThreadRecords: () => options.getThreadRecords,
-        dispatch: (command) =>
+        settleThreadIfUnchanged: ({ expectedLatestRunId }) =>
           Effect.sync(() => {
-            options.dispatched?.push(command.type);
-            return { sequence: 1, storedEvents: [] } as never;
+            options.settledRuns?.push(expectedLatestRunId);
+            return "settled" as const;
           }),
       }),
     ),
@@ -293,14 +293,14 @@ it.effect("settlement waits out a pending request and settles when the run compl
       if (reads === 2) yield* Deferred.succeed(woke, undefined);
       return projection(status, threadRequests);
     });
-    const dispatched: Array<string> = [];
+    const settledRuns: Array<RunId> = [];
     const service = yield* ThreadManagementService.ThreadManagementService.pipe(
       Effect.provide(
         layerTest({
           getThreadRecords: records,
           events: { "runtime-request.updated": requests, "run.updated": runs },
           subscribed,
-          dispatched,
+          settledRuns,
         }),
       ),
     );
@@ -310,7 +310,7 @@ it.effect("settlement waits out a pending request and settles when the run compl
     yield* Deferred.await(subscribed);
 
     // A request already pends at start; settlement must not return for it.
-    expect(dispatched).toEqual([]);
+    expect(settledRuns).toEqual([]);
     threadRequests = [];
     yield* Queue.offer(
       requests,
@@ -321,6 +321,6 @@ it.effect("settlement waits out a pending request and settles when the run compl
     yield* Queue.offer(runs, stored(2, { type: "run.updated", payload: { id: runId } }));
     yield* Fiber.join(fiber);
 
-    expect(dispatched).toEqual(["thread.settle"]);
+    expect(settledRuns).toEqual([runId]);
   }),
 );
