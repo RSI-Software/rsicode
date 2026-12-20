@@ -1,5 +1,5 @@
 // Fork-owned MCP tools (thread-watch): a thread or an outside client watches a thread and is told
-// of every run end, input request, and quiet. `McpHttpServer.ts` registers them through the marked
+// of every run end, input request, usage limit, and quiet. `McpHttpServer.ts` registers them through the marked
 // `thread-watch/mcp-thread-watch-toolkit` hook.
 import {
   OrchestratorMcpFailure,
@@ -31,7 +31,7 @@ const dependencies = [
 
 const ThreadWatchTool = Tool.make("t3_thread_watch", {
   description:
-    "Watch another thread until `t3_thread_unwatch`: told each time one of its runs ends, it needs input, or its background work goes quiet. Past runs are not replayed. A thread gets a message: end your turn; do not poll. Outside clients poll `thread.watch`: null cursor first, then watch. `events`: which of those; default all.",
+    "Watch another thread until `t3_thread_unwatch`: told each time one of its runs ends, it needs input, hits a usage limit, or its background work goes quiet. Past runs are not replayed. A thread gets a message: end your turn; do not poll. Outside clients read `thread.watch`: null cursor first, then watch. `events`: which of those; default all.",
   parameters: ThreadWatchInputFork,
   success: ThreadWatchResultFork,
   failure: OrchestratorMcpFailure,
