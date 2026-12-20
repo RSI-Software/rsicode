@@ -39,6 +39,7 @@ import * as ProjectFaviconResolver from "../src/project/ProjectFaviconResolver.t
 import * as ProjectService from "../src/project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../src/project/RepositoryIdentityResolver.ts";
 import * as T3ProjectFileLoader from "../src/project/T3ProjectFileLoader.ts";
+import type { PullRequestAttachmentStore } from "../src/pullRequest/PullRequestAttachmentStore.ts"; // fork-hook: upstream-fixes/pr-attachment-harness
 import * as PullRequestProviderRegistry from "../src/pullRequest/PullRequestProviderRegistry.ts";
 import * as PullRequestReadCache from "../src/pullRequest/PullRequestReadCache.ts";
 import * as PullRequestService from "../src/pullRequest/PullRequestService.ts";
@@ -47,6 +48,7 @@ import * as SourceControlProviderRegistry from "../src/sourceControl/SourceContr
 import * as VcsDriverRegistry from "../src/vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../src/vcs/VcsProcess.ts";
 import * as WorkspacePaths from "../src/workspace/WorkspacePaths.ts";
+import { pullRequestAttachmentStoreTestLayer } from "./PullRequestAttachments.fork.ts"; // fork-hook: upstream-fixes/pr-attachment-harness
 
 export interface PullRequestServiceHarnessOptions {
   readonly settings?: ServerSettings;
@@ -58,6 +60,7 @@ export interface PullRequestServiceHarnessOptions {
   readonly onProjectRead?: () => void;
   readonly onListShells?: () => void;
   readonly onReadCacheInvalidate?: (scope: string) => Effect.Effect<void>;
+  readonly attachmentStore?: Partial<PullRequestAttachmentStore["Service"]>; // fork-hook: upstream-fixes/pr-attachment-harness
 }
 
 export interface PullRequestServiceHarness {
@@ -249,6 +252,7 @@ export function makePullRequestServiceHarness(
         PullRequestProviderRegistry.PullRequestProviderRegistry,
         PullRequestProviderRegistry.fromProviders(input.providers),
       ),
+      pullRequestAttachmentStoreTestLayer(input.attachmentStore), // fork-hook: upstream-fixes/pr-attachment-harness
       input.rateLimits === undefined
         ? SourceControlRateLimit.layer
         : Layer.succeed(SourceControlRateLimit.SourceControlRateLimit, input.rateLimits),
