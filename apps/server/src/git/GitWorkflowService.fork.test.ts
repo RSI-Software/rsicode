@@ -9,7 +9,7 @@ import * as GitWorkflowService from "./GitWorkflowService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriver from "../vcs/VcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
-import * as WorktrunkHookRunner from "../worktrunk/WorktrunkHookRunner.ts";
+import { makeWorktrunkHookRunnerLayer } from "../../testkit/WorktrunkHookRunner.fork.ts";
 const gitHandle = {
   kind: "git" as const,
   repository: {
@@ -26,19 +26,6 @@ const gitHandle = {
 } satisfies VcsDriverRegistry.VcsDriverHandle;
 const resolveGitHandle: VcsDriverRegistry.VcsDriverRegistry["Service"]["resolve"] = () =>
   Effect.succeed(gitHandle);
-const makeWorktrunkHookRunnerLayer = (
-  overrides: Partial<WorktrunkHookRunner.WorktrunkHookRunner["Service"]> = {},
-) =>
-  Layer.mock(WorktrunkHookRunner.WorktrunkHookRunner)({
-    isWorktrunkWorktree: () => Effect.succeed(false),
-    runCreateHooks: () =>
-      Effect.succeed({ status: "skipped" as const, reason: "missing-config" as const }),
-    runPreRemoveHook: () =>
-      Effect.succeed({ status: "skipped" as const, reason: "missing-config" as const }),
-    runPostRemoveHook: () =>
-      Effect.succeed({ status: "skipped" as const, reason: "missing-config" as const }),
-    ...overrides,
-  });
 it.layer(NodeServices.layer)("GitWorkflowService", (it) => {
   it.effect("reports the Worktrunk marker on local status", () => {
     const localStatus = {

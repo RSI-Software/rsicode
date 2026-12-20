@@ -144,8 +144,8 @@ export function resolveLockedWorkspaceLabel(
   if (activeWorktreePath)
     return activeWorktreePath.split(/[\\/]/).findLast(Boolean) ?? resolve(msg("Worktree"));
   return isWorktreeEnvMode(effectiveEnvMode)
-    ? resolveEnvModeLabelFork(effectiveEnvMode)
-    : "Local checkout"; // fork-hook: worktrunk-hooks/locked-label-worktree-mode
+    ? resolveEnvModeLabelFork(effectiveEnvMode, resolve)
+    : resolve(msg("Local checkout")); // fork-hook: worktrunk-hooks/locked-label-worktree-mode
 }
 
 export interface PreviousWorktreeSeed {

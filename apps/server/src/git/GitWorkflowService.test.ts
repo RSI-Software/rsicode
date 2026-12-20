@@ -11,21 +11,7 @@ import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as GitWorkflowService from "./GitWorkflowService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
-import * as WorktrunkHookRunner from "../worktrunk/WorktrunkHookRunner.ts";
-
-const makeWorktrunkHookRunnerLayer = (
-  overrides: Partial<WorktrunkHookRunner.WorktrunkHookRunner["Service"]> = {},
-) =>
-  Layer.mock(WorktrunkHookRunner.WorktrunkHookRunner)({
-    isWorktrunkWorktree: () => Effect.succeed(false),
-    runCreateHooks: () =>
-      Effect.succeed({ status: "skipped" as const, reason: "missing-config" as const }),
-    runPreRemoveHook: () =>
-      Effect.succeed({ status: "skipped" as const, reason: "missing-config" as const }),
-    runPostRemoveHook: () =>
-      Effect.succeed({ status: "skipped" as const, reason: "missing-config" as const }),
-    ...overrides,
-  });
+import { makeWorktrunkHookRunnerLayer } from "../../testkit/WorktrunkHookRunner.fork.ts"; // fork-hook: worktrunk-hooks/ref-named-test-import
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("GitWorkflowService", (it) => {
   it.effect("finds a name among the refs of every namespace", () =>

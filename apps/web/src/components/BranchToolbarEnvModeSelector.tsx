@@ -104,8 +104,8 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
           {/* fork-hook: worktrunk-hooks/env-mode-selector-locked-label */}
           {
             forceNewWorktree
-              ? resolveEnvModeLabel("worktree")
-              : resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode) // fork-hook: worktrunk-hooks/locked-worktrunk-label
+              ? resolveEnvModeLabel("worktree", m)
+              : resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, m) // fork-hook: worktrunk-hooks/locked-worktrunk-label
           }
           {/* fork-hook-end */}
         </ComposerContextLabel>
@@ -152,7 +152,7 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
         label={
           <>
             {isWorktreeEnvMode(effectiveEnvMode) // fork-hook: worktrunk-hooks/env-mode-selector-trigger-tooltip
-              ? resolveEnvModeLabel(effectiveEnvMode) // fork-hook: worktrunk-hooks/env-mode-selector-trigger-tooltip-label
+              ? resolveEnvModeLabel(effectiveEnvMode, m) // fork-hook: worktrunk-hooks/env-mode-selector-trigger-tooltip-label
               : resolveCurrentWorkspaceLabel(activeWorktreePath, m)}
             {shortcutLabel ? ` · ${shortcutLabel}` : null}
           </>

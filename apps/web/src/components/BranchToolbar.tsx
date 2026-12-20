@@ -293,9 +293,9 @@ const RunContextSelector = memo(function RunContextSelector({
   const workspaceLabel = forceNewWorktree
     ? resolveEnvModeLabel("worktree", m)
     : envModeLocked
-      ? resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode) // fork-hook: worktrunk-hooks/mobile-locked-label
+      ? resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, m) // fork-hook: worktrunk-hooks/mobile-locked-label
       : isWorktreeEnvMode(effectiveEnvMode) // fork-hook: worktrunk-hooks/mobile-worktree-mode
-        ? resolveEnvModeLabel(effectiveEnvMode)
+        ? resolveEnvModeLabel(effectiveEnvMode, m) // fork-hook: worktrunk-hooks/mobile-worktree-label
         : resolveCurrentWorkspaceLabel(activeWorktreePath, m);
   const isPanel = mode !== "toolbar";
   const showMachineMenu = mode !== "workspace" && (showEnvironmentPicker || addTargets.length > 0);
@@ -860,7 +860,7 @@ export const BranchToolbar = memo(function BranchToolbar({
   if (!activeProject) return null;
 
   const startsNewWorktree =
-    showGitControls && effectiveEnvMode === "worktree" && activeWorktreePath === null;
+    showGitControls && isWorktreeEnvMode(effectiveEnvMode) && activeWorktreePath === null; // fork-hook: worktrunk-hooks/starts-new-worktree
   const offersRepositoryChoice =
     startsNewWorktree &&
     !isServerThread &&

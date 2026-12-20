@@ -33,7 +33,7 @@ import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ProviderTurnStartServiceTestkit from "../testkit/ProviderTurnStartFixtures.ts";
-import * as WorktrunkHookRunner from "./worktrunk/WorktrunkHookRunner.ts"; // fork-hook: worktrunk-hooks/auto-pull-startup-test-import
+import { makeWorktrunkHookRunnerLayer } from "../testkit/WorktrunkHookRunner.fork.ts"; // fork-hook: worktrunk-hooks/auto-pull-startup-test-import
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
@@ -233,6 +233,7 @@ const layerStartupDependencies = (options: {
   );
   const layerGit = layerGitVcsDriver(options.git);
   const layerWorkflow = GitWorkflowService.layerGitOnly.pipe(
+    Layer.provide(makeWorktrunkHookRunnerLayer()), // fork-hook: worktrunk-hooks/startup-test-layer
     Layer.provide(Layer.mergeAll(layerGit, layerStubVcsDriverRegistry, layerPlatform)),
   );
   const layerWorkspacePaths = Layer.succeed(
@@ -683,6 +684,8 @@ it.effect("automatic pull backs off failing checkouts and paces slow ones", () =
         git,
         layerStubVcsDriverRegistry,
         FileSystem.layerNoop({ realPath: Effect.succeed }),
+        Layer.fresh(Path.layer), // fork-hook: worktrunk-hooks/auto-pull-startup-path-layer
+        makeWorktrunkHookRunnerLayer(), // fork-hook: worktrunk-hooks/auto-pull-startup-test-layer
       ]),
     );
     const projects = ["/slow", "/fast"].map((workspaceRoot) => ({
@@ -783,8 +786,8 @@ it.effect("automatic pull only updates enabled, behind, clean default-branch che
         git,
         layerStubVcsDriverRegistry,
         FileSystem.layerNoop({ realPath: Effect.succeed }),
-        Path.layer, // fork-hook: worktrunk-hooks/auto-pull-startup-path-layer
-        Layer.mock(WorktrunkHookRunner.WorktrunkHookRunner)({}), // fork-hook: worktrunk-hooks/auto-pull-startup-test-layer
+        Layer.fresh(Path.layer), // fork-hook: worktrunk-hooks/auto-pull-startup-path-layer
+        makeWorktrunkHookRunnerLayer(), // fork-hook: worktrunk-hooks/auto-pull-startup-test-layer
       ]),
     );
     const project = (workspaceRoot: string) => ({

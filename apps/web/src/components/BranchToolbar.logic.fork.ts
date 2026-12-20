@@ -1,12 +1,12 @@
 import { ForkThreadEnvMode } from "@t3tools/contracts";
 
-import { m, type MessageResolver } from "../i18n/messages";
+import type { MessageResolver } from "../i18n/messages";
 import { resolveEnvModeLabel } from "./BranchToolbar.logic";
 
 export const EnvModeFork = ForkThreadEnvMode;
 export type EnvModeFork = typeof EnvModeFork.Type;
 
-export function resolveEnvModeLabelFork(mode: EnvModeFork, resolve: MessageResolver = m): string {
+export function resolveEnvModeLabelFork(mode: EnvModeFork, resolve?: MessageResolver): string {
   return mode === "worktrunk" ? "New worktrunk" : resolveEnvModeLabel(mode, resolve);
 }
 
