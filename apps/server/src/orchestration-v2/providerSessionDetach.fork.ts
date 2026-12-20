@@ -11,8 +11,8 @@ import type {
   ProviderSessionId,
 } from "@t3tools/contracts";
 import type {
-  ProviderAdapterV2Event,
-  ProviderAdapterV2SessionRuntime,
+  ProviderAdapterEvent,
+  ProviderAdapterSessionRuntime,
 } from "@t3tools/provider-core/server/ProviderAdapter";
 import type { KeyedLock } from "@t3tools/shared/KeyedLock";
 import * as Cause from "effect/Cause";
@@ -31,7 +31,7 @@ import type { LiveSessionEntry } from "./ProviderSessionManager.ts";
 const detachedTurnEventsFork = (
   projection: Pick<OrchestrationV2ThreadProjection, "providerThreads" | "providerTurns" | "runs">,
   sessionId: ProviderSessionId,
-): ReadonlyArray<ProviderAdapterV2Event> =>
+): ReadonlyArray<ProviderAdapterEvent> =>
   projection.providerTurns.flatMap((turn) => {
     const owner = projection.providerThreads.find(
       (thread) => thread.id === turn.providerThreadId && thread.providerSessionId === sessionId,
@@ -198,7 +198,7 @@ export const makeProviderSessionDetachFork = <ToolCallError, RequestError, Unloa
   readonly projectionStore: Pick<ProjectionStoreV2["Service"], "getThreadRecords">;
   readonly publishTurnEvent: (
     subscribers: LiveSessionEntry["eventSubscribers"],
-    event: ProviderAdapterV2Event,
+    event: ProviderAdapterEvent,
   ) => Effect.Effect<void>;
   readonly writeReleasedToolCallEvents: (
     released: ReleasedToolCallsFork,
@@ -213,8 +213,8 @@ export const makeProviderSessionDetachFork = <ToolCallError, RequestError, Unloa
   readonly unloadUnattachedProviderThreads: (input: {
     readonly providerSessionId: ProviderSessionId;
     readonly threadId: ThreadId;
-    readonly runtime: ProviderAdapterV2SessionRuntime;
-    readonly unloadThread: ProviderAdapterV2SessionRuntime["unloadThread"];
+    readonly runtime: ProviderAdapterSessionRuntime;
+    readonly unloadThread: ProviderAdapterSessionRuntime["unloadThread"];
     readonly providerThreads: ReadonlyArray<OrchestrationV2ProviderThread>;
     readonly keepWithPendingWork: boolean;
   }) => Effect.Effect<void, UnloadError>;
@@ -249,7 +249,7 @@ export const makeProviderSessionDetachFork = <ToolCallError, RequestError, Unloa
 
   const interruptDetachedTurns = Effect.fn("providerSessionDetach.interruptDetachedTurns")(
     function* (
-      exposedRuntime: ProviderAdapterV2SessionRuntime,
+      exposedRuntime: ProviderAdapterSessionRuntime,
       providerSessionId: ProviderSessionId,
       threadId: ThreadId,
       providerThreads: ReadonlyMap<ProviderThreadId, OrchestrationV2ProviderThread>,
