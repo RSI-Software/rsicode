@@ -2164,10 +2164,14 @@ export const resolveProviderInstanceTerminalEnvironment = Effect.fn(
     if (Option.isSome(config)) {
       vendorCli = config.value.setupMode !== "managed";
       // The terminal overlays `resolved` on the host env; decide as the driver does, on both.
-      const effective = yield* mergeProviderInstanceEnvironment(instance.environment, {
-        ...(yield* HostProcess.Environment),
-        ...input.env,
-      });
+      const effective = yield* mergeProviderInstanceEnvironment(
+        instance.environment,
+        instance.driver,
+        {
+          ...(yield* HostProcess.Environment),
+          ...input.env,
+        },
+      ); // fork-hook: upstream-fixes/provider-instance-environment
       const environmentHome = effective.CODEX_HOME?.trim();
       const layout = yield* resolveCodexHomeLayout(
         // Only a shadow needs the shared home; a direct terminal keeps an inherited CODEX_HOME as is.

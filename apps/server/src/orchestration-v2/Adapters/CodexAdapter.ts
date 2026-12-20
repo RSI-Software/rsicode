@@ -2339,11 +2339,10 @@ export const createCodexAdapter = Effect.fn("CodexAdapter.createCodexAdapter")(f
     launchArgs: codexHomeLaunchArgs(yield* Path.Path, homeLayout, config.launchArgs),
   } satisfies CodexSettings;
 
-  const mergedEnvironment = yield* mergeProviderInstanceEnvironment(
-    environment,
-    CODEX_DRIVER_KIND,
-    hostEnvironment,
-  ); // fork-hook: upstream-fixes/provider-instance-environment
+  const mergedEnvironment = withCodexSqliteHome(
+    homeLayout,
+    yield* mergeProviderInstanceEnvironment(environment, CODEX_DRIVER_KIND, hostEnvironment), // fork-hook: upstream-fixes/provider-instance-environment
+  );
   return yield* makeCodexAdapter({
     instanceId,
     settings,

@@ -579,7 +579,7 @@ export const OpenCodeDriver: ProviderDriver<
       binaryPath: effectiveConfig.binaryPath,
       directory: host.paths.cwd,
       ...(effectiveConfig.serverPassword ? { serverPassword: effectiveConfig.serverPassword } : {}),
-      environment: processEnv,
+      environment: forkSharedEnvironment, // fork-hook: upstream-fixes/opencode-shared-identity-env
     });
     const textGeneration = selectOpenCodeRuntimeTextGeneration(
       resolveRuntime,
@@ -772,7 +772,7 @@ export const OpenCodeDriver: ProviderDriver<
               replaceOutdatedService({
                 binaryPath: effectiveConfig.binaryPath,
                 serverUrl,
-                environment: processEnv,
+                environment: forkSharedEnvironment, // fork-hook: upstream-fixes/opencode2-service-identity-env
               }),
             ),
             Effect.ensuring(openCode2Server.forget),

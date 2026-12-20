@@ -15581,6 +15581,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           const forkSessionEnvironment = withProviderSessionIdentity(
             adapterOptions.environment, // fork-hook: upstream-fixes/claude-session-mcp-environment
             input,
+            ProviderAdapter.runtimePolicyEnvironment(turnInput.runtimePolicy),
           ); // fork-hook: upstream-fixes/claude-session-identity
           const queryOptions = makeClaudeQueryOptions({
             agentFeedback: turnInput.agentFeedback ?? "off",

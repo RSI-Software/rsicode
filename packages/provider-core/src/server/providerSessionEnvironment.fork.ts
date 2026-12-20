@@ -2,7 +2,7 @@ import type { ProjectId, ThreadId } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 
-import type { ProviderAdapterV2SessionRuntime } from "./ProviderAdapter.ts";
+import type { ProviderAdapterSessionRuntime } from "./ProviderAdapter.ts";
 
 /**
  * Environment variables every provider subprocess receives so tooling the agent runs can name
@@ -20,11 +20,11 @@ export interface ProviderSessionIdentity {
   readonly threadId?: string | undefined;
 }
 
-export const providerSessionEnvironmentOptionsFork = (
-  baseEnv: NodeJS.ProcessEnv | undefined,
+export const providerSessionIdentityEnvironmentFork = (
   identity: ProviderSessionIdentity,
-): { readonly environment?: NodeJS.ProcessEnv } => ({
-  environment: withProviderSessionIdentity(baseEnv, identity),
+): NodeJS.ProcessEnv => ({
+  [PROVIDER_SESSION_IDENTITY_ENV.projectId]: identity.projectId || undefined,
+  [PROVIDER_SESSION_IDENTITY_ENV.threadId]: identity.threadId || undefined,
 });
 
 /**
@@ -36,14 +36,13 @@ export const providerSessionEnvironmentOptionsFork = (
 export function withProviderSessionIdentity(
   baseEnv: NodeJS.ProcessEnv | undefined,
   identity: ProviderSessionIdentity,
+  workspaceEnvironment?: Readonly<Record<string, string>>,
 ): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...(baseEnv ?? process.env) };
-  const apply = (name: string, value: string | undefined) => {
+  const env: NodeJS.ProcessEnv = { ...(baseEnv ?? process.env), ...workspaceEnvironment };
+  for (const [name, value] of Object.entries(providerSessionIdentityEnvironmentFork(identity))) {
     if (value) env[name] = value;
     else delete env[name];
-  };
-  apply(PROVIDER_SESSION_IDENTITY_ENV.projectId, identity.projectId);
-  apply(PROVIDER_SESSION_IDENTITY_ENV.threadId, identity.threadId);
+  }
   return env;
 }
 
@@ -122,7 +121,7 @@ export const providerSessionProjectId = <E>(
   );
 
 type ThreadProjectRuntime = Pick<
-  ProviderAdapterV2SessionRuntime,
+  ProviderAdapterSessionRuntime,
   "ensureThread" | "resumeThread" | "forkThread" | "rollbackThread"
 >;
 

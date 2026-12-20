@@ -64,7 +64,7 @@ import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import { providerSessionEnvironmentOptionsFork } from "@t3tools/provider-core/server/providerSessionEnvironment.fork"; // fork-hook: upstream-fixes/opencode-session-identity-import
+import { providerSessionIdentityEnvironmentFork } from "@t3tools/provider-core/server/providerSessionEnvironment.fork"; // fork-hook: upstream-fixes/opencode-session-identity-import
 import {
   structuralProtocolMethod,
   summarizeNativeProtocolPayload,
@@ -1196,10 +1196,7 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
         const scope = yield* Effect.scope;
         const cwd = input.runtimePolicy.cwd ?? host.paths.cwd;
         const backgroundCompactionEnabled = input.backgroundCompaction ?? Effect.succeed(false);
-        const forkSessionEnvironment = providerSessionEnvironmentOptionsFork(
-          options.environment,
-          input,
-        ); // fork-hook: upstream-fixes/opencode-session-identity
+        const forkSessionEnvironment = providerSessionIdentityEnvironmentFork(input); // fork-hook: upstream-fixes/opencode-session-identity
         const connection = yield* runtime.connectToOpenCodeServer({
           binaryPath: options.settings.binaryPath,
           directory: cwd,
@@ -1211,8 +1208,8 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
           environment: {
             ...options.environment,
             ...ProviderAdapter.runtimePolicyEnvironment(input.runtimePolicy),
+            ...forkSessionEnvironment, // fork-hook: upstream-fixes/opencode-session-identity-env
           },
-          ...forkSessionEnvironment, // fork-hook: upstream-fixes/opencode-session-identity-env
         });
         const broken = brokenVersionDetail({
           name: "OpenCode",

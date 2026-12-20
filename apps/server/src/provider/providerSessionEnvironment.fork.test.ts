@@ -10,7 +10,7 @@ import { ChildProcessSpawner } from "effect/process";
 import { describe, expect } from "vite-plus/test";
 
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
-import type { ProviderAdapterV2SessionRuntime } from "@t3tools/provider-core/server/ProviderAdapter";
+import type { ProviderAdapterSessionRuntime } from "@t3tools/provider-core/server/ProviderAdapter";
 import {
   providerSessionIdentity,
   providerSessionProjectId,
@@ -122,7 +122,7 @@ describe("providerSessionProjectId", () => {
 
 describe("attachThreadProjects", () => {
   type Runtime = Pick<
-    ProviderAdapterV2SessionRuntime,
+    ProviderAdapterSessionRuntime,
     "providerSession" | "ensureThread" | "resumeThread" | "forkThread" | "rollbackThread"
   >;
   const otherThreadId = "thread-2" as ThreadId;

@@ -26,6 +26,7 @@ const mockApi = Layer.mergeAll(
   Layer.succeed(
     GitHubRest.GitHubRest,
     GitHubRest.GitHubRest.of({
+      withRepositoryAccount: (_input, effect) => effect,
       rest: () => Effect.die("unused"),
       credential: (host) => mockedCredential(host),
       appCredential: () => Effect.succeedNone,
