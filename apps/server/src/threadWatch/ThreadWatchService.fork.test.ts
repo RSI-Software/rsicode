@@ -369,12 +369,22 @@ describe("ThreadWatchService", () => {
       }).pipe(Effect.provide(layerTest)),
     );
 
-    it.effect("a run a watch notice started does not ping thread watchers back", () =>
+    it.effect("a run a watch notice started pings its question once, never its end", () =>
       Effect.gen(function* () {
         const world = yield* makeWorld;
         const { service } = yield* start(world);
         yield* service.watch(watcher, { threadId: worker });
-        world.endRun(worker, "completed", "message:thread-watch:thread:worker:abc");
+        world.endRun(worker, "running", "message:thread-watch:thread:worker:abc");
+        const thread = world.threads.get(worker)!;
+        thread.requests.push({ id: "request:1", status: "pending" });
+        yield* service.deliverNow;
+        const [asked] = yield* drained(world);
+        assert.include(asked!.text, "t3_pending_request action read, then respond");
+        yield* service.deliverNow;
+        assert.deepStrictEqual(yield* drained(world), []);
+
+        thread.requests[0]!.status = "resolved";
+        thread.runs[0]!.status = "completed";
         yield* service.deliverNow;
         assert.deepStrictEqual(yield* drained(world), []);
         world.endRun(worker);

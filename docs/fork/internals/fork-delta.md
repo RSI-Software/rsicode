@@ -434,6 +434,7 @@ The target stores nothing: a cursor reads its **durable runs and requests**, so 
 A watch on a **linked environment** long-polls it with the linked-only `t3_thread_changes`, one follower per link; while the link is down, expired, or too old, the watch shows `suspended` and resumes from its cursor.
 An **outside MCP client** (rsibot) watches as its sign-in session and polls the `thread.watch` MCP event: its changes wait in an outbox, and the session's end deletes its watches and outbox.
 A provider-native subagent thread has **no runs**, so a watch on it reports `quiet` and `needs_input` only.
+A run a watch notice started never pings thread watchers on its end or quiet, so two watchers cannot loop. Its **questions still ping**, once each: hiding them would leave the thread stuck with nobody told.
 
 **Retires when** upstream ships a multi-run watch on **all three paths**: in-thread wake, linked machines, and outside-client polling.
 
