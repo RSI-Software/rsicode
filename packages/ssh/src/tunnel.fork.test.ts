@@ -88,12 +88,14 @@ describe("ssh tunnel scripts (fork)", () => {
       script,
       'T3_LOCK="$HOME/.t3/runtime/versions/.$T3_ARCHIVE_VERSION.install.lock"',
     );
-    assert.include(script, 'if [ "$T3_LOCK_WAITED" -ge 360 ]; then');
+    assert.match(
+      script,
+      /if t3_runtime_ready; then.*t3_acquire_lock "\$T3_LOCK" 360 .*?\nif ! t3_runtime_ready; then/s,
+    );
     assert.include(script, '"$T3_STAGING/SHA256SUMS" 30');
     assert.include(script, '"$T3_STAGING/$T3_ARCHIVE" 240');
     assert.notInclude(script, "T3_LOCK_CANDIDATE");
     assert.notInclude(script, "-mmin");
-    assert.equal(script.split("if ! t3_runtime_ready; then").length - 1, 2);
     assert.isBelow(
       script.indexOf('"$T3_STAGING/t3" --version'),
       script.indexOf('> "$T3_STAGING/.install-complete"'),

@@ -111,9 +111,15 @@ export function runServicePreflight(input: {
   const { reason, latest = 0 } = checkMigrationHistory(recorded);
   if (reason) return { status: "blocked", version, reason };
 
+  const ready: ServicePreflightResult = {
+    status: "ready",
+    version,
+    launcherProtocol,
+    ...serviceMigrationPreflightFork(input.databasePath),
+  }; // fork-hook: upstream-fixes/migration-preflight
   const { trial } = input;
   if (trial === undefined || latest >= BUILD_MIGRATION_HEAD) {
-    return { status: "ready", version, launcherProtocol };
+    return ready; // fork-hook: upstream-fixes/migration-preflight
   }
   const { launcherVersion, lastUpdate, liveBytes } = trial;
   const runLocally = [
@@ -166,12 +172,7 @@ export function runServicePreflight(input: {
     };
   }
 
-  return {
-    status: "ready",
-    version,
-    launcherProtocol,
-    ...serviceMigrationPreflightFork(input.databasePath),
-  }; // fork-hook: upstream-fixes/migration-preflight
+  return ready; // fork-hook: upstream-fixes/migration-preflight
 }
 
 /** The version of the launcher runtime the installed service definition starts. A remote update
