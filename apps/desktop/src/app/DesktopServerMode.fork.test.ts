@@ -2,12 +2,15 @@ import * as NodeSqlite from "node:sqlite";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -27,6 +30,7 @@ interface Setup {
   readonly accepts?: (token: string) => boolean;
   readonly appVersion?: string;
   readonly platform?: string;
+  readonly restarts?: boolean;
 }
 
 const statusJson = ({ unit = false, lan = false }: Setup) =>
@@ -43,15 +47,27 @@ const serverModeIn = (setup: Setup) =>
     const stateDir = path.join(baseDir, "userdata");
     yield* fs.makeDirectory(stateDir, { recursive: true });
     const calls: Array<ReadonlyArray<string>> = [];
+    const record = path.join(stateDir, "server-runtime.json");
+    const installed = yield* Deferred.make<void>();
+    const upCalled = yield* Deferred.make<void>();
+    const started = fs.rename(`${record}.starting`, record);
     const spawner = ChildProcessSpawner.make((command) =>
-      Effect.sync(() => {
+      Effect.gen(function* () {
         const { command: cli, args } = command as unknown as {
           readonly command: string;
           readonly args: ReadonlyArray<string>;
         };
         calls.push([cli, ...args.slice(0, -2)]);
+        if (args[0] === "up") yield* Deferred.succeed(upCalled, undefined);
+        // The installed service is still starting, and migrating the database, until `started`.
+        if (setup.restarts && args[0] === "service" && args[1] === "install") {
+          yield* fs.rename(record, `${record}.starting`);
+          yield* Deferred.succeed(installed, undefined);
+        }
         const failing = [args[0]!, `${args[0]} ${args[1]}`];
-        const exitCode = failing.some((name) => setup.failing?.includes(name)) ? 1 : 0;
+        // `up` cannot migrate the database while a starting service owns the home.
+        const starting = setup.restarts && args[0] === "up" && !(yield* fs.exists(record));
+        const exitCode = starting || failing.some((name) => setup.failing?.includes(name)) ? 1 : 0;
         const stdout =
           args[1] === "pairing"
             ? JSON.stringify({ credential: `pairing-${calls.length}` })
@@ -77,7 +93,7 @@ const serverModeIn = (setup: Setup) =>
           getInputFd: () => Sink.drain,
           getOutputFd: () => Stream.empty,
         });
-      }),
+      }).pipe(Effect.orDie),
     );
     const accepts = setup.accepts ?? ((token: string) => token === "saved");
     // The client each pairing token was exchanged as, as the server records it.
@@ -152,7 +168,18 @@ const serverModeIn = (setup: Setup) =>
     // Read-only status probes are free to change; tests compare only the commands that act.
     const commands = () =>
       calls.map((call) => call.slice(1).join(" ")).filter((command) => command !== "status --json");
-    return { serverMode, calls, commands, exchanges, baseDir, stateDir, stopService };
+    return {
+      serverMode,
+      calls,
+      commands,
+      exchanges,
+      baseDir,
+      stateDir,
+      stopService,
+      installed: Deferred.await(installed),
+      upCalled: Deferred.await(upCalled),
+      started,
+    };
   });
 
 it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
@@ -178,6 +205,27 @@ it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
     }),
   );
 
+  it.effect("runs `up` once the service the install restarted is up", () =>
+    Effect.gen(function* () {
+      const { serverMode, commands, installed, started } = yield* serverModeIn({
+        mode: "service",
+        running: true,
+        unit: true,
+        restarts: true,
+        accepts: () => true,
+      });
+
+      const starting = yield* Effect.forkChild(serverMode.startService(false));
+      yield* installed;
+      // Real time for an `up` that does not wait to run and fail; the app's own wait is test time.
+      yield* TestClock.withLive(Effect.sleep("50 millis"));
+      yield* started;
+      yield* TestClock.adjust("1 second");
+      expect(Option.isSome(yield* Fiber.join(starting))).toBe(true);
+      expect(commands().slice(0, 2)).toEqual(["service install", "up --no-lan"]);
+    }),
+  );
+
   it.effect("after a failed install, this home's service keeps its own version and runs `up`", () =>
     Effect.gen(function* () {
       // A newer app's failed upgrade, say over a pending server update.
@@ -197,6 +245,22 @@ it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
         "--no-lan",
       ]);
       expect(commands()).not.toContain("service uninstall");
+    }),
+  );
+
+  it.effect("after a failed install, `up` runs at once to restart a stopped service", () =>
+    Effect.gen(function* () {
+      const { serverMode, commands, upCalled } = yield* serverModeIn({
+        mode: "service",
+        unit: true,
+        failing: ["service"],
+      });
+
+      const starting = yield* Effect.forkChild(serverMode.startService(false));
+      // No service is up and test time stands still, so an `up` that waits never runs.
+      yield* upCalled;
+      expect(commands()).toEqual(["service install", "up --no-lan"]);
+      yield* Fiber.interrupt(starting);
     }),
   );
 
