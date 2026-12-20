@@ -3450,7 +3450,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 ...(threadKey === routeThreadKey
                   ? { shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command) }
                   : {}),
-              ...menuFork.props, // fork-hook: fork-meta/sidebar-seam-menu-props
+                ...menuFork.props, // fork-hook: fork-meta/sidebar-seam-menu-props
                 supports: {
                   settlement: configLoaded,
                   snooze: configLoaded,
@@ -3468,7 +3468,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
-        if (menuFork.dispatch(clicked.value, () => checkThreadOperations([thread], false))) return; // fork-hook: fork-meta/sidebar-seam-menu-dispatch
+        if (
+          menuFork.dispatch(clicked.value, () => checkThreadOperations([thread], false, messages))
+        ) {
+          return;
+        } // fork-hook: fork-meta/sidebar-seam-menu-dispatch
         if (
           threadActionRequiresOperate(clicked.value) &&
           !checkThreadOperations([thread], isThreadTriageAction(clicked.value), messages)
