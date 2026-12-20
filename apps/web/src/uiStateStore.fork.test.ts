@@ -12,6 +12,7 @@ function makeUiState(overrides: Partial<UiState> = {}): UiState {
     projectExpandedById: {},
     projectOrder: [],
     sidebarProjectScopeKeys: [],
+    sidebarExcludedEnvironmentIds: [],
     threadOrderByProject: {},
     threadLastVisitedAtById: {},
     defaultAdvertisedEndpointKey: null,

@@ -392,7 +392,7 @@ it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
         ),
       };
 
-    subtractForkContextOverhead(measured); // fork-hook: fork-meta/context-budget-accounting
+      subtractForkContextOverhead(measured); // fork-hook: fork-meta/context-budget-accounting
       expect(
         measured,
         "Set agentContextBudget.json to the measured values. Before you cut text to fit, run the evals that cover it (evals/README.md).",
