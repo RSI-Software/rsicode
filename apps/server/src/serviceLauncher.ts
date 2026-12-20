@@ -264,10 +264,10 @@ async function serviceUnitFromEnvironment(
 // Only the version segment changes, so quoted or escaped paths stay as rendered.
 // The launch agent's PATH names a versions directory without the executable; leave it.
 const SERVICE_UNIT_PROGRAMS = [
-  FORK_SYSTEMD_UNIT_PROGRAM, // fork-hook: distribution/rsicode-service-unit
   /^(ExecStart=.*?[\\/]runtime[\\/]versions[\\/])([^\\/\s"]+)([\\/]t3)(?=["\s])/m,
   /(<string>[^<]*?[\\/]runtime[\\/]versions[\\/])([^\\/<]+)([\\/]t3<\/string>\s*<string>__service-launcher<\/string>)/,
   /(<Arguments>--headless "[^"<]*?[\\/]runtime[\\/]versions[\\/])([^\\/"<]+)([\\/]t3\.exe" "__service-launcher")/,
+  FORK_SYSTEMD_UNIT_PROGRAM, // fork-hook: distribution/rsicode-service-unit
 ] as const;
 const SERVICE_UNIT_LAUNCHER_COPY =
   /[\\/]runtime[\\/]launcher[\\/]t3<\/string>\s*<string>__service-launcher<\/string>/;

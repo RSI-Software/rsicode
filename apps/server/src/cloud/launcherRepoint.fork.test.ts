@@ -1,4 +1,5 @@
 import { vi } from "vite-plus/test";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -12,6 +13,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as ServerConfig from "../config.ts";
 import * as DesktopAppUpdate from "../desktopUpdate/DesktopAppUpdate.ts";
 import * as ProcessRunner from "../processRunner.ts";
+import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
 import { repointLaunchersFork } from "./launcherRepoint.fork.ts";
 import { posixLauncherScript } from "./pinnedRuntime.ts";
 import * as ServerSelfUpdate from "./selfUpdate.ts";
@@ -119,11 +121,12 @@ const makeSelfUpdate = Effect.fn("test.make_launcher_self_update")(function* (
         prepareTrial: () => Effect.undefined,
       }),
     ),
-    Effect.provideService(DesktopAppUpdate.DesktopAppUpdate, {
-      available: false,
-      run: () => Effect.die("unexpected desktop app update run"),
-      commit: () => Effect.die("unexpected desktop app update commit"),
-    }),
+    Effect.provide(
+      DesktopAppUpdate.layer.pipe(
+        Layer.provide(DesktopTelemetryReceiver.layerTest()),
+        Layer.provide(NodeCrypto.layer),
+      ),
+    ),
     Effect.provideService(HttpClient.HttpClient, httpClient),
     Effect.provideService(HostProcess.Platform, "linux"),
     Effect.provideService(HostProcess.Architecture, "x64"),
@@ -153,9 +156,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, ManagedPolicy.layerTest()))(
         const home = yield* makeHome();
         yield* home.fs.symlink(home.target("1.0.0-rsi.1"), home.launcher);
         const selfUpdate = yield* makeSelfUpdate(home, "blocked");
-        yield* selfUpdate
+        const failure = yield* selfUpdate
           .update({ targetVersion: "1.1.0-rsi.1" })
           .pipe(Effect.provideService(HostProcess.Environment, { PATH: home.binDir }), Effect.flip);
+        expect(failure.reason).toContain("local update required");
         expect(yield* home.fs.readLink(home.launcher)).toBe(home.target("1.0.0-rsi.1"));
       }),
     );

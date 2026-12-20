@@ -362,8 +362,8 @@ export const headlessServeOutput = Effect.fn("headlessServeOutput")(function* (o
   const { baseDir } = yield* ServerConfig.ServerConfig;
   const pairCommand =
     baseDir === (yield* resolveBaseDir(undefined))
-      ? "t3 pair"
-      : `t3 pair --base-dir ${hostShellWord(yield* HostProcess.Platform, baseDir)}`;
+      ? `${cliName} pair` // fork-hook: distribution/serve-ready-name
+      : `${cliName} pair --base-dir ${hostShellWord(yield* HostProcess.Platform, baseDir)}`; // fork-hook: distribution/serve-ready-name
   return [
     `${appName} server is ready.`, // fork-hook: distribution/serve-ready-name
     `Connection string: ${yield* resolveServeConnectionString}`,
