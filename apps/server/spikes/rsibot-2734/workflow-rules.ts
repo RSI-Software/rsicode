@@ -1,9 +1,9 @@
 import {
   ownerWorkflowSchema,
   parseWorkflowYaml,
-} from "/home/user/donjor/rsi/apps/rsi-agent/server/core/workflow-record.ts";
-import { summarise } from "/home/user/donjor/rsi/apps/rsi-agent/server/ingress/webhook.ts";
-import { prChangeTrigger } from "/home/user/donjor/rsi/apps/rsi-agent/server/triggers/pr-change/index.ts";
+} from "./node_modules/rsi-source/apps/rsi-agent/server/core/workflow-record.ts";
+import { summarise } from "./node_modules/rsi-source/apps/rsi-agent/server/ingress/webhook.ts";
+import { prChangeTrigger } from "./node_modules/rsi-source/apps/rsi-agent/server/triggers/pr-change/index.ts";
 import type { Change } from "./workflows.ts";
 
 const records = [
@@ -13,14 +13,14 @@ owner: repo:acme/widget
 on: [pr-change]
 instructions: Summarise changes that affect callers in one short sentence.
 output: comment
-route: [{provider: claude-acp}]`,
+route: [{provider: claude-acp, model: claude-sonnet-5-5}]`,
   `id: test-plan
 name: Test plan
 owner: repo:acme/calendar
 on: [pr-change]
 instructions: Suggest one specific regression test for this change.
 output: comment
-route: [{provider: codex}]`,
+route: [{provider: codex, model: gpt-6-luna}]`,
 ].map((yaml) => ownerWorkflowSchema.parse(parseWorkflowYaml(yaml)));
 
 export function plan(change: Change) {

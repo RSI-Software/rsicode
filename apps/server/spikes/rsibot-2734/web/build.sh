@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -eu
 cd "$(dirname "$0")"
-rsi_root=${RSI_ROOT:-/home/user/donjor/rsi}
+rsi_root=$(realpath ../node_modules/rsi-source)
 ui="$rsi_root/packages/ui"
-fork=$(realpath ../fork/packages)
+fork=$(realpath ../../../../../packages)
 mkdir -p node_modules/{@rsi,@t3tools,@types,@tailwindcss,@vitejs}
 ln -sfn "$ui" node_modules/@rsi/ui
 for module in react react-dom @types/react @types/react-dom @tailwindcss/vite @vitejs/plugin-react lucide-react tailwindcss vite vite-plus; do

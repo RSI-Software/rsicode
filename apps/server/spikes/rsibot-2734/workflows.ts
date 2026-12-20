@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
-import { tsImport } from "/home/user/donjor/rsi/node_modules/.bun/node_modules/tsx/dist/esm/api/index.mjs";
+import { tsImport } from "./node_modules/rsi-source/node_modules/.bun/node_modules/tsx/dist/esm/api/index.mjs";
 import { z } from "zod";
 
 const change = z.strictObject({

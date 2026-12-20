@@ -3,7 +3,7 @@ import { readFile, mkdir, appendFile } from "node:fs/promises";
 import { join, resolve, extname } from "node:path";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { planProjectCommand } from "./fork/apps/server/src/orchestration-v2/ProjectCommands.ts";
+import { planProjectCommand } from "../../src/orchestration-v2/ProjectCommands.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Effect, Layer, DateTime, Stream, Schema } from "effect";
 import {
@@ -15,14 +15,14 @@ import {
   OrchestrationV2ThreadProjectionJson,
 } from "@t3tools/contracts";
 import type { ProviderAdapterTurnInput } from "@t3tools/provider-core/server/ProviderAdapter";
-import { layerWithRegistry } from "./fork/apps/server/testkit/ProviderReplayHarness.ts";
-import { OrchestratorV2 } from "./fork/apps/server/src/orchestration-v2/Orchestrator.ts";
-import { ProjectionStoreV2 } from "./fork/apps/server/src/orchestration-v2/ProjectionStore.ts";
-import { EventSinkV2 } from "./fork/apps/server/src/orchestration-v2/EventSink.ts";
-import { layerFromAdapters } from "./fork/apps/server/src/orchestration-v2/ProviderAdapterRegistry.ts";
-import { layerFromPath } from "./fork/apps/server/src/persistence/Sqlite.ts";
+import { layerWithRegistry } from "../../testkit/ProviderReplayHarness.ts";
+import { OrchestratorV2 } from "../../src/orchestration-v2/Orchestrator.ts";
+import { ProjectionStoreV2 } from "../../src/orchestration-v2/ProjectionStore.ts";
+import { EventSinkV2 } from "../../src/orchestration-v2/EventSink.ts";
+import { layerFromAdapters } from "../../src/orchestration-v2/ProviderAdapterRegistry.ts";
+import { layerFromPath } from "../../src/persistence/Sqlite.ts";
 import { adapter, selection, type Driver } from "./adapter.ts";
-import { ThreadManagementService } from "./fork/apps/server/src/orchestration-v2/ThreadManagementService.ts";
+import { ThreadManagementService } from "../../src/orchestration-v2/ThreadManagementService.ts";
 import { openWorkflows, exampleEvent, secondEvent } from "./workflows.ts";
 import { sample } from "./scenarios.ts";
 import {

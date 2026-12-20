@@ -13,8 +13,8 @@ import {
   type OrchestrationV2ThreadProjection as Projection,
 } from "@t3tools/contracts";
 import type { ProviderAdapterTurnInput } from "@t3tools/provider-core/server/ProviderAdapter";
-import type { OrchestratorV2Shape } from "./fork/apps/server/src/orchestration-v2/Orchestrator.ts";
-import type { ThreadManagementServiceShape } from "./fork/apps/server/src/orchestration-v2/ThreadManagementService.ts";
+import type { OrchestratorV2Shape } from "../../src/orchestration-v2/Orchestrator.ts";
+import type { ThreadManagementServiceShape } from "../../src/orchestration-v2/ThreadManagementService.ts";
 import { selection, type Driver } from "./adapter.ts";
 import { toolsFor } from "./provider-tools.ts";
 import { simulate, type Turn } from "./scenarios.ts";

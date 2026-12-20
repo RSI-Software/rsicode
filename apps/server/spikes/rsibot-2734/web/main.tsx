@@ -463,7 +463,7 @@ function App() {
             <CardHeader>
               <CardTitle icon={icon(thread.provider)}>{caption(thread)}</CardTitle>
               <CardAction>
-                <Mark state={state(thread)} variant="chip">
+                <Mark state={state(thread)}>
                   {thread.status === "idle"
                     ? "Ready"
                     : thread.status.charAt(0).toUpperCase() + thread.status.slice(1)}

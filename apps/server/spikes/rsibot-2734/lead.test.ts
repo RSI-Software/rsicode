@@ -8,7 +8,7 @@ import {
   fauxAssistantMessage,
   fauxProvider,
   fauxToolCall,
-} from "/home/user/donjor/rsi/apps/rsi-agent/node_modules/@earendil-works/pi-ai/dist/index.js";
+} from "./node_modules/rsi-source/apps/rsi-agent/node_modules/@earendil-works/pi-ai/dist/index.js";
 import { lead } from "./lead.ts";
 
 test("Pi Durable reopens the lead, deduplicates its V2 run, and isolates its child", async (t) => {

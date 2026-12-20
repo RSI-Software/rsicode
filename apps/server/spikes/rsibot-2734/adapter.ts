@@ -13,9 +13,9 @@ import {
   type ProviderAdapterEvent,
   type ProviderAdapterTurnInput,
 } from "@t3tools/provider-core/server/ProviderAdapter";
-import { PiProviderCapabilities } from "./fork/packages/provider-pi/src/server/capabilities.ts";
-import { ClaudeProviderCapabilities } from "./fork/apps/server/src/orchestration-v2/Adapters/ClaudeAdapterSupport.ts";
-import { CodexProviderCapabilities } from "./fork/apps/server/src/orchestration-v2/Adapters/CodexAdapterSupport.ts";
+import { PiProviderCapabilities } from "../../../../packages/provider-pi/src/server/capabilities.ts";
+import { ClaudeProviderCapabilities } from "../../src/orchestration-v2/Adapters/ClaudeAdapterSupport.ts";
+import { CodexProviderCapabilities } from "../../src/orchestration-v2/Adapters/CodexAdapterSupport.ts";
 
 const profiles = {
   pi: PiProviderCapabilities,

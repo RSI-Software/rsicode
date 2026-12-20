@@ -5,7 +5,7 @@ import { encodeSync } from "effect/Schema";
 import {
   v2Projection,
   v2MessageRow,
-} from "../fork/packages/client-runtime/src/state/orchestrationV2TestFixtures.ts";
+} from "../../../../../packages/client-runtime/src/state/orchestrationV2TestFixtures.ts";
 import { createReader, speaker, type SpaceWire } from "./runtime.ts";
 
 const encode = encodeSync(OrchestrationV2ThreadProjectionJson);

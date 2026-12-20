@@ -1,17 +1,17 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { tsImport } from "/home/user/donjor/rsi/node_modules/.bun/node_modules/tsx/dist/esm/api/index.mjs";
-import { poolKey } from "/home/user/donjor/rsi/packages/cliproxy/src/core/secrets.ts";
-import { cliproxyPaths } from "/home/user/donjor/rsi/packages/cliproxy/src/core/paths.ts";
-import { POOL_ORIGIN } from "/home/user/donjor/rsi/packages/cliproxy/src/core/endpoints.ts";
-import { defineTool } from "/home/user/donjor/rsi/apps/rsi-agent/node_modules/@earendil-works/pi-durable/dist/index.js";
-import { openNodeSqliteStorage } from "/home/user/donjor/rsi/apps/rsi-agent/node_modules/@earendil-works/pi-durable/dist/storage/sqlite/node.js";
+import { tsImport } from "./node_modules/rsi-source/node_modules/.bun/node_modules/tsx/dist/esm/api/index.mjs";
+import { poolKey } from "./node_modules/rsi-source/packages/cliproxy/src/core/secrets.ts";
+import { cliproxyPaths } from "./node_modules/rsi-source/packages/cliproxy/src/core/paths.ts";
+import { POOL_ORIGIN } from "./node_modules/rsi-source/packages/cliproxy/src/core/endpoints.ts";
+import { defineTool } from "./node_modules/rsi-source/apps/rsi-agent/node_modules/@earendil-works/pi-durable/dist/index.js";
+import { openNodeSqliteStorage } from "./node_modules/rsi-source/apps/rsi-agent/node_modules/@earendil-works/pi-durable/dist/storage/sqlite/node.js";
 import { z } from "zod";
 import { guidance, toolsFor, type LaneTurn } from "./provider-tools.ts";
-type Chat = typeof import("/home/user/donjor/rsi/apps/rsi-agent/server/discord/chat/agent.ts");
+type Chat = typeof import("./node_modules/rsi-source/apps/rsi-agent/server/discord/chat/agent.ts");
 const chat: Promise<Chat> = tsImport(
-  "/home/user/donjor/rsi/apps/rsi-agent/server/discord/chat/agent.ts",
+  "./node_modules/rsi-source/apps/rsi-agent/server/discord/chat/agent.ts",
   import.meta.url,
 );
 
