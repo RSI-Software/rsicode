@@ -82,8 +82,8 @@ const connectUnavailableCommand = Command.make("connect", {
 
 const helpCommand = Command.make("help").pipe(
   Command.withDescription("Show command help."),
-  Command.withHandler(() =>
-    Effect.fail(new CliError.ShowHelp({ commandPath: ["t3"], errors: [] })),
+  Command.withHandler /* fork-hook: distribution/cli-help */(
+    () => Effect.fail(new CliError.ShowHelp({ commandPath: [cliName], errors: [] })), // fork-hook: distribution/root-cli-help-2
   ),
 );
 
@@ -390,7 +390,7 @@ async function buildCli({
     }),
   );
 
-  return Command.make("t3", { ...sharedServerCommandFlags }).pipe(
+  return Command.make(cliName /* fork-hook: distribution/cli */, sharedServerCommandFlags).pipe(
     Command.withDescription(
       `Run ${appName} in this terminal and open it in your browser. To use it from your other devices, run \`${cliName} up\`.`, // fork-hook: distribution/root-cli-description
     ),
