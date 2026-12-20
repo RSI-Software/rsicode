@@ -1,10 +1,16 @@
 // Fork-owned thread watch contracts (thread-watch): a caller watches a thread and is pinged on
-// every run end, input request, and quiet, answered from the target's projection by cursor.
+// every run end, input request, usage limit, and quiet, answered from the target's projection by
+// cursor. Kinds and fields only grow, so an older client or peer keeps reading what it knows.
 import * as Schema from "effect/Schema";
 
 import { EnvironmentId, NonNegativeInt, RunId, ThreadId } from "./baseSchemas.ts";
 
-export const ThreadWatchKindFork = Schema.Literals(["run_ended", "needs_input", "quiet"]);
+export const ThreadWatchKindFork = Schema.Literals([
+  "run_ended",
+  "needs_input",
+  "quiet",
+  "usage_limited",
+]);
 export type ThreadWatchKindFork = typeof ThreadWatchKindFork.Type;
 
 /** What a watcher was already told about one thread. */
@@ -32,6 +38,13 @@ export const ThreadWatchChangeFork = Schema.Struct({
    * from an older peer, which reads as not done.
    */
   settled: Schema.optional(Schema.Boolean),
+  /** On a `failed` or `interrupted` `run_ended`: the run's error text, when it has one. */
+  error: Schema.optional(Schema.String),
+  /**
+   * On `usage_limited`, and on a `run_ended` that hit one: when the thread may resume, or null
+   * when unknown. Absent from other run ends.
+   */
+  resetAt: Schema.optional(Schema.NullOr(Schema.String)),
   /** The run a thread watch notice started, or quiet after one; thread watchers skip it. */
   fromWatchNotice: Schema.optional(Schema.Literal(true)),
 });
@@ -86,7 +99,12 @@ export type ThreadWatchesResultFork = typeof ThreadWatchesResultFork.Type;
 /** What a linked environment asks another with `t3_thread_changes`: one entry per watched thread. */
 export const ThreadChangesInputFork = Schema.Struct({
   entries: Schema.Array(
-    Schema.Struct({ threadId: ThreadId, cursor: Schema.NullOr(ThreadWatchCursorFork) }),
+    Schema.Struct({
+      threadId: ThreadId,
+      cursor: Schema.NullOr(ThreadWatchCursorFork),
+      /** Kinds the caller reads; an older caller names none and gets only the first three. */
+      kinds: Schema.optional(Schema.Array(ThreadWatchKindFork)),
+    }),
   ).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
   timeoutMs: Schema.optional(NonNegativeInt.check(Schema.isLessThanOrEqualTo(45_000))),
 });

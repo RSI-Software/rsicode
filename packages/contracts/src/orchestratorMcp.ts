@@ -826,6 +826,7 @@ export const OrchestratorMcpThreadWaitResult = Schema.Struct({
   failureCode: Schema.optional(Schema.String),
   pendingRequestCount: Schema.optional(NonNegativeInt), // fork-hook: upstream-fixes/thread-wait-pending-request-count
   work: Schema.optional(McpThreadWorkFork), // fork-hook: upstream-fixes/mcp-thread-work
+  usageLimitResetAt: Schema.optional(Schema.NullOr(Schema.String)), // fork-hook: thread-watch/thread-wait-limit-reset
 });
 export type OrchestratorMcpThreadWaitResult = typeof OrchestratorMcpThreadWaitResult.Type;
 
