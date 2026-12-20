@@ -28,7 +28,7 @@ Generated files **regenerate** per `REGENERATION_ROUTES`; a branch that changes 
 
 ## The land run
 
-A push to **`sync/resolution`** dispatches `rsi-upstream-sync.yml`, as does an rsi-agent sticky that settles without a push.
+A push to **`sync/resolution`** dispatches `rsi-upstream-sync.yml`, as does a recoverable job result without a push.
 The land run takes a **finished marker**, or rebases fresh; a partial marker or a stop **blocks**.
 It carries trunk commits since the lease, runs candidate CI, pushes with the lease, then files the [decision issue](#decision-issue).
 
@@ -72,7 +72,10 @@ The verdict skips **merge-tree and `CI`** (`ci.uncounted`); **delete its branche
 
 Every **red land run** rewrites **one standing issue**, titled `rsi sync blocked` or `rsi sync failed`; a clean run **closes it**.
 A block, or a failure at `carry`, `hooks`, or `ci`, adds **`rsi:fork-sync`**, which starts the skill's [job](../../../.agents/skills/fork-sync/SKILL.md#job).
-A key that misses **relabels once**; a second miss, or **`rsi:agent-halted`**, waits for a human.
+A missed delivery or recoverable failure **relabels once** per key.
+An agent result of **blocked** waits for a different blocker or a human.
+After addressing the cause, add **`rsi:fork-sync`** again or push a new marker.
+A second miss or **`rsi:agent-halted`** needs a human.
 
 A bot run's **summary page** carries the report; the `Run the sync driver` step log prints it:
 
