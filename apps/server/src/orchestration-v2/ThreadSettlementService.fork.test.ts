@@ -101,6 +101,7 @@ const settlementLayer = Effect.fn("forkSettlementLayer")(function* () {
     Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({}),
     Layer.mock(GitManager.GitManager)({}),
     Layer.mock(PullRequestService.PullRequestService)({
+      pollsChecks: () => false,
       subscribeMerges: Effect.succeed(Stream.never),
       subscribeRefreshes: Stream.never,
     }),
