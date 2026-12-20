@@ -30,7 +30,6 @@ import {
 import {
   decodeServiceLauncherContext,
   decodeServiceLauncherParentMessage,
-  SERVICE_LAUNCHER_CONTEXT_ENV,
   SERVICE_UNIT_ENV,
   serviceUnitLogPathOf,
   type ServiceLauncherChildMessage,
@@ -38,7 +37,7 @@ import {
   type SupportedLauncherProtocol,
 } from "./serviceProtocol.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
-import { heldServiceLauncherContextFork } from "./serviceLauncherContext.fork.ts"; // fork-hook: upstream-fixes/launcher-context-env
+import { serviceLauncherContextFork } from "./serviceLauncherContext.fork.ts"; // fork-hook: upstream-fixes/launcher-context-env
 
 export class ServiceLauncherClientError extends Schema.TaggedError<ServiceLauncherClientError>()(
   "ServiceLauncherClientError",
@@ -143,9 +142,7 @@ const resolveStartup = Effect.fn("cloud.service_launcher_client.resolve_startup"
     const environment = yield* HostProcess.Environment;
     const currentVersion = options?.currentVersion ?? packageJson.version;
     // IPC channels are not inherited; without one, launcher context belongs to an ancestor.
-    const rawContext = host.connected
-      ? (environment[SERVICE_LAUNCHER_CONTEXT_ENV] ?? heldServiceLauncherContextFork())
-      : undefined; // fork-hook: upstream-fixes/launcher-context-env
+    const rawContext = host.connected ? serviceLauncherContextFork(environment) : undefined; // fork-hook: upstream-fixes/launcher-context-env
     const context = rawContext === undefined ? undefined : decodeServiceLauncherContext(rawContext);
 
     if (rawContext !== undefined && context === undefined) {
