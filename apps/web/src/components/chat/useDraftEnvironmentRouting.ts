@@ -94,7 +94,7 @@ function readDestinationWorkspace(draft: DraftSessionState, projectRef: ScopedPr
 
 // The base a new worktree starts from follows the draft to another machine when it exists there.
 function worktreeBase(draft: DraftSessionState) {
-  return draft.envMode === "worktree" && draft.worktreePath === null ? draft.branch : null;
+  return isWorktreeEnvMode(draft.envMode) && draft.worktreePath === null ? draft.branch : null; // fork-hook: worktrunk-hooks/routing-worktree-base
 }
 
 function changesProject(draft: DraftSessionState, projectRef: ScopedProjectRef) {
@@ -249,7 +249,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       !shouldBalance &&
       (!isGitRepo ||
         activeProjectIsScratch ||
-        originalDraft.envMode !== "worktree" ||
+        !isWorktreeEnvMode(originalDraft.envMode) || // fork-hook: worktrunk-hooks/routing-first-send-base
         originalDraft.worktreePath !== null ||
         originalDraft.branch !== null)
     )
@@ -422,10 +422,9 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
               latest.branch !== base
             )
               return;
-            const branch =
-              (resolvedWorkspace.envMode ?? draft.envMode) !== "worktree"
-                ? null
-                : (resolvedBase ?? base);
+            const branch = isWorktreeEnvMode(resolvedWorkspace.envMode ?? draft.envMode)
+              ? (resolvedBase ?? base)
+              : null; // fork-hook: worktrunk-hooks/routing-auto-base
             if (branch !== base)
               setDraftThreadContext(draftId, { environmentSelection: "auto", branch });
           },
@@ -609,7 +608,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       const keptBase =
         moved &&
         resolvedBase !== null &&
-        (workspace.envMode ?? currentDraft.envMode) === "worktree" &&
+        isWorktreeEnvMode(workspace.envMode ?? currentDraft.envMode) && // fork-hook: worktrunk-hooks/routing-manual-base
         worktreeBase(currentDraft) === base
           ? { branch: resolvedBase }
           : {};
