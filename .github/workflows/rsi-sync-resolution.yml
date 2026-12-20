@@ -7,9 +7,8 @@ name: rsi sync resolution
 # secret and only dispatches on rsi, the one ref the rsi-sync
 # environment deploys to; the dispatched run queues behind any sync in flight.
 #
-# A job that ends without a push (failed, blocked, unchanged) leaves only its
-# sticky comment, so a settled rsi-agent sticky also reruns the sync; a
-# pushed sticky is skipped because its push already did. An
+# A recoverable result without a push gets a chance to relabel. A blocked
+# result needs a decision, and a successful push already dispatched. An
 # issue_comment runs the default branch's file, which is rsi. The dispatch
 # sets rerun: a settled sticky changes no sync input, yet earns the relabel.
 
@@ -36,6 +35,7 @@ jobs:
         contains(github.event.comment.body, '<!-- rsi:fork-sync -->') &&
         !contains(github.event.comment.body, '**running**') &&
         !contains(github.event.comment.body, '**pushing**') &&
+        !contains(github.event.comment.body, '**blocked**') &&
         !contains(github.event.comment.body, '**pushed**'))
     permissions:
       actions: write

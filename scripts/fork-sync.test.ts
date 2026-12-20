@@ -1648,7 +1648,9 @@ it("adds the upstream remote a fresh partial clone lacks, fetches it with the cl
     },
     (f) => {
       const local = f.git(["remote", "get-url", "upstream"], f.root);
+      f.git(["branch", "unused", "main"], local);
       f.git(["remote", "remove", "upstream"], f.root);
+      f.git(["tag", "-d", "v1.0.0"], f.root);
       // Route the real upstream URL to the fixture's bare repository.
       f.git(
         ["config", `url.${local}.insteadOf`, "https://github.com/pingdotgg/t3code.git"],
@@ -1664,10 +1666,15 @@ it("adds the upstream remote a fresh partial clone lacks, fetches it with the cl
             command === "git" &&
             args.includes("fetch") &&
             args.includes("--filter=blob:none") &&
-            args.at(-1) === "upstream",
+            args.includes("upstream"),
         ),
       );
       assert.strictEqual(readReport(f.root, "v1.0.0").outcome, "already-applied");
+      assert.isEmpty(f.git(["for-each-ref", "refs/remotes/upstream/unused"], f.root));
+      assert.strictEqual(
+        f.git(["rev-parse", "v1.0.0"], f.root),
+        f.git(["rev-parse", "upstream/main"], f.root),
+      );
       assert.strictEqual(
         f.git(["config", "remote.upstream.url"], f.root),
         "https://github.com/pingdotgg/t3code.git",
@@ -2073,6 +2080,7 @@ it("relabels an unchanged body once, after its job settles or the job budget has
     labels: ReadonlyArray<string>,
     previous = attentionIssueBody(report),
     sticky?: string,
+    login = "rsi-software-agent",
   ) => {
     const writes: Array<{ readonly args: ReadonlyArray<string>; readonly body: string }> = [];
     const recording = exec({
@@ -2092,7 +2100,10 @@ it("relabels an unchanged body once, after its job settles or the job budget has
               title: report.blocked!.title,
               body: `${previous}\n${stamp}`,
               labels: labels.map((name) => ({ name })),
-              comments: sticky === undefined ? [] : [{ body: `<!-- rsi:fork-sync -->\n${sticky}` }],
+              comments:
+                sticky === undefined
+                  ? []
+                  : [{ author: { login }, body: `<!-- rsi:fork-sync -->\n${sticky}` }],
             },
           ]),
         );
@@ -2107,27 +2118,34 @@ it("relabels an unchanged body once, after its job settles or the job budget has
   assert.deepStrictEqual(publish("<!-- agent-labelled:2026-09-21T09:00:00.000Z -->", ["ci"]), []);
   const recent = "<!-- agent-labelled:2026-09-21T09:00:00.000Z -->";
   assert.deepStrictEqual(publish(recent, ["ci"], undefined, "**running**: the agent works"), []);
-  // rsi-agent still retrying a busy model, 1 h 50 min in: its sticky still reads running
-  const retrying = "<!-- agent-labelled:2026-09-21T08:10:00.000Z -->";
+  // Three hours in, a retry can still be live after waiting for admission.
+  const retrying = "<!-- agent-labelled:2026-09-21T07:00:00.000Z -->";
   assert.deepStrictEqual(publish(retrying, ["ci"], undefined, "**running**: the agent works"), []);
   // a job that settled inside the budget, such as one whose push lost its lease, retries at once
   const [settled] = publish(recent, ["ci"], undefined, "**refused** `6b06ba4`: remote head moved");
   assert.strictEqual(settled!.args[settled!.args.indexOf("--add-label") + 1], "rsi:fork-sync");
   // the job's label is gone and the body never moved: one retry
-  const [retry, ...rest] = publish("<!-- agent-labelled:2026-09-21T07:00:00.000Z -->", ["ci"]);
+  const stale = "<!-- agent-labelled:2026-09-21T01:00:00.000Z -->";
+  const [retry, ...rest] = publish(stale, ["ci"]);
   assert.deepStrictEqual(rest, []);
   assert.strictEqual(retry!.args[retry!.args.indexOf("--add-label") + 1], "rsi:fork-sync");
   assert.include(retry!.body, "<!-- agent-labelled:2026-09-21T10:00:00.000Z retried -->");
   // a label still on past the job budget never reached a job: drop it, then re-add it
-  const [drop, readd, ...after] = publish("<!-- agent-labelled:2026-09-21T07:00:00.000Z -->", [
-    "ci",
-    "rsi:fork-sync",
-  ]);
+  const [drop, readd, ...after] = publish(stale, ["ci", "rsi:fork-sync"]);
   assert.deepStrictEqual(after, []);
   assert.strictEqual(drop!.args[drop!.args.indexOf("--remove-label") + 1], "rsi:fork-sync");
   assert.strictEqual(readd!.args[readd!.args.indexOf("--add-label") + 1], "rsi:fork-sync");
-  // a new blocking commit re-adds a label the last delivery never consumed
+  // Only the bot can stop retries. A different commit or an unconsumed label still gets a turn.
   const older = attentionIssueBody(blockedReport("6".repeat(40)));
+  const blocked = "### 🧩 Fork sync · `sync/resolution`\n\n**blocked**: a human must decide";
+  assert.deepStrictEqual(publish(recent, ["ci"], undefined, blocked), []);
+  assert.deepStrictEqual(publish(stale, ["ci"], undefined, blocked), []);
+  assert.include(publish(stale, ["ci"], older, blocked)[0]!.args, "--add-label");
+  assert.include(
+    publish(stale, ["ci", "rsi:fork-sync"], undefined, blocked)[1]!.args,
+    "--add-label",
+  );
+  assert.include(publish(stale, ["ci"], undefined, blocked, "someone")[0]!.args, "--add-label");
   const [rekeyDrop, rekey] = publish(recent, ["ci", "rsi:fork-sync"], older);
   assert.include(rekeyDrop!.args, "--remove-label");
   assert.include(rekey!.args, "--add-label");
