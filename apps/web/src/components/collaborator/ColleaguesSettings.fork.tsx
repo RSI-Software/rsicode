@@ -147,6 +147,7 @@ function DisplayNameRow(props: { readonly environmentId: EnvironmentId }) {
 /** A link that saves the host and its opener as each other's colleagues and shares no thread. */
 function InviteColleagueRow(props: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
+  const messages = useMessages();
   const canInvite = useAtomValue(inviteLinkCommand.permissionAtom(props.environmentId));
   const createLink = useAtomCommand(inviteLinkCommand, { reportFailure: false });
   const { copyToClipboard, isCopied } = useCopyToClipboard({
@@ -171,7 +172,7 @@ function InviteColleagueRow(props: { readonly environmentId: EnvironmentId }) {
     setState({
       status: "open",
       error:
-        collaboratorErrorTextFork(squashAtomCommandFailure(result)) ??
+        collaboratorErrorTextFork(squashAtomCommandFailure(result), messages) ??
         gt`Could not create a colleague invite.`,
     });
   };
@@ -329,6 +330,7 @@ function ColleagueMachineRow(props: {
   readonly online: boolean;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const { machine, online } = props;
   // The catalog's own label: `useEnvironment` swaps in the colleague's name for every machine.
   const presentation = useEnvironmentPresentation(machine.environmentId).presentation;
@@ -352,7 +354,8 @@ function ColleagueMachineRow(props: {
     toastManager.add({
       type: "error",
       title: gt`Could not remove ${{ machine: label }}`,
-      description: collaboratorErrorTextFork(squashAtomCommandFailure(result)) ?? undefined,
+      description:
+        collaboratorErrorTextFork(squashAtomCommandFailure(result), messages) ?? undefined,
     });
   };
   const toggle = async (checked: boolean) => {
@@ -361,7 +364,8 @@ function ColleagueMachineRow(props: {
     toastManager.add({
       type: "error",
       title: checked ? gt`Could not switch on ${{ label }}` : gt`Could not switch off ${{ label }}`,
-      description: collaboratorErrorTextFork(squashAtomCommandFailure(result)) ?? undefined,
+      description:
+        collaboratorErrorTextFork(squashAtomCommandFailure(result), messages) ?? undefined,
     });
   };
   // As the saved row: a rejected client shows off, and stays off without a bearer route to retry.
