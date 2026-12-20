@@ -15,15 +15,14 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as WorktrunkHookRunner from "../worktrunk/WorktrunkHookRunner.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import type { ProviderAdapterV2 } from "@t3tools/provider-core/server/ProviderAdapter";
-type ProviderAdapterV2Shape = ProviderAdapterV2["Service"];
+import type { ProviderAdapter } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import { makeThreadWorktreeIntegrationsFork } from "./ThreadLaunchService.fork.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
-import { layerWithRegistry } from "./testkit/ProviderReplayHarness.ts";
+import { layerWithRegistry } from "../../testkit/ProviderReplayHarness.ts";
 
 const threadId = ThreadId.make("thread-worktree-integrations");
 const projectCwd = "/repo/project";
@@ -154,13 +153,13 @@ const modelSelection = {
   model: "gpt-5.1-codex",
 } as const;
 
-const adapter = {
+const adapter: ProviderAdapter["Service"] = {
   instanceId: modelSelection.instanceId,
   driver: ProviderDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
-  planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
+  planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
   openSession: () => Effect.die("provider execution is disabled in worktree integration tests"),
-} as ProviderAdapterV2Shape;
+};
 
 /** The integration layers over a real orchestrator, so notices reach the stored projection. */
 const persistedLayers = (options: Parameters<typeof integrationLayers>[0]) => {
