@@ -1,17 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 
-import spriteWasmDataUrl from "../vendor/ghostty-sprite.wasm?inline";
+import spriteWasmDataUrl from "@t3tools/terminal-ghostty/vendor/ghostty-sprite.wasm?inline";
 import pinnedVersion from "../../../../../../native/libghostty-vt/VERSION?raw";
 import {
   drawGhosttySprite,
   fillGhosttyCellRect,
   ghosttySpriteCodepoint,
   loadGhosttySprites,
-} from "./draw";
+} from "@t3tools/terminal-ghostty/sprite/draw";
 import { TestSpriteCanvas, TestSpritePath } from "./testCanvas";
 
-vi.mock("../vendor/ghostty-sprite.wasm?url", async () => ({
-  default: (await import("../vendor/ghostty-sprite.wasm?inline")).default,
+vi.mock("@t3tools/terminal-ghostty/vendor/ghostty-sprite.wasm?url", async () => ({
+  default: (await import("@t3tools/terminal-ghostty/vendor/ghostty-sprite.wasm?inline")).default,
 }));
 
 interface Blit {

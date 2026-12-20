@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 
-import type { GhosttyCell, GhosttySnapshot } from "./core";
-import { type GhosttyCellMetrics, renderGhosttySnapshot } from "./renderer";
-import { loadGhosttySprites } from "./sprite/draw";
+import type { GhosttyCell, GhosttySnapshot } from "@t3tools/terminal-ghostty/core";
+import { type GhosttyCellMetrics, renderGhosttySnapshot } from "@t3tools/terminal-ghostty/renderer";
+import { loadGhosttySprites } from "@t3tools/terminal-ghostty/sprite/draw";
 import { TestSpriteCanvas, TestSpritePath } from "./sprite/testCanvas";
 
-vi.mock("./vendor/ghostty-sprite.wasm?url", async () => ({
-  default: (await import("./vendor/ghostty-sprite.wasm?inline")).default,
+vi.mock("@t3tools/terminal-ghostty/vendor/ghostty-sprite.wasm?url", async () => ({
+  default: (await import("@t3tools/terminal-ghostty/vendor/ghostty-sprite.wasm?inline")).default,
 }));
 
 beforeAll(async () => {

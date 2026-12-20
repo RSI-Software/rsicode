@@ -27,6 +27,10 @@
       "types": "./src/runtime.ts",
       "import": "./src/runtime.ts"
     },
+    "./sprite/draw": {
+      "types": "./src/sprite/draw.ts",
+      "import": "./src/sprite/draw.ts"
+    },
     "./surface": {
       "types": "./src/surface.ts",
       "import": "./src/surface.ts"
