@@ -20,6 +20,7 @@ import {
   bootServiceBaseDirOf,
 } from "./cloud/bootService.ts";
 import { ServiceLauncherHostProcess } from "./cloud/serviceLauncherClient.ts";
+import { serviceLauncherContextFork } from "./cloud/serviceLauncherContext.fork.ts"; // fork-hook: upstream-fixes/launcher-context-env
 import {
   SERVICE_LAUNCHER_CONTEXT_ENV,
   SERVICE_RESTART_PENDING_FILE,
@@ -123,6 +124,11 @@ const bootServiceForStateDir = Effect.fn("bootServiceForStateDir")(
     ) {
       return undefined;
     }
+    if (
+      (yield* ServiceLauncherHostProcess).connected &&
+      serviceLauncherContextFork(env) !== undefined
+    )
+      return undefined; // fork-hook: upstream-fixes/launcher-context-env
     const platform = yield* HostProcess.Platform;
     const uid = yield* HostProcess.UserId;
     if (platform !== "linux" && (platform !== "darwin" || uid === undefined)) return undefined;
