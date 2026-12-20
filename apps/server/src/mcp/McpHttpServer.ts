@@ -127,6 +127,9 @@ import { ArtifactsToolkitHandlersLiveFork } from "./toolkits/artifacts/handlers.
 import { ArtifactsToolkitFork } from "./toolkits/artifacts/tools.fork.ts"; // fork-hook: thread-artifacts/mcp-artifacts-toolkit-import
 import { ColleagueToolkitHandlersLiveFork } from "./toolkits/colleague/handlers.fork.ts"; // fork-hook: colleague-collab/mcp-colleague-toolkit-import
 import { ColleagueToolkitFork } from "./toolkits/colleague/tools.fork.ts"; // fork-hook: colleague-collab/mcp-colleague-toolkit-import
+import { ThreadWatchToolkitHandlersLiveFork } from "./toolkits/threadWatch/handlers.fork.ts"; // fork-hook: thread-watch/mcp-thread-watch-toolkit-import
+import { ThreadWatchToolkitFork } from "./toolkits/threadWatch/tools.fork.ts"; // fork-hook: thread-watch/mcp-thread-watch-toolkit-import
+import { eventFork as threadWatchEventFork } from "../threadWatch/ThreadWatchOutbox.fork.ts"; // fork-hook: thread-watch/mcp-thread-watch-event-import
 import * as DeviceHandlers from "./toolkits/device/handlers.ts";
 import {
   DeviceScreenshotTool,
@@ -1822,6 +1825,8 @@ export const layerTools = Layer.mergeAll(
   layerIssuesToolkit,
   toolkitRegistration(ArtifactsToolkitFork, ArtifactsToolkitHandlersLiveFork), // fork-hook: thread-artifacts/mcp-artifacts-toolkit
   toolkitRegistration(ColleagueToolkitFork, ColleagueToolkitHandlersLiveFork), // fork-hook: colleague-collab/mcp-colleague-toolkit
+  toolkitRegistration(ThreadWatchToolkitFork, ThreadWatchToolkitHandlersLiveFork), // fork-hook: thread-watch/mcp-thread-watch-toolkit
+  Layer.effectDiscard(Effect.flatMap(threadWatchEventFork, McpServer.registerEvent)), // fork-hook: thread-watch/mcp-thread-watch-event
   layerDeviceToolkit,
   layerHtmlToolkit,
   layerMessageToolkit,
