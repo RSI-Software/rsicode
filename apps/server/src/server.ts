@@ -202,6 +202,7 @@ import * as ProjectCloneTracker from "./project/ProjectCloneTracker.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as ColleaguesFork from "./collaborator/Colleagues.fork.ts"; // fork-hook: colleague-collab/server-shares-import
 import * as ColleagueThreadFork from "./collaborator/ColleagueThreadFork.fork.ts"; // fork-hook: colleague-collab/server-thread-fork-import
+import * as ThreadWatchServiceFork from "./threadWatch/ThreadWatchService.fork.ts"; // fork-hook: thread-watch/server-service-import
 import { routeLayerFork as colleagueRoutesFork } from "./collaborator/ColleaguesHttp.fork.ts"; // fork-hook: colleague-collab/server-routes-import
 import * as ReviewService from "./review/ReviewService.ts";
 import * as SourceControlProviderRegistry from "./sourceControl/SourceControlProviderRegistry.ts";
@@ -1140,7 +1141,7 @@ const layerMakeRoutes = Layer.mergeAll(
     ),
   ),
   // Links agents ask for: shown in a thread from /mcp, answered over WebSocket.
-  Layer.provide(PeerLinkRequests.layer),
+  Layer.provide(Layer.merge(PeerLinkRequests.layer, ThreadWatchServiceFork.layer)), // fork-hook: thread-watch/server-service
   // Moving a thread to a linked environment, from Settings, menus and agents,
   // and applying one moved here (t3_thread_import).
   Layer.provide(

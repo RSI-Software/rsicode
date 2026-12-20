@@ -14,6 +14,7 @@ export const FORK_DOMAINS = [
   "pr-watch-step",
   "thread-artifacts",
   "thread-ordering",
+  "thread-watch",
   "thread-fork",
   "upstream-fixes",
   "voice-input",
