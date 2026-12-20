@@ -24,7 +24,9 @@ vi.mock("./state/use-orchestration-command", () => ({
         : AsyncResult.success(undefined);
     },
 }));
-vi.mock("./state/entities", () => ({ useServerConfigs: () => new Map() }));
+vi.mock("./state/entities", () => ({
+  useProjectOrganizationEnvironmentIds: () => new Set([mine, laptop, colleague]),
+}));
 vi.mock("./state/environments", () => ({
   readEnvironment: () => ({ connection: { phase: "connected" }, serverConfig: {} }),
 }));
