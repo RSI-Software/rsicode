@@ -1,5 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { FORK_RELEASE_REPOSITORY } from "@t3tools/shared/forkVersion";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -8,7 +9,27 @@ import * as Path from "effect/Path";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ProcessRunner from "../processRunner.ts";
-import { ensurePinnedRuntimeInstalled } from "./pinnedRuntime.ts";
+import { ensurePinnedRuntimeInstalled, pointServicePathAtRuntime } from "./pinnedRuntime.ts";
+import { takeServiceLauncherContextFork } from "./serviceLauncherContext.fork.ts";
+import { SERVICE_LAUNCHER_CONTEXT_ENV } from "./serviceProtocol.ts";
+
+it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+  "points a service child's PATH at its runtime after the CLI took its context",
+  () =>
+    Effect.gen(function* () {
+      const environment: NodeJS.ProcessEnv = {
+        PATH: "/home/user/.t3/runtime/versions/1.0.0:/usr/bin",
+        [SERVICE_LAUNCHER_CONTEXT_ENV]: "{}",
+      };
+      takeServiceLauncherContextFork(environment);
+      yield* pointServicePathAtRuntime("/home/user/.t3", "1.1.0").pipe(
+        Effect.provideService(HostProcess.Platform, "linux"),
+        Effect.provideService(HostProcess.Environment, environment),
+        Effect.provide(NodeServices.layer),
+      );
+      assert.equal(environment.PATH, "/home/user/.t3/runtime/versions/1.1.0:/usr/bin");
+    }),
+);
 
 it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled (fork)", (it) => {
   it.effect("downloads draft preview release assets via the GitHub API when authenticated", () =>
