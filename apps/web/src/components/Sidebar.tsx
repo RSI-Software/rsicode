@@ -3454,7 +3454,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 supports: {
                   settlement: configLoaded,
                   snooze: configLoaded,
-                pinning: configLoaded && colleagueCollabFork.pins, // fork-hook: colleague-collab/inbox-pins-menu
+                  pinning: configLoaded && colleagueCollabFork.pins, // fork-hook: colleague-collab/inbox-pins-menu
                   titleRegeneration: configLoaded,
                 },
                 snoozePresets,
