@@ -17,7 +17,7 @@ vi.mock(import("../../state/environments"), () => ({
       entry: { enabled },
     })),
   })) as never,
-  useEnvironmentProviders: () =>
+  useProviderUpdateCandidates: () =>
     new Map([
       [
         "colleague" as EnvironmentId,
