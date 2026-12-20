@@ -23,10 +23,14 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import { limitRecoveryCommand } from "../orchestration-v2/usageLimitRecovery.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import { threadManagementFailureFork } from "./OrchestratorMcpService.ts";
 
 const WORK_POLL_INTERVAL_MS = 500;
+const STILL_READ_ATTEMPTS = 3;
 /** Only provider-native subagent rows read their nodes; this bounds a list page's reads. */
 export const NATIVE_TURN_READ_CONCURRENCY = 4;
 
@@ -134,8 +138,30 @@ export const assertWaitTarget = (input: OrchestratorMcpThreadWaitInput) =>
 
 type WorkReads = Pick<
   ThreadManagementService.ThreadManagementServiceShape,
-  "getThreadRecords" | "getProjectThreadRecords" | "waitForThread"
+  "getThreadRecords" | "getProjectThreadRecords" | "waitForThread" | "getThreadEventSequence"
 >;
+
+/**
+ * Repeats `read`, a few times at most, until no thread event lands during it: its separate reads
+ * race recovery. `still` is false when the thread never held still, so the caller defers its read.
+ */
+export const readStill = <A, E, R>(
+  threads: Pick<WorkReads, "getThreadEventSequence">,
+  threadId: ThreadId,
+  read: Effect.Effect<A, E, R>,
+) => {
+  const sequence = threads
+    .getThreadEventSequence(threadId)
+    .pipe(Effect.mapError(threadManagementFailureFork));
+  return Effect.gen(function* () {
+    for (let attempt = 1; ; attempt++) {
+      const before = yield* sequence;
+      const value = yield* read;
+      const still = (yield* sequence) === before;
+      if (still || attempt === STILL_READ_ATTEMPTS) return { value, still };
+    }
+  });
+};
 
 /** Only a provider-native subagent thread reads its nodes; every other thread has runs. */
 export const workOf = (threads: WorkReads, shell: OrchestrationV2ThreadShell) =>
@@ -147,28 +173,85 @@ export const workOf = (threads: WorkReads, shell: OrchestrationV2ThreadShell) =>
     : Effect.succeed(threadWork(shell, null));
 
 /**
- * A restart ends its run before the continuation run exists, so an idle read asks upstream's run
- * wait, pinned to that ended run, whether a continuation is still pending. The shell's latest run
- * skips held queues.
+ * A limited thread's recovery, read as the orchestrator's settle gate reads it: `resume` is the
+ * candidate recovery will resume, armed for its latest run or about to arm (refused continuations,
+ * retry backoff and per-thread resumes included); `active` is the projection's active-limit read.
  */
-export const continuationPending = (
+export const limitRecoveryOf = Effect.fn("McpThreadWork.limitRecoveryOf")(function* (
+  shell: OrchestrationV2ThreadShell,
+) {
+  if (shell.lastErrorClass !== "usage_limit") return { resume: null, active: false };
+  const store = yield* Effect.serviceOption(ProjectionStore.ProjectionStoreV2);
+  const settings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
+  const off = { autoResumeLimitedThreads: false, snoozeLimitedThreads: false };
+  const { autoResumeLimitedThreads: autoResume, snoozeLimitedThreads: snooze } = Option.isSome(
+    settings,
+  )
+    ? yield* settings.value.getSettings.pipe(Effect.orElseSucceed(() => off))
+    : off;
+  const now = yield* DateTime.now;
+  const candidates = (activeLimitsOnly: boolean) =>
+    Option.isNone(store)
+      ? // Without the store (tests of other surfaces), the shell is the candidate, minus refusals.
+        Effect.succeed(
+          activeLimitsOnly &&
+            (shell.usageLimitResetAt == null ||
+              Date.parse(shell.usageLimitResetAt) <= DateTime.toEpochMillis(now))
+            ? []
+            : [shell],
+        )
+      : store.value
+          .getLimitRecoveryCandidates({
+            threadId: shell.id,
+            now,
+            autoResume,
+            snooze,
+            includePendingResumes: true,
+            activeLimitsOnly,
+          })
+          .pipe(Effect.mapError(threadManagementFailureFork));
+  const [recovery] = yield* candidates(false);
+  const armed =
+    recovery?.limitRecovery?.autoResume === true &&
+    recovery.limitRecovery.runId === recovery.latestRunId &&
+    recovery.limitRecovery.resetAt === recovery.usageLimitResetAt;
+  const arm =
+    recovery && limitRecoveryCommand(recovery, autoResume, DateTime.toEpochMillis(now), snooze);
+  const arming =
+    arm?.type === "thread.metadata.update" &&
+    arm.limitRecovery?.autoResume === true &&
+    !(
+      Option.isSome(store) &&
+      (yield* store.value
+        .hasRunInterruptRequest(shell.id, arm.limitRecovery.runId)
+        .pipe(Effect.mapError(threadManagementFailureFork)))
+    );
+  const resume = recovery !== undefined && (armed || arming) ? recovery : null;
+  return { resume, active: resume !== null || (yield* candidates(true)).length > 0 };
+});
+
+/**
+ * Whether an idle read still owes a continuation: a usage-limit resume, or a restart's. A restart
+ * ends its run before the continuation run exists, so this asks upstream's run wait, pinned to
+ * that ended run, whether one is still pending. The shell's latest run skips held queues.
+ */
+export const continuationPending = Effect.fn("McpThreadWork.continuationPending")(function* (
   threads: WorkReads,
   shell: OrchestrationV2ThreadShell,
   waitMs: number,
-) =>
-  shell.latestRunId === null
-    ? Effect.succeed(false)
-    : threads
-        .waitForThread({
-          projectId: shell.projectId,
-          threadId: shell.id,
-          runId: shell.latestRunId,
-          timeoutMs: waitMs,
-        })
-        .pipe(
-          Effect.map((wait) => wait.timedOut || wait.run?.id !== shell.latestRunId),
-          Effect.mapError(threadManagementFailureFork),
-        );
+) {
+  if ((yield* limitRecoveryOf(shell)).resume !== null) return true;
+  if (shell.latestRunId === null) return false;
+  const wait = yield* threads
+    .waitForThread({
+      projectId: shell.projectId,
+      threadId: shell.id,
+      runId: shell.latestRunId,
+      timeoutMs: waitMs,
+    })
+    .pipe(Effect.mapError(threadManagementFailureFork));
+  return wait.timedOut || wait.run?.id !== shell.latestRunId;
+});
 
 /**
  * Waits until nothing runs and no background work holds the thread, or a
@@ -186,22 +269,29 @@ export const waitForWork = Effect.fn("McpThreadWork.waitForWork")(function* (
   const current = loadShell(threadId).pipe(
     Effect.flatMap((shell) => workOf(threads, shell).pipe(Effect.map((work) => ({ shell, work })))),
   );
-  const settles = (read: Effect.Success<typeof current>, waitMs: number) =>
-    read.work.state === "idle"
-      ? continuationPending(threads, read.shell, waitMs).pipe(Effect.map((pending) => !pending))
-      : Effect.succeed(read.work.state === "awaiting_response");
+  const settles = (waitMs: number) =>
+    readStill(
+      threads,
+      threadId,
+      Effect.gen(function* () {
+        const read = yield* current;
+        const settled =
+          read.work.state === "idle"
+            ? !(yield* continuationPending(threads, read.shell, waitMs))
+            : read.work.state === "awaiting_response";
+        return { ...read, settled };
+      }),
+    ).pipe(Effect.map(({ value, still }) => ({ ...value, settled: still && value.settled })));
   const waited = yield* Effect.gen(function* () {
     while (true) {
-      const read = yield* current;
-      if (yield* settles(read, WORK_POLL_INTERVAL_MS)) return read;
+      const read = yield* settles(WORK_POLL_INTERVAL_MS);
+      if (read.settled) return read;
       yield* Effect.sleep(Duration.millis(WORK_POLL_INTERVAL_MS));
     }
   }).pipe(Effect.timeoutOption(Duration.millis(timeoutMs)));
   // As with a run wait, the final read decides, so work that settled while
   // the timeout won the race does not count as timed out.
-  const final = Option.isSome(waited) ? waited.value : yield* current;
-  const settled = Option.isSome(waited) || (yield* settles(final, 1));
-  const { shell, work } = final;
+  const { shell, work, settled } = Option.isSome(waited) ? waited.value : yield* settles(1);
   const pendingCount = yield* threads
     .getProjectThreadRecords({ projectId: shell.projectId, threadId }, ["runtimeRequests"])
     .pipe(

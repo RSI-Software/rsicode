@@ -4,17 +4,32 @@ import { NodeHttpServer } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { McpServer } from "effect/ai";
-import { HttpBody, HttpClient, HttpRouter } from "effect/http";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as Mac from "effect/crypto/Mac";
+import * as Base64 from "effect/encoding/Base64";
+import {
+  HttpBody,
+  HttpClient,
+  HttpRouter,
+  HttpServer,
+  type HttpServerRequest,
+  HttpServerResponse,
+} from "effect/http";
 
 import * as SessionStore from "../auth/SessionStore.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import type * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
+import * as McpInvocationContextTag from "../mcp/McpInvocationContext.ts";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
+import * as McpWebhookTransport from "../mcp/McpWebhookTransport.ts";
 import { ThreadWatchToolkitHandlersLiveFork } from "../mcp/toolkits/threadWatch/handlers.fork.ts";
 import { ThreadWatchToolkitFork } from "../mcp/toolkits/threadWatch/tools.fork.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -65,16 +80,43 @@ const serve = Effect.fnUntraced(function* (
   world: World,
   service: ThreadWatch.ThreadWatchServiceFork["Service"],
 ) {
+  // A webhook receiver: each POST lands here and is answered 200.
+  const hooks = yield* Queue.unbounded<{
+    headers: Record<string, string | undefined>;
+    raw: string;
+  }>();
+  const receiver = HttpRouter.add(
+    "POST",
+    "/hook",
+    Effect.fnUntraced(function* (request: HttpServerRequest.HttpServerRequest) {
+      const raw = yield* request.text;
+      yield* Queue.offer(hooks, { headers: request.headers, raw });
+      const body = JSON.parse(raw) as { type?: string; challenge?: string };
+      return HttpServerResponse.text(
+        body.type === "verification" ? JSON.stringify({ challenge: body.challenge }) : "",
+      );
+    }, Effect.orDie),
+  );
   yield* HttpRouter.serve(
-    McpHttpServer.layerMcpTransport(
-      Layer.mergeAll(
-        Layer.effectDiscard(Effect.flatMap(Outbox.eventFork, McpServer.registerEvent)),
-        McpHttpServer.toolkitRegistration(
-          ThreadWatchToolkitFork,
-          ThreadWatchToolkitHandlersLiveFork,
+    Layer.merge(
+      McpHttpServer.layerMcpTransport(
+        Layer.mergeAll(
+          // Registered where the server registers it, beside the milestones and their webhooks.
+          McpHttpServer.layerMilestoneEvents,
+          McpHttpServer.toolkitRegistration(
+            ThreadWatchToolkitFork,
+            ThreadWatchToolkitHandlersLiveFork,
+          ),
         ),
       ),
+      receiver,
     ).pipe(
+      Layer.provide(
+        ConfigProvider.layer(
+          ConfigProvider.fromEnv({ env: { [McpWebhookTransport.ALLOWED_HOSTS_ENV]: "127.0.0.1" } }),
+        ),
+      ),
+      Layer.provide(Layer.mergeAll(NodeCrypto.layerMac, NodeCrypto.layerDigest)),
       Layer.provide(Layer.succeed(ThreadWatch.ThreadWatchServiceFork, service)),
       Layer.provide(Layer.succeed(ThreadManagementService.ThreadManagementService, world.fake)),
       Layer.provide(ServerSettings.layerTest({})),
@@ -135,10 +177,17 @@ const serve = Effect.fnUntraced(function* (
     );
   const callTool = (name: string, args: Record<string, unknown>, token = "botToken") =>
     post("tools/call", { name, arguments: args }, token);
-  return { poll, callTool };
+  const hookUrl = `${HttpServer.formatAddress((yield* HttpServer.HttpServer).address)}/hook`;
+  const subscribe = (secret: string) =>
+    post(
+      "events/subscribe",
+      { name: "thread.watch", delivery: { mode: "webhook", url: hookUrl, secret }, cursor: null },
+      "botToken",
+    );
+  return { poll, callTool, subscribe, hooks };
 });
 
-const layerTest = Layer.merge(layerThreads, NodeHttpServer.layerTest);
+const layerTest = Layer.mergeAll(layerThreads, NodeHttpServer.layerTest, NodeCrypto.layerMac);
 
 it.effect("a client polls each run end once, from now, paged, and only its own", () =>
   Effect.gen(function* () {
@@ -180,6 +229,170 @@ it.effect("a client polls each run end once, from now, paged, and only its own",
   }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );
 
+/** `thread.watch`'s push stream as rsibot opens it, over `sql`, one item per pull. */
+const openStream = (
+  world: World,
+  request: { cursor: string | null; maxAgeMs?: number },
+  sql?: SqlClient.SqlClient,
+) =>
+  Effect.gen(function* () {
+    const subscription = yield* Outbox.eventFork.pipe(
+      Effect.flatMap((event) => event.stream({}, request)),
+      Effect.provideService(SqlClient.SqlClient, sql ?? (yield* SqlClient.SqlClient)),
+      Effect.provideService(McpInvocationContextTag.McpInvocationContext, clientScope(bot.id)),
+      Effect.provide(world.sessions),
+    );
+    return yield* Stream.toPull(subscription.items);
+  });
+
+const settle = Effect.forEach(Array.from({ length: 50 }), () => Effect.yieldNow, {
+  discard: true,
+});
+
+const quietEvent = {
+  watchId: "watch:1",
+  environmentId: null,
+  threadId: worker,
+  change: { kind: "quiet", threadId: worker, runId: null, runOrdinal: null, status: "idle" },
+} as const;
+
+it.effect("a stream loses no run end appended between its first read and its wait", () =>
+  Effect.gen(function* () {
+    const world = yield* makeWorld;
+    const { service } = yield* world.start;
+    yield* service.watch(bot, { threadId: worker });
+    // Appends a run end right after the stream's first read came back empty.
+    const sql = yield* SqlClient.SqlClient;
+    let raced = false;
+    const racing = new Proxy(sql, {
+      apply: (target, self, args: [TemplateStringsArray, ...Array<unknown>]) => {
+        const statement = Reflect.apply(target, self, args) as Effect.Effect<
+          ReadonlyArray<unknown>
+        >;
+        if (raced || !args[0][0]!.startsWith("SELECT seq, watch_id")) return statement;
+        raced = true;
+        return Effect.tap(statement, () =>
+          Effect.sync(() => world.endRun()).pipe(Effect.andThen(service.deliverNow)),
+        );
+      },
+    });
+    const pull = yield* openStream(world, { cursor: null }, racing);
+    const first = yield* Effect.forkChild(pull);
+    yield* settle;
+    expect(raced).toBe(true);
+    expect(first.pollUnsafe()).toBeDefined();
+    expect(yield* Fiber.join(first)).toMatchObject([
+      { _tag: "Event", data: { change: { runOrdinal: 1 } } },
+    ]);
+
+    // Appended while it waits: only the signal wakes it.
+    const next = yield* Effect.forkChild(pull);
+    yield* settle;
+    world.endRun();
+    yield* service.deliverNow;
+    expect(yield* Fiber.join(next)).toMatchObject([
+      { _tag: "Event", data: { change: { runOrdinal: 2 } } },
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(layerTest)),
+);
+
+it.effect("a wake reaches only its client's streams, and an empty append sends none", () =>
+  Effect.gen(function* () {
+    const world = yield* makeWorld;
+    const { service } = yield* world.start;
+    const signal = yield* Outbox.OutboxSignal;
+    yield* service.watch(bot, { threadId: worker, events: ["needs_input"] });
+    const other = yield* Effect.forkChild(Effect.flatten(signal.subscribe("session:other")));
+    const mine = yield* Effect.forkChild(Effect.flatten(signal.subscribe(bot.id)));
+    yield* settle;
+    // A run end this watch does not want appends nothing, so it wakes nothing.
+    world.endRun();
+    yield* service.deliverNow;
+    yield* settle;
+    expect(mine.pollUnsafe()).toBeUndefined();
+
+    world.threads.get(worker)!.requests.push({ id: "request:1", status: "pending" });
+    yield* service.deliverNow;
+    yield* Fiber.join(mine);
+    yield* settle;
+    expect(other.pollUnsafe()).toBeUndefined();
+  }).pipe(Effect.scoped, Effect.provide(layerTest)),
+);
+
+it.effect("revoking the session stops a stream before its next queued event", () =>
+  Effect.gen(function* () {
+    const world = yield* makeWorld;
+    const { service } = yield* world.start;
+    yield* service.watch(bot, { threadId: worker });
+    world.endRun();
+    world.endRun();
+    world.endRun();
+    yield* service.deliverNow;
+    yield* service.deliverNow;
+    yield* service.deliverNow;
+    const pull = yield* openStream(world, { cursor: "0" });
+    expect(yield* pull).toMatchObject([{ _tag: "Event" }]);
+    yield* Deferred.succeed(world.revoked, undefined);
+    yield* settle;
+    const after = yield* Effect.exit(pull);
+    expect(Exit.isFailure(after)).toBe(true);
+  }).pipe(Effect.scoped, Effect.provide(layerTest)),
+);
+
+it.effect("poll and stream skip what is older than maxAgeMs", () =>
+  Effect.gen(function* () {
+    const world = yield* makeWorld;
+    yield* world.start;
+    yield* Outbox.append(bot.id, [quietEvent]);
+    yield* TestClock.adjust("2 minutes");
+    yield* Outbox.append(bot.id, [{ ...quietEvent, watchId: "watch:2" }]);
+    const polled = yield* Outbox.eventFork.pipe(
+      Effect.flatMap((event) => event.poll({}, { cursor: "0", maxAgeMs: 60_000 })),
+      Effect.provideService(McpInvocationContextTag.McpInvocationContext, clientScope(bot.id)),
+    );
+    expect(polled.events.map((event) => event.data.watchId)).toEqual(["watch:2"]);
+    const pull = yield* openStream(world, { cursor: "0", maxAgeMs: 60_000 });
+    expect(yield* pull).toMatchObject([{ _tag: "Event", data: { watchId: "watch:2" } }]);
+  }).pipe(Effect.scoped, Effect.provide(layerTest)),
+);
+
+// The Standard Webhooks example secret: base64 of 24 bytes.
+const secret = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
+
+it.effect("a webhook subscriber gets a signed POST for a watched run end", () =>
+  Effect.gen(function* () {
+    const world = yield* makeWorld;
+    const { service } = yield* world.start;
+    const { subscribe, hooks } = yield* serve(world, service);
+    yield* service.watch(bot, { threadId: worker });
+    const subscribed = yield* Effect.forkChild(subscribe(secret));
+    const verification = yield* Queue.take(hooks);
+    expect(JSON.parse(verification.raw)).toMatchObject({ type: "verification" });
+    expect((yield* Fiber.join(subscribed)).error).toBeUndefined();
+
+    world.endRun(worker, "failed");
+    yield* service.deliverNow;
+    const pushed = yield* Queue.take(hooks);
+    expect(JSON.parse(pushed.raw)).toMatchObject({
+      name: "thread.watch",
+      data: { threadId: worker, change: { kind: "run_ended", status: "failed" } },
+    });
+    // The Standard Webhooks check a receiver runs: HMAC-SHA256 over id, timestamp and body.
+    const mac = yield* Mac.Mac;
+    const key = yield* Mac.key(
+      Mac.hmacSha256,
+      Buffer.from(secret.slice("whsec_".length), "base64"),
+    );
+    const tag = yield* mac.sign(
+      key,
+      new TextEncoder().encode(
+        `${pushed.headers["webhook-id"]}.${pushed.headers["webhook-timestamp"]}.${pushed.raw}`,
+      ),
+    );
+    expect(pushed.headers["webhook-signature"]?.split(" ")).toContain(`v1,${Base64.encode(tag)}`);
+  }).pipe(Effect.scoped, Effect.provide(layerTest)),
+);
+
 it.effect("retention drops a client's oldest and aged events, and the next poll says so", () =>
   Effect.gen(function* () {
     const world = yield* makeWorld;
@@ -195,11 +408,23 @@ it.effect("retention drops a client's oldest and aged events, and the next poll 
       Array.from({ length: Outbox.MAX_ROWS_PER_CLIENT + 1 }, () => event),
     );
     // The oldest event is gone; the poll that passes where it was says so.
-    const gap = yield* poll({ cursor: "0", maxEvents: 1 });
+    // The default page ends at the gap, so its cursor is the stream gap's.
+    const gap = yield* poll({ cursor: "0" });
     expect(gap).toMatchObject({ events: [], truncated: true, hasMore: true, cursor: "1" });
     const next = yield* poll({ cursor: gap.cursor, maxEvents: 1 });
     expect(next).toMatchObject({ truncated: false, cursor: "2" });
     expect(next.events.length).toBe(1);
+
+    // A stream from the same cursor reports the gap where the poll's `truncated` page ended.
+    const streamed = yield* Outbox.eventFork.pipe(
+      Effect.flatMap((watch) => watch.stream({}, { cursor: "0" })),
+      Effect.provideService(McpInvocationContextTag.McpInvocationContext, clientScope(bot.id)),
+    );
+    const items = yield* Stream.runCollect(Stream.take(streamed.items, 2));
+    expect(items.map((item) => [item._tag, "cursor" in item ? item.cursor : null])).toEqual([
+      ["Gap", gap.cursor],
+      ["Event", next.cursor],
+    ]);
 
     // Past the age limit with no new appends, the poll itself drops the rest.
     yield* TestClock.adjust("8 days");
@@ -250,6 +475,13 @@ it.effect("an outside client watches with tools/call, then polls the run end", (
     expect(events).toEqual([
       expect.objectContaining({ watchId, change: expect.objectContaining({ kind: "run_ended" }) }),
     ]);
+
+    // Watching again without `events` widens it to every kind, new ones included.
+    const rewatched = yield* callTool("t3_thread_watch", { threadId: worker });
+    expect(rewatched.structuredContent).toMatchObject({
+      watchId,
+      events: ["run_ended", "needs_input", "quiet", "usage_limited"],
+    });
 
     // The unwatch rsibot sends once the run it launched ended.
     const unwatched = yield* callTool("t3_thread_unwatch", { watchId });

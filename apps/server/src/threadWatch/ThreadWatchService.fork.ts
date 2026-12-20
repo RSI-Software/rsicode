@@ -46,12 +46,14 @@ import {
   threadNotFound,
   unavailable,
 } from "../mcp/threadAccess.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import { forkParked } from "../serverActivation.ts";
 import {
   changesSince,
+  FIRST_KINDS,
   type LoadShell,
   type ThreadChanges,
   waitForChanges,
@@ -126,12 +128,18 @@ const invalid = (message: string) =>
 const loops = (change: ThreadWatchChangeFork) =>
   change.fromWatchNotice === true && change.kind !== "needs_input";
 
-const describe = (change: ThreadWatchChangeFork, where: string) =>
-  change.kind === "run_ended"
-    ? `run ${change.runOrdinal} ended: ${change.status}${change.settled === true ? ", settled" : ""}`
-    : change.kind === "needs_input"
-      ? `needs input: answer a question with t3_pending_request action read, then respond, threadId ${change.threadId}${where}; an approval waits for the user in that thread`
-      : "is quiet: its background work ended";
+const describe = (change: ThreadWatchChangeFork, where: string) => {
+  switch (change.kind) {
+    case "run_ended":
+      return `run ${change.runOrdinal} ended: ${change.status}${change.error === undefined ? "" : ` (${change.error.replace(/\s+/g, " ").slice(0, 200)})`}${change.settled === true ? ", settled" : ""}`;
+    case "needs_input":
+      return `needs input: answer a question with t3_pending_request action read, then respond, threadId ${change.threadId}${where}; an approval waits for the user in that thread`;
+    case "usage_limited":
+      return `hit a usage limit${change.resetAt == null ? "" : `, resets ${change.resetAt}`}`;
+    case "quiet":
+      return "is quiet: its background work ended";
+  }
+};
 
 const outcomeOf = (changes: ReadonlyArray<ThreadWatchChangeFork>) => {
   const statuses = changes.filter((c) => c.kind === "run_ended").map((c) => c.status);
@@ -208,12 +216,14 @@ export const make = Effect.gen(function* () {
   const environmentId = yield* (yield* ServerEnvironment.ServerEnvironmentIdentity)
     .getEnvironmentId;
   const context = yield* Effect.context<
+    | ProjectionStore.ProjectionStoreV2
     | ThreadManagementService.ThreadManagementService
     | MilestoneHub.MilestoneHub
     | SqlClient.SqlClient
     | PeerLinks.PeerLinks
   >();
   const random = yield* SecureRandom.SecureRandom;
+  const outboxSignal = yield* Outbox.OutboxSignal;
   const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
   const sessionFollowers = yield* FiberMap.make<string, void, never>();
   const wake = yield* Queue.sliding<void>(1);
@@ -274,7 +284,8 @@ export const make = Effect.gen(function* () {
     timeoutMs: number,
   ) =>
     forwarding.call(linkScope, ThreadChangesToolFork, target as EnvironmentId, {
-      entries,
+      // Per entry: an older target refuses unknown top-level arguments but ignores nested ones.
+      entries: entries.map((entry) => ({ ...entry, kinds: ThreadWatchKindFork.literals })),
       timeoutMs,
     });
   const unsupportedOn = (target: string) =>
@@ -374,7 +385,8 @@ export const make = Effect.gen(function* () {
           (row) => row.thread_id === input.threadId && row.target_environment_id === target,
         );
         if (existing === undefined) return undefined;
-        const updated = events === null ? existing.events_json : encodeEvents(events);
+        // Omitted `events` means all, on a re-watch too, so an older watch takes up new kinds.
+        const updated = encodeEvents(events ?? ThreadWatchKindFork.literals);
         if (updated !== existing.events_json) {
           yield* run(sql`UPDATE fork_thread_watches SET events_json = ${updated}, updated_at = ${yield* now}
             WHERE id = ${existing.id}`);
@@ -520,24 +532,23 @@ export const make = Effect.gen(function* () {
     const { watcher_kind: kind, watcher_id: watcherId } = group[0]!.row;
     if (kind === "client") {
       // The events and the cursor that covers them commit together, so a crash repeats neither.
-      return yield* run(
+      // The thread-watcher loop guard is not a client's concern.
+      const events = group.flatMap((item) =>
+        wanted(item).map((change) => ({
+          watchId: item.row.id,
+          environmentId: item.row.target_environment_id || null,
+          threadId: ThreadId.make(item.row.thread_id),
+          change,
+        })),
+      );
+      yield* run(
         sql
-          .withTransaction(
-            Outbox.append(
-              watcherId,
-              // The thread-watcher loop guard is not a client's concern.
-              group.flatMap((item) =>
-                wanted(item).map((change) => ({
-                  watchId: item.row.id,
-                  environmentId: item.row.target_environment_id || null,
-                  threadId: ThreadId.make(item.row.thread_id),
-                  change,
-                })),
-              ),
-            ).pipe(Effect.andThen(commit(group))),
-          )
+          .withTransaction(Outbox.append(watcherId, events).pipe(Effect.andThen(commit(group))))
           .pipe(Effect.provide(context)),
       );
+      // Only once committed, so a woken stream reads what woke it.
+      if (events.length > 0) yield* outboxSignal.notify(watcherId);
+      return;
     }
     const watcher = yield* loadShell(ThreadId.make(watcherId));
     if (watcher === null || watcher.deletedAt !== null || watcher.archivedAt !== null) {
@@ -804,7 +815,11 @@ export const make = Effect.gen(function* () {
 
   const changes: ThreadWatchServiceFork["Service"]["changes"] = Effect.fn("ThreadWatch.changes")(
     function* (input) {
-      const answers = yield* waitForChanges(loadShell, input.entries, input.timeoutMs ?? 0).pipe(
+      const entries = input.entries.map((entry) => ({
+        ...entry,
+        kinds: entry.kinds ?? FIRST_KINDS,
+      }));
+      const answers = yield* waitForChanges(loadShell, entries, input.timeoutMs ?? 0).pipe(
         Effect.provide(context),
       );
       return { answers };
@@ -831,4 +846,5 @@ export const layer = Layer.effect(
     yield* forkParked(revocations);
     return service;
   }),
-);
+  // Shared with the `thread.watch` event, which McpHttpServer registers beside this service.
+).pipe(Layer.provideMerge(Outbox.layerSignal), Layer.provide(ProjectionStore.layer));
