@@ -1,9 +1,10 @@
 import type {
+  MessageId,
   OrchestrationV2AppThread,
+  OrchestrationV2RunAttempt,
   OrchestrationV2ThreadProjection,
-  RunId,
 } from "@t3tools/contracts";
-import type { ProviderAdapterV2TurnInput } from "@t3tools/provider-core/server/ProviderAdapter";
+import type { ProviderAdapterTurnInput } from "@t3tools/provider-core/server/ProviderAdapter";
 
 /** A fork copies conversation and checkout settings, not the source's live controls. */
 export function freshConversationForkMetadataFork() {
@@ -56,59 +57,61 @@ export function conversationForkContextFork(
   ].join("\n");
 }
 
-/**
- * The notice is owed until a non-compact turn on the current native thread carried it: a native
- * `/compact` takes its command unchanged, so the notice waits for the next turn.
- */
-export function conversationForkNoticeOwedFork(
-  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "messages">,
+export function conversationForkNoticeFork(
+  projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs">,
   input: {
     readonly sameNativeThread: boolean;
-    readonly acceptedAttempts: ReadonlyArray<{ readonly nativeThreadId?: string | undefined }>;
-    readonly nativeInputRunIds: ReadonlySet<RunId>;
-    readonly legacyInputRunIds: ReadonlySet<RunId>;
+    readonly nativeThreadId: string | null | undefined;
+    readonly acceptedAttempts: ReadonlyArray<
+      Pick<OrchestrationV2RunAttempt, "runId" | "nativeThreadId">
+    >;
+    readonly slashCommandMessageIds: ReadonlySet<MessageId>;
   },
 ) {
-  // Legacy runs (no recorded native id) count only as ProviderTurnStartService's
-  // `nativeThreadHasTurns` counts them: on an unreplaced thread with no recorded native ids.
-  const held = new Set(
+  if (!isConversationForkFork(projection.thread)) return "";
+  const includeLegacy =
     input.sameNativeThread &&
-      !input.acceptedAttempts.some((attempt) => attempt.nativeThreadId !== undefined)
-      ? [...input.nativeInputRunIds, ...input.legacyInputRunIds]
-      : input.nativeInputRunIds,
-  );
-  // Turn-start projections load every `/compact` message, not every message.
-  const compactMessageIds = new Set(
-    projection.messages
-      .filter(
-        (message) =>
-          message.attachments.length === 0 && message.text.trim().toLowerCase() === "/compact",
+    !input.acceptedAttempts.some((attempt) => attempt.nativeThreadId !== undefined);
+  const held = new Set(
+    input.acceptedAttempts
+      .filter((attempt) =>
+        attempt.nativeThreadId === undefined
+          ? includeLegacy
+          : attempt.nativeThreadId === input.nativeThreadId,
       )
-      .map((message) => message.id),
+      .map((attempt) => attempt.runId),
   );
-  return !projection.runs.some(
-    (run) => held.has(run.id) && !compactMessageIds.has(run.userMessageId),
+  const sent = projection.runs.some(
+    (run) => held.has(run.id) && !input.slashCommandMessageIds.has(run.userMessageId),
   );
+  return conversationForkContextFork(projection.thread, !sent);
+}
+
+export function conversationForkDeliveryFork<Session>(
+  notice: string,
+  carriesPendingContext: boolean,
+  makeSession: () => Session,
+) {
+  return notice === "" || carriesPendingContext ? {} : { session: makeSession() };
 }
 
 export function appendConversationForkContextFork(
   context: string,
   notice: string,
-  compact: boolean,
+  deferInline: boolean,
 ) {
-  // Native compact adapters need the original command unchanged.
-  return [context, compact ? "" : notice].filter((part) => part !== "").join("\n\n");
+  return [context, deferInline ? "" : notice].filter((part) => part !== "").join("\n\n");
 }
 
-export function conversationForkBudgetFork(context: string, notice: string, compact: boolean) {
-  const userText = appendConversationForkContextFork(context, notice, compact);
+export function conversationForkBudgetFork(context: string, notice: string, deferInline: boolean) {
+  const userText = appendConversationForkContextFork(context, notice, deferInline);
   if (userText === context) return {};
   return { userText };
 }
 
 export function conversationForkTurnInputFork(
-  message: ProviderAdapterV2TurnInput["message"],
-  missedAttachments: ProviderAdapterV2TurnInput["message"]["attachments"],
+  message: ProviderAdapterTurnInput["message"],
+  missedAttachments: ProviderAdapterTurnInput["message"]["attachments"],
   text: string,
   userText: string,
 ) {
