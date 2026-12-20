@@ -1,0 +1,6 @@
+fork/
+node_modules/
+web/node_modules/
+web/dist/
+*.sqlite
+*.sqlite-*

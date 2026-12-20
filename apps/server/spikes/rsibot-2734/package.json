@@ -1,0 +1,1 @@
+{"private":true,"type":"module","scripts":{"start":"node space.ts","test":"node --test *.test.ts web/runtime.test.ts verify.mjs"}}
