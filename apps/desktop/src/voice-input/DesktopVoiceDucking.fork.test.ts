@@ -79,7 +79,7 @@ it.effect("holds Electron quit until pending speaker restoration completes", () 
       Effect.gen(function* () {
         const shutdown = yield* DesktopShutdown.DesktopShutdown;
         const ducking = yield* DesktopVoiceDucking.DesktopVoiceDuckingFork;
-        yield* (yield* DesktopLifecycle.DesktopLifecycle).register;
+        yield* (yield* DesktopLifecycle.DesktopLifecycle).register(Effect.succeed(false));
         yield* ducking.start(1, "recording", {
           ...DEFAULT_VOICE_DUCKING_SETTINGS_FORK,
           enabled: true,
