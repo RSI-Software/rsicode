@@ -97,6 +97,17 @@ const addedLinesByPath = (patch: string): ReadonlyMap<string, ReadonlyArray<stri
   return additions;
 };
 
+const upstreamRenames = (git: GitReader, base: string, target: string) => {
+  const fields = git
+    .run(["diff", "-M", "-l0", "--name-status", "-z", "--diff-filter=R", base, target])
+    .split("\0");
+  const renames = new Map<string, string>();
+  for (let index = 0; index + 2 < fields.length; index += 3) {
+    renames.set(fields[index + 1] ?? "", fields[index + 2] ?? "");
+  }
+  return renames;
+};
+
 interface ReplayCounterparts {
   readonly bySubject: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly shas: ReadonlyArray<string>;
@@ -298,6 +309,7 @@ export const buildGuardInput = (
       counterparts.bySubject,
       counterparts.shas,
     );
+    const renames = upstreamRenames(git, replayBase, range.target);
     for (const commit of guarded) {
       const shas = matches.get(commit.sha);
       if (shas === undefined) continue;
@@ -306,7 +318,8 @@ export const buildGuardInput = (
         for (const [path, lines] of addedLinesByPath(
           git.run(["-c", "core.quotePath=false", "show", "--format=", "--unified=0", sha]),
         )) {
-          added.set(path, [...(added.get(path) ?? []), ...lines]);
+          const destination = renames.get(path) ?? path;
+          added.set(destination, [...(added.get(destination) ?? []), ...lines]);
         }
       }
       replayAddedLines.set(commit.sha, added);
