@@ -1,3 +1,5 @@
+import * as NodeSqlite from "node:sqlite";
+import { linkedSnapshotHash } from "../peer/linkedSnapshotHash.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Effect, FileSystem } from "effect";
 import { it } from "@effect/vitest";
@@ -101,4 +103,72 @@ it.live(
         }
       });
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live("adopts a delegated child after an interrupted turn and accepts the next route", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const directory = yield* fs.makeTempDirectoryScoped();
+    const recovered = yield* fs.makeTempDirectoryScoped();
+    const state = linkedSnapshotHash(JSON.stringify(["tenant", "record"])) + "/userdata";
+    yield* fs.makeDirectory(recovered + "/" + state, { recursive: true });
+    yield* Effect.promise(async () => {
+      const accepted = Promise.withResolvers<string>();
+      let resumed: string | undefined;
+      const options: RuntimeOptions = {
+        directory,
+        scopeId: "tenant",
+        projectId: "record",
+        title: "Report",
+        routes: [lead, reviewer, editor],
+        async execute(turn) {
+          if (turn.completion) return "Observed";
+          if (turn.provider !== "pi") return turn.model;
+          const child = await turn.delegate({
+            key: "stable",
+            title: "Review",
+            task: "Review",
+            route: reviewer,
+          });
+          if (turn.restartOf) {
+            resumed = child;
+            return "Adopted";
+          }
+          accepted.resolve(child);
+          return new Promise((_, reject) =>
+            turn.signal.addEventListener("abort", () => reject(turn.signal.reason), { once: true }),
+          );
+        },
+      };
+      let runtime = await openRuntime(options);
+      try {
+        await runtime.create("report", "Report", lead);
+        const original = await runtime.send("report", "launch", "Launch");
+        const expected = await accepted.promise;
+        // A graceful shutdown stops provider sessions. Copy the live database at the crash point.
+        const source = new NodeSqlite.DatabaseSync(directory + "/" + state + "/statev2.sqlite", {
+          readOnly: true,
+        });
+        try {
+          source.prepare("VACUUM INTO ?").run(recovered + "/" + state + "/statev2.sqlite");
+        } finally {
+          source.close();
+        }
+        await runtime.close();
+        runtime = await openRuntime({ ...options, directory: recovered });
+        expect(await runtime.send("report", "launch", "Launch")).toBe(original);
+        await runtime.wait("report", original, {
+          timeoutMs: 10000,
+          untilDelegatedWorkSettled: true,
+        });
+        expect(resumed).toBe(expected);
+        const next = await runtime.send("report", "more", "Next", editor);
+        expect((await runtime.wait("report", next, { timeoutMs: 10000 })).answer).toBe(
+          editor.model,
+        );
+      } finally {
+        await runtime.close();
+      }
+    });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

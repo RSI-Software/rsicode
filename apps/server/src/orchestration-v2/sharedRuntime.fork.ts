@@ -54,7 +54,7 @@ export interface Frame {
 }
 export interface Runtime {
   create(threadId: string, title: string, route: Route): Promise<void>;
-  send(threadId: string, key: string, text: string): Promise<string>;
+  send(threadId: string, key: string, text: string, route?: Route): Promise<string>;
   wait(
     threadId: string,
     runId: string,
@@ -143,17 +143,23 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
     });
     return { v2, store, management };
   });
-  const ready = runtime.runPromise(load);
-  const { v2, store, management } = await ready.catch(async (error) => {
+  const ready = runtime.runPromise(load).catch(async (error) => {
     await runtime.dispose();
     throw error;
   });
+  const { v2, store, management } = await ready;
   const read = async (threadId: ThreadId) => {
     const snapshot = await run(store.getThreadSnapshot(threadId));
     if (snapshot.projection.thread.projectId !== projectId) throw new Error("Unknown thread");
     return snapshot;
   };
-  const post = async (threadId: ThreadId, key: string, text: string, senderThreadId?: ThreadId) => {
+  const post = async (
+    threadId: ThreadId,
+    key: string,
+    text: string,
+    senderThreadId?: ThreadId,
+    route?: Route,
+  ) => {
     const ref = id("send", senderThreadId ?? "", threadId, key);
     const result = await run(
       management.sendToThread({
@@ -163,6 +169,7 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
         messageId: MessageId.make(ref),
         text,
         attachments: [],
+        ...(route ? { modelSelection: selection(route) } : {}),
         mode: "queue",
         ...(senderThreadId
           ? ({ senderThreadId, createdBy: "agent", creationSource: "mcp" } as const)
@@ -196,6 +203,7 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
       (m) => m.id === source?.userMessageId && m.delegatedCompletion !== undefined,
     );
     let restartOf: JobTurn["restartOf"] = null;
+    const chain = new Set<RunId>([runId]);
     let original = source;
     while (original?.restartContinuationOfRunId) {
       const previous = projection.runs.find((r) => r.id === original?.restartContinuationOfRunId);
@@ -206,8 +214,10 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
         .sort((a, b) => b.attemptOrdinal - a.attemptOrdinal)[0];
       if (!attempt) throw new Error("Missing restart attempt");
       restartOf = { runId: previous.id, attemptId: attempt.id };
+      chain.add(previous.id);
       original = previous;
     }
+    const root = original?.id ?? runId;
     return options.execute({
       ...turn,
       completion,
@@ -218,7 +228,7 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
         const receipt = await run(
           v2.dispatch({
             type: "delegated_task.request",
-            commandId: CommandId.make(id("delegate", runId, key)),
+            commandId: CommandId.make(id("delegate", root, key)),
             parentThreadId: threadId,
             parentRunId: runId,
             parentNodeId: node,
@@ -238,7 +248,8 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
         const child = (await current()).subagents.find(
           (t) =>
             t.id === childId &&
-            t.runId === runId &&
+            t.runId != null &&
+            chain.has(t.runId) &&
             t.title === title &&
             t.prompt === task &&
             t.providerInstanceId === modelSelection.instanceId,
@@ -264,7 +275,7 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
         )
           throw new Error("Different delegation");
         await current();
-        return post(to, id(runId, key), text, threadId);
+        return post(to, id(root, key), text, threadId);
       },
     });
   }
@@ -300,8 +311,8 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
         }),
       );
     },
-    async send(threadId, key, text) {
-      return post(ThreadId.make(threadId), key, text);
+    async send(threadId, key, text, route) {
+      return post(ThreadId.make(threadId), key, text, undefined, route);
     },
     async wait(threadId, runId, { timeoutMs, signal, untilDelegatedWorkSettled }) {
       const target = ThreadId.make(threadId);

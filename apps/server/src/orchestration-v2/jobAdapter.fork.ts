@@ -13,7 +13,7 @@ import {
   type ProviderAdapterEvent,
   type ProviderAdapterTurnInput,
 } from "@t3tools/provider-core/server/ProviderAdapter";
-import { PiProviderCapabilities } from "../../../../packages/provider-pi/src/server/capabilities.ts";
+import { PiProviderCapabilities } from "@t3tools/provider-pi/server/driver";
 import { ClaudeProviderCapabilities } from "./Adapters/ClaudeAdapterSupport.ts";
 import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 

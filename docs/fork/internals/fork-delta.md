@@ -455,7 +455,7 @@ A run a watch notice started never pings thread watchers on its end or quiet, so
 Upstream starts its own server around Orchestrator V2.
 An embedding host needs **V2 threads and client state** with its own identity, model routes and job executors.
 
-Build the private Node and browser entries together with `node scripts/build-shared-runtime.fork.ts <output-directory>`.
+Build the private Node and browser entries together with `vp run fork:shared-runtime <output-directory>`.
 The host authorizes each read and write, including open subscriptions.
 Give each account and Space one active runtime and persistent storage.
 A restart can create a continuation with a new V2 run ID.
@@ -466,12 +466,14 @@ The host owns job claims and rejects late results.
 
 ### Rebase scan
 
-| Path                                                  | Why                  |
-| ----------------------------------------------------- | -------------------- |
-| `apps/server/src/orchestration-v2/runtimeLayer.ts`    | Reuse five V2 layers |
-| `apps/server/src/orchestration-v2/*.fork.ts`          | Fork-only            |
-| `packages/client-runtime/src/state/sharedRuntime*.ts` | Fork-only            |
-| `scripts/build-shared-runtime.fork.ts`                | Fork-only            |
+| Path                                                  | Why                    |
+| ----------------------------------------------------- | ---------------------- |
+| `package.json`                                        | Build command          |
+| `packages/provider-pi/src/server/driver.ts`           | Export Pi capabilities |
+| `apps/server/src/orchestration-v2/runtimeLayer.ts`    | Reuse five V2 layers   |
+| `apps/server/src/orchestration-v2/*.fork.ts`          | Fork-only              |
+| `packages/client-runtime/src/state/sharedRuntime*.ts` | Fork-only              |
+| `scripts/build-shared-runtime.fork.ts`                | Fork-only              |
 
 ## Adding a domain
 
