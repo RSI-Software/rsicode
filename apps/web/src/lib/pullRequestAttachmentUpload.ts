@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts";
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { getMessages } from "gt-react";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { attachmentEnvironment } from "../state/attachments";
@@ -64,7 +65,7 @@ export async function uploadPullRequestAttachment(input: {
     { reportFailure: false },
   );
   if (minted._tag === "Failure") {
-    throw new Error(formatEnvironmentQueryError(minted.cause));
+    throw new Error(formatEnvironmentQueryError(minted.cause, await getMessages()));
   }
 
   try {
@@ -102,7 +103,7 @@ export async function uploadPullRequestAttachment(input: {
       { reportFailure: false },
     );
     if (published._tag === "Failure") {
-      throw new Error(formatEnvironmentQueryError(published.cause));
+      throw new Error(formatEnvironmentQueryError(published.cause, await getMessages()));
     }
     return published.value.insertion;
   } finally {
