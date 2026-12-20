@@ -14,14 +14,14 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
-import { workOf } from "../mcp/McpThreadWork.fork.ts";
+import { continuationPending, workOf } from "../mcp/McpThreadWork.fork.ts";
 import { MAX_WAIT_TIMEOUT_MS } from "../mcp/threadAccess.ts";
 import { threadManagementFailureFork } from "../mcp/OrchestratorMcpService.ts";
 import * as MilestoneHub from "../milestones/MilestoneHub.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 
 const MAX_RUN_ENDS = 50;
-/** Background work ending publishes no milestone, so a thread waiting on it is re-read. */
+/** Background work ending, or a continuation starting, may publish no milestone; so re-read. */
 const BACKGROUND_RECHECK = Duration.seconds(2);
 /** The id prefix of thread watch notices; a run they start never pings thread watchers. */
 export const WATCH_NOTICE_MESSAGE_PREFIX = "message:thread-watch:";
@@ -36,8 +36,8 @@ export interface ThreadChanges {
   readonly changes: ReadonlyArray<ThreadWatchChangeFork>;
   /** The thread is deleted or no longer visible; its watches end. */
   readonly gone: boolean;
-  /** Work holds the thread past its runs; only a re-read sees it settle. */
-  readonly backgroundHeld: boolean;
+  /** Background work or a pending restart continuation holds it; only a re-read sees it settle. */
+  readonly held: boolean;
 }
 
 const fromNotice = (run: OrchestrationV2Run) =>
@@ -63,7 +63,7 @@ export const changesSince = Effect.fn("ThreadChanges.changesSince")(function* (
       cursor: cursor ?? { runOrdinal: 0, openBelow: [], requestIds: [], quiet: false },
       changes: [],
       gone: true,
-      backgroundHeld: false,
+      held: false,
     } satisfies ThreadChanges;
   }
   const records = yield* threads
@@ -74,7 +74,10 @@ export const changesSince = Effect.fn("ThreadChanges.changesSince")(function* (
   const pending = records.runtimeRequests
     .filter((request) => request.status === "pending")
     .map((request) => String(request.id));
-  const idle = work.state === "idle";
+  // A run a restart cut reads idle until its continuation run exists.
+  const continuing = work.state === "idle" && (yield* continuationPending(threads, shell, 1));
+  const idle = work.state === "idle" && !continuing;
+  const held = work.state === "waiting_on_background" || continuing;
 
   // Newer runs can overtake a held queued run, so the cursor keeps the runs below its mark that
   // have not ended yet; they are few, as only active and queued runs stay open.
@@ -103,7 +106,7 @@ export const changesSince = Effect.fn("ThreadChanges.changesSince")(function* (
       cursor: next,
       changes: [],
       gone: false,
-      backgroundHeld: work.state === "waiting_on_background",
+      held,
     } satisfies ThreadChanges;
   }
 
@@ -147,7 +150,7 @@ export const changesSince = Effect.fn("ThreadChanges.changesSince")(function* (
     cursor: next,
     changes,
     gone: false,
-    backgroundHeld: work.state === "waiting_on_background",
+    held,
   } satisfies ThreadChanges;
 });
 
@@ -164,7 +167,7 @@ const hasNews = (answer: ThreadChanges, entry: WatchEntry) =>
 
 /**
  * Waits up to `timeoutMs` until any entry has news, then answers every entry, in order. Woken by
- * the threads' milestones; a thread held only by background work is re-read on an interval.
+ * the threads' milestones; a held thread is re-read on an interval.
  */
 export const waitForChanges = Effect.fn("ThreadChanges.waitForChanges")(function* (
   loadShell: LoadShell,
@@ -188,7 +191,7 @@ export const waitForChanges = Effect.fn("ThreadChanges.waitForChanges")(function
           const answers = yield* read;
           if (answers.some((answer, index) => hasNews(answer, entries[index]!))) return answers;
           const wake = Effect.ignore(pull);
-          yield* answers.some((answer) => answer.backgroundHeld)
+          yield* answers.some((answer) => answer.held)
             ? Effect.race(wake, Effect.sleep(BACKGROUND_RECHECK))
             : wake;
         }

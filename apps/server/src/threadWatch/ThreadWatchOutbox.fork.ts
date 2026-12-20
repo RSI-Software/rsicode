@@ -34,12 +34,19 @@ export const append = Effect.fn("ThreadWatchOutbox.append")(function* (
 ) {
   if (events.length === 0) return;
   const sql = yield* SqlClient.SqlClient;
-  const now = yield* DateTime.now;
-  const at = DateTime.formatIso(now);
+  const at = DateTime.formatIso(yield* DateTime.now);
   for (const event of events) {
     yield* sql`INSERT INTO fork_thread_watch_outbox (watcher_id, watch_id, payload_json, created_at)
       VALUES (${watcherId}, ${event.watchId}, ${encodeEvent(event)}, ${at})`;
   }
+  yield* prune(watcherId);
+});
+
+/** Drops a client's rows past retention, leaving the marker; a poll prunes too, as appends stop. */
+const prune = Effect.fn("ThreadWatchOutbox.prune")(function* (watcherId: string) {
+  const sql = yield* SqlClient.SqlClient;
+  const now = yield* DateTime.now;
+  const at = DateTime.formatIso(now);
   const cutoff = DateTime.formatIso(DateTime.subtract(now, { days: RETENTION_DAYS }));
   const [old] = yield* sql<{ seq: number | null }>`SELECT MAX(seq) AS seq
     FROM fork_thread_watch_outbox
@@ -97,6 +104,7 @@ const read = Effect.fn("ThreadWatchOutbox.read")(function* (
     return yield* new McpSchema.InvalidParams({ message: "Unknown thread.watch cursor" });
   }
   const after = Number(request.cursor);
+  yield* sql.withTransaction(prune(watcherId));
   const limit = Math.min(request.maxEvents ?? DEFAULT_EVENTS, MAX_EVENTS);
   const rows = yield* sql<Row>`SELECT seq, watch_id, payload_json, created_at
     FROM fork_thread_watch_outbox WHERE watcher_id = ${watcherId} AND seq > ${after}

@@ -64,6 +64,8 @@ export const makeWorld = Effect.gen(function* () {
   const rejects = new Set<ThreadId>();
   /** Watchers whose dispatch, once queued, waits here: a pass caught mid-delivery. */
   const gates = new Map<ThreadId, Deferred.Deferred<void>>();
+  /** Threads whose latest run a restart cut, its continuation not yet started. */
+  const continuing = new Set<ThreadId>();
   const shellOf = (id: ThreadId) => {
     const thread = threads.get(id);
     if (thread === undefined) return null;
@@ -87,6 +89,9 @@ export const makeWorld = Effect.gen(function* () {
   };
   const fake = {
     getThreadShell: (id: ThreadId) => Effect.succeed(shellOf(id)),
+    // As upstream's run wait pinned to the latest run: it times out while a continuation is owed.
+    waitForThread: (input: { threadId: ThreadId; runId: RunId }) =>
+      Effect.succeed({ run: { id: input.runId }, timedOut: continuing.has(input.threadId) }),
     getProjectThreadRecords: (input: { threadId: ThreadId }) =>
       Effect.succeed({
         runs: threads.get(input.threadId)!.runs,
@@ -167,7 +172,7 @@ export const makeWorld = Effect.gen(function* () {
     });
     return id;
   };
-  return { threads, sent, attempts, fake, hub, endRun, rejects, gates, busy };
+  return { threads, sent, attempts, fake, hub, endRun, rejects, gates, busy, continuing };
 });
 
 /** An outside client signed in as `sessionId`, as rsibot calls. */
@@ -202,6 +207,8 @@ export const start = (
   },
 ) =>
   ThreadWatch.make.pipe(
+    // The test-only pass sits beside the service's methods, so tests call it as one.
+    Effect.map((made) => ({ ...made, service: { ...made.service, deliverNow: made.deliverNow } })),
     Effect.provideService(ThreadManagementService.ThreadManagementService, world.fake),
     Effect.provideService(PeerForwarding.PeerForwarding, peers.forwarding),
     Effect.provideService(PeerLinks.PeerLinks, peers.links),

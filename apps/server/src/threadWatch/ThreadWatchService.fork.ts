@@ -169,8 +169,6 @@ export class ThreadWatchServiceFork extends Context.Service<
       { readonly watches: ReadonlyArray<ThreadWatchFork> },
       OrchestratorMcpFailure
     >;
-    /** One delivery pass now, without waiting. The follower runs the same pass. */
-    readonly deliverNow: Effect.Effect<void, OrchestratorMcpFailure>;
     /** On the watched machine: what changed since each cursor, waiting up to `timeoutMs`. */
     readonly changes: (
       input: ThreadChangesInputFork,
@@ -814,7 +812,9 @@ export const make = Effect.gen(function* () {
   );
 
   return {
-    service: ThreadWatchServiceFork.of({ watch, unwatch, list, deliverNow, changes }),
+    service: ThreadWatchServiceFork.of({ watch, unwatch, list, changes }),
+    /** One delivery pass now, without waiting, for tests. The follower runs the same pass. */
+    deliverNow,
     follow,
     revocations,
     /** Until every followed session ended and dropped what it left. */

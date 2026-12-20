@@ -313,6 +313,25 @@ describe("ThreadWatchService", () => {
       }).pipe(Effect.provide(layerTest)),
     );
 
+    it.effect("a run a restart cut never settles before its continuation ends", () =>
+      Effect.gen(function* () {
+        const world = yield* makeWorld;
+        const { service } = yield* start(world);
+        yield* service.watch(watcher, { threadId: worker });
+        world.continuing.add(worker);
+        world.endRun(worker, "interrupted");
+        yield* service.deliverNow;
+        const [cut] = yield* drained(world);
+        assert.include(cut!.text, "run 1 ended: interrupted.");
+
+        world.continuing.delete(worker);
+        world.endRun(worker);
+        yield* service.deliverNow;
+        const [done] = yield* drained(world);
+        assert.include(done!.text, "run 2 ended: completed, settled");
+      }).pipe(Effect.provide(layerTest)),
+    );
+
     it.effect("quiet pings once background work drains, never with a run end", () =>
       Effect.gen(function* () {
         const world = yield* makeWorld;

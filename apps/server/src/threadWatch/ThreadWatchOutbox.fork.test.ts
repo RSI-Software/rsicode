@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as TestClock from "effect/testing/TestClock";
 import { McpServer } from "effect/ai";
 import { HttpBody, HttpClient, HttpRouter } from "effect/http";
 
@@ -179,7 +180,7 @@ it.effect("a client polls each run end once, from now, paged, and only its own",
   }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );
 
-it.effect("retention drops a client's oldest events and the next poll says so", () =>
+it.effect("retention drops a client's oldest and aged events, and the next poll says so", () =>
   Effect.gen(function* () {
     const world = yield* makeWorld;
     const { poll } = yield* serve(world, (yield* world.start).service);
@@ -199,6 +200,11 @@ it.effect("retention drops a client's oldest events and the next poll says so", 
     const next = yield* poll({ cursor: gap.cursor, maxEvents: 1 });
     expect(next).toMatchObject({ truncated: false, cursor: "2" });
     expect(next.events.length).toBe(1);
+
+    // Past the age limit with no new appends, the poll itself drops the rest.
+    yield* TestClock.adjust("8 days");
+    const aged = yield* poll({ cursor: next.cursor });
+    expect(aged).toMatchObject({ events: [], truncated: true, hasMore: false, cursor: "1001" });
   }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );
 
