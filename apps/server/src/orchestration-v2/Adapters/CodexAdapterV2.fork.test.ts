@@ -125,7 +125,12 @@ describe("codexThreadRuntimeParams thread identity", () => {
       authorizationHeader: "Bearer token",
       browserToolsAvailable: false,
     };
-    const input = { mcpSession, threadId, backgroundCompaction: true };
+    const input = {
+      mcpSession,
+      threadId,
+      backgroundCompaction: true,
+      lateBackgroundCompaction: false,
+    };
     const { config } = CodexAdapterV2.codexThreadRuntimeParams({
       ...input,
       projectId: "project-1",
@@ -143,6 +148,7 @@ describe("codexThreadRuntimeParams thread identity", () => {
         mcpSession: undefined,
         threadId: null,
         backgroundCompaction: false,
+        lateBackgroundCompaction: false,
       }).config,
     ).toEqual(CodexAdapterV2.CODEX_THREAD_CONFIG);
   });
