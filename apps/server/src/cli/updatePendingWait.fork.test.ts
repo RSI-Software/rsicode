@@ -1,8 +1,11 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as TestClock from "effect/testing/TestClock";
 
 import type { BootServiceStatus } from "../cloud/bootService.ts";
 import { SERVICE_LAUNCHER_PROTOCOL, SERVICE_STATE_FILE } from "../cloud/serviceProtocol.ts";
@@ -24,21 +27,42 @@ const makeHome = Effect.fn("test.make_pending_wait_home")(function* (state: stri
   return { baseDir };
 });
 
-const statusWith = (problems: NonNullable<BootServiceStatus["problems"]>) =>
+const statusWith = (overrides: Partial<BootServiceStatus>) =>
   Effect.succeed({
     supported: true,
     installed: true,
     current: false,
-    problems,
     unitPath: "",
     logPath: "",
+    ...overrides,
   } satisfies BootServiceStatus);
 
 it.layer(NodeServices.layer)("awaitPendingServiceUpdate", (it) => {
-  it.effect("does not wait on a pending update left by a stopped service", () =>
+  it.effect.each([
+    ["a stopped service", { problems: ["service-stopped"] }],
+    ["no installed service", { installed: false }],
+    ["another home's service", { otherBaseDir: "/elsewhere" }],
+  ] as const)("does not wait on a pending update with %s", ([, overrides]) =>
     Effect.gen(function* () {
       const { baseDir } = yield* makeHome(pendingState);
-      yield* awaitPendingServiceUpdate({ baseDir, status: statusWith(["service-stopped"]) });
+      yield* awaitPendingServiceUpdate({ baseDir, status: statusWith(overrides) });
+    }),
+  );
+
+  it.effect("stops waiting once the service is uninstalled", () =>
+    Effect.gen(function* () {
+      const { baseDir } = yield* makeHome(pendingState);
+      const firstRead = yield* Deferred.make<void>();
+      let reads = 0;
+      const status = Effect.suspend(() =>
+        ++reads === 1
+          ? Deferred.succeed(firstRead, undefined).pipe(Effect.andThen(statusWith({})))
+          : statusWith({ installed: false }),
+      );
+      const wait = yield* awaitPendingServiceUpdate({ baseDir, status }).pipe(Effect.forkChild);
+      yield* Deferred.await(firstRead);
+      yield* TestClock.adjust("1 second");
+      yield* Fiber.join(wait);
     }),
   );
 });
