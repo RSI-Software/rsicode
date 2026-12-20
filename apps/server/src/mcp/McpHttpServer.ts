@@ -129,7 +129,7 @@ import { ColleagueToolkitHandlersLiveFork } from "./toolkits/colleague/handlers.
 import { ColleagueToolkitFork } from "./toolkits/colleague/tools.fork.ts"; // fork-hook: colleague-collab/mcp-colleague-toolkit-import
 import { ThreadWatchToolkitHandlersLiveFork } from "./toolkits/threadWatch/handlers.fork.ts"; // fork-hook: thread-watch/mcp-thread-watch-toolkit-import
 import { ThreadWatchToolkitFork } from "./toolkits/threadWatch/tools.fork.ts"; // fork-hook: thread-watch/mcp-thread-watch-toolkit-import
-import { eventFork as threadWatchEventFork } from "../threadWatch/ThreadWatchOutbox.fork.ts"; // fork-hook: thread-watch/mcp-thread-watch-event-import
+import { eventsFork as threadWatchEventsFork } from "../threadWatch/ThreadWatchOutbox.fork.ts"; // fork-hook: thread-watch/mcp-thread-watch-event-import
 import * as DeviceHandlers from "./toolkits/device/handlers.ts";
 import {
   DeviceScreenshotTool,
@@ -1826,7 +1826,6 @@ export const layerTools = Layer.mergeAll(
   toolkitRegistration(ArtifactsToolkitFork, ArtifactsToolkitHandlersLiveFork), // fork-hook: thread-artifacts/mcp-artifacts-toolkit
   toolkitRegistration(ColleagueToolkitFork, ColleagueToolkitHandlersLiveFork), // fork-hook: colleague-collab/mcp-colleague-toolkit
   toolkitRegistration(ThreadWatchToolkitFork, ThreadWatchToolkitHandlersLiveFork), // fork-hook: thread-watch/mcp-thread-watch-toolkit
-  Layer.effectDiscard(Effect.flatMap(threadWatchEventFork, McpServer.registerEvent)), // fork-hook: thread-watch/mcp-thread-watch-event
   layerDeviceToolkit,
   layerHtmlToolkit,
   layerMessageToolkit,
@@ -2122,6 +2121,9 @@ export const layerMilestoneEvents = Layer.effectDiscard(
     for (const options of events.workflows) {
       yield* McpServer.registerEvent({ ...options, annotations: workflowAnnotations });
     }
+    for (const threadWatchEventFork of yield* threadWatchEventsFork) {
+      yield* McpServer.registerEvent(threadWatchEventFork);
+    } // fork-hook: thread-watch/mcp-thread-watch-event
   }),
 ).pipe(
   Layer.provide(McpServer.layerEventWebhooks({ principal: webhookPrincipal })),
