@@ -1,4 +1,8 @@
-import { DateTime, Deferred, Effect, PubSub, Stream } from "effect";
+import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as PubSub from "effect/PubSub";
+import * as Stream from "effect/Stream";
 import {
   ProviderDriverKind,
   ProviderInstanceId,
@@ -23,9 +27,9 @@ const profiles = {
   codex: CodexProviderCapabilities,
 };
 export type Driver = keyof typeof profiles;
-export function adapter(
+export function make<E>(
   name: Driver,
-  execute: (input: ProviderAdapterTurnInput, signal: AbortSignal) => Promise<string>,
+  execute: (input: ProviderAdapterTurnInput) => Effect.Effect<string, E>,
 ): ProviderAdapter["Service"] {
   const driver = ProviderDriverKind.make(name);
   const instanceId = ProviderInstanceId.make(name);
@@ -134,15 +138,10 @@ export function adapter(
           yield* PubSub.publish(events, update("running", null));
           yield* Effect.forkIn(scope)(
             Effect.gen(function* () {
-              const answer = yield* Effect.tryPromise({
-                try: (signal) => execute(input, signal),
-                catch: (cause) =>
-                  new ProviderAdapterProtocolError({
-                    driver,
-                    detail: "Job execution failed",
-                    cause,
-                  }),
-              }).pipe(Effect.result, Effect.raceFirst(Deferred.await(controller)));
+              const answer = yield* execute(input).pipe(
+                Effect.result,
+                Effect.raceFirst(Deferred.await(controller)),
+              );
               active.delete(providerTurnId);
               const now = yield* DateTime.now;
               const text = answer?._tag === "Success" ? answer.success.trim() : "";

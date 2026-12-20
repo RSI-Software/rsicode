@@ -1,3 +1,4 @@
+import { ProviderAdapterProtocolError } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { linkedSnapshotHash } from "../peer/linkedSnapshotHash.ts";
 import {
@@ -7,18 +8,26 @@ import {
   ProjectId,
   ThreadId,
   ProviderInstanceId,
+  ProviderDriverKind,
   RunId,
   OrchestrationV2ThreadStreamItem,
 } from "@t3tools/contracts";
-import { DateTime, Effect, FileSystem, ManagedRuntime, Path, Schema, Stream } from "effect";
-import { EventSinkV2 } from "./EventSink.ts";
+import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as ManagedRuntime from "effect/ManagedRuntime";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as EventSink from "./EventSink.ts";
 import { headlessRuntime } from "./headless.fork.ts";
-import { adapter } from "./jobAdapter.fork.ts";
-import { OrchestratorV2 } from "./Orchestrator.ts";
+import * as JobAdapter from "./jobAdapter.fork.ts";
+import * as Orchestrator from "./Orchestrator.ts";
 import { planProjectCommand } from "./ProjectCommands.ts";
-import { ProjectionStoreV2 } from "./ProjectionStore.ts";
+import * as ProjectionStore from "./ProjectionStore.ts";
 import { projectThreadProjectionForWire } from "./WireProjection.ts";
-import { ThreadManagementService } from "./ThreadManagementService.ts";
+import * as ThreadManagement from "./ThreadManagementService.ts";
 
 export interface Route {
   readonly provider: "pi" | "claudeAgent" | "codex";
@@ -72,7 +81,27 @@ export interface Runtime {
 
 const id = (...parts: string[]) => linkedSnapshotHash(JSON.stringify(parts));
 const modes = { runtimeMode: "approval-required", interactionMode: "default" } as const;
+class ThreadCommandError extends Schema.TaggedError<ThreadCommandError>()("ThreadCommandError", {
+  threadId: Schema.String,
+  reason: Schema.Literals([
+    "Route unavailable",
+    "Unknown thread",
+    "Attempt expired",
+    "Missing restart source",
+    "Missing restart attempt",
+    "Missing delegation receipt",
+    "No matching child",
+    "Not a peer",
+    "Different delegation",
+  ]),
+}) {
+  override get message() {
+    return this.reason;
+  }
+}
 class ThreadConsumerError extends Schema.TaggedError<ThreadConsumerError>()("ThreadConsumerError", {
+  threadId: Schema.String,
+  sequence: Schema.Number,
   cause: Schema.Unknown,
 }) {}
 const encode = Schema.encodeSync(Schema.toCodecJson(OrchestrationV2ThreadStreamItem));
@@ -94,37 +123,44 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
     }).pipe(Effect.provide(NodeServices.layer)),
   );
   const routes = options.routes.map((route) => ({ ...route }));
-  const selection = ({ provider, model }: Route) => {
+  const selection = (threadId: string, { provider, model }: Route) => {
     if (!routes.some((r) => r.provider === provider && r.model === model))
-      throw new Error("Route unavailable");
-    return { instanceId: ProviderInstanceId.make(provider), model };
+      return Effect.fail(new ThreadCommandError({ threadId, reason: "Route unavailable" }));
+    return Effect.succeed({ instanceId: ProviderInstanceId.make(provider), model });
   };
   const drivers = [...new Set(routes.map((r) => r.provider))];
-  const adapters = drivers.map((provider) =>
-    adapter(provider, (input, signal) =>
-      perform(
-        {
-          provider,
-          model: input.modelSelection.model,
-          threadId: input.threadId,
-          runId: input.runId,
-          attemptId: input.attemptId,
-          messageId: input.message.messageId,
-          senderThreadId: input.message.senderThreadId ?? null,
-          text: input.message.text,
-          signal,
-        },
-        input.rootNodeId,
+  // Session recovery can start while the host is still opening the project.
+  const ready = Deferred.makeUnsafe<void>();
+  const adapters: Effect.Effect<ReadonlyArray<ReturnType<typeof JobAdapter.make>>> = Effect.sync(
+    () =>
+      drivers.map((provider) =>
+        JobAdapter.make(provider, (input) =>
+          Deferred.await(ready).pipe(
+            Effect.flatMap(() =>
+              perform(
+                {
+                  provider,
+                  model: input.modelSelection.model,
+                  threadId: input.threadId,
+                  runId: input.runId,
+                  attemptId: input.attemptId,
+                  messageId: input.message.messageId,
+                  senderThreadId: input.message.senderThreadId ?? null,
+                  text: input.message.text,
+                },
+                input.rootNodeId,
+              ),
+            ),
+          ),
+        ),
       ),
-    ),
   );
   const runtime = ManagedRuntime.make(headlessRuntime({ directory, adapters }));
-  const run = Effect.runPromise;
   const load = Effect.gen(function* () {
-    const v2 = yield* OrchestratorV2;
-    const store = yield* ProjectionStoreV2;
-    const sink = yield* EventSinkV2;
-    const management = yield* ThreadManagementService;
+    const v2 = yield* Orchestrator.OrchestratorV2;
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const sink = yield* EventSink.EventSinkV2;
+    const management = yield* ThreadManagement.ThreadManagementService;
     const now = yield* DateTime.now;
     const commandId = CommandId.make(id("project", projectId));
     const planned = planProjectCommand({
@@ -143,61 +179,57 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
     });
     return { v2, store, management };
   });
-  const ready = runtime.runPromise(load).catch(async (error) => {
+  const { v2, store, management } = await runtime.runPromise(load).catch(async (error) => {
     await runtime.dispose();
     throw error;
   });
-  const { v2, store, management } = await ready;
-  const read = async (threadId: ThreadId) => {
-    const snapshot = await run(store.getThreadSnapshot(threadId));
-    if (snapshot.projection.thread.projectId !== projectId) throw new Error("Unknown thread");
+  const read = Effect.fn("SharedRuntime.read")(function* (threadId: ThreadId) {
+    const snapshot = yield* store.getThreadSnapshot(threadId);
+    if (snapshot.projection.thread.projectId !== projectId)
+      return yield* new ThreadCommandError({ threadId, reason: "Unknown thread" });
     return snapshot;
-  };
-  const post = async (
+  });
+  const post = Effect.fn("SharedRuntime.post")(function* (
     threadId: ThreadId,
     key: string,
     text: string,
     senderThreadId?: ThreadId,
     route?: Route,
-  ) => {
+  ) {
     const ref = id("send", senderThreadId ?? "", threadId, key);
-    const result = await run(
-      management.sendToThread({
-        projectId,
-        threadId,
-        commandId: CommandId.make(ref),
-        messageId: MessageId.make(ref),
-        text,
-        attachments: [],
-        ...(route ? { modelSelection: selection(route) } : {}),
-        mode: "queue",
-        ...(senderThreadId
-          ? ({ senderThreadId, createdBy: "agent", creationSource: "mcp" } as const)
-          : ({ createdBy: "user", creationSource: "web" } as const)),
-      }),
-    );
+    const result = yield* management.sendToThread({
+      projectId,
+      threadId,
+      commandId: CommandId.make(ref),
+      messageId: MessageId.make(ref),
+      text,
+      attachments: [],
+      ...(route ? { modelSelection: yield* selection(threadId, route) } : {}),
+      mode: "queue",
+      ...(senderThreadId
+        ? ({ senderThreadId, createdBy: "agent", creationSource: "mcp" } as const)
+        : ({ createdBy: "user", creationSource: "web" } as const)),
+    });
     return result.run.id;
-  };
-  async function perform(
-    turn: Omit<JobTurn, "delegate" | "send" | "restartOf" | "completion">,
+  });
+  const perform = Effect.fn("SharedRuntime.perform")(function* (
+    turn: Omit<JobTurn, "signal" | "delegate" | "send" | "restartOf" | "completion">,
     node: import("@t3tools/contracts").NodeId,
-  ): Promise<string> {
-    await ready;
-    selection(turn);
+  ) {
+    yield* selection(turn.threadId, turn);
     const threadId = ThreadId.make(turn.threadId);
     const runId = RunId.make(turn.runId);
-    const current = async () => {
-      const { projection } = await read(threadId);
+    const current = Effect.gen(function* () {
+      const { projection } = yield* read(threadId);
       const active = projection.runs.find((r) => r.id === runId);
-      turn.signal.throwIfAborted();
       if (
         active?.activeAttemptId !== turn.attemptId ||
         !["starting", "running"].includes(active.status)
       )
-        throw new Error("Attempt expired");
+        return yield* new ThreadCommandError({ threadId, reason: "Attempt expired" });
       return projection;
-    };
-    const projection = await current();
+    });
+    const projection = yield* current;
     const source = projection.runs.find((r) => r.id === runId);
     const completion = projection.messages.some(
       (m) => m.id === source?.userMessageId && m.delegatedCompletion !== undefined,
@@ -208,79 +240,103 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
     while (original?.restartContinuationOfRunId) {
       const previous = projection.runs.find((r) => r.id === original?.restartContinuationOfRunId);
       if (!previous || previous.ordinal >= original.ordinal)
-        throw new Error("Missing restart source");
+        return yield* new ThreadCommandError({ threadId, reason: "Missing restart source" });
       const attempt = projection.attempts
         .filter((a) => a.runId === previous.id)
         .sort((a, b) => b.attemptOrdinal - a.attemptOrdinal)[0];
-      if (!attempt) throw new Error("Missing restart attempt");
+      if (!attempt)
+        return yield* new ThreadCommandError({ threadId, reason: "Missing restart attempt" });
       restartOf = { runId: previous.id, attemptId: attempt.id };
       chain.add(previous.id);
       original = previous;
     }
     const root = original?.id ?? runId;
-    return options.execute({
-      ...turn,
-      completion,
-      restartOf,
-      async delegate({ key, title, task, route }) {
-        const modelSelection = selection(route);
-        await current();
-        const receipt = await run(
-          v2.dispatch({
-            type: "delegated_task.request",
-            commandId: CommandId.make(id("delegate", root, key)),
-            parentThreadId: threadId,
-            parentRunId: runId,
-            parentNodeId: node,
-            title,
-            task,
-            modelSelection,
-            ...modes,
-            completionWake: "always",
-            createdBy: "agent",
-            creationSource: "mcp",
-          }),
-        );
-        const created = receipt.storedEvents.find(({ event }) => event.type === "subagent.updated");
-        if (created?.event.type !== "subagent.updated")
-          throw new Error("Missing delegation receipt");
-        const childId = created.event.payload.id;
-        const child = (await current()).subagents.find(
-          (t) =>
-            t.id === childId &&
-            t.runId != null &&
-            chain.has(t.runId) &&
-            t.title === title &&
-            t.prompt === task &&
-            t.providerInstanceId === modelSelection.instanceId,
-        );
-        if (!child?.childThreadId) throw new Error("No matching child");
-        return child.childThreadId;
-      },
-      async send({ key, threadId: target, text }) {
-        const to = ThreadId.make(target);
-        const peer = (await read(to)).projection.thread;
-        const from = (await current()).thread;
-        if (
-          to === threadId ||
-          !from.lineage.parentThreadId ||
-          from.lineage.parentThreadId !== peer.lineage.parentThreadId
-        )
-          throw new Error("Not a peer");
-        const parent = (await read(from.lineage.parentThreadId)).projection;
-        const source = parent.subagents.find((t) => t.childThreadId === threadId);
-        if (
-          !source?.runId ||
-          !parent.subagents.some((t) => t.runId === source.runId && t.childThreadId === to)
-        )
-          throw new Error("Different delegation");
-        await current();
-        return post(to, id(root, key), text, threadId);
-      },
+    const delegate = Effect.fn("SharedRuntime.delegate")(function* ({
+      key,
+      title,
+      task,
+      route,
+    }: Parameters<JobTurn["delegate"]>[0]) {
+      const modelSelection = yield* selection(threadId, route);
+      yield* current;
+      const receipt = yield* v2.dispatch({
+        type: "delegated_task.request",
+        commandId: CommandId.make(id("delegate", root, key)),
+        parentThreadId: threadId,
+        parentRunId: runId,
+        parentNodeId: node,
+        title,
+        task,
+        modelSelection,
+        ...modes,
+        completionWake: "always",
+        createdBy: "agent",
+        creationSource: "mcp",
+      });
+      const created = receipt.storedEvents.find(({ event }) => event.type === "subagent.updated");
+      if (created?.event.type !== "subagent.updated")
+        return yield* new ThreadCommandError({ threadId, reason: "Missing delegation receipt" });
+      const childId = created.event.payload.id;
+      const child = (yield* current).subagents.find(
+        (t) =>
+          t.id === childId &&
+          t.runId != null &&
+          chain.has(t.runId) &&
+          t.title === title &&
+          t.prompt === task &&
+          t.providerInstanceId === modelSelection.instanceId,
+      );
+      if (!child?.childThreadId)
+        return yield* new ThreadCommandError({ threadId, reason: "No matching child" });
+      return child.childThreadId;
     });
-  }
+    const send = Effect.fn("SharedRuntime.send")(function* ({
+      key,
+      threadId: target,
+      text,
+    }: Parameters<JobTurn["send"]>[0]) {
+      const to = ThreadId.make(target);
+      const peer = (yield* read(to)).projection.thread;
+      const from = (yield* current).thread;
+      if (
+        to === threadId ||
+        !from.lineage.parentThreadId ||
+        from.lineage.parentThreadId !== peer.lineage.parentThreadId
+      )
+        return yield* new ThreadCommandError({ threadId, reason: "Not a peer" });
+      const parent = (yield* read(from.lineage.parentThreadId)).projection;
+      const source = parent.subagents.find((t) => t.childThreadId === threadId);
+      if (
+        !source?.runId ||
+        !parent.subagents.some((t) => t.runId === source.runId && t.childThreadId === to)
+      )
+        return yield* new ThreadCommandError({ threadId, reason: "Different delegation" });
+      yield* current;
+      return yield* post(to, id(root, key), text, threadId);
+    });
+    // Only the host and its MCP callbacks use promises.
+    const invoke = Effect.runPromiseWith(yield* Effect.context<never>());
+    return yield* Effect.tryPromise({
+      try: (signal) =>
+        options.execute({
+          ...turn,
+          signal,
+          completion,
+          restartOf,
+          delegate: (request) => invoke(delegate(request), { signal }),
+          send: (request) => invoke(send(request), { signal }),
+        }),
+      catch: (cause) =>
+        new ProviderAdapterProtocolError({
+          driver: ProviderDriverKind.make(turn.provider),
+          detail: "Job execution failed",
+          cause,
+        }),
+    });
+  });
+  await Effect.runPromise(Deferred.succeed(ready, undefined));
   const snapshot = async (threadId: string) => {
-    const { snapshotSequence, projection } = await read(ThreadId.make(threadId));
+    const { snapshotSequence, projection } = await Effect.runPromise(read(ThreadId.make(threadId)));
     return {
       scopeId,
       projectId,
@@ -295,14 +351,14 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
   };
   return {
     async create(threadId, title, route) {
-      await run(
+      await Effect.runPromise(
         v2.dispatch({
           type: "thread.create",
           threadId: ThreadId.make(threadId),
           commandId: CommandId.make(id("thread", threadId)),
           projectId,
           title,
-          modelSelection: selection(route),
+          modelSelection: await Effect.runPromise(selection(threadId, route)),
           ...modes,
           branch: null,
           worktreePath: null,
@@ -312,11 +368,11 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
       );
     },
     async send(threadId, key, text, route) {
-      return post(ThreadId.make(threadId), key, text, undefined, route);
+      return Effect.runPromise(post(ThreadId.make(threadId), key, text, undefined, route));
     },
     async wait(threadId, runId, { timeoutMs, signal, untilDelegatedWorkSettled }) {
       const target = ThreadId.make(threadId);
-      const result = await run(
+      const result = await Effect.runPromise(
         management.waitForThread({
           projectId,
           threadId: target,
@@ -331,7 +387,7 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
       if (!finished) throw new Error("Missing run");
       let answer: string | null = null;
       if (!result.timedOut && finished.status === "completed") {
-        const records = await run(
+        const records = await Effect.runPromise(
           store.getThreadRecords(target, ["turnItems"], {
             turnItemRunId: finished.id,
             turnItemTypes: ["assistant_message"],
@@ -345,7 +401,7 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
       return { runId: finished.id, status: finished.status, timedOut: result.timedOut, answer };
     },
     async stop(threadId, runId) {
-      await run(
+      await Effect.runPromise(
         management.interruptThread({
           projectId,
           followRestart: true,
@@ -357,7 +413,9 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
     },
     snapshot,
     async subscribe(threadId, receive, signal) {
-      const { snapshotSequence, projection } = await read(ThreadId.make(threadId));
+      const { snapshotSequence, projection } = await Effect.runPromise(
+        read(ThreadId.make(threadId)),
+      );
       let afterSequence = snapshotSequence;
       await receive({
         scopeId,
@@ -370,7 +428,7 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
           projection: projectThreadProjectionForWire(projection),
         }),
       });
-      await run(
+      await Effect.runPromise(
         v2
           .streamStoredEventsFrom({
             threadId: ThreadId.make(threadId),
@@ -389,7 +447,7 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
                   });
                   afterSequence = sequence;
                 },
-                catch: (cause) => new ThreadConsumerError({ cause }),
+                catch: (cause) => new ThreadConsumerError({ threadId, sequence, cause }),
               }),
             ),
           ),

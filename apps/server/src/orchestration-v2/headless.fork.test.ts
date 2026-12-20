@@ -49,32 +49,34 @@ it.live(
       const runtime = () =>
         headlessRuntime({
           directory,
-          adapters: [modelSelection, leadSelection].map((selection) => {
-            const provider = McpToolkitSupport.makeScriptedProviderAdapter({
-              ...selection,
-              driver: ProviderDriverKind.make(selection.instanceId),
-              cwd: directory,
-              capabilities:
-                selection === modelSelection
-                  ? CodexProviderCapabilities
-                  : ClaudeProviderCapabilities,
-              turns,
-            });
-            return {
-              ...provider,
-              openSession: (input) => {
-                assert.equal(input.runtimePolicy.runtimeMode, "approval-required");
-                observed.push(input.runtimePolicy.cwd!);
-                return provider.openSession(input);
-              },
-            };
-          }),
+          adapters: Effect.sync(() =>
+            [modelSelection, leadSelection].map((selection) => {
+              const provider = McpToolkitSupport.makeScriptedProviderAdapter({
+                ...selection,
+                driver: ProviderDriverKind.make(selection.instanceId),
+                cwd: directory,
+                capabilities:
+                  selection === modelSelection
+                    ? CodexProviderCapabilities
+                    : ClaudeProviderCapabilities,
+                turns,
+              });
+              return {
+                ...provider,
+                openSession: (input: Parameters<typeof provider.openSession>[0]) => {
+                  assert.equal(input.runtimePolicy.runtimeMode, "approval-required");
+                  observed.push(input.runtimePolicy.cwd!);
+                  return provider.openSession(input);
+                },
+              };
+            }),
+          ),
         });
       const sibling = Layer.effect(OtherStore, Effect.service(ProjectionStoreV2)).pipe(
         Layer.provide(
           headlessRuntime({
             directory: yield* fs.makeTempDirectoryScoped({ prefix: "rsi-sibling-" }),
-            adapters: [],
+            adapters: Effect.succeed([]),
           }),
         ),
       );

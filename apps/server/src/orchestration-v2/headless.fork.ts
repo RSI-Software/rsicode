@@ -41,7 +41,7 @@ import * as LayoutCommandApprovals from "../workspace/LayoutCommandApprovals.ts"
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
-import { layerThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
+import * as RestoreMissingWorktree from "../workspace/restoreMissingWorktree.ts";
 import * as WorktrunkHookRunner from "../worktrunk/WorktrunkHookRunner.ts";
 import * as CommandOutputHub from "./CommandOutputHub.ts";
 import * as DelegateLaunches from "./DelegateLaunches.ts";
@@ -56,9 +56,9 @@ import * as RuntimeLayer from "./runtimeLayer.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 
-interface HeadlessOptions {
+interface HeadlessOptions<E, R> {
   readonly directory: string;
-  readonly adapters: ReadonlyArray<ProviderAdapter["Service"]>;
+  readonly adapters: Effect.Effect<ReadonlyArray<ProviderAdapter["Service"]>, E, R>;
 }
 
 const config = (directory: string) =>
@@ -110,25 +110,29 @@ const config = (directory: string) =>
     }),
   );
 
-const settings = (adapters: HeadlessOptions["adapters"]) => {
-  const snapshot = {
-    ...DEFAULT_SERVER_SETTINGS,
-    promptSuggestionsEnabled: false,
-    providerInstances: Object.fromEntries(
-      adapters.map(({ instanceId, driver }) => [instanceId, { driver, enabled: true }]),
-    ),
-  };
-  const readOnly = () =>
-    Effect.fail(
-      new ServerSettingsError({
-        settingsPath: "headless",
-        operation: "write-file",
-        cause: "RSI owns runtime settings",
-      }),
+const settings = Layer.effect(
+  ServerSettings.ServerSettingsService,
+  Effect.gen(function* () {
+    const registry = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
+    const instances = yield* Effect.forEach(yield* registry.list(), (instanceId) =>
+      registry
+        .get(instanceId)
+        .pipe(Effect.map(({ driver }) => [instanceId, { driver, enabled: true }] as const)),
     );
-  return Layer.succeed(
-    ServerSettings.ServerSettingsService,
-    ServerSettings.ServerSettingsService.of({
+    const snapshot = {
+      ...DEFAULT_SERVER_SETTINGS,
+      promptSuggestionsEnabled: false,
+      providerInstances: Object.fromEntries(instances),
+    };
+    const readOnly = () =>
+      Effect.fail(
+        new ServerSettingsError({
+          settingsPath: "headless",
+          operation: "write-file",
+          cause: "RSI owns runtime settings",
+        }),
+      );
+    return ServerSettings.ServerSettingsService.of({
       start: Effect.void,
       ready: Effect.void,
       getSettings: Effect.succeed(snapshot),
@@ -139,9 +143,9 @@ const settings = (adapters: HeadlessOptions["adapters"]) => {
       withSettingsSnapshot: Effect.fn("Headless.withSettingsSnapshot")((use) => use(snapshot)),
       streamChanges: Stream.never,
       subscribeChanges: Effect.succeed(Stream.never),
-    }),
-  );
-};
+    });
+  }),
+);
 
 // RSI supplies inference only through the adapters. Never discover local CLI providers.
 const unavailable = () =>
@@ -250,7 +254,8 @@ const startup = Layer.effectContext(
 );
 
 /** One trusted state directory per runtime. Adapters own their sandbox and identity. */
-export function headlessRuntime({ directory, adapters }: HeadlessOptions) {
+export function headlessRuntime<E, R>({ directory, adapters }: HeadlessOptions<E, R>) {
+  const providers = ProviderAdapterRegistry.layerFromAdaptersEffect(adapters);
   const graph = Layer.mergeAll(
     DelegateLaunches.layer,
     RuntimeLayer.layerOrchestratorProvided,
@@ -262,7 +267,6 @@ export function headlessRuntime({ directory, adapters }: HeadlessOptions) {
   ).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
-        ProviderAdapterRegistry.layerFromAdapters(adapters, { continuationKeys: {} }),
         ProviderContinuationRequests.layer,
         policy,
         ProjectionStore.layer,
@@ -270,7 +274,7 @@ export function headlessRuntime({ directory, adapters }: HeadlessOptions) {
           Layer.provide(Layer.merge(RuntimeLayer.layerEventSink, ProjectionStore.layer)),
         ),
         generation,
-        layerThreadWorktreeRestore,
+        RestoreMissingWorktree.layerThreadWorktreeRestore,
       ),
     ),
     Layer.provide(
@@ -323,7 +327,7 @@ export function headlessRuntime({ directory, adapters }: HeadlessOptions) {
           ManagedPolicy.ManagedPolicy,
           ManagedPolicy.fromDocument("headless", undefined),
         ),
-        settings(adapters),
+        settings.pipe(Layer.provideMerge(providers)),
         Sqlite.layerConfig,
       ),
     ),
