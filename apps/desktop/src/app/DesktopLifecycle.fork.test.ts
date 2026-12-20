@@ -38,12 +38,14 @@ const relaunch = (env: NodeJS.ProcessEnv) =>
         flushMainWindowBounds: Effect.void,
       } as DesktopWindow.DesktopWindow["Service"]),
       Layer.succeed(ElectronTheme.ElectronTheme, {} as ElectronTheme.ElectronTheme["Service"]),
+      DesktopLifecycle.layer,
       DesktopShutdown.layer,
       DesktopState.layer,
     );
     yield* Effect.gen(function* () {
       yield* (yield* DesktopShutdown.DesktopShutdown).markComplete;
-      yield* DesktopLifecycle.make.relaunch("background service changed");
+      const lifecycle = yield* DesktopLifecycle.DesktopLifecycle;
+      yield* lifecycle.relaunch("background service changed");
       yield* Deferred.await(exited);
     }).pipe(
       Effect.provide(layer),
