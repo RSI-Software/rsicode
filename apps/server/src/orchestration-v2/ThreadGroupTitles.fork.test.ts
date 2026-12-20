@@ -1,32 +1,29 @@
 import { expect, it } from "@effect/vitest";
 import { ProviderInstanceId, TEXT_GENERATION_TIMEOUT_MS_FORK } from "@t3tools/contracts";
+import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 
-import { TextGeneration } from "../textGeneration/TextGeneration.ts";
 import { generateThreadGroupTitle } from "./ThreadGroupTitles.ts";
-
-const unused = () => Effect.die("Unexpected text generation operation");
 
 it.effect("bounds an unbounded group title and names its budget in the failure", () =>
   Effect.gen(function* () {
     let interrupted = false;
-    const provider = TextGeneration.of({
-      generateCommitMessage: unused,
-      generatePrContent: unused,
-      generateBranchName: unused,
-      generateReviewGuide: unused,
-      generateTranscriptionPostProcessing: unused,
-      generateThreadTitle: () =>
-        Effect.never.pipe(
+    const provider = TextGenerationOperations.fromRunner(
+      "Test",
+      (request) => {
+        expect(request.operation).toBe("generateThreadTitle");
+        return Effect.never.pipe(
           Effect.onInterrupt(() =>
             Effect.sync(() => {
               interrupted = true;
             }),
           ),
-        ),
-    });
+        );
+      },
+      { timesResponse: true },
+    );
     const pending = yield* generateThreadGroupTitle(provider, {
       cwd: "/repo",
       memberTitles: ["Manual ordering", "Visual groups"],
