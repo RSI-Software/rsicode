@@ -147,6 +147,30 @@ export const workOf = (threads: WorkReads, shell: OrchestrationV2ThreadShell) =>
     : Effect.succeed(threadWork(shell, null));
 
 /**
+ * A restart ends its run before the continuation run exists, so an idle read asks upstream's run
+ * wait, pinned to that ended run, whether a continuation is still pending. The shell's latest run
+ * skips held queues.
+ */
+export const continuationPending = (
+  threads: WorkReads,
+  shell: OrchestrationV2ThreadShell,
+  waitMs: number,
+) =>
+  shell.latestRunId === null
+    ? Effect.succeed(false)
+    : threads
+        .waitForThread({
+          projectId: shell.projectId,
+          threadId: shell.id,
+          runId: shell.latestRunId,
+          timeoutMs: waitMs,
+        })
+        .pipe(
+          Effect.map((wait) => wait.timedOut || wait.run?.id !== shell.latestRunId),
+          Effect.mapError(threadManagementFailureFork),
+        );
+
+/**
  * Waits until nothing runs and no background work holds the thread, or a
  * request waits on a person. Never pins a run: background work outlives the
  * run that started it. `loadShell` owns the caller's visibility rules.
@@ -162,26 +186,9 @@ export const waitForWork = Effect.fn("McpThreadWork.waitForWork")(function* (
   const current = loadShell(threadId).pipe(
     Effect.flatMap((shell) => workOf(threads, shell).pipe(Effect.map((work) => ({ shell, work })))),
   );
-  // A restart ends its run before the continuation run exists, so an idle
-  // read asks upstream's run wait, pinned to that ended run, whether a
-  // continuation is still pending. The shell's latest run skips held queues.
-  const continuationPending = (shell: OrchestrationV2ThreadShell, waitMs: number) =>
-    shell.latestRunId === null
-      ? Effect.succeed(false)
-      : threads
-          .waitForThread({
-            projectId: shell.projectId,
-            threadId,
-            runId: shell.latestRunId,
-            timeoutMs: waitMs,
-          })
-          .pipe(
-            Effect.map((wait) => wait.timedOut || wait.run?.id !== shell.latestRunId),
-            Effect.mapError(threadManagementFailureFork),
-          );
   const settles = (read: Effect.Success<typeof current>, waitMs: number) =>
     read.work.state === "idle"
-      ? continuationPending(read.shell, waitMs).pipe(Effect.map((pending) => !pending))
+      ? continuationPending(threads, read.shell, waitMs).pipe(Effect.map((pending) => !pending))
       : Effect.succeed(read.work.state === "awaiting_response");
   const waited = yield* Effect.gen(function* () {
     while (true) {

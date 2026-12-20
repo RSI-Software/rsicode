@@ -66,6 +66,7 @@ It runs **beside stock T3 Code**; for nightly, pipe to `T3CODE_CHANNEL=nightly s
 | [Worktrunk worktrees][worktrunk-hooks]    | My `wt` hooks run, like the CLI          |
 | [Remote voice][voice-input]               | Dictate with any OpenAI-compatible model |
 | [PR watch step][pr-watch-step]            | `rsi pr watch` wakes like T3             |
+| [Thread watch][thread-watch]              | Pinged when any thread ends a turn       |
 | [Linux builds][install-and-update]        | Nightly AppImage of all this             |
 | [Upstream fixes][upstream-fixes]          | Bugs I couldn't wait on                  |
 
@@ -83,6 +84,7 @@ It runs **beside stock T3 Code**; for nightly, pipe to `T3CODE_CHANNEL=nightly s
 [worktrunk-hooks]: docs/fork/internals/fork-delta.md#worktrunk-hooks
 [voice-input]: docs/fork/internals/fork-delta.md#voice-input
 [pr-watch-step]: docs/fork/internals/fork-delta.md#pr-watch-step
+[thread-watch]: docs/fork/internals/fork-delta.md#thread-watch
 [install-and-update]: docs/fork/user/install-and-update.md
 [upstream-fixes]: docs/fork/internals/fork-delta.md#upstream-fixes
 
