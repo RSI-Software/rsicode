@@ -43,7 +43,13 @@ import * as PeerForwarding from "./PeerForwarding.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 import * as PeerLinkRequests from "./PeerLinkRequests.ts";
 import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "./PeerLinks.testkit.ts";
-import * as HandoffTestkit from "./handoff/ThreadHandoff.testkit.ts";
+import * as HandoffImport from "./handoff/HandoffImport.ts";
+import * as ThreadHandoff from "./handoff/ThreadHandoff.ts";
+
+const layerPeerTools = Layer.mergeAll(
+  Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+  Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
+);
 
 const layerTools = Layer.mergeAll(
   McpHttpServer.layerOrchestratorToolkit,
@@ -51,7 +57,8 @@ const layerTools = Layer.mergeAll(
   McpHttpServer.layerThreadToolkit,
 ).pipe(
   Layer.provide(Layer.mock(ThreadImportService.ThreadImportService)({})),
-  Layer.provide(HandoffTestkit.layerUnused),
+  Layer.provide(Layer.mock(ThreadHandoff.ThreadHandoff)({})),
+  Layer.provide(Layer.mock(HandoffImport.HandoffImport)({})),
 );
 
 const laptop = descriptorOf("environment-laptop", "Laptop");
@@ -240,8 +247,7 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
       Layer.provide(ServerSettings.layerTest()),
       Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
-      Layer.provide(Layer.mock(RemoteDelegation.RemoteDelegation)({})),
-      Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
+      Layer.provide(layerPeerTools),
       Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
     ),
   );
@@ -316,8 +322,7 @@ const makeLaptop = Effect.gen(function* () {
         Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
         ServerSettings.layerTest(),
-        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
-        Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
+        layerPeerTools,
       ),
     ),
     Layer.fresh,

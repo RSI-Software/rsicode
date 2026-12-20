@@ -1127,7 +1127,6 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService", (it) => {
                     threadId: childThreadId,
                     run: childRun(),
                     timedOut: !finished || firstRun,
-              pendingRequestCount: 0,
                   }),
                 dispatch: () => Effect.succeed(emptyDispatchResult),
               }),

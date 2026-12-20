@@ -1499,7 +1499,11 @@ const make = Effect.gen(function* () {
       };
     });
     const waitSatisfied = (current: Effect.Success<ReturnType<typeof evaluate>>) =>
-      current.settled || (!input.terminalOnly && current.pendingRequestCount > 0); // fork-hook: upstream-fixes/thread-wait-pending
+      current.settled ||
+      (!input.terminalOnly &&
+        input.untilStarted === undefined &&
+        input.questionCursor === undefined &&
+        current.pendingRequestCount > 0); // fork-hook: upstream-fixes/thread-wait-pending
     const settledResult = (current: Effect.Success<ReturnType<typeof evaluate>>) => ({
       threadId: input.threadId,
       run: current.run,
@@ -1523,7 +1527,7 @@ const make = Effect.gen(function* () {
             "thread.deleted",
             ...(input.questionCursor === undefined ? [] : (["runtime-request.updated"] as const)),
             ...(input.untilOutput === true ? (["run.output-submitted"] as const) : []),
-            "runtime-request.updated", // fork-hook: upstream-fixes/thread-wait-requests
+            ...(input.questionCursor === undefined ? (["runtime-request.updated"] as const) : []), // fork-hook: upstream-fixes/thread-wait-requests
             // What delegated work reads besides runs: tasks and their
             // deliveries, and a provider thread's background tasks.
             ...(untilDelegatedWorkSettled

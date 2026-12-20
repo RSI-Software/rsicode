@@ -374,7 +374,7 @@ it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
         mcpToolListJsonBytes: utf8Bytes(
           JSON.stringify(
             mcp.tools
-            .map(withDeclaredVisibilityForBudget) // fork-hook: upstream-fixes/context-budget-visibility
+              .map(withDeclaredVisibilityForBudget) // fork-hook: upstream-fixes/context-budget-visibility
               // No agent in a thread is offered these, so they cost no agent any context.
               .filter(({ annotations }) => {
                 const enabledWhen = Context.getOrUndefined(annotations, McpSchema.EnabledWhen);
