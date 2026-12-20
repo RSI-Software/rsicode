@@ -23,7 +23,9 @@ vi.mock("~/state/session", () => ({
   readEnvironmentScope: () => true,
   sessionHasScope: () => true,
   usePreparedConnection: () => ({ _tag: "None" }),
-  environmentSession: { sessionStateAtom: () => Atom.make(null) },
+  environmentSession: {
+    sessionStateAtom: () => Atom.make(AsyncResult.success({ authenticated: true })),
+  },
 }));
 vi.mock("@t3tools/client-runtime/state/runtime", async (original) => ({
   ...(await original()),
