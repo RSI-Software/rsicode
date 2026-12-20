@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest";
 
 import { runCliCommand } from "./binMain.ts";
-import { heldServiceLauncherContextFork } from "./cloud/serviceLauncherContext.fork.ts";
+import { serviceLauncherContextFork } from "./cloud/serviceLauncherContext.fork.ts";
 
 // Packaged builds bundle bin.ts apart from binMain.ts; only binMain's graph reads the context.
 it("the CLI entry takes the launcher context into the graph that reads it", async () => {
@@ -11,7 +11,7 @@ it("the CLI entry takes the launcher context into the graph that reads it", asyn
   try {
     await expect(runCliCommand()).rejects.toThrow("Unknown speech worker mode.");
     expect(process.env.T3_SERVICE_LAUNCHER_CONTEXT).toBeUndefined();
-    expect(heldServiceLauncherContextFork()).toBe('{"protocol":4}');
+    expect(serviceLauncherContextFork(process.env)).toBe('{"protocol":4}');
   } finally {
     process.argv = argv;
     delete process.env.T3_SERVICE_LAUNCHER_CONTEXT;
