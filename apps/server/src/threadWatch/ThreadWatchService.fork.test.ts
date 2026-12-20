@@ -2,11 +2,14 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
   EnvironmentId,
+  MessageId,
   OrchestratorMcpFailure,
   ThreadChangesResultFork,
+  RunId,
   ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as TestClock from "effect/testing/TestClock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -16,11 +19,12 @@ import * as Schema from "effect/Schema";
 
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as MilestoneHub from "../milestones/MilestoneHub.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import type * as PeerForwarding from "../peer/PeerForwarding.ts";
 import type * as PeerLinks from "../peer/PeerLinks.ts";
 import { transportFailure } from "../peer/PeerMcpClient.ts";
-import { waitForChanges } from "./ThreadChanges.fork.ts";
+import { FIRST_KINDS, WATCH_NOTICE_MESSAGE_PREFIX, waitForChanges } from "./ThreadChanges.fork.ts";
 import {
   at,
   clientScope,
@@ -52,10 +56,11 @@ const decodeWire = Schema.decodeSync(Wire);
 
 /**
  * A link to `box`, answered by `there`'s threads as its `t3_thread_changes` would. `state`
- * switches it down, or to an older T3 Code without the tool.
+ * switches it down, to an older T3 Code without the tool, or to one that predates usage limits.
+ * Like every target, it refuses unknown top-level arguments and ignores unknown nested ones.
  */
 const linkTo = (there: World) => {
-  const state = { current: "up" as "up" | "down" | "unsupported" };
+  const state = { current: "up" as "up" | "down" | "unsupported" | "beforeLimits" };
   const call = (_scope: unknown, _tool: unknown, target: EnvironmentId, params: never) => {
     const { entries, timeoutMs } = params as {
       entries: Parameters<typeof waitForChanges>[1];
@@ -64,6 +69,16 @@ const linkTo = (there: World) => {
     if (target !== box)
       return Effect.fail(
         new OrchestratorMcpFailure({ code: "invalid_request", message: "Not linked." }),
+      );
+    const unknown = Object.keys(params as object).filter(
+      (key) => key !== "entries" && key !== "timeoutMs",
+    );
+    if (unknown.length > 0)
+      return Effect.fail(
+        new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: `Unknown argument ${JSON.stringify(unknown[0])}.`,
+        }),
       );
     if (state.current === "down") return Effect.fail(transportFailure.replyLost);
     if (state.current === "unsupported")
@@ -75,9 +90,12 @@ const linkTo = (there: World) => {
       );
     return waitForChanges(
       (id) => there.fake.getThreadShell(id).pipe(Effect.orDie),
-      entries,
+      state.current === "beforeLimits"
+        ? entries.map(({ kinds: _kinds, ...entry }) => ({ ...entry, kinds: FIRST_KINDS }))
+        : entries,
       timeoutMs ?? 0,
     ).pipe(
+      Effect.provideService(ProjectionStore.ProjectionStoreV2, there.store),
       // Over the wire, as the peer client decodes it.
       Effect.map((answers) => decodeWire(encodeWire({ answers }))),
       Effect.provideService(ThreadManagementService.ThreadManagementService, there.fake),
@@ -332,6 +350,228 @@ describe("ThreadWatchService", () => {
       }).pipe(Effect.provide(layerTest)),
     );
 
+    it.effect(
+      "a usage limit pings once with its reset and why, and never settles before resuming",
+      () =>
+        Effect.gen(function* () {
+          const world = yield* makeWorld;
+          const { service } = yield* start(world);
+          yield* service.watch(watcher, { threadId: worker });
+          const thread = world.threads.get(worker)!;
+          const resetAt = "2099-01-01T00:00:00.000Z";
+          world.limitRun(worker, resetAt, true);
+          yield* service.deliverNow;
+          const [hit] = yield* drained(world);
+          // The limit comes before the run end it caused, which never settles while it resumes.
+          assert.include(
+            hit!.text,
+            `hit a usage limit, resets ${resetAt}; run 1 ended: failed (Usage limit hit).`,
+          );
+          // Re-reads while it waits on the resume tell nothing: not the limit again, nor quiet.
+          yield* service.deliverNow;
+          assert.deepStrictEqual(yield* drained(world), []);
+
+          // The resume starts just as a read checks the candidate: that read is retried, not quiet.
+          const read = world.store.getLimitRecoveryCandidates;
+          const resumed = {
+            id: RunId.make(`run:${worker}:2`),
+            ordinal: 2,
+            status: "running",
+            userMessageId: MessageId.make("message:user:2"),
+            requestedAt: at,
+            completedAt: at,
+          };
+          Object.assign(world.store, {
+            getLimitRecoveryCandidates: (options: Parameters<typeof read>[0]) => {
+              Object.assign(world.store, { getLimitRecoveryCandidates: read });
+              delete thread.limit;
+              thread.runs.push(resumed);
+              return read(options);
+            },
+          });
+          yield* service.deliverNow;
+          assert.deepStrictEqual(yield* drained(world), []);
+
+          // While the thread never holds still, a pass defers its read and keeps the cursor.
+          const sequence = world.fake.getThreadEventSequence;
+          let ticks = 0;
+          Object.assign(world.fake, {
+            getThreadEventSequence: () => Effect.sync(() => ticks++),
+          });
+          resumed.status = "completed";
+          yield* service.deliverNow;
+          assert.deepStrictEqual(yield* drained(world), []);
+
+          Object.assign(world.fake, { getThreadEventSequence: sequence });
+          yield* service.deliverNow;
+          const [ended] = yield* drained(world);
+          assert.include(ended!.text, "run 2 ended: completed, settled");
+          assert.notInclude(ended!.text, "usage limit");
+        }).pipe(Effect.provide(layerTest)),
+    );
+
+    it.effect("limits missed while away are each told, and a refused retry still holds", () =>
+      Effect.gen(function* () {
+        const world = yield* makeWorld;
+        const { service } = yield* start(world);
+        yield* service.watch(watcher, { threadId: worker });
+        const thread = world.threads.get(worker)!;
+        // Two limits, then a success, all before the watch reads again: each limit is told.
+        world.limitRun(worker, "2099-01-01T00:00:00.000Z");
+        world.limitRun(worker, "2099-01-02T00:00:00.000Z");
+        delete thread.limit;
+        world.endRun(worker);
+        yield* service.deliverNow;
+        const [missed] = yield* drained(world);
+        assert.strictEqual(missed!.text.split("hit a usage limit").length - 1, 2);
+        assert.include(missed!.text, "run 3 ended: completed, settled");
+
+        // A continuation the provider refused, with no later reset: recovery retries it on a
+        // backoff only the projection's candidate shows, so it tells that retry and does not settle.
+        const source = world.limitRun(worker, null);
+        const refuse = () => {
+          const retry = world.limitRun(worker, null);
+          thread.limit = {
+            lastErrorClass: "usage_limit",
+            usageLimitResetAt: null,
+            limitRecovery: { runId: source, resetAt: "2026-12-19T00:00:00.000Z", autoResume: true },
+          };
+          return retry;
+        };
+        refuse();
+        thread.candidate = {
+          refusedContinuationOfRunId: source,
+          usageLimitResetAt: "2099-01-03T00:00:00.000Z",
+        };
+        yield* service.deliverNow;
+        const [refused] = yield* drained(world);
+        assert.include(
+          refused!.text,
+          "hit a usage limit, resets 2099-01-03T00:00:00.000Z; run 5 ended: failed (Usage limit hit).",
+        );
+
+        // A person stopped the next retry: recovery will not resume it, so its end settles.
+        world.stopped.add(refuse());
+        yield* service.deliverNow;
+        const [halted] = yield* drained(world);
+        assert.include(halted!.text, "run 6 ended: failed (Usage limit hit), settled");
+
+        // No resume coming: the limit is told, then its end settles like any failed end.
+        delete thread.candidate;
+        world.limitRun(worker, "2099-01-04T00:00:00.000Z");
+        yield* service.deliverNow;
+        const [stopped] = yield* drained(world);
+        assert.include(
+          stopped!.text,
+          "hit a usage limit, resets 2099-01-04T00:00:00.000Z; run 7 ended: failed (Usage limit hit), settled",
+        );
+      }).pipe(Effect.provide(layerTest)),
+    );
+
+    it.effect("a first watch tells a question already pending and a limit still active, once", () =>
+      Effect.gen(function* () {
+        const world = yield* makeWorld;
+        const thread = world.threads.get(worker)!;
+        world.limitRun(worker, "2099-01-01T00:00:00.000Z");
+        thread.requests.push({ id: "request:1", status: "pending" });
+        const { service } = yield* start(world);
+        yield* service.watch(watcher, { threadId: worker });
+        yield* service.deliverNow;
+        const [first] = yield* drained(world);
+        assert.include(first!.text, "hit a usage limit, resets 2099-01-01T00:00:00.000Z");
+        assert.include(first!.text, "needs input");
+        // The end of the run it stopped comes with it, held by the pending question.
+        assert.notInclude(first!.text, "settled");
+        yield* service.deliverNow;
+        assert.deepStrictEqual(yield* drained(world), []);
+      }).pipe(Effect.provide(layerTest)),
+    );
+
+    it.effect.each([
+      {
+        resume: "no resume",
+        autoResume: false,
+        end: "run 1 ended: failed (Usage limit hit), settled",
+      },
+      {
+        resume: "an armed resume",
+        autoResume: true,
+        end: "run 1 ended: failed (Usage limit hit).",
+      },
+    ] as const)(
+      "a first watch re-sends a limited end, settled only with $resume",
+      ({ autoResume, end }) =>
+        Effect.gen(function* () {
+          const world = yield* makeWorld;
+          world.limitRun(worker, "2099-01-01T00:00:00.000Z", autoResume);
+          const { service } = yield* start(world);
+          yield* service.watch(watcher, { threadId: worker });
+          yield* service.deliverNow;
+          const [first] = yield* drained(world);
+          assert.include(first!.text, `hit a usage limit, resets 2099-01-01T00:00:00.000Z; ${end}`);
+        }).pipe(Effect.provide(layerTest)),
+    );
+
+    it.effect.each([
+      {
+        limit: "an undated limit",
+        told: "hit a usage limit;",
+        setup: (world: World) => world.limitRun(worker, null),
+      },
+      {
+        limit: "a retry armed behind background work",
+        told: "hit a usage limit, resets 2099-01-03T00:00:00.000Z;",
+        setup: (world: World) => {
+          const thread = world.threads.get(worker)!;
+          const source = world.limitRun(worker, null);
+          world.limitRun(worker, null);
+          thread.limit = {
+            lastErrorClass: "usage_limit",
+            usageLimitResetAt: null,
+            limitRecovery: { runId: source, resetAt: "2026-12-19T00:00:00.000Z", autoResume: true },
+          };
+          thread.candidate = {
+            refusedContinuationOfRunId: source,
+            usageLimitResetAt: "2099-01-03T00:00:00.000Z",
+          };
+          thread.background = [{ taskId: "task:sub", kind: "subagent" }];
+        },
+      },
+    ])("a first watch tells $limit", ({ setup, told }) =>
+      Effect.gen(function* () {
+        const world = yield* makeWorld;
+        setup(world);
+        const { service } = yield* start(world);
+        yield* service.watch(watcher, { threadId: worker });
+        yield* service.deliverNow;
+        const [first] = yield* drained(world);
+        assert.include(first!.text, told);
+      }).pipe(Effect.provide(layerTest)),
+    );
+
+    it.effect("a first watch does not tell a limit that already expired", () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(DateTime.toEpochMillis(at));
+        const world = yield* makeWorld;
+        world.limitRun(worker, "2000-01-01T00:00:00.000Z");
+        const { service } = yield* start(world);
+        yield* service.watch(watcher, { threadId: worker });
+        yield* service.deliverNow;
+        assert.deepStrictEqual(yield* drained(world), []);
+      }).pipe(Effect.provide(layerTest)),
+    );
+
+    it.effect("a usage limit on a run a watch notice started never pings a watcher back", () =>
+      Effect.gen(function* () {
+        const world = yield* makeWorld;
+        const { service } = yield* start(world);
+        yield* service.watch(watcher, { threadId: worker });
+        world.limitRun(worker, "2099-01-01T00:00:00.000Z", true, `${WATCH_NOTICE_MESSAGE_PREFIX}x`);
+        yield* service.deliverNow;
+        assert.deepStrictEqual(yield* drained(world), []);
+      }).pipe(Effect.provide(layerTest)),
+    );
+
     it.effect("quiet pings once background work drains, never with a run end", () =>
       Effect.gen(function* () {
         const world = yield* makeWorld;
@@ -519,6 +759,60 @@ describe("ThreadWatchService on a linked environment", () => {
         assert.include(notices[0]!.text, "run 1 ended");
         assert.strictEqual((yield* service.list(watcher)).watches[0]!.status, "active");
       }).pipe(Effect.provide(layerTest)),
+    );
+
+    it.effect(
+      "mixed versions: limits reach a target that predates them, and an older caller waits",
+      () =>
+        Effect.gen(function* () {
+          // A newer caller on a target that predates usage limits still hears its run ends.
+          const here = yield* makeWorld;
+          const there = yield* makeWorld;
+          const link = linkTo(there);
+          link.state.current = "beforeLimits";
+          const { service } = yield* start(here, link);
+          yield* service.watch(watcher, remote);
+          there.limitRun(worker, "2099-01-01T00:00:00.000Z");
+          yield* service.deliverNow;
+          const [ended] = yield* drained(here);
+          assert.include(ended!.text, "run 1 ended: failed");
+          assert.notInclude(ended!.text, "usage limit");
+
+          // An older caller names no kinds: a limit it cannot read is no news, so its wait holds.
+          const target = yield* start(there, linkTo(there));
+          const baseline = yield* target.service.changes({
+            entries: [{ threadId: worker, cursor: null }],
+          });
+          there.limitRun(worker, "2099-01-02T00:00:00.000Z", true);
+          const first = yield* target.service.changes({
+            entries: [{ threadId: worker, cursor: baseline.answers[0]!.cursor }],
+          });
+          assert.deepStrictEqual(
+            first.answers[0]!.changes.map((change) => [change.kind, change.resetAt]),
+            [["run_ended", "2099-01-02T00:00:00.000Z"]],
+          );
+          // A limited end carries its reset, null when unknown; any other end has none.
+          there.limitRun(worker, null);
+          there.endRun(worker, "failed");
+          const more = yield* target.service.changes({
+            entries: [{ threadId: worker, cursor: first.answers[0]!.cursor }],
+          });
+          assert.deepStrictEqual(
+            more.answers[0]!.changes.map((change) => ["resetAt" in change, change.resetAt]),
+            [
+              [true, null],
+              [false, undefined],
+            ],
+          );
+          const waiting = yield* target.service
+            .changes({
+              entries: [{ threadId: worker, cursor: more.answers[0]!.cursor }],
+              timeoutMs: 45_000,
+            })
+            .pipe(Effect.forkChild);
+          yield* TestClock.adjust("10 seconds");
+          assert.isUndefined(waiting.pollUnsafe());
+        }).pipe(Effect.provide(layerTest)),
     );
 
     it.effect("an older linked environment is refused, and suspends watches already there", () =>
