@@ -1513,8 +1513,8 @@ interface ThreadTerminalDrawerProps {
 
 function FloatingTerminalToolbar({ children }: { children: ReactNode }) {
   return (
-    <div className="pointer-events-none absolute right-2 top-2 z-20">
-      <div className="pointer-events-auto inline-flex items-center overflow-hidden rounded-md border border-border/80 bg-background shadow-xs">
+    <div className="pointer-events-none absolute right-2 top-2 z-20 opacity-0 transition-opacity duration-150 group-hover/terminal-actions:opacity-100 focus-within:opacity-100 motion-reduce:transition-none">
+      <div className="pointer-events-none inline-flex items-center overflow-hidden rounded-md border border-border/80 bg-background shadow-xs group-hover/terminal-actions:pointer-events-auto focus-within:pointer-events-auto">
         {children}
       </div>
     </div>
@@ -2106,6 +2106,8 @@ export default function ThreadTerminalDrawer({
   const drawerClassName = cn(
     "relative flex min-w-0 flex-col overflow-hidden bg-background",
     isPanel ? "h-full flex-1" : "z-45 shrink-0 border-t border-foreground/17",
+    "group/terminal-actions",
+    !isPanel && "sm:focus-within:border-ring",
   );
 
   if (normalizedTerminalIds.length === 0) {
