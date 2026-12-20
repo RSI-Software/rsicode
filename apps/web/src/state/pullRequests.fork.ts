@@ -6,14 +6,16 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
+import type { Cause } from "effect/Cause";
+import { useMessages } from "gt-react";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { formatEnvironmentQueryError } from "./query";
 import type { EnvironmentQueryTarget } from "./pullRequests";
 
-export interface MergedEnvironmentQueryErrorFork {
+interface MergedEnvironmentQueryErrorFork {
   readonly environmentId: EnvironmentId;
-  readonly message: string;
+  readonly cause: Cause<unknown>;
 }
 
 interface MergedEnvironmentQueryForkView<A> {
@@ -52,7 +54,7 @@ export function createMergedEnvironmentQueryFork<Input, A>(
         if (result._tag === "Failure") {
           errors.push({
             environmentId: target.environmentId,
-            message: formatEnvironmentQueryError(result.cause),
+            cause: result.cause,
           });
         }
         const value = Option.getOrNull(AsyncResult.value(result));
@@ -82,6 +84,11 @@ export function createMergedEnvironmentQueryFork<Input, A>(
         appAtomRegistry.refresh(atom);
       }
     };
-    return { ...view, refresh };
+    const resolve = useMessages();
+    const errors = view.errors.map(({ environmentId, cause }) => ({
+      environmentId,
+      message: formatEnvironmentQueryError(cause, resolve),
+    }));
+    return { ...view, errors, refresh };
   };
 }
