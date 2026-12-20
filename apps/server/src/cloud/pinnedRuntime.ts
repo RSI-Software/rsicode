@@ -39,9 +39,9 @@ import {
   compareExactServiceVersions,
   isExactServiceVersion,
   parseServiceState,
-  SERVICE_LAUNCHER_CONTEXT_ENV,
   SERVICE_STATE_FILE,
 } from "./serviceProtocol.ts";
+import { serviceLauncherContextFork } from "./serviceLauncherContext.fork.ts"; // fork-hook: upstream-fixes/launcher-context-env
 
 const PINNED_RUNTIME_DIR = "runtime";
 const PINNED_RUNTIME_INSTALL_TIMEOUT = Duration.minutes(10);
@@ -752,8 +752,7 @@ export const pointServicePathAtRuntime = Effect.fn("pinnedRuntime.pointServicePa
     const platform = yield* HostProcess.Platform;
     const environment = yield* HostProcess.Environment;
     const servicePath = environment.PATH;
-    if (environment[SERVICE_LAUNCHER_CONTEXT_ENV] === undefined || servicePath === undefined)
-      return;
+    if (serviceLauncherContextFork(environment) === undefined || servicePath === undefined) return; // fork-hook: upstream-fixes/launcher-context-env
     const versionsDir = pinnedRuntimeVersionsDir(path, baseDir);
     const { versionDir } = pinnedRuntimePaths(path, baseDir, version, platform);
     const delimiter = platform === "win32" ? ";" : ":";
