@@ -249,7 +249,7 @@ function FilePanel(
       onPendingChange={files.onPendingChange}
       selectedFilePending={surface.kind === "file" && files.pendingSurfaceIds.has(surface.id)}
       workspaceMutationId={shown ? props.workspaceMutationId : workspaceMutationId}
-            {...artifactRevisionFork} // fork-hook: thread-artifacts/file-revision
+      {...artifactRevisionFork} // fork-hook: thread-artifacts/file-revision
     />
   );
 }
