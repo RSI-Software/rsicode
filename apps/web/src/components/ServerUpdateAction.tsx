@@ -55,7 +55,7 @@ const UPDATE_STAGE_LABELS: Record<ServerUpdateStage, string> = {
 };
 const pendingUpdateEnvironmentIds = new Set<EnvironmentId>();
 
-export function serverUpdateStageLabel(
+function serverUpdateStageLabel(
   stage: ServerUpdateStage,
   resolve: MessageResolver = mSource,
 ): string {
@@ -272,6 +272,7 @@ export function ServerUpdateDetail({
 
 /** The clock exists only while a known transport drop is awaiting ready. */
 function useServerUpdateDetail(state: Exclude<ServerUpdateState, { status: "idle" }>) {
+  const messages = useMessages(); // fork-hook: upstream-fixes/migration-backup-label
   const ticking =
     state.status === "running" &&
     state.stage === "resuming" &&
@@ -280,7 +281,7 @@ function useServerUpdateDetail(state: Exclude<ServerUpdateState, { status: "idle
   if (state.status === "failed") return state.message;
   if (state.status === "completed") return `Updated to t3@${state.targetVersion}.`;
   const elapsed = serverUpdateRestartElapsedSeconds(state, now);
-  return `${serverUpdateRestartLabelFork(state, serverUpdateStageLabel(state.stage))}${elapsed === null ? "" : ` ${elapsed}s elapsed`}`; // fork-hook: upstream-fixes/migration-backup-label
+  return `${serverUpdateRestartLabelFork(state, serverUpdateStageLabel(state.stage, messages))}${elapsed === null ? "" : ` ${elapsed}s elapsed`}`; // fork-hook: upstream-fixes/migration-backup-label
 }
 
 /** Unknown byte counts stay indeterminate; terminal outcomes stop all activity. */
@@ -312,7 +313,10 @@ export function ServerUpdateProgress({
       </div>
       {state.status === "running" ? (
         <Progress
-          aria-label={serverUpdateStageLabel(state.stage)}
+          aria-label={serverUpdateStageLabel(
+            state.stage,
+            messages,
+          )} /* fork-hook: upstream-fixes/migration-backup-label */
           step={serverUpdateStep(state.stage)}
           steps={SERVER_UPDATE_STEPS}
         />

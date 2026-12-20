@@ -15,9 +15,8 @@ import * as Layer from "effect/Layer";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestConsole from "effect/testing/TestConsole";
-import { Command } from "effect/cli";
 
-import { cli } from "../binCli.ts";
+import { runCliWith } from "../binCli.ts";
 import { deriveServerPaths } from "../config.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import {
@@ -31,8 +30,6 @@ const CliRuntimeLayer = Layer.mergeAll(
   NetService.layer,
   FetchHttpClient.layer,
 );
-
-const runCli = (args: ReadonlyArray<string>) => Command.runWith(cli, { version: "0.0.0" })(args);
 
 const provideCliTestLayers = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.provide(effect, Layer.mergeAll(CliRuntimeLayer, TestConsole.layer));
@@ -96,7 +93,9 @@ describe("t3 pair", () => {
           return yield* migrations;
         }).pipe(Effect.provide(SqlitePersistence.layerFromPath(dbPath)));
 
-        yield* provideCliTestLayers(runCli(["pair", "--base-dir", baseDir, "--label", "Desktop"]));
+        yield* provideCliTestLayers(
+          runCliWith(["pair", "--base-dir", baseDir, "--label", "Desktop"], { version: "0.0.0" }),
+        );
 
         const after = yield* migrations.pipe(
           Effect.provide(NodeSqliteClient.layer({ filename: dbPath })),

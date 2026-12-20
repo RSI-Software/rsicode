@@ -1,4 +1,11 @@
+import type { ServerSelfUpdateResult } from "@t3tools/contracts";
 import type { ServerUpdateState } from "./server.ts";
+
+export function serverUpdateBackupFork(result: ServerSelfUpdateResult | undefined) {
+  return result?.databaseBackupBytesFork === undefined
+    ? {}
+    : { databaseBackupBytesFork: result.databaseBackupBytesFork };
+}
 
 /** Names the pre-migration backup that dominates a large database's restart wait. */
 export function serverUpdateRestartLabelFork(state: ServerUpdateState, fallback: string): string {
