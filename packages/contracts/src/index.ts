@@ -91,6 +91,7 @@ export * from "./threadGroupTitle.fork.ts"; // fork-hook: thread-ordering/group-
 export * from "./collaborator.fork.ts"; // fork-hook: colleague-collab/contracts-export
 export * from "./colleagueThreads.fork.ts"; // fork-hook: colleague-collab/colleague-threads-export
 export { teamProjectChangeFork } from "./teamProject.fork.ts"; // fork-hook: colleague-collab/team-project-export
+export * from "./threadWatch.fork.ts"; // fork-hook: thread-watch/contracts-export
 export * from "./speechRemoteModel.fork.ts"; // fork-hook: voice-input/contracts-export
 export * from "./voiceDucking.fork.ts"; // fork-hook: voice-input/ducking-contracts
 export * from "./serverMode.fork.ts"; // fork-hook: distribution/server-mode-contracts
