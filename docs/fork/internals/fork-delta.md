@@ -244,12 +244,13 @@ Proof: `ThreadTerminalDrawer.test.ts`, `ChatView.logic.test.ts`, and a **Chrome 
 
 ### Rebase scan
 
-| Path                                  | Why                                                                                                                    |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `native/libghostty-vt/VERSION`        | Moved: rebuild `ghostty-sprite.wasm` with `apps/web/scripts/build-libghostty-wasm.sh`                                  |
-| `apps/server/src/cloud/selfUpdate.ts` | Launcher repoint runs after the handoff is accepted; retire once a client update repoints `install.sh`'s `t3` upstream |
-| `apps/server/src/cli/update.ts`       | `repointLauncher` and its ownership rule are reused, not copied                                                        |
-| `**`                                  | Other shared paths                                                                                                     |
+| Path                                                                                       | Why                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `native/libghostty-vt/VERSION`                                                             | Moved: rebuild `ghostty-sprite.wasm` with `apps/web/scripts/build-libghostty-wasm.sh`                                                               |
+| `apps/server/src/cloud/selfUpdate.ts`                                                      | Launcher repoint runs after the handoff is accepted; retire once a client update repoints `install.sh`'s `t3` upstream                              |
+| `apps/server/src/cli/update.ts`                                                            | `repointLauncher` and its ownership rule are reused, not copied                                                                                     |
+| `apps/server/src/cloud/pinnedRuntime.ts`, `apps/server/src/cloud/serviceLauncherClient.ts` | Their launcher-context reads are replaced by `serviceLauncherContextFork`; route any new `SERVICE_LAUNCHER_CONTEXT_ENV` read (grep it) the same way |
+| `**`                                                                                       | Other shared paths                                                                                                                                  |
 
 ## worktrunk-hooks
 
