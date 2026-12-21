@@ -21,6 +21,11 @@ import { subagentHoldsCompletion } from "@t3tools/provider-core/server/subagentP
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import { latestRootProviderFailure, runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
+import {
+  forkWatchNoticeString,
+  rewritingWatchNoticeFork,
+  rsiWatchesPullRequestsFork,
+} from "@t3tools/provider-core/server/RuntimeInstructions.fork"; // fork-hook: pr-watch-step/stopped-watches-import
 
 type Work = OrchestrationV2RestartCancelledBackgroundWork;
 type Attempt = Pick<OrchestrationV2RunAttempt, "id" | "runId">;
@@ -301,6 +306,8 @@ export function pendingStoppedPullRequestWatches(input: {
 }
 
 export function stoppedPullRequestWatchesNote(links: ReadonlyArray<ThreadPullRequestLink>): string {
+  if (!rewritingWatchNoticeFork() && rsiWatchesPullRequestsFork())
+    return forkWatchNoticeString(stoppedPullRequestWatchesNote, links); // fork-hook: pr-watch-step/stopped-watches-notice
   const omitted = links.length - MAX_NOTE_ENTRIES;
   return [
     "Note: Stop on this thread also stopped watching these pull requests. T3 Code will not wake you on their changes unless you call watch_pull_request again:",

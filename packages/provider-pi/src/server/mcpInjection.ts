@@ -13,6 +13,8 @@ import {
   T3_PI_RUNTIME_MODE_ENV,
   T3_PI_MCP_EXTENSION_PATH_ENV,
 } from "./mcpExtensionSource.ts";
+import { materializeForkPiT3McpExtension } from "./mcpInjection.fork.ts"; // fork-hook: pr-watch-step/pi-materialize-import
+import { rsiWatchesPullRequestsFork } from "@t3tools/provider-core/server/RuntimeInstructions.fork"; // fork-hook: pr-watch-step/pi-materialize-import
 
 const RESERVED_PI_LAUNCH_ARGUMENTS = new Set([
   "--continue",
@@ -235,6 +237,8 @@ export const materializePiT3McpExtension = Effect.fn("materializePiT3McpExtensio
   const fs = yield* FileSystem.FileSystem;
   yield* fs.makeDirectory(cacheDir, { recursive: true });
   const dest = piT3McpExtensionDestPath(cacheDir);
+  if (rsiWatchesPullRequestsFork())
+    return yield* materializeForkPiT3McpExtension(cacheDir, dest, PI_T3_MCP_EXTENSION_SOURCE); // fork-hook: pr-watch-step/pi-materialize-watcher
   const existing = yield* fs.readFileString(dest).pipe(Effect.orElseSucceed(() => ""));
   if (existing !== PI_T3_MCP_EXTENSION_SOURCE) {
     // Concurrent pi launches read this file: stage it in a per-call directory
