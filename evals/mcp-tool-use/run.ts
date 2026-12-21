@@ -100,6 +100,7 @@ import {
   sharedThreadSampleFork,
 } from "./sharedThread.fork.ts"; // fork-hook: colleague-collab/eval-shared-thread-import
 import { ThreadWatchEvalToolkitFork } from "./threadWatch.fork.ts"; // fork-hook: thread-watch/eval-thread-watch-toolkit-import
+import { ArtifactsToolkitFork } from "../../apps/server/src/mcp/toolkits/artifacts/tools.fork.ts"; // fork-hook: thread-artifacts/eval-artifacts-toolkit-import
 import {
   CLAUDE_PROVIDER,
   makeClaudeQueryOptions,
@@ -572,6 +573,7 @@ const t3SourceTools: ReadonlyArray<Tool.Any> = [
   MessageToolkit,
   ColleagueToolkitFork, // fork-hook: colleague-collab/eval-colleague-toolkit
   ThreadWatchEvalToolkitFork, // fork-hook: thread-watch/eval-thread-watch-toolkit
+  ArtifactsToolkitFork, // fork-hook: thread-artifacts/eval-artifacts-toolkit
 ].flatMap((toolkit): ReadonlyArray<Tool.Any> => Object.values(toolkit.tools));
 // McpHttpServer decodes arguments with each tool's JSON codec, which drops undeclared keys.
 const t3InputDecoders = new Map(
