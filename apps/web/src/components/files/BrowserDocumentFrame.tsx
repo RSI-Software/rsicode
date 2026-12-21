@@ -73,6 +73,7 @@ import { useOwnerWindow } from "~/lib/ownerWindow";
 import { readLocalApi } from "~/localApi";
 import { cn } from "~/lib/utils";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "~/state/server";
+import { useArtifactFrameFork } from "../threadArtifacts/artifactHtmlFrame.fork"; // fork-hook: thread-artifacts/html-frame-import
 
 /**
  * The page reports the keys, and a page script can report any key it likes,
@@ -197,6 +198,7 @@ export function BrowserDocumentFrame(props: {
   readonly onComplete?: () => void;
   /** Toolbar actions for the in-app PDF viewer; Chromium's own viewer brings its own. */
   readonly pdfActions?: ReactNode;
+  readonly artifactFork?: ScopedThreadRef | null; // fork-hook: thread-artifacts/html-frame-prop
 }) {
   const key = props.documentKey ?? props.src;
   return props.pdf ? (
@@ -225,6 +227,7 @@ export function BrowserDocumentFrame(props: {
       documentKey={key}
       src={props.src}
       title={props.title}
+      artifactFork={props.artifactFork} /* fork-hook: thread-artifacts/html-frame-pass */
     />
   );
 }
@@ -282,6 +285,7 @@ function FileDocument(props: {
   readonly documentKey: string;
   readonly src: string;
   readonly title: string;
+  readonly artifactFork?: ScopedThreadRef | null | undefined; // fork-hook: thread-artifacts/html-frame-document-prop
 }) {
   const [frames, setFrames] = useState<FileDocumentFrames>(() => ({
     shown: { key: props.documentKey, src: props.src },
@@ -298,6 +302,7 @@ function FileDocument(props: {
   const { next } = frames;
   const shownFrame = useRef<HTMLIFrameElement>(null);
   const nextFrame = useRef<HTMLIFrameElement>(null);
+  const frameFork = useArtifactFrameFork(props.artifactFork, view, shownFrame, nextFrame); // fork-hook: thread-artifacts/html-frame
   const positionKey = useContext(PreviewPositionKey);
   // The page reports its scroll position (see FILE_PREVIEW_SCROLL_SCRIPT); the next revision
   // scrolls there before it is uncovered, and a remount scrolls there once its page loads.
@@ -346,6 +351,7 @@ function FileDocument(props: {
             key={revision.key}
             ref={revision === next ? nextFrame : shownFrame}
             src={revision.src}
+            {...frameFork(revision.src)} /* fork-hook: thread-artifacts/html-frame-src */
             title={props.title}
             className="absolute inset-0 size-full border-0"
             style={{ backgroundColor: "Canvas" }}
