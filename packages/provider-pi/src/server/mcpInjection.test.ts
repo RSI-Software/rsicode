@@ -21,6 +21,7 @@ import {
   resolvePiLaunchArgs,
 } from "./mcpInjection.ts";
 import { PI_T3_MCP_EXTENSION_SOURCE } from "./mcpExtensionSource.ts";
+import { forkPiT3McpExtensionSource } from "./mcpInjection.fork.ts"; // fork-hook: pr-watch-step/pi-materialize-test-import
 const threadId = ThreadId.make("thread-pi-t3-mcp");
 
 const mcpSession = {
@@ -191,6 +192,8 @@ describe("materializePiT3McpExtension", () => {
             if (Option.isNone(text)) return; // Missing between writes: legitimate.
             // A read that SUCCEEDS must return the full extension: an empty or
             // partial read means the writer truncated the file mid-write.
+            const expectedLenFork = forkPiT3McpExtensionSource(PI_T3_MCP_EXTENSION_SOURCE).length; // fork-hook: pr-watch-step/pi-materialize-test
+            if (text.value.length === expectedLenFork) return; // fork-hook: pr-watch-step/pi-materialize-test
             if (text.value.length === 0) {
               anomalies.push("empty: truncated mid-write");
             } else if (text.value.length !== PI_T3_MCP_EXTENSION_SOURCE.length) {
