@@ -20,7 +20,9 @@ test(
       const me = { home: T3_HOME, origin, name: "Bob" };
       const colleagues = await makeColleaguesFork(alice, me);
       try {
-        const project = await makeState(alice.home).state.project("alice-work");
+        const project = await makeState(alice.home).state.project("alice-work", {
+          ".git/config": '[remote "origin"]\n\turl = https://github.com/scenario/alice-work.git\n',
+        });
         const title = "Alice's design review";
         const thread = await makeState(alice.home).state.thread({
           project,
@@ -62,6 +64,12 @@ test(
         await expect(screen.getByRole("option", { name: /mine/ })).toBeVisible();
         await app.screenshot("new-thread-projects");
         await expect(screen.getByRole("option", { name: /alice-work/ })).toHaveCount(0);
+        // A link to a repository only Alice has offers me a clone, never a draft elsewhere.
+        await t3.open("/new?repo=scenario/alice-work&prompt=Review");
+        await expect(screen.getByText("You don't have scenario/alice-work")).toBeVisible({
+          timeout: 60_000,
+        });
+        await app.screenshot("link-to-their-repository");
       } finally {
         await colleagues.remove();
       }
