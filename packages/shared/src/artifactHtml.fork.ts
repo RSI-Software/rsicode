@@ -72,6 +72,34 @@ function artifactHtmlViewer(keys: ViewerKeys) {
     }
     sheet.disabled = !forcedRoot && light !== dark && (dark ? "dark" : "light") !== scheme;
   };
+  const nativeMatchMedia = window.matchMedia.bind(window);
+  // Scheme queries answer live, so page scripts that follow one see a theme switch.
+  class SchemeQuery extends EventTarget {
+    media: string;
+    onchange: ((event: Event) => void) | null = null;
+    last: boolean;
+    constructor(media: string) {
+      super();
+      this.media = media;
+      this.last = this.matches;
+    }
+    get matches() {
+      return nativeMatchMedia(answer(this.media)).matches;
+    }
+    addListener(listener: (event: Event) => void) {
+      this.addEventListener("change", listener);
+    }
+    removeListener(listener: (event: Event) => void) {
+      this.removeEventListener("change", listener);
+    }
+  }
+  const queries = new Map<string, SchemeQuery>();
+  window.matchMedia = (query) => {
+    if (!feature().test(query)) return nativeMatchMedia(query);
+    const known = queries.get(query) ?? new SchemeQuery(query);
+    queries.set(query, known);
+    return known as unknown as MediaQueryList;
+  };
   const setTheme = (theme: { appearance?: unknown; variables?: unknown }) => {
     if (typeof theme?.variables !== "object" || theme.variables === null) return;
     scheme = theme.appearance === "light" ? "light" : "dark";
@@ -81,6 +109,18 @@ function artifactHtmlViewer(keys: ViewerKeys) {
     }
     sheet.textContent = `${css}}`;
     apply();
+    for (const query of queries.values()) {
+      const matches = query.matches;
+      if (matches === query.last) continue;
+      query.last = matches;
+      const event = new Event("change");
+      Object.defineProperties(event, {
+        matches: { value: matches },
+        media: { value: query.media },
+      });
+      query.onchange?.(event);
+      query.dispatchEvent(event);
+    }
   };
 
   const match = new RegExp(`[#&]${keys.themeKey}=([^&]*)`).exec(location.hash);
@@ -92,8 +132,6 @@ function artifactHtmlViewer(keys: ViewerKeys) {
       // A malformed fragment or a blocked replaceState leaves the page as written.
     }
   }
-  const nativeMatchMedia = window.matchMedia.bind(window);
-  window.matchMedia = (query) => nativeMatchMedia(answer(query));
   // Only new style sheets need answering; other DOM changes, such as filters, cost nothing.
   new MutationObserver((records) => {
     const added = records.some((record) =>
@@ -101,7 +139,11 @@ function artifactHtmlViewer(keys: ViewerKeys) {
     );
     if (added) apply();
   }).observe(document, { childList: true, subtree: true });
-  document.addEventListener("load", apply, true);
+  document.addEventListener(
+    "load",
+    ({ target }) => target instanceof HTMLLinkElement && apply(),
+    true,
+  );
   document.addEventListener("DOMContentLoaded", apply);
 
   const host = window.parent;
