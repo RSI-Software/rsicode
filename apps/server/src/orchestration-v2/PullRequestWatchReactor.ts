@@ -45,6 +45,11 @@ import {
   PullRequestProviderError,
 } from "@t3tools/source-control-core/server/PullRequestProvider";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
+import {
+  hasActiveFeedFork,
+  invalidateIfFreshReadFork,
+  readAndFollowFork,
+} from "./PullRequestWatchPolling.fork.ts"; // fork-hook: upstream-fixes/pr-watch-polling-import
 import { forkParked } from "../serverActivation.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -82,7 +87,7 @@ const changeRequestsMergedByTool = (
 
 /** Full sweeps spend the account's shared host quota on reviews as well as CI. */
 const SWEEP_MINUTES = 2;
-const CHECKS_INTERVAL = "30 seconds";
+const CHECKS_INTERVAL = "20 seconds"; // fork-hook: upstream-fixes/pr-watch-checks-interval
 /** A push can target another branch, so an unchanged head cannot hold the thread forever. */
 const PUSH_GRACE_MS = 30_000;
 const READ_FAILURE_LIMIT = 8;
@@ -372,6 +377,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
   // A pass reads watches and records new ones, so passes must not overlap.
   const passes = Semaphore.makeUnsafe(1);
   const lastReads = new Map<string, LastRead>();
+  let activeFeedsFork: FiberMap.FiberMap<string> | undefined; // fork-hook: upstream-fixes/pr-watch-active-feeds
   /**
    * Each thread's merge and close commands, by item, with the pull requests each names. One counts
    * while it runs and, if it succeeded, until the read at its end is done.
@@ -922,12 +928,16 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
   });
 
   const pollChecks = Effect.fn("PullRequestWatchReactor.pollChecks")(function* (group: WatchGroup) {
+    if (yield* hasActiveFeedFork(activeFeedsFork, pullRequestOf(group))) return; // fork-hook: upstream-fixes/pr-watch-skip-live-feed
     const last = lastReads.get(group.key);
     if (
       last?.pendingChecks === undefined ||
       !group.targets.some(({ watch }) => watch.checksPending)
     )
       return;
+    yield* invalidateIfFreshReadFork(last.at, () =>
+      pullRequests.invalidate({ reference: referenceOf(group) }),
+    ); // fork-hook: upstream-fixes/pr-watch-poll-fresh
     // GitLab's fingerprint sees pipeline changes before its cached detail and checks expire.
     if (last.status !== null) {
       const fingerprint = yield* fingerprintOf(group);
@@ -1180,6 +1190,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
     );
     // One feed per pull request: the host keeps one subscription per pull request and account.
     const feeds = yield* FiberMap.make<string>();
+    activeFeedsFork = feeds; // fork-hook: upstream-fixes/pr-watch-bind-feeds
     const follow = Effect.gen(function* () {
       const wanted = new Map(currentGroups.map((group) => [pullRequestOf(group), group]));
       const stale = Array.from(feeds, ([pullRequest]) => pullRequest).filter(
@@ -1219,6 +1230,17 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
             ? []
             : [threadPullRequestKeyOf(link)],
         );
+        if (unread.length > 0)
+          return readAndFollowFork({
+            pullRequests: new Set(unread),
+            threadId: event.threadId,
+            projections,
+            feeds,
+            changes: pullRequests.changes,
+            readOnChange,
+            inBackgroundVcs,
+            identityOf,
+          }); // fork-hook: upstream-fixes/pr-watch-follow-on-start
         return Effect.forEach(new Set(unread), readOnChange, { discard: true });
       }).pipe(Effect.catchCause(logFailure("pull request watch event stream failed", {}))),
     );
