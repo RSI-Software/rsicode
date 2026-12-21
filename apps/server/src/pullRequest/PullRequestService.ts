@@ -121,6 +121,7 @@ import {
   PullRequestProviderError,
 } from "@t3tools/source-control-core/server/PullRequestProvider";
 import * as PullRequestReadCache from "./PullRequestReadCache.ts";
+import { pollsChecksOverrideFork } from "./PullRequestWatchPolling.fork.ts"; // fork-hook: upstream-fixes/pr-watch-polls-checks-import
 import { PullRequestAttachmentStore } from "./PullRequestAttachmentStore.ts";
 import * as PullRequestProviderRegistry from "./PullRequestProviderRegistry.ts";
 import * as ViewedFiles from "./pullRequestViewedFiles.ts";
@@ -5478,6 +5479,7 @@ const make = Effect.gen(function* () {
             api.changeRequestEvents === undefined &&
             api.getChangeRequestChecks !== undefined,
         ),
+    ...pollsChecksOverrideFork(registry), // fork-hook: upstream-fixes/pr-watch-polls-checks
     watchFingerprint: credentialCached((input) =>
       Cache.get(watchFingerprintCache, refCacheKey(input)),
     ),
