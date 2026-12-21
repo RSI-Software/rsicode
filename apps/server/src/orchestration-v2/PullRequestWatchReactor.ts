@@ -14,6 +14,7 @@ import type {
   ThreadPullRequestWatch,
 } from "@t3tools/contracts/threadPullRequest";
 import { commandIndicatesFailure } from "@t3tools/shared/toolOutput";
+import { forkPullRequestWatchNotice } from "@t3tools/provider-core/server/RuntimeInstructions.fork"; // fork-hook: pr-watch-step/give-up-notice-import
 import {
   changeRequestsClosedBy,
   isChangeRequestCloseCommand,
@@ -400,6 +401,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
     wake?: Wake,
     endedWatch?: ThreadPullRequestWatch,
   ) {
+    if (wake !== undefined) wake = { ...wake, text: forkPullRequestWatchNotice(wake.text) }; // fork-hook: pr-watch-step/give-up-notice
     const uuid = yield* random.uuidV4();
     yield* engine.dispatch({
       type: "thread.pull-request-watch.sync",
