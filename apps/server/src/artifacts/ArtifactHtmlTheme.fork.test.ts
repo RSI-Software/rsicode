@@ -1,7 +1,8 @@
 import { expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { THREAD_ARTIFACT_HTML_THEME_PARAM } from "@t3tools/contracts";
-import { FILE_PREVIEW_SCROLL_SCRIPT, injectHtmlRenderBootstrap } from "@t3tools/shared/htmlRender";
+import { injectArtifactHtmlViewer } from "@t3tools/shared/artifactHtml.fork";
+import { FILE_PREVIEW_SCROLL_SCRIPT } from "@t3tools/shared/htmlRender";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { HttpServerResponse } from "effect/http";
@@ -9,7 +10,7 @@ import * as Path from "effect/Path";
 
 import { artifactHtmlThemeResponseFork } from "./ArtifactHtmlTheme.fork.ts";
 
-it.effect("serves a flagged artifact page with the HTML render bootstrap, others stay raw", () =>
+it.effect("serves a flagged artifact page with the artifact viewer, others stay raw", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -29,7 +30,7 @@ it.effect("serves a flagged artifact page with the HTML render bootstrap, others
     const web = HttpServerResponse.toWeb(response!);
     expect(web.headers.get("content-security-policy")).toContain("sandbox");
     expect(yield* Effect.promise(() => web.text())).toBe(
-      injectHtmlRenderBootstrap(html) + FILE_PREVIEW_SCROLL_SCRIPT,
+      injectArtifactHtmlViewer(html) + FILE_PREVIEW_SCROLL_SCRIPT,
     );
     const plain = new URL("http://host/a?file-revision=1");
     expect(yield* artifactHtmlThemeResponseFork(plain, { kind: "file", path: page }, "GET")).toBe(

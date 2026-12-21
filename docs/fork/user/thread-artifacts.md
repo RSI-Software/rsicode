@@ -7,5 +7,5 @@ To undo, choose **Unlink from thread** in its menu.
 RSI Code **never creates, moves, or deletes** the files; a deleted one shows **Missing**.
 **Network paths** cannot be linked.
 
-An HTML artifact gets the **theme variables and links** of [HTML renders](../../user/html-renders.md), and follows the app's **light or dark** theme.
+An HTML artifact shows in the app's **light or dark** theme: its `prefers-color-scheme` styles follow the app, not the system.
 Its sandbox runs **scripts, forms, popups and downloads**, but never reaches the app's session.

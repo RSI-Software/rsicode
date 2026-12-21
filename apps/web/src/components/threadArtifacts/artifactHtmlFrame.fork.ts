@@ -1,15 +1,15 @@
-// Fork-only (thread-artifacts): a linked HTML artifact renders in the file panel as `html_render`
-// pages do. Its URL asks the server for the HTML render bootstrap; this file gives the frame the
-// app theme, live theme changes and the link bridge, and leaves its revision swaps alone.
+// Fork-only (thread-artifacts): a linked HTML artifact shows in the file panel in the app's theme.
+// Its URL asks the server for the artifact viewer; this file gives the frame the app theme, live
+// theme changes and link opens, and leaves its revision swaps alone.
 import { type ScopedThreadRef, THREAD_ARTIFACT_HTML_THEME_PARAM } from "@t3tools/contracts";
 import {
   type HtmlRenderTheme,
   htmlRenderResult,
   htmlRenderThemeFragment,
   htmlRenderThemeMessage,
-  readHtmlRenderContentHeight,
   readHtmlRenderLinkRequest,
 } from "@t3tools/shared/htmlRender";
+import { isArtifactHtmlReady } from "@t3tools/shared/artifactHtml.fork";
 import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 
 import { useOpenLink } from "~/browser/useOpenLink";
@@ -31,7 +31,7 @@ export function useThreadArtifactHtmlFork(
 const MAX_THEMED_SOURCES = 8;
 
 /**
- * Frame props for a file document: a linked artifact's revision URL gains the bootstrap flag and
+ * Frame props for a file document: a linked artifact's revision URL gains the viewer flag and
  * the theme it first loaded with. The fragment stays fixed per URL; later themes arrive by message.
  */
 export function useArtifactFrameFork(
@@ -73,13 +73,13 @@ export function useArtifactFrameFork(
     }
     void openLink(url, { event: modifiers }).catch((cause: unknown) => console.error(cause));
   };
-  // A page reports its height once its bootstrap listens, so a theme that changed after its URL
-  // was themed reaches it. Links need frame focus and reader activity, as in `HtmlRenderDocument`.
+  // A page reports ready once its viewer listens, so a theme that changed after its URL was themed
+  // reaches it. Links need frame focus and reader activity, as in `HtmlRenderDocument`.
   const onMessage = useEffectEvent((event: MessageEvent) => {
     const frame = frames.find((ref) => ref.current?.contentWindow === event.source)?.current;
     const page = frame?.contentWindow;
     if (!threadRef || !frame || !page) return;
-    if (readHtmlRenderContentHeight(event.data) !== undefined) {
+    if (isArtifactHtmlReady(event.data)) {
       syncTheme(page);
       return;
     }
@@ -90,7 +90,7 @@ export function useArtifactFrameFork(
     page.postMessage(htmlRenderResult(link.id), "*");
   });
   // Attach at commit: a fast page may report ready before passive effects run.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for the sandboxed frames' bootstrap messages from commit
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for the sandboxed frames' viewer messages from commit
   useLayoutEffect(() => {
     const listener = (event: MessageEvent) => onMessage(event);
     view.addEventListener("message", listener);

@@ -1,5 +1,6 @@
 import { THREAD_ARTIFACT_HTML_THEME_PARAM } from "@t3tools/contracts";
-import { FILE_PREVIEW_SCROLL_SCRIPT, injectHtmlRenderBootstrap } from "@t3tools/shared/htmlRender";
+import { injectArtifactHtmlViewer } from "@t3tools/shared/artifactHtml.fork";
+import { FILE_PREVIEW_SCROLL_SCRIPT } from "@t3tools/shared/htmlRender";
 import * as Effect from "effect/Effect";
 import { HttpServerResponse } from "effect/http";
 import * as Stream from "effect/Stream";
@@ -8,9 +9,8 @@ import { readMcpAppHtml, type ResolvedAsset } from "../assets/AssetAccess.ts";
 import { assetResponseHeaders } from "../http.ts";
 
 /**
- * Serves a linked HTML artifact as `html_render` serves its pages: the same bootstrap, so theme
- * variables, base sheet, live theme and links match, plus the file preview's scroll script.
- * Undefined leaves the request to the stock asset response.
+ * Serves a linked HTML artifact with the artifact viewer, which shows the page in the app's theme,
+ * plus the file preview's scroll script. Undefined leaves the request to the stock asset response.
  */
 export const artifactHtmlThemeResponseFork = Effect.fn("artifactHtmlThemeResponseFork")(function* (
   url: URL,
@@ -25,7 +25,7 @@ export const artifactHtmlThemeResponseFork = Effect.fn("artifactHtmlThemeRespons
   if (bytes === null) return undefined;
   headers["Cache-Control"] = "private, no-cache";
   const body = new TextEncoder().encode(
-    injectHtmlRenderBootstrap(new TextDecoder().decode(bytes)) + FILE_PREVIEW_SCROLL_SCRIPT,
+    injectArtifactHtmlViewer(new TextDecoder().decode(bytes)) + FILE_PREVIEW_SCROLL_SCRIPT,
   );
   return method === "HEAD"
     ? HttpServerResponse.stream(Stream.empty, { headers, contentLength: body.byteLength })

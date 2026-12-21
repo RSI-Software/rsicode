@@ -83,7 +83,7 @@ Upstream cannot **keep agent-written documents** by their thread, at any host pa
 - **Empty `artifacts` is omitted** for stock clients
 - **Only the server** sends `observe`
 - `observe` **never bumps** thread `updatedAt`
-- A linked HTML page gets the **`html_render` bootstrap** only when its URL asks; other HTML previews stay **raw**
+- A linked HTML page gets the **artifact viewer** only when its URL asks; it never restyles the page, and other HTML previews stay **raw**
 
 **Retires when** a tagged upstream release links agent-written documents to threads and keeps them current.
 
