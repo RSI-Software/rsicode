@@ -17,6 +17,7 @@ import * as EffectAcpErrors from "effect-acp/errors";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
+import { forkAntigravityPromptAppend } from "@t3tools/provider-core/server/RuntimeInstructions.fork"; // fork-hook: pr-watch-step/antigravity-instructions-import
 import type { AntigravityAuth } from "../../provider/AntigravityAuth.ts";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import {
@@ -217,6 +218,7 @@ export function makeAntigravityAcpAdapterFlavor(
             ...(profileMcpLogFile === undefined ? {} : { profileMcpLogFile }),
             clientFileReads: true,
             sessionSystemPromptAppend: PULL_REQUEST_LINKING_INSTRUCTIONS,
+            ...forkAntigravityPromptAppend(PULL_REQUEST_LINKING_INSTRUCTIONS), // fork-hook: pr-watch-step/antigravity-instructions
             eagerMcpServers: ["t3-code"],
           }),
         )

@@ -27,6 +27,7 @@ import {
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as ToolFailures from "./ToolFailures.ts";
+import { isToolEnabledForFork } from "./McpToolVisibility.fork.ts"; // fork-hook: pr-watch-step/mcp-watch-visibility-import
 import {
   assertFullAccessNamingLink,
   assertNotLinked,
@@ -594,6 +595,7 @@ export const toLayer = <Tools extends Record<string, Tool.Any>, EX = never, RX =
                         fiber.context,
                         McpInvocationContext.McpInvocationContext,
                       );
+                if (!isToolEnabledForFork(name)) return false; // fork-hook: pr-watch-step/mcp-watch-visibility
                 return !declaration.writes || scope?.client?.access !== "read-only";
               },
             ],

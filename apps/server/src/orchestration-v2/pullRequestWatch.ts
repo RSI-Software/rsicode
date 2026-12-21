@@ -22,6 +22,12 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { threadPullRequestKeyOf } from "../sourceControl/threadPullRequests.ts";
+import {
+  forkPullRequestWatchNoticeOverride,
+  forkWatchNoticeResult,
+  rewritingWatchNoticeFork,
+  rsiWatchesPullRequestsFork,
+} from "@t3tools/provider-core/server/RuntimeInstructions.fork"; // fork-hook: pr-watch-step/watch-notice-import
 
 /** Bounds consecutive comment-only wakes to stop bot reply loops; check, conflict, or push news resets it. */
 export const PULL_REQUEST_WATCH_WAKE_LIMIT = 10;
@@ -699,6 +705,8 @@ export function pullRequestWatchEndMessage(input: {
   readonly detail: Pick<PullRequestDetail, "state" | "baseBranch" | "mergeCommitSha" | "mergedBy">;
 }): { readonly text: string; readonly notification: OrchestrationV2Notification } {
   const { detail } = input;
+  if (!rewritingWatchNoticeFork() && rsiWatchesPullRequestsFork())
+    return forkWatchNoticeResult(pullRequestWatchEndMessage, input); // fork-hook: pr-watch-step/watch-end-notice
   const merged = detail.state === "merged";
   const how = merged
     ? [
@@ -805,6 +813,9 @@ export function pullRequestWatchMessage(input: {
   if (exhausted) summary.push("stopped watching");
   return {
     text: watchText(input.number, input.url, lines, exhausted),
+    ...forkPullRequestWatchNoticeOverride(
+      watchText(input.number, input.url, lines, exhausted),
+    ), // fork-hook: pr-watch-step/watch-exhausted-notice
     notification: {
       source: { kind: "monitor", ...(approvals && { approvalBatch: approvals }) },
       outcome: failed
