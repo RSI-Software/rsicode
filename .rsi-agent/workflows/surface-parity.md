@@ -1,31 +1,19 @@
-# fork-mirror: .macroscope/check-run-agents/surface-parity.md@5ee2fad260e5ab976675584034300936e236bd93
-
 ---
-
-title: Surface Parity
-model: gpt-6-1-sol
-reasoning: medium
-input: full_diff
-tools:
-
-- browse_code
-- modify_pr
+# fork-mirror: .macroscope/check-run-agents/surface-parity.md@5ee2fad260e5ab976675584034300936e236bd93
+name: Surface Parity
+on: [pr-change, pr-label, check-rerun]
+paths:
   include:
-- "apps/web/src/**"
-- "apps/mobile/src/**"
-- "apps/mobile-nitro/src/**"
-- "packages/client-runtime/src/**"
-- "packages/contracts/src/**"
+    - "apps/web/src/**"
+    - "apps/mobile-nitro/src/**"
+    - "packages/client-runtime/src/**"
+    - "packages/contracts/src/**"
   exclude:
-- "**/_.test._"
-- "**/i18n/**"
-- "**/*.css"
-  requires:
-- Check
-  maxBudgetPerRun: 2
-  maxBudgetPerPR: 6
-  conclusion: neutral
-
+    - "**/*.test.*"
+    - "**/i18n/**"
+    - "**/*.css"
+context: [docs/internals/18_client-parity.md, AGENTS.fork.md]
+needs: [checkout]
 ---
 
 # Surface parity review
@@ -43,6 +31,17 @@ Answer four questions. Verify every finding with `browse_code` on the PR head be
 
 ## Reporting
 
-Post one brief inline comment per finding, on the line that introduces the one-sided change. Cite what you verified (the skipped client and path, the unpatched copy, or the MCP toolkit) and the smallest fix: port it, move it to client-runtime, or add or extend the MCP tool. Surfaces text settles a finding only when it names a reason the page lists for that omission. Do not comment on styling, copy, tests, or legacy gaps the PR does not touch.
+Keep each finding brief and name the line that introduces the one-sided change. Cite what you verified (the skipped client and path, the unpatched copy, or the MCP toolkit) and the smallest fix: port it, move it to client-runtime, or add or extend the MCP tool. Surfaces text settles a finding only when it names a reason the page lists for that omission. Do not comment on styling, copy, tests, or legacy gaps the PR does not touch.
 
-When there are no findings, make the entire final response exactly `All clear` on one line with nothing else.
+## Fork seams
+
+This repository is a fork that rebases onto upstream often; `docs/fork/internals/fork-delta.md` "Carry cost" owns the rule.
+
+- **Fork code:** `*.fork.ts(x)` or fork-only files
+- **Upstream files:** only marked `fork-hook` lines
+- **Sanctioned:** a fork helper reached from a hook
+- **Never ask:** to move fork logic upstream
+- **Never ask:** to edit upstream lines
+- **Mobile:** the fork ships no mobile build; skip `apps/mobile` in every question
+
+A convention above that would need either is not a finding; report it against the fork file instead, if at all.
