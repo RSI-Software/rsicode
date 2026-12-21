@@ -188,6 +188,7 @@ import {
   useThreadArtifactExactAssetFork,
   useThreadArtifactOnlyFork,
 } from "../collaborator/collaboratorArtifacts.fork"; // fork-hook: colleague-collab/artifact-read-import
+import { useThreadArtifactHtmlFork } from "../threadArtifacts/artifactHtmlFrame.fork"; // fork-hook: thread-artifacts/html-preview-import
 import {
   RichMarkdownPreviewBoundary,
   resolveRichMarkdownPreviewMode,
@@ -383,6 +384,7 @@ export function WorkspaceBrowserPreview(props: {
     workspaceRoot: props.workspaceRoot,
     absolutePath: props.absolutePath,
   });
+  const artifactFork = useThreadArtifactHtmlFork(props.threadRef, props.absolutePath); // fork-hook: thread-artifacts/html-preview
   const assetRevision = withRefreshRevision(props.workspaceMutationId, props.refreshRevision ?? 0);
   // Each workspace mutation or manual refresh re-mints the URL: a file outside the workspace is
   // signed by its inode, which an atomic replace changes.
@@ -464,6 +466,7 @@ export function WorkspaceBrowserPreview(props: {
       pdf={pdf}
       isLocalFile={isLocalFile}
       threadRef={props.threadRef}
+      artifactFork={artifactFork} /* fork-hook: thread-artifacts/html-preview-prop */
       pdfActions={
         props.hideSave ? null : (
           <WorkspaceFileSaveAction

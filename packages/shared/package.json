@@ -12,6 +12,10 @@
       "types": "./src/personMentions.fork.ts",
       "import": "./src/personMentions.fork.ts"
     },
+    "./artifactHtml.fork": {
+      "types": "./src/artifactHtml.fork.ts",
+      "import": "./src/artifactHtml.fork.ts"
+    },
     "./png": "./src/png.ts",
     "./pullRequestAnchor": "./src/pullRequestAnchor.ts",
     "./pullRequestArtifact": "./src/pullRequestArtifact.ts",
