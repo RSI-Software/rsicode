@@ -1,7 +1,7 @@
 ---
 name: Fork sync
 on: [issue-label]
-context: [.agents/skills/fork-sync/SKILL.md]
+context: [.agents/skills/fork-sync/SKILL.md, AGENTS.fork.md]
 needs: [checkout, push]
 outputs: { branch: sync/resolution }
 trust: { bots: ["github-actions[bot]"] }
