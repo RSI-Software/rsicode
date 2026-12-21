@@ -1,7 +1,7 @@
 // Exact bytes the fork's instructions and MCP tools add (agentContextBudget.json stays upstream's).
 const forkContextOverhead = {
-  claudeSystemAppendBytes: 1390,
-  codexAdditionalContextBytes: 1388,
+  claudeSystemAppendBytes: 1505,
+  codexAdditionalContextBytes: 1503,
   mcpToolListJsonBytes: 4929,
 };
 
