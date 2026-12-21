@@ -70,6 +70,7 @@ import { THEME_GUIDE } from "@t3tools/shared/themeCss";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { buildCodexAdditionalContext } from "../../apps/server/src/provider/CodexDeveloperInstructions.ts";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
+import { stripForkPullRequestLinking, stripForkPullRequestLinkingInput } from "./run.fork.ts"; // fork-hook: pr-watch-step/eval-raw-arm-import
 import { makeSideChatContext } from "../../apps/server/src/orchestration-v2/ContextHandoffService.ts";
 import {
   scheduledResponseContext,
@@ -863,6 +864,7 @@ export const buildBase = (
       .replace(MODEL_LINE, modelLine)
       .replace(IDENTITY, NEUTRAL_IDENTITY);
   });
+  if (options.arm === "raw") stripForkPullRequestLinking(system); // fork-hook: pr-watch-step/eval-raw-arm-claude
   const [first] = template.messages;
   // The last block is the captured prompt.
   const reminders = (first?.role === "user" ? texts(first.content).slice(0, -1) : []).filter(
@@ -969,6 +971,7 @@ const buildCodexBase = (
       message(`<${key}>${forArm(entry.value, options.arm)}</${key}>`),
     ),
   );
+  if (options.arm === "raw") stripForkPullRequestLinkingInput(input); // fork-hook: pr-watch-step/eval-raw-arm-codex
   const nativeTools = input
     .flatMap((item) =>
       item.type === "additional_tools" && Array.isArray(item.tools)

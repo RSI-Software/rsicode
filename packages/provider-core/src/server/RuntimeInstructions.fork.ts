@@ -1,3 +1,7 @@
+// oxlint-disable effecttsgo/node-builtin-import -- synchronous prompt and visibility helpers run outside Effect.
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import { FORK_APP_NAME, FORK_MACHINE_NAME } from "@t3tools/shared/forkIdentity";
 
 // Fork-owned lines after upstream's link_issue line (RSI-Software/rsicode#1433),
@@ -22,17 +26,142 @@ export const THREAD_ARTIFACT_LINKING_INSTRUCTION_FORK =
 export const RUNTIME_APP_NAME_FORK = `${FORK_APP_NAME} (\`${FORK_MACHINE_NAME}\`), RSI's fork of T3 Code,`;
 const UPSTREAM_RUNTIME_APP = "you are running in T3 Code through";
 
+const PULL_REQUEST_WATCH_SWAPS_FORK: ReadonlyArray<readonly [upstream: string, fork: string]> = [
+  [
+    "Call watch_pull_request when asked to monitor or babysit, or when your work, such as a merge, waits on checks or reviews, even after an earlier unwatch. Update and push the branch first, then watch and end your turn.",
+    "When asked to monitor or babysit, or when your work, such as a merge, waits on checks or reviews, update and push the branch first, then run `rsi pr watch <PR>` in the background and act on its verdict. After a push, watch again.",
+  ],
+  [" Before handback, unwatch_pull_request any you watch.", ""],
+];
+
+/** Mirrors `cli/src/pr/watcher.ts` and `@rsi/cli-kit/env` `dirs()`: relative `XDG_CONFIG_HOME` falls back to `$HOME/.config`; `t3` opts into T3's watcher; default is `rsi`. */
+export function prWatcherPathFork(env: NodeJS.ProcessEnv = process.env): string {
+  const xdg = env.XDG_CONFIG_HOME?.trim();
+  const home = env.HOME?.trim();
+  const configHome =
+    xdg && NodePath.isAbsolute(xdg)
+      ? xdg
+      : NodePath.join(home && NodePath.isAbsolute(home) ? home : NodeOS.homedir(), ".config");
+  return NodePath.join(configHome, "rsi", "pr-watcher");
+}
+
+export function rsiWatchesPullRequestsFork(env: NodeJS.ProcessEnv = process.env): boolean {
+  try {
+    return NodeFS.readFileSync(prWatcherPathFork(env), "utf8").trim() !== "t3";
+  } catch {
+    return true;
+  }
+}
+
+/** Swaps upstream's T3 PR watch lines for `rsi pr watch` while the machine's watcher is `rsi`. */
+export function forkPullRequestWatch(text: string, env: NodeJS.ProcessEnv = process.env): string {
+  if (!rsiWatchesPullRequestsFork(env)) return text;
+  return PULL_REQUEST_WATCH_SWAPS_FORK.reduce(
+    (next, [upstream, fork]) => next.replace(upstream, fork),
+    text,
+  );
+}
+
+export function forkPullRequestWatchByteDelta(env: NodeJS.ProcessEnv = process.env): number {
+  if (!rsiWatchesPullRequestsFork(env)) return 0;
+  return PULL_REQUEST_WATCH_SWAPS_FORK.reduce(
+    (delta, [upstream, fork]) =>
+      delta + Buffer.byteLength(fork, "utf8") - Buffer.byteLength(upstream, "utf8"),
+    0,
+  );
+}
+
+export function forkAntigravityPromptAppend(
+  text: string,
+  env: NodeJS.ProcessEnv = process.env,
+): { readonly sessionSystemPromptAppend?: string } {
+  return { sessionSystemPromptAppend: forkPullRequestWatch(text, env) };
+}
+
+const PULL_REQUEST_WATCH_NOTICE_SWAPS_FORK: ReadonlyArray<
+  readonly [upstream: string, fork: string]
+> = [
+  [
+    "call watch_pull_request to watch it again.",
+    "run `rsi pr watch <PR>` in the background to watch it again.",
+  ],
+  [
+    "Call watch_pull_request to watch it again.",
+    "Run `rsi pr watch <PR>` in the background to watch it again.",
+  ],
+  [
+    "unless you call watch_pull_request again:",
+    "unless you watch them again with `rsi pr watch <PR>`:",
+  ],
+  [
+    "call watch_pull_request only if it is still open.",
+    "run `rsi pr watch <PR>` in the background only if it is still open.",
+  ],
+];
+
+/** Rewrites dynamic T3 watch-ended/stopped notices so they never tell agents to call `watch_pull_request` on `rsi` machines. */
+export function forkPullRequestWatchNotice(
+  text: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  if (!rsiWatchesPullRequestsFork(env)) return text;
+  return PULL_REQUEST_WATCH_NOTICE_SWAPS_FORK.reduce(
+    (next, [upstream, fork]) => next.replace(upstream, fork),
+    text,
+  );
+}
+
+export function forkPullRequestWatchNoticeOverride(
+  text: string,
+  env: NodeJS.ProcessEnv = process.env,
+): { readonly text?: string } {
+  return { text: forkPullRequestWatchNotice(text, env) };
+}
+
+let rewritingWatchNotice = false;
+/** True while `forkWatchNoticeString`/`forkWatchNoticeResult` runs the upstream builder. */
+export const rewritingWatchNoticeFork = (): boolean => rewritingWatchNotice;
+
+export function forkWatchNoticeString<A>(
+  build: (arg: A) => string,
+  arg: A,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  rewritingWatchNotice = true;
+  try {
+    return forkPullRequestWatchNotice(build(arg), env);
+  } finally {
+    rewritingWatchNotice = false;
+  }
+}
+
+export function forkWatchNoticeResult<A, R extends { readonly text: string }>(
+  build: (arg: A) => R,
+  arg: A,
+  env: NodeJS.ProcessEnv = process.env,
+): R {
+  rewritingWatchNotice = true;
+  try {
+    const result = build(arg);
+    return { ...result, text: forkPullRequestWatchNotice(result.text, env) };
+  } finally {
+    rewritingWatchNotice = false;
+  }
+}
+
 let naming = false;
 /** True while `nameForkRuntime` runs upstream's builder, so its hook lets that run through. */
 export const forkNamesRuntime = (): boolean => naming;
 
-/** Runs upstream's `buildRuntimeInstructions` once and names the fork in its identity line. */
+/** Runs upstream's `buildRuntimeInstructions` once, names the fork, and aligns PR watch instructions. */
 export function nameForkRuntime<R>(build: (runtime: R) => string, runtime: R): string {
   naming = true;
   try {
-    return build(runtime).replace(
-      UPSTREAM_RUNTIME_APP,
-      `you are running in ${RUNTIME_APP_NAME_FORK} through`,
+    return forkPullRequestWatch(
+      build(runtime).replace(
+        UPSTREAM_RUNTIME_APP,
+        `you are running in ${RUNTIME_APP_NAME_FORK} through`,
+      ),
     );
   } finally {
     naming = false;

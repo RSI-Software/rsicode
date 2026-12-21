@@ -4,6 +4,7 @@ import {
   buildRuntimeInstructions,
   PULL_REQUEST_LINKING_INSTRUCTIONS,
 } from "./runtimeInstructions.ts";
+import { forkPullRequestWatch } from "./RuntimeInstructions.fork.ts"; // fork-hook: pr-watch-step/runtime-instructions-test-import
 
 describe("buildRuntimeInstructions", () => {
   it("lists a multi-folder thread's folders and leaves single-folder text unchanged", () => {
@@ -11,7 +12,7 @@ describe("buildRuntimeInstructions", () => {
     const single = buildRuntimeInstructions({ harness: "Codex" });
     assert.equal(
       single,
-      `${buildRuntimeInstructions({ harness: "Codex", pullRequestLinking: false })}\n\n${PULL_REQUEST_LINKING_INSTRUCTIONS}`,
+      `${buildRuntimeInstructions({ harness: "Codex", pullRequestLinking: false })}\n\n${forkPullRequestWatch(PULL_REQUEST_LINKING_INSTRUCTIONS)}`, // fork-hook: pr-watch-step/runtime-instructions-test
     );
     assert.equal(
       buildRuntimeInstructions({ harness: "Codex", runtimePolicy: { ...base, cwd: "/work/app" } }),

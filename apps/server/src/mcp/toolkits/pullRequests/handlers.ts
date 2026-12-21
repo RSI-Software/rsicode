@@ -46,6 +46,7 @@ import * as PullRequestSyncReactor from "../../../orchestration-v2/PullRequestSy
 import { PULL_REQUEST_ENDED_CLOSING } from "../../../orchestration-v2/pullRequestWatch.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as PullRequestWatchService from "../../../pullRequest/PullRequestWatchService.ts";
+import { refuseWatchWhenRsiWatchesFork } from "./prWatcher.fork.ts"; // fork-hook: pr-watch-step/mcp-watch-refusal-import
 import {
   namesPullRequest,
   resolveBranchTarget,
@@ -613,6 +614,7 @@ const make = Effect.gen(function* () {
     input: PullRequestTargetInput & { readonly until?: PullRequestWatchUntil | undefined },
     watching: boolean,
   ) {
+    if (watching) yield* refuseWatchWhenRsiWatchesFork(); // fork-hook: pr-watch-step/mcp-watch-refusal
     const scope = yield* McpInvocationContext.requireMcpCapability("pull-requests");
     const threadId = input.threadId ?? scope.thread?.threadId;
     if (threadId === undefined) {
