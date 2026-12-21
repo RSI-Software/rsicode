@@ -63,3 +63,9 @@ export const threadArtifactClientCommandsFork = [
 
 /** Spread into the internal command union: only the server observes files. */
 export const threadArtifactInternalCommandsFork = [ThreadArtifactObserveCommand] as const;
+
+/**
+ * Query flag on a linked HTML artifact's preview URL: the server then injects the HTML render
+ * bootstrap, so the page gets the theme sheet, base sheet and link bridge `html_render` pages get.
+ */
+export const THREAD_ARTIFACT_HTML_THEME_PARAM = "t3-artifact-theme";

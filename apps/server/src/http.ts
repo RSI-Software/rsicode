@@ -91,6 +91,7 @@ import { matchesConditionalHeaders, matchesIfNoneMatch, weakFileEtag } from "./h
 import { allowLongUpload } from "./httpResponseErrorGuard.ts";
 import { requestUrl } from "./requestUrl.ts";
 import { isCollaboratorHttpRefusedFork } from "./collaborator/collaboratorSubject.fork.ts"; // fork-hook: colleague-collab/raw-route-refuse-import
+import { artifactHtmlThemeResponseFork } from "./artifacts/ArtifactHtmlTheme.fork.ts"; // fork-hook: thread-artifacts/html-theme-import
 
 const OTLP_TRACES_PROXY_PATH = "/api/observability/v1/traces";
 const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "::1", "localhost"]);
@@ -905,6 +906,8 @@ export const layerAssetRoute = HttpRouter.add(
         ),
       );
     }
+    const artifactHtmlFork = yield* artifactHtmlThemeResponseFork(url.value, asset, request.method); // fork-hook: thread-artifacts/html-theme
+    if (artifactHtmlFork) return artifactHtmlFork; // fork-hook: thread-artifacts/html-theme-return
     return yield* assetFileResponse(
       { ...asset, forwardHtmlEscape: url.value.searchParams.has(HTML_RENDER_FULLSCREEN_PARAM) },
       request.method === "GET" ? request.headers.range : undefined,
