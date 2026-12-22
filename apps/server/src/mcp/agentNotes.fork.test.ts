@@ -17,12 +17,15 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import { McpSchema, McpServer } from "effect/ai";
 
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
-import type { McpInvocationScope } from "./McpInvocationContext.ts";
+import * as DocumentText from "../provider/DocumentText.ts";
+import * as McpHttpServer from "./McpHttpServer.ts";
+import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 
 const driver = ProviderDriverKind.make("codex");
@@ -33,7 +36,7 @@ const lead = ThreadId.make("thread:lead");
 const ann = ThreadId.make("thread:ann");
 const bob = ThreadId.make("thread:bob");
 
-const scopeOf = (threadId: ThreadId): McpInvocationScope => ({
+const scopeOf = (threadId: ThreadId): McpInvocationContext.McpInvocationScope => ({
   environmentId,
   requestNamespace: `provider-session:${threadId}`,
   thread: {
@@ -46,12 +49,46 @@ const scopeOf = (threadId: ThreadId): McpInvocationScope => ({
   issuedAt: 1,
 });
 
+/** An agent of a linked environment, whose thread is not on this one. */
+const remoteScope: McpInvocationContext.McpInvocationScope = {
+  environmentId,
+  requestNamespace: "client:laptop",
+  thread: undefined,
+  client: {
+    sessionId: "laptop",
+    label: "Laptop",
+    access: "full-access",
+    linked: true,
+    senderThread: {
+      environmentId: EnvironmentId.make("env-laptop"),
+      threadId: ann,
+      title: "remote",
+    },
+  },
+  capabilities: new Set(["orchestration"]),
+  issuedAt: 1,
+};
+
+const mcpClient = McpSchema.McpServerClient.of({
+  clientId: 1,
+  protocolVersion: "2025-06-18",
+  clientCapabilities: {},
+  clientInfo: { name: "agent-notes", version: "1" },
+  initializePayload: {
+    protocolVersion: "2025-06-18",
+    capabilities: {},
+    clientInfo: { name: "agent-notes", version: "1" },
+  },
+  getClient: Effect.die("unused"),
+});
+
 /** Every thread is mid-turn; `finishTurn` ends the lead's and returns the prompt that starts next. */
 const withBusyThreads = Effect.fn("withBusyThreads")(function* (
   turns: ReadonlyArray<McpToolkitSupport.ScriptedStartedTurn>,
 ) {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
-  const { sendToThread } = yield* OrchestratorMcpService.OrchestratorMcpService;
+  const { sendToThread, interruptThread } = yield* OrchestratorMcpService.OrchestratorMcpService;
+  const server = yield* McpServer.McpServer;
   const watch = (predicate: (event: OrchestrationV2StoredEvent["event"]) => boolean) =>
     orchestrator.streamDomainEvents.pipe(
       Stream.filter(predicate),
@@ -135,14 +172,30 @@ const withBusyThreads = Effect.fn("withBusyThreads")(function* (
     yield* Fiber.join(next);
     return turns.at(-1)!.turn.message.text;
   });
-  const send = (from: ThreadId, message: string, options: { readonly mode?: "queue" } = {}) =>
-    sendToThread(scopeOf(from), {
+  const send = (
+    from: ThreadId | McpInvocationContext.McpInvocationScope,
+    message: string,
+    options: { readonly mode?: "queue" } = {},
+  ) =>
+    sendToThread(typeof from === "string" ? scopeOf(from) : from, {
       threadId: lead,
       message,
       clientRequestId: `request:${message}`,
       ...options,
     });
-  return { orchestrator, send, say, queue, finishTurn };
+  /** `t3_queue` on the lead's queue as an agent calls it; answers the refusal, if any. */
+  const queueCall = (
+    scope: McpInvocationContext.McpInvocationScope,
+    args: Record<string, unknown>,
+  ) =>
+    server.callTool({ name: "t3_queue", arguments: { threadId: lead, ...args } }).pipe(
+      Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+      Effect.provideService(McpSchema.McpServerClient, mcpClient),
+      Effect.map((result) =>
+        result.isError === true ? JSON.stringify(result.content) : undefined,
+      ),
+    );
+  return { orchestrator, send, say, queue, finishTurn, interruptThread, queueCall };
 });
 
 const withTurns = <A, E>(
@@ -161,7 +214,9 @@ const withTurns = <A, E>(
     });
     return yield* test(turns).pipe(
       Effect.provide(
-        OrchestratorMcpService.layer.pipe(
+        Layer.merge(OrchestratorMcpService.layer, McpHttpServer.layerThreadToolkit).pipe(
+          Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+          Layer.provide(DocumentText.layer),
           Layer.provideMerge(
             McpToolkitSupport.makeMcpTestBaseLayer({
               runEffectWorker: true,
@@ -263,6 +318,92 @@ it.effect("a note that lands as the waiting one starts is delivered once", () =>
       const waiting = (yield* queue).map(({ text }) => text).join("");
       assert.lengthOf(`${started}${waiting}`.match(/racing note/g) ?? [], 1);
       assert.equal(waiting.includes("racing note"), raced.joinedWaitingNote !== true);
+    }),
+  ),
+);
+
+/** The waiting note's parts as `sender: text`. */
+const partsOf = (text: string) =>
+  text
+    .replace("Several notes, oldest first:\n\n", "")
+    .split("\n\n---\n\n")
+    .map((part) => part.replace(/^From \[(.+?)\]\(\S+\), .+:\n\n/, "$1: "));
+
+it.effect("a sender changes or removes only its own part of a shared note", () =>
+  withTurns((turns) =>
+    Effect.gen(function* () {
+      const { send, say, queue, finishTurn, interruptThread, queueCall } =
+        yield* withBusyThreads(turns);
+      const { runId } = yield* send(ann, "ann one");
+      yield* send(bob, "bob one");
+      yield* send(remoteScope, "remote one");
+      yield* send(ann, "ann two");
+      const parts = Effect.map(queue, (entries) => partsOf(entries[0]!.text));
+
+      assert.isUndefined(
+        yield* queueCall(scopeOf(bob), { action: "edit", queuedRunId: runId, text: "bob edited" }),
+      );
+      assert.deepEqual(yield* parts, [
+        "ann: ann one",
+        "bob: bob edited",
+        "remote: remote one",
+        "ann: ann two",
+      ]);
+      // The whole message pasted back would nest the others' notes inside hers.
+      const whole = (yield* queue)[0]!.text;
+      assert.include(
+        yield* queueCall(scopeOf(ann), { action: "edit", queuedRunId: runId, text: whole }),
+        "your new note only",
+      );
+      // Both of ann's notes are her part, so a cancel takes both.
+      assert.isUndefined(yield* queueCall(scopeOf(ann), { action: "cancel", queuedRunId: runId }));
+      assert.deepEqual(yield* parts, ["bob: bob edited", "remote: remote one"]);
+      // A repeat finds nothing of hers left and must not take the others' notes.
+      assert.include(
+        yield* queueCall(scopeOf(ann), { action: "cancel", queuedRunId: runId }),
+        "other agents",
+      );
+      yield* say(lead, "a person's request");
+      const shared = yield* queue;
+      for (const move of [
+        { action: "reorder", beforeRunId: null },
+        {
+          action: "promote_to_steer",
+          targetRunId: turns.find(({ turn }) => turn.threadId === lead)!.turn.runId,
+        },
+      ]) {
+        assert.include(
+          yield* queueCall(scopeOf(bob), { ...move, queuedRunId: runId }),
+          "other agents",
+        );
+      }
+      assert.deepEqual(yield* queue, shared);
+
+      // Interrupting a waiting run cancels it, so it keeps to the same rule.
+      yield* interruptThread(scopeOf(bob), {
+        threadId: lead,
+        runId: runId!,
+        clientRequestId: "bob-interrupts",
+      });
+      assert.equal((yield* queue)[0]!.text, "remote one");
+      assert.isUndefined(yield* queueCall(remoteScope, { action: "cancel", queuedRunId: runId }));
+      assert.deepEqual(
+        (yield* queue).map(({ text }) => text),
+        ["a person's request"],
+      );
+      assert.equal(yield* finishTurn, "a person's request");
+    }),
+  ),
+);
+
+it.effect("a thread clears its own queue whole, whoever wrote the notes", () =>
+  withTurns((turns) =>
+    Effect.gen(function* () {
+      const { send, queue, queueCall } = yield* withBusyThreads(turns);
+      const { runId } = yield* send(ann, "ann one");
+      yield* send(bob, "bob one");
+      assert.isUndefined(yield* queueCall(scopeOf(lead), { action: "cancel", queuedRunId: runId }));
+      assert.deepEqual(yield* queue, []);
     }),
   ),
 );

@@ -56,7 +56,7 @@ import {
   delegatedTaskProgress,
   delegatedTaskReportRuns,
 } from "@t3tools/provider-core/server/subagentProjection";
-import type { AgentNoteFork } from "@t3tools/contracts"; // fork-hook: agent-notes/send-type-import
+import type { AgentNoteFork, AgentNoteSender } from "@t3tools/contracts"; // fork-hook: agent-notes/send-type-import
 import { joinedNoteResultFork } from "./agentNotes.fork.ts"; // fork-hook: agent-notes/send-import
 import {
   derivePendingBackgroundWork,
@@ -285,6 +285,7 @@ export interface ThreadManagementInterruptInput {
   readonly reason?: string;
   /** The thread whose agent asked for the stop. */
   readonly stoppedBy?: OrchestrationV2ThreadReference;
+  readonly agentNoteActor?: AgentNoteSender; // fork-hook: agent-notes/interrupt-input
 }
 
 export type ThreadManagementInterruptResult =
@@ -2141,6 +2142,7 @@ const make = Effect.gen(function* () {
     if (explicitRun?.status === "queued") {
       return yield* requestStop(explicitRun, {
         type: "queued-run.cancel",
+        ...(input.agentNoteActor === undefined ? {} : { agentNoteActor: input.agentNoteActor }), // fork-hook: agent-notes/interrupt-cancel
         commandId: input.commandId,
         threadId: input.threadId,
         runId: explicitRun.id,

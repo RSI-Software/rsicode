@@ -36,6 +36,7 @@ import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageInt
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
 import * as ScheduledTasks from "../../../scheduledTasks/ScheduledTaskService.ts";
 import { queuedRunsInDeliveryOrder } from "../../../orchestration-v2/QueuedRunOrder.ts";
+import { agentNoteActorFork } from "../../../orchestration-v2/agentNotes.fork.ts"; // fork-hook: agent-notes/queue-import
 import { rejectionText } from "../../../orchestration-v2/runOutput.ts";
 import { ThreadToolkit } from "./tools.ts";
 
@@ -449,6 +450,12 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
     writesThread((input) =>
       Effect.gen(function* () {
         const runId = yield* required(input.queuedRunId, "queuedRunId");
+        const target = yield* readThread(input.threadId); // fork-hook: agent-notes/queue-target
+        const noteActor = agentNoteActorFork({
+          caller: target.caller,
+          linkedSender: target.scope.client?.senderThread,
+          target: target.projection.thread,
+        }); // fork-hook: agent-notes/queue-actor
         switch (input.action) {
           case "edit": {
             const text = yield* required(input.text, "text");
@@ -456,6 +463,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
             // An agent must not turn a person's queued message into a provider sign-out.
             const command = yield* ThreadMessageIntake.withQueuedAttachmentsOnSignOutText({
               type: "queued-run.edit",
+              ...noteActor, // fork-hook: agent-notes/queue-edit
               commandId: yield* newCommandId(),
               threadId: projection.thread.id,
               runId,
@@ -478,6 +486,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
             return yield* dispatch(input.threadId, (common) => ({
               ...common,
               type: "queued-run.reorder",
+              ...noteActor, // fork-hook: agent-notes/queue-reorder
               runId,
               beforeRunId,
             }));
@@ -487,6 +496,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
             return yield* dispatch(input.threadId, (common) => ({
               ...common,
               type: "queued-message.promote-to-steer",
+              ...noteActor, // fork-hook: agent-notes/queue-promote
               queuedRunId: runId,
               targetRunId,
             }));
@@ -495,6 +505,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
             return yield* dispatch(input.threadId, (common) => ({
               ...common,
               type: "queued-run.cancel",
+              ...noteActor, // fork-hook: agent-notes/queue-cancel
               runId,
             }));
         }

@@ -299,7 +299,7 @@ import {
 import { canShareGroup, newGroupFor } from "./threadGroups.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
 import { pullRequestWatchWakePrefix } from "./pullRequestWatch.ts";
-import { joinWaitingNoteFork } from "./agentNotes.fork.ts"; // fork-hook: agent-notes/orchestrator-import
+import { actOnOwnNotesFork, joinWaitingNoteFork } from "./agentNotes.fork.ts"; // fork-hook: agent-notes/orchestrator-import
 import { threadArtifactsDispatchFork } from "./ThreadArtifacts.fork.ts"; // fork-hook: thread-artifacts/orchestrator-artifacts-import
 import { threadArtifactNoOpAcceptedFork } from "./ThreadArtifacts.fork.ts"; // fork-hook: thread-artifacts/orchestrator-empty-plan-import
 import { cancelStoppedRuntimeRequestsFork } from "./providerSessionDetach.fork.ts"; // fork-hook: upstream-fixes/stopped-request-import
@@ -19617,6 +19617,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
       | undefined;
     let updateDelegatedCompletionOnlyRunId: RunId | undefined;
+    const actedOnOwnNotes = yield* actOnOwnNotesFork({
+      command,
+      readQueue: Effect.suspend(() =>
+        loadProjectionForCommand(command, ["runs", "messages"], {
+          runStatuses: ["queued"],
+          messageRoles: ["user"],
+        }),
+      ),
+      emit: emit(events, command),
+      refuse: (reason) => Effect.fail(reason).pipe(mapDispatchError(command)),
+    }); // fork-hook: agent-notes/own-notes
+    if (actedOnOwnNotes) return { events: yield* Ref.get(events), effects: [] }; // fork-hook: agent-notes/own-notes-done
     switch (command.type) {
       case "thread.create": {
         yield* dispatchThreadCreate(command, events);

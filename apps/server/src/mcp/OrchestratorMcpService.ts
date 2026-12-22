@@ -1,4 +1,8 @@
-import { agentNoteSendFork, joinedNoteReceiptFork } from "../orchestration-v2/agentNotes.fork.ts"; // fork-hook: agent-notes/mcp-import
+import {
+  agentNoteActorFork,
+  agentNoteSendFork,
+  joinedNoteReceiptFork,
+} from "../orchestration-v2/agentNotes.fork.ts"; // fork-hook: agent-notes/mcp-import
 import {
   delegatedRoundProgressFork,
   isDelegatedRoundFork,
@@ -4874,6 +4878,11 @@ const make = Effect.gen(function* () {
           followRestart,
           reason: agentStopReason(input.reason),
           ...(stoppedBy === undefined ? {} : { stoppedBy }),
+          ...agentNoteActorFork({
+            caller: parent?.thread,
+            linkedSender: scope.client?.senderThread,
+            target: target.thread,
+          }), // fork-hook: agent-notes/interrupt-actor
         });
       const result = yield* interrupt(false).pipe(
         // A run that a restart cut off is stopped where it continues, as its wait follows it.
