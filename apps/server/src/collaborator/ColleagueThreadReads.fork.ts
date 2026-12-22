@@ -1,6 +1,6 @@
 // Fork-only (colleague-collab): what a saved colleague's agent reads here, called by their server
-// with the colleague's own grant. Every thread passes `CollaboratorSharesFork.canRead`, the one read
-// check, so the agent reads exactly what the colleague's app shows. Nothing here writes.
+// with the colleague's own grant. Every thread passes the one read check in `CollaboratorSharesFork`,
+// so the agent reads exactly what the colleague's app shows. Nothing here writes.
 import {
   type ColleagueThreadFork,
   type ColleagueThreadInputFork,
@@ -16,6 +16,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import type { McpInvocationScope } from "../mcp/McpInvocationContext.ts";
@@ -23,11 +24,11 @@ import { listItemFromShellFork, timelineItemFork } from "../mcp/OrchestratorMcpS
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as CollaboratorShares from "./CollaboratorShares.fork.ts";
+import { ReadableThreadIdsFork } from "./readableThreads.fork.ts";
 
 const LIST_LIMIT = 50;
 const READ_LIMIT = 30;
 const MAX_CHARS_PER_ITEM = 4_000;
-const CHECK_CONCURRENCY = 8;
 
 /** Refused or missing look the same, so a colleague learns nothing of threads they cannot read. */
 export class ColleagueThreadUnreadableErrorFork extends Schema.TaggedError<ColleagueThreadUnreadableErrorFork>()(
@@ -43,7 +44,6 @@ export class ColleagueThreadReadErrorFork extends Schema.TaggedError<ColleagueTh
   "ColleagueThreadReadErrorFork",
   {
     stage: Schema.Literals(["list", "search", "snapshot", "shell", "timeline", "messages"]),
-    projectId: Schema.optional(Schema.String),
     threadId: Schema.optional(Schema.String),
     cause: Schema.Defect(),
   },
@@ -79,7 +79,7 @@ export class ColleagueThreadReadsFork extends Context.Service<
 const make = Effect.gen(function* () {
   const shares = yield* CollaboratorShares.CollaboratorSharesFork;
   const threads = yield* ThreadManagement.ThreadManagementService;
-  const search = yield* ThreadSearch.ThreadSearch;
+  const sql = yield* SqlClient.SqlClient;
   const environment = yield* ServerEnvironment.ServerEnvironment;
 
   // Links name this environment, which the colleague's app has attached.
@@ -105,33 +105,28 @@ const make = Effect.gen(function* () {
     const entries = yield* threads
       .listProjectThreads({ includeSubagents: false })
       .pipe(Effect.mapError((cause) => new ColleagueThreadReadErrorFork({ stage: "list", cause })));
-    const readable = yield* Effect.filter(entries, (entry) => shares.canRead(subject, entry.id), {
-      concurrency: CHECK_CONCURRENCY,
-    });
+    const readable = yield* shares.readableOf(subject, entries);
     const matches = new Map<ThreadId, ColleagueThreadFork["match"]>();
     if (input.query === undefined) {
       for (const { id } of readable.slice(0, LIST_LIMIT)) matches.set(id, undefined);
-    } else {
-      const ids = new Set(readable.map(({ id }) => id));
-      // Per project, so threads it may not read never crowd out the ones it may.
-      for (const projectId of new Set(readable.map((entry) => entry.projectId))) {
-        const found = yield* search
-          .searchThreads({ query: input.query, projectId, limit: LIST_LIMIT })
-          .pipe(
-            Effect.mapError(
-              (cause) => new ColleagueThreadReadErrorFork({ stage: "search", projectId, cause }),
-            ),
-          );
-        for (const hit of found.matches) {
-          if (!ids.has(hit.threadId) || matches.has(hit.threadId)) continue;
-          matches.set(hit.threadId, {
-            source: hit.source,
-            ...(hit.snippet === undefined ? {} : { snippet: hit.snippet }),
-          });
-        }
+    } else if (readable.length > 0) {
+      const search = yield* ThreadSearch.make.pipe(
+        Effect.provideService(
+          ReadableThreadIdsFork,
+          readable.map(({ id }) => id),
+        ),
+        Effect.provideService(SqlClient.SqlClient, sql),
+      );
+      const found = yield* search
+        .searchThreads({ query: input.query, limit: LIST_LIMIT })
+        .pipe(
+          Effect.mapError((cause) => new ColleagueThreadReadErrorFork({ stage: "search", cause })),
+        );
+      for (const { threadId, source, snippet } of found.matches) {
+        matches.set(threadId, { source, ...(snippet === undefined ? {} : { snippet }) });
       }
     }
-    const picked = [...matches.keys()].slice(0, LIST_LIMIT);
+    const picked = [...matches.keys()];
     const snapshot =
       picked.length === 0
         ? { threads: [] }
