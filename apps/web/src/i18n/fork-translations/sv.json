@@ -260,6 +260,8 @@
   "eb0ccd7dfd7cabc6": "Logga först in på GitHub med gh.",
   "0ec6f6043ed0e233": [["name"], " är värd"],
   "e516791741ce5e80": ["på ", ["name"], "s ", ["machine"]],
+  "4d671924f5ad512a": ["Väntar på ", ["name"]],
+  "0c74d1bfbb308dbd": "Svara",
   "e542f93a3fe868c1": "Markera omnämnande som läst",
   "9a74f17387a6bcbf": "Kunde inte fråga agenten",
   "c11f30de6787dae8": "Fråga agenten",
