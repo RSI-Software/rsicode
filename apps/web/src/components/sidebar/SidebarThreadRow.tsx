@@ -157,6 +157,7 @@ import { Kbd } from "../ui/kbd";
 import { ThreadArtifactBadgeFork } from "../threadArtifacts/ThreadArtifactBadge.fork"; // fork-hook: thread-artifacts/thread-artifact-badge-import
 import { collaboratorRequestedLabelFork } from "../collaborator/collaboratorRequests.logic.fork"; // fork-hook: colleague-collab/sidebar-requests-import
 import { useThreadWithCollaboratorRequestsFork } from "../collaborator/useCollaboratorRequests.fork"; // fork-hook: colleague-collab/sidebar-requests-import
+import { useWaitingRowLabelFork } from "../collaborator/InputRecipient.fork"; // fork-hook: colleague-collab/input-recipients-import
 import { useCardClusterFork } from "../collaborator/CardCluster.fork"; // fork-hook: colleague-collab/card-cluster-import
 import { ThreadHoverCardArtifactsFork } from "../threadArtifacts/ThreadArtifactBadge.fork"; // fork-hook: thread-artifacts/thread-hover-card-artifacts-import
 import {
@@ -1043,6 +1044,7 @@ const NO_INTENT_PREFETCH = {
 } as const;
 
 export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowProps) {
+  const waitingLabelFork = useWaitingRowLabelFork(props.thread.environmentId); // fork-hook: colleague-collab/input-recipients
   const clusterFork = useCardClusterFork(props.thread.environmentId, props.thread.id); // fork-hook: colleague-collab/card-cluster
   const gt = useGT();
   const messages = useMessages();
@@ -1161,6 +1163,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     isSelected,
     ...(clusterFork.active && { isActive: true }), // fork-hook: colleague-collab/card-cluster
   });
+  waitingLabelFork(thread.waitsOnFork, topStatus); // fork-hook: colleague-collab/input-recipients
   collaboratorRequestedLabelFork(gt, thread, topStatus); // fork-hook: colleague-collab/sidebar-requested-label
   const isWokeStatus = topStatus?.icon === "woke";
 

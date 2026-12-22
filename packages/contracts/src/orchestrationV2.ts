@@ -103,6 +103,7 @@ import { ThreadTokenUsageSnapshot } from "./providerRuntime.ts";
 import * as ThreadArtifactsFork from "./threadArtifacts.fork.ts"; // fork-hook: thread-artifacts/orchestration-v2-import
 import { AgentNoteFork } from "./agentNote.fork.ts"; // fork-hook: agent-notes/orchestration-v2-import
 import { ColleagueThreadOriginFork } from "./collaborator.fork.ts"; // fork-hook: colleague-collab/notice-origin-import
+import { NeededPeopleFork } from "./collaborator.fork.ts"; // fork-hook: colleague-collab/input-recipients-import
 
 export const OrchestrationV2Actor = Schema.Literals(["user", "agent", "system"]);
 export type OrchestrationV2Actor = typeof OrchestrationV2Actor.Type;
@@ -1610,6 +1611,7 @@ export const OrchestrationV2RuntimeRequest = Schema.Struct({
   decision: Schema.optional(ProviderApprovalDecision),
   feedback: Schema.optional(Schema.String),
   answers: Schema.optional(ProviderUserInputAnswers),
+  neededFork: Schema.optional(NeededPeopleFork), // fork-hook: colleague-collab/input-recipients
 });
 export type OrchestrationV2RuntimeRequest = typeof OrchestrationV2RuntimeRequest.Type;
 
@@ -2715,6 +2717,7 @@ export const OrchestrationV2PendingRuntimeRequestSummary = Schema.Struct({
   blocking: Schema.optional(Schema.Boolean),
   /** Secret and link cards: only the user can answer them, never a coordinating agent. */
   userOnly: Schema.optional(Schema.Boolean),
+  neededFork: Schema.optional(NeededPeopleFork), // fork-hook: colleague-collab/input-recipients-shell
 });
 export type OrchestrationV2PendingRuntimeRequestSummary =
   typeof OrchestrationV2PendingRuntimeRequestSummary.Type;
