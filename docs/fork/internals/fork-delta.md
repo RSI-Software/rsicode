@@ -240,6 +240,11 @@ Proof: `ThreadTerminalDrawer.test.ts`, `ChatView.logic.test.ts`, and a **Chrome 
 - A pinned **`runId` wait** keeps its run outcome
 - Thread waits **return once input is needed**
 
+A finished turn refreshes **its own thread's** pull requests, since all threads share one host quota.
+
+- A host CLI command that **may write** refreshes the project
+- A write inside a **script** shows elsewhere only on the next poll
+
 **Retires per commit**: upstream ships the fix, and the next rebase drops it.
 
 ### Rebase scan
@@ -471,6 +476,35 @@ A run a watch notice started never pings thread watchers on its end or quiet, so
 | `apps/server/src/mcp/McpHttpServer.ts`, `apps/server/src/server.ts`, `packages/contracts/src/index.ts`, `packages/contracts/src/orchestratorMcp.ts`, `evals/mcp-tool-use/run.ts`                                                                                                                                                                                                  | Hook lines   |
 | `apps/server/src/milestones/MilestoneHub.ts`, `apps/server/src/mcp/McpThreadWork.fork.ts`, `OrchestrationV2Run` contract, `SessionStore.awaitInvalidation`, effect `McpServer.registerEvent` poll and stream, `ProjectionStore.getLimitRecoveryCandidates` and `hasRunInterruptRequest`, `getThreadEventSequence`, `apps/server/src/mcp/toolkits/orchestrator/threadWork.fork.ts` | Shared paths |
 | `apps/server/src/peer/PeerForwarding.ts`, `apps/server/src/peer/PeerMcpClient.ts` (unknown-tool refusal text)                                                                                                                                                                                                                                                                     | Shared paths |
+
+## agent-notes
+
+Upstream **steers** an agent's unmarked `t3_thread_send` into another agent's running turn, and gives each queued one **its own turn**.
+Here it **waits its turn**, and a thread holds **one waiting agent note** that later ones join.
+
+- `steer` and `restart` stay for **urgent** notes
+- A parent still **steers its own child**
+- A live question still **refuses** an unmarked send
+- A **person's** queued message is never touched
+- A note a person **edits** takes no more notes
+- `t3_thread_send_attachments` still **steers**
+- Results and commands keep **their own turn**
+- Notes over the **input limit** queue apart
+
+The join runs **under the thread lock**, so a note that lands as the waiting one starts queues itself.
+A joined note has **no message of its own**: its receipt comes from the command's `message.updated` event.
+Notes from several senders **drop the message's sender**; each part names its own.
+The queue shows **plain text**, so it swaps their links for **names**.
+
+**Retires when** upstream queues unmarked agent sends and delivers waiting ones in one turn.
+
+### Rebase scan
+
+| Path                                                                                                                                                                                                                       | Why        |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| `apps/server/src/orchestration-v2/agentNotes.fork.ts`, `apps/server/src/mcp/toolkits/orchestrator/threadSend.fork.ts`, `packages/contracts/src/agentNote.fork.ts`, `apps/web/src/components/chat/queuedAgentNotes.fork.ts` | Fork-only  |
+| `apps/server/src/orchestration-v2/Orchestrator.ts`, `apps/server/src/orchestration-v2/ThreadManagementService.ts`, `apps/server/src/mcp/OrchestratorMcpService.ts`, `apps/server/src/mcp/toolkits/orchestrator/tools.ts`   | Hook lines |
+| `packages/contracts/src/orchestrationV2.ts`, `packages/contracts/src/orchestratorMcp.ts`, `packages/contracts/src/index.ts`, `apps/web/src/components/chat/QueuedRunsControl.tsx`                                          | Hook lines |
 
 ## shared-runtime
 
