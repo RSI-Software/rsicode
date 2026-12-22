@@ -1,3 +1,4 @@
+import { agentNoteSendFork, joinedNoteReceiptFork } from "../orchestration-v2/agentNotes.fork.ts"; // fork-hook: agent-notes/mcp-import
 import {
   delegatedRoundProgressFork,
   isDelegatedRoundFork,
@@ -4877,6 +4878,22 @@ const make = Effect.gen(function* () {
           text: input.message,
           attachments: [],
           mode,
+          ...(yield* agentNoteSendFork({
+            send: input,
+            caller: parent?.thread,
+            callerLink:
+              parent === undefined
+                ? undefined
+                : threadLinkFor(scope, parent.thread.id, parent.thread.title),
+            linkedSender: scope.client?.senderThread,
+            target: target.thread,
+            waitsOnQuestion: threadManagement
+              .getThreadRecords(input.threadId, ["runtimeRequests", "providerTurns"])
+              .pipe(
+                Effect.map((records) => liveQuestionRequestIds(records).length > 0),
+                Effect.mapError(threadManagementFailure),
+              ),
+          })), // fork-hook: agent-notes/send-mode
           ...(input.freshContext ? { freshContext: true } : {}),
           ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
           createdBy: "agent",
@@ -4920,6 +4937,7 @@ const make = Effect.gen(function* () {
         status: result.run.status,
         delivery: result.delivery,
         ...(result.read === undefined ? {} : { read: result.read }),
+        ...joinedNoteReceiptFork(messageId, result.message.id), // fork-hook: agent-notes/send-receipt
         // Fresh and result-asking sends always wait for their own turn, so nothing can deliver them sooner.
         ...(input.mode === "queue" &&
         !input.freshContext &&
