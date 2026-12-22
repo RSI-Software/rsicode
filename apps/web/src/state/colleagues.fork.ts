@@ -38,6 +38,7 @@ import {
   subscribeLocalStorageKey,
   writeLocalStorageValue,
 } from "../hooks/useLocalStorage";
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentPresentations, environmentSummaries } from "./presentation";
 import { environmentServerConfigsAtom } from "./server";
 import { environmentSession, sessionHasScope } from "./session";
@@ -370,7 +371,7 @@ export const colleagueEnvironmentsAtomFork = Atom.make(
     // A loaded list also names one, so a machine attaching is theirs before its kind is saved.
     const names = get(colleagueNamesAtomFork);
     const next = new Map<EnvironmentId, string | null>();
-    for (const { environmentId } of get(environmentSummaries.identitiesAtom)) {
+    for (const environmentId of get(environmentSummaries.environmentIdsAtom)) {
       const kind = environmentKindFork(
         stored[environmentId],
         names.get(environmentId),
@@ -400,12 +401,50 @@ export const repairedShareHostsAtomFork = Atom.make((get) => {
   });
 }).pipe(Atom.withLabel("colleague-environments:repaired-share-hosts"));
 
+const mineOnly = <T>(all: Atom.Atom<ReadonlyMap<EnvironmentId, T>>) =>
+  Atom.make((get): ReadonlyMap<EnvironmentId, T> => {
+    const environments = get(all);
+    const colleagues = get(colleagueEnvironmentsAtomFork);
+    return colleagues.size === 0
+      ? environments
+      : new Map([...environments].filter(([environmentId]) => !colleagues.has(environmentId)));
+  });
+
+/**
+ * `environmentPresentations` whose lists hold only my environments. A colleague is a person I pair
+ * with; their machines are theirs. A read by id still finds any machine.
+ */
+export const myEnvironmentPresentationsFork = {
+  ...environmentPresentations,
+  presentationsAtom: mineOnly(environmentPresentations.presentationsAtom).pipe(
+    Atom.withLabel("my-environments"),
+  ),
+  presentationsWithProvidersAtom: mineOnly(
+    environmentPresentations.presentationsWithProvidersAtom,
+  ).pipe(Atom.withLabel("my-environments-with-providers")),
+  serverConfigsAtom: mineOnly(environmentPresentations.serverConfigsAtom).pipe(
+    Atom.withLabel("my-server-configs"),
+  ),
+  providersByEnvironmentAtom: mineOnly(environmentPresentations.providersByEnvironmentAtom).pipe(
+    Atom.withLabel("my-environment-providers"),
+  ),
+};
+
+/** The full server configs of my environments, host telemetry included. */
+export const myServerConfigsAtomFork = mineOnly(environmentServerConfigsAtom).pipe(
+  Atom.withLabel("my-full-server-configs"),
+);
+
 /** Whether an environment is mine; `current` stays in, so a colleague's open thread still shows. */
 export const useMineFork = (current?: EnvironmentId) => {
   const colleagues = useColleagueEnvironmentsFork();
   return (environment: { readonly environmentId: EnvironmentId }) =>
     !colleagues.has(environment.environmentId) || environment.environmentId === current;
 };
+
+/** `useMineFork` for code outside a render. */
+export const isMineFork = (environment: { readonly environmentId: EnvironmentId }) =>
+  !appAtomRegistry.get(colleagueEnvironmentsAtomFork).has(environment.environmentId);
 
 /** Whether Environments lists a machine: mine, or a share host, which has no person to sit under. */
 export const useListedEnvironmentFork = () => {

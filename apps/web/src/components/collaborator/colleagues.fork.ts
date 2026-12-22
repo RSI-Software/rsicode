@@ -46,6 +46,7 @@ import {
   refusedEnvironmentsAtomFork,
 } from "~/state/colleagues.fork";
 import { useEnvironments } from "~/state/environments";
+import { useWithColleaguesFork } from "~/state/withColleagues.fork";
 import { environmentServerConfigsAtom } from "~/state/server";
 import { readPreparedConnection } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -304,7 +305,7 @@ function AttachColleagues() {
   const reconciled = useRef<ReadonlyArray<ColleagueListFork> | null>(null);
   const [reconcile] = useState(windowColleagueReconciler);
   const removeEnvironment = useAtomCommand(removeColleagueMachineFork, { reportFailure: false });
-  const { environments, isReady } = useEnvironments();
+  const { environments, isReady } = useWithColleaguesFork(useEnvironments());
   const pairClient = useAtomCommand(pairClientCommand, { reportFailure: false });
   const connect = useAtomCommand(connectPairing, { reportFailure: false });
   const refused = useAtomValue(refusedEnvironmentsAtomFork);

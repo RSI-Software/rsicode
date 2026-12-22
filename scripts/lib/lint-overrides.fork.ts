@@ -52,7 +52,6 @@ const LEGACY_MOCK_COUNTS = {
   "apps/web/src/components/preview/PreviewEmptyState.fork.test.tsx": 3,
   "apps/web/src/components/settings/AddEnvironmentDialog.fork.browser.test.tsx": 6,
   "apps/web/src/components/sidebar/threadGroups.fork.browser.test.tsx": 3,
-  "apps/web/src/components/sidebar/useUpdateEverything.fork.browser.test.tsx": 3,
   "apps/web/src/lib/pullRequestAttachmentUpload.test.ts": 4,
   "apps/web/src/localApi.fork.test.ts": 2,
   "apps/web/src/projectOwnCheckouts.fork.test.ts": 6,
