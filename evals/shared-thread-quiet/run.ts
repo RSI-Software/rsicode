@@ -231,7 +231,9 @@ const runSample = async (fixture: (typeof sharedThreadCases)[number], sample: nu
     history: lines
       .slice(0, -1)
       .flatMap((line) =>
-        line.expect === undefined ? [] : [{ expect: line.expect, got: gotOf(line.turn) }],
+        line.expect === undefined
+          ? []
+          : [{ expect: line.expect, got: gotOf(line.turn), reply: line.turn.reply }],
       ),
   };
 };
