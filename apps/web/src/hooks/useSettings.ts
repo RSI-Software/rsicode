@@ -47,6 +47,7 @@ import { toastManager } from "~/components/ui/toast";
 import { isHostedStaticApp } from "~/hostedPairing";
 import { environmentCatalog } from "~/connection/catalog";
 import { primaryServerSettingsAtom, serverEnvironment } from "~/state/server";
+import { colleagueEnvironmentsAtomFork } from "~/state/colleagues.fork"; // fork-hook: colleague-collab/own-environments-import
 import { useEnvironments, usePrimaryEnvironment } from "~/state/environments";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useTheme } from "./useTheme";
@@ -363,6 +364,7 @@ function migrateModelPreferences(): void {
   for (const { environmentId, generation, settings } of appAtomRegistry.get(
     modelPreferencesMigrationTargetsAtom,
   )) {
+    if (appAtomRegistry.get(colleagueEnvironmentsAtomFork).has(environmentId)) continue; // fork-hook: colleague-collab/own-environments
     if (attemptedMigrationGenerations.get(environmentId) === generation) continue;
     const patch = modelPreferencesMigrationPatch(settings, clientSettingsSnapshot);
     if (!patch) continue;
