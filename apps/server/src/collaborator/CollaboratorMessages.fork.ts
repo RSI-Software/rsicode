@@ -44,12 +44,10 @@ import {
 } from "./storedAttachments.fork.ts";
 
 // Model-facing: evals/shared-thread-quiet grades this text; rerun it after any change.
-// A name in a reply marks nothing for its person; the tool's own text loads too late to say so.
-const MENTION_HINT = `To need one person's answer or decision, @mention them with t3_mention_person; their name in your reply notifies no one. `;
+const MENTION_HINT = `When your reply asks people for an answer, review or decision, write each one's name with an @, like @Jordan or @owner, the writer's too: only that notifies them. Write any other name without the @. `;
 
 const sharedThreadRule = (people: string) =>
   `This thread is shared: ${people} read it and your replies live, and people here also talk to each other. ` +
-  MENTION_HINT +
   `A message is for the agent when it asks the agent to do, check, explain, change or decide something, even with no name ("can you...", "it should...", "let's add..." said to the room); ` +
   `when it passes a request to the agent through a person ("Jordan, can you get it to add a test?", "ask it to...", "have the agent..."); ` +
   `when it answers a question the agent just asked ("yes, option 2", "sounds good, go ahead"); ` +
@@ -57,6 +55,7 @@ const sharedThreadRule = (people: string) =>
   `A message is between people when it is addressed to a person about something only people can answer or do (meetings, plans, a person's opinion), ` +
   `or is thanks, agreement or small talk that asks nothing of the agent, or talks about what the agent made without asking for a change. ` +
   `When unsure, treat it as for the agent. ` +
+  MENTION_HINT +
   `When the message is not for you, do nothing: no tools, no work, and reply with exactly ${QUIET_MARKER} and nothing else.`;
 
 const FORCED_END = `never reply with ${QUIET_MARKER}.`;
