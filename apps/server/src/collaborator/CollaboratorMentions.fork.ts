@@ -8,10 +8,20 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+
+class AgentMentionRecordErrorFork extends Schema.TaggedError<AgentMentionRecordErrorFork>()(
+  "AgentMentionRecordErrorFork",
+  { threadId: Schema.String, messageId: Schema.String, cause: Schema.Defect() },
+) {
+  override get message() {
+    return "Could not record the mention.";
+  }
+}
 
 interface AgentMentionFork {
   readonly threadId: string;
@@ -140,7 +150,16 @@ export const makeCollaboratorMentions = Effect.gen(function* () {
         ${mention.providerInstanceId}, ${mention.driver}, ${mention.senderName},
         ${DateTime.formatIso(yield* DateTime.now)})
       RETURNING message_id
-    `;
+    `.pipe(
+      Effect.mapError(
+        (cause) =>
+          new AgentMentionRecordErrorFork({
+            threadId: mention.threadId,
+            messageId: mention.messageId,
+            cause,
+          }),
+      ),
+    );
     if (added.length > 0) yield* SubscriptionRef.update(revision, (value) => value + 1);
   });
 

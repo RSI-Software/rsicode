@@ -50,6 +50,7 @@ import { attachmentIsPendingUpload } from "../orchestration-v2/AttachmentClaims.
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import { withoutParentSpan } from "../serverActivation.ts";
 import type { CollaboratorShare, CollaboratorSharesFork } from "./CollaboratorShares.fork.ts";
 import {
   collaboratorAttribution,
@@ -604,6 +605,7 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
         : Effect.void,
     ),
     Effect.catchCause((cause) => Effect.logWarning("Agent mentions stopped", { cause })),
+    withoutParentSpan,
     Effect.forkScoped,
   );
   const validateMentions = Effect.fn("CollaboratorSharesFork.validateMentions")(function* (

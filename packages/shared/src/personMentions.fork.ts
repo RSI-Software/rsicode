@@ -116,7 +116,7 @@ export interface WrittenPersonMentionFork {
   readonly subject: string;
 }
 
-const escapeRegExp = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&");
+const escapeRegExp = (text: string) => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
 const nameKey = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
 
 /**

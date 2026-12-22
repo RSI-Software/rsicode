@@ -57,6 +57,7 @@ it("finds the people an agent names with @, and no one it does not", () => {
     { subject: "sam", name: "Sam" },
     { subject: "ana-p", name: "Ana Park" },
     { subject: "ana-r", name: "Ana Ruiz" },
+    { subject: "mia", name: "Mia-Rose (QA)" },
   ]);
   const found = (text: string) => find(text).map((mention) => [mention.text, mention.subject]);
   expect(found("**@Jordan:** pick one. _@Sam_, @sam's call, @Sam/@Jordan Lee.")).toEqual([
@@ -66,9 +67,10 @@ it("finds the people an agent names with @, and no one it does not", () => {
     ["@Sam", "sam"],
     ["@Jordan Lee", "host"],
   ]);
-  expect(found("@owner, @ana ruiz")).toEqual([
+  expect(found("@owner, @ana ruiz, @Mia-Rose")).toEqual([
     ["@owner", "host"],
     ["@ana ruiz", "ana-r"],
+    ["@Mia-Rose", "mia"],
   ]);
   for (const text of [
     "Sam",
