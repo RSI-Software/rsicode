@@ -12,7 +12,7 @@ import {
   followContextRenames,
 } from "./fork-workflow-context.ts";
 
-it("moves a missing context path to its rename, touching only the frontmatter's context node", () => {
+it("moves a missing context path to its rename, touching only the context node", () => {
   const renames = new Map([
     ["docs/web-ui.md", "docs/10_web-ui.md"],
     ["docs/kept.md", "docs/moved.md"],
@@ -27,6 +27,12 @@ it("moves a missing context path to its rename, touching only the frontmatter's 
   assert.strictEqual(followContextRenames(flow, renames, exists), after);
   assert.strictEqual(followContextRenames(block, renames, exists), after);
   assert.deepStrictEqual(contextPaths(rubric), []);
+  const record = (context: string) =>
+    `# fork-mirror: ui\nid: ui\n${context}\ninstructions: |\n  context: [docs/web-ui.md]\n`;
+  assert.strictEqual(
+    followContextRenames(record("context: [docs/web-ui.md, docs/kept.md]"), renames, exists),
+    record("context: [docs/10_web-ui.md, docs/kept.md]"),
+  );
   // A flow list over several lines is left for the scan to fail, never half-rewritten.
   const wrapped = `---\nname: UI\ncontext: [\n  docs/web-ui.md\n]\n---${rubric}`;
   assert.strictEqual(followContextRenames(wrapped, renames, exists), wrapped);
@@ -47,6 +53,8 @@ it("commits the context follow-up once, with the fork trailers", () => {
     const workflow = ".rsi-agent/workflows/ui.md";
     write("docs/web-ui.md", "rules\n");
     write(workflow, "---\nname: UI\ncontext: [docs/web-ui.md]\n---\n");
+    const record = ".rsi/workflows/record.yaml";
+    write(record, "id: record\ncontext: [docs/web-ui.md]\n");
     run(["commit", "--quiet", "-m", "fork"]);
     const from = run(["rev-parse", "HEAD"]);
     run(["mv", "docs/web-ui.md", "docs/10_web-ui.md"]);
@@ -57,6 +65,10 @@ it("commits the context follow-up once, with the fork trailers", () => {
     assert.strictEqual(
       NodeFS.readFileSync(NodePath.join(root, workflow), "utf8"),
       "---\nname: UI\ncontext: [docs/10_web-ui.md]\n---\n",
+    );
+    assert.strictEqual(
+      NodeFS.readFileSync(NodePath.join(root, record), "utf8"),
+      "id: record\ncontext: [docs/10_web-ui.md]\n",
     );
     assert.strictEqual(
       run(["log", "-1", "--format=%s%n%(trailers:only)"]),
