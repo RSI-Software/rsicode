@@ -266,6 +266,8 @@
   "eb0ccd7dfd7cabc6": "Connectez-vous d'abord à GitHub avec gh.",
   "0ec6f6043ed0e233": ["Hébergé par ", ["name"]],
   "e516791741ce5e80": ["sur la machine ", ["machine"], " de ", ["name"]],
+  "4d671924f5ad512a": ["En attente de ", ["name"]],
+  "0c74d1bfbb308dbd": "Répondre",
   "e542f93a3fe868c1": "Marquer la mention comme lue",
   "9a74f17387a6bcbf": "Impossible de demander à l’agent",
   "c11f30de6787dae8": "Demander à l’agent",

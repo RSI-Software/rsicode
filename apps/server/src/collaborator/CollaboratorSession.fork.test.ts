@@ -52,6 +52,7 @@ import { guardWsRpcHandlersFork } from "../wsRpcHandlers.fork.ts";
 import { personMentionRecordsFromTransportFork } from "@t3tools/shared/personMentions.fork";
 import { collaboratorAttribution, hostAttribution } from "./CollaboratorMessages.fork.ts";
 import * as CollaboratorShares from "./CollaboratorShares.fork.ts";
+import { InputRecipientsFork } from "./inputRecipients.fork.ts";
 import {
   HOST,
   agentMessages,
@@ -2341,9 +2342,26 @@ database("CollaboratorSessionFork", (it) => {
       yield* withService(
         Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient;
-          yield* shareSam(yield* CollaboratorShares.CollaboratorSharesFork, shared);
+          const service = yield* CollaboratorShares.CollaboratorSharesFork;
+          yield* shareSam(service, shared, "approve");
           yield* Deferred.succeed(ready, undefined);
           yield* Queue.takeN(ended, 2);
+          // A question waits for the people it names who may answer it.
+          const { resolve } = yield* InputRecipientsFork;
+          const needed = (text: string | undefined, id: string = shared) =>
+            resolve!(ThreadId.make(id), text);
+          assert.isUndefined(yield* needed("@Sam, which one?"));
+          yield* shareSam(service, shared, "send");
+          const sam = { subject: "colleague:sam", name: "Sam" };
+          assert.deepStrictEqual(yield* needed("@Sam, which one?"), [sam]);
+          assert.deepStrictEqual(yield* needed("@Jordan or @Sam?"), [
+            sam,
+            { subject: "host", name: HOST },
+          ]);
+          assert.isUndefined(yield* needed("@Jordan, run `@Sam`?"));
+          assert.isUndefined(yield* needed("@Sam, which one?", "thread-unshared"));
+          assert.deepStrictEqual(yield* needed(undefined), []);
+          assert.isUndefined(yield* needed(undefined, "thread-unshared"));
           assert.deepStrictEqual(
             yield* sql`SELECT message_id, recipient_subject, sender_name, driver
               FROM fork_agent_mentions ORDER BY message_id, recipient_subject`,
