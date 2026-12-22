@@ -18,7 +18,7 @@ import {
   type EnvironmentUsageStatus,
 } from "@t3tools/client-runtime/state/usage-selection";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { environmentPresentations } from "./presentation";
+import { myEnvironmentPresentationsFork as environmentPresentations } from "./colleagues.fork"; // fork-hook: colleague-collab/own-environments
 import { serverEnvironment } from "./server";
 import { environmentSession, readEnvironmentScope, sessionHasScope } from "./session";
 
