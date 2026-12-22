@@ -51,6 +51,11 @@ import {
 import { isThreadPoppedOut, isThreadPopoutFocused, revealThreadPopout } from "../threadPopoutStore";
 import { toastManager } from "./ui/toast";
 import { hasUnseenPermissionDenial } from "@t3tools/client-runtime/state/thread-settled";
+import {
+  type MentionNotificationFork,
+  mentionNotificationFork,
+  watchMentionsFork,
+} from "./collaborator/mentionNotifications.fork"; // fork-hook: colleague-collab/mention-notifications-import
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import {
   buildSidebarProjectSnapshots,
@@ -87,6 +92,7 @@ interface WatchedEnvironment {
   previous: Map<ThreadId, NotificationState>;
   reconnecting: boolean;
   readonly gate: ReturnType<typeof createThreadNotificationGate<ThreadId>>;
+  readonly mentionsFork: ReturnType<typeof watchMentionsFork>; // fork-hook: colleague-collab/mention-notifications
 }
 
 /**
@@ -261,6 +267,7 @@ export function startThreadNotifications(
     state: NotificationState,
     kind: ThreadNotificationKind,
     m: MessageResolver,
+    mentionFork?: MentionNotificationFork, // fork-hook: colleague-collab/mention-notifications
   ) => {
     const { thread, status } = state;
     if (
@@ -289,7 +296,7 @@ export function startThreadNotifications(
               ? m(msg("Thread failed"))
               : status === "request"
                 ? m(msg("Guest request"))
-                : m(msg("Input needed"));
+                : (mentionFork?.title ?? m(msg("Input needed"))); // fork-hook: colleague-collab/mention-notifications
     if (hasNotificationSound(mode)) {
       void playNotificationSound(kind, () =>
         hasNotificationSound(getClientSettings().notificationMode),
@@ -302,6 +309,7 @@ export function startThreadNotifications(
       void router.navigate({
         to: "/$environmentId/$threadId",
         params: resolveThreadOpenRoute(threadRef, thread, false),
+        ...mentionFork?.link, // fork-hook: colleague-collab/mention-notifications
       });
     if (
       inAppNotificationsEnabled &&
@@ -454,6 +462,7 @@ export function startThreadNotifications(
     }
     entry.reconnecting = false;
     entry.previous = next;
+    entry.mentionsFork.announce(); // fork-hook: colleague-collab/mention-notifications
     entry.gate.retain(new Set(next.keys()));
     const now = Date.now();
     for (const [prior, state] of changed) {
@@ -478,14 +487,34 @@ export function startThreadNotifications(
         if (!state) return;
         // A run that ended on blocked tool calls alerts like a finished one, but asks for the user.
         const kind = hasUnseenPermissionDenial(state.thread) ? "input" : gateKind;
-        void getMessages().then((m) => {
+        void getMessages().then(async (m) => {
           if (watched.get(environmentId) !== entry) return;
           const current = entry.previous.get(threadId);
           if (current && visitedAtMs(current.thread) <= visitedAtMs(state.thread)) {
+            const coveredFork =
+              kind === "completion" &&
+              entry.mentionsFork.coversCompletion(threadId, state.completedAt);
+            if (coveredFork && (await coveredFork)) return;
+            if (watched.get(environmentId) !== entry) return;
             present(environmentId, state, kind, m);
+            // A visit during the wait is as good as one just after the notification.
+            closeVisitedPending(
+              environmentId,
+              entry.previous.get(threadId)?.thread ?? state.thread,
+            );
           }
-        });
+        }); // fork-hook: colleague-collab/mention-notifications
       }),
+      mentionsFork: watchMentionsFork(registry, environmentId, (mention) => {
+        const state = entry.previous.get(mention.threadId);
+        if (!state) return false;
+        void getMessages().then((m) => {
+          if (watched.get(environmentId) !== entry || state.thread.archivedAt !== null) return;
+          const shown = mentionNotificationFork(m, mention);
+          present(environmentId, { ...state, status: "input" }, "input", m, shown);
+        });
+        return true;
+      }), // fork-hook: colleague-collab/mention-notifications
     };
     let threads: ReadonlyArray<OrchestrationV2ThreadShell> | null = null;
     const unsubscribeShell = registry.subscribe(
@@ -525,6 +554,7 @@ export function startThreadNotifications(
       unsubscribeShell();
       unsubscribeRequests();
       unsubscribeDelegated();
+      entry.mentionsFork.stop(); // fork-hook: colleague-collab/mention-notifications
       entry.gate.clear();
     };
     return entry;
