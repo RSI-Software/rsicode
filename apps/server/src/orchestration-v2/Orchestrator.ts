@@ -271,6 +271,7 @@ import {
 import { canShareGroup, newGroupFor } from "./threadGroups.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
 import { pullRequestWatchWakePrefix } from "./pullRequestWatch.ts";
+import { joinWaitingNoteFork } from "./agentNotes.fork.ts"; // fork-hook: agent-notes/orchestrator-import
 import { threadArtifactsDispatchFork } from "./ThreadArtifacts.fork.ts"; // fork-hook: thread-artifacts/orchestrator-artifacts-import
 import { threadArtifactNoOpAcceptedFork } from "./ThreadArtifacts.fork.ts"; // fork-hook: thread-artifacts/orchestrator-empty-plan-import
 import { cancelStoppedRuntimeRequestsFork } from "./providerSessionDetach.fork.ts"; // fork-hook: upstream-fixes/stopped-request-import
@@ -9529,6 +9530,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         payload: { ...held, queueHeld: false },
       });
     }
+    const joinedNoteFork = yield* joinWaitingNoteFork({
+      queues: shouldQueue,
+      command,
+      runs: projection.runs,
+      readMessages: (ids) =>
+        projectionStore.getMessagesById(command.threadId, ids).pipe(mapDispatchError(command)),
+      emit: emit(events, command),
+    }); // fork-hook: agent-notes/join-waiting
+    if (joinedNoteFork) return; // fork-hook: agent-notes/join-waiting-return
     if (shouldQueue) {
       if (pendingMergeBackTransfers.length > 0) {
         return yield* new OrchestratorDispatchError({
@@ -9778,6 +9788,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         role: "user",
         text: dispatchText,
         ...(command.context ? { context: command.context } : {}),
+        ...(command.agentNoteFork === undefined ? {} : { agentNoteFork: command.agentNoteFork }), // fork-hook: agent-notes/queued-message
         attachments: command.attachments,
         streaming: false,
         createdAt: now,
@@ -14757,6 +14768,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       occurredAt: now,
       payload: withoutGuestAttribution({
         ...(command.modelSelection === undefined ? queuedMessage : pinnedMessage),
+        agentNoteFork: undefined, // fork-hook: agent-notes/edited-by-person
         text: command.text,
         ...editedAttachments,
         ...(command.context ? { context: command.context } : {}),

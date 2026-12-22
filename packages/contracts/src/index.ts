@@ -95,5 +95,6 @@ export * from "./threadWatch.fork.ts"; // fork-hook: thread-watch/contracts-expo
 export * from "./speechRemoteModel.fork.ts"; // fork-hook: voice-input/contracts-export
 export * from "./voiceDucking.fork.ts"; // fork-hook: voice-input/ducking-contracts
 export * from "./serverMode.fork.ts"; // fork-hook: distribution/server-mode-contracts
+export * from "./agentNote.fork.ts"; // fork-hook: agent-notes/contracts-export
 
 export * from "./readAloud.ts";
