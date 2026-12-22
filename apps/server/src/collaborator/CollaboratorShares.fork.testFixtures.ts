@@ -300,7 +300,8 @@ export const agentMessages: { stream: Stream.Stream<OrchestrationV2StoredEvent> 
 };
 const eventSink = Layer.mock(EventSink.EventSinkV2)({
   latestSequence: () => Effect.succeed(0),
-  stream: () => agentMessages.stream,
+  stream: (input) =>
+    Stream.filter(agentMessages.stream, ({ event }) => event.type === input?.eventType),
   write: ({ events }) =>
     Effect.sync(() => {
       for (const event of events) {

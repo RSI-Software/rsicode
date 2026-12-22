@@ -19,6 +19,7 @@ const tables = Layer.effectDiscard(
     yield* sql`CREATE TABLE orchestration_v2_projection_messages (
       message_id TEXT PRIMARY KEY, thread_id TEXT, role TEXT, created_at TEXT, payload_json TEXT, run_id TEXT
     )`;
+    yield* sql`CREATE TABLE orchestration_v2_projection_turn_items (turn_item_id TEXT PRIMARY KEY, run_id TEXT)`;
     yield* sql`CREATE TABLE orchestration_v2_projection_runs (run_id TEXT PRIMARY KEY, status TEXT, payload_json TEXT)`;
     yield* sql`CREATE TABLE orchestration_v2_projection_threads (thread_id TEXT PRIMARY KEY, deleted_at TEXT, project_id TEXT, payload_json TEXT)`;
     yield* sql`CREATE TABLE orchestration_events (sequence INTEGER PRIMARY KEY)`;
@@ -161,6 +162,16 @@ layer("personal mentions", (it) => {
       // The reply written again, as when its turn settles, is no second mention.
       yield* mentions.mentionAsAgent(mention);
       assert.deepStrictEqual(yield* inThread("colleague:sam"), []);
+
+      // A send_to_user text is a tool item, with no message row; its rolled back run hides it.
+      yield* sql`INSERT INTO orchestration_v2_projection_turn_items VALUES ('sent', 'turn')`;
+      yield* mentions.mentionAsAgent({ ...mention, messageId: "sent", recipient: "host" });
+      assert.deepStrictEqual(
+        (yield* inThread("host")).map(({ messageId }) => messageId),
+        ["sent"],
+      );
+      yield* sql`UPDATE orchestration_v2_projection_runs SET status = 'rolled_back'`;
+      assert.deepStrictEqual(yield* inThread("host"), []);
     }),
   );
 });

@@ -1,5 +1,5 @@
-// Fork-only (colleague-collab): an agent's `@Name` for someone in the thread shows as their chip,
-// where the thread's machine notifies the people its agents name.
+// Fork-only (colleague-collab): an agent's `@Name` for someone in the thread, its owner included,
+// shows as their chip, where the thread's machine notifies the people its agents name.
 import { useAtomValue } from "@effect/atom-react";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import type { ScopedThreadRef } from "@t3tools/contracts";
@@ -19,7 +19,7 @@ import { PersonMentionChipFork } from "./personMentions.fork";
 const writtenMentionsAtomFork = Atom.family((key: string) =>
   Atom.make((get) => {
     const shares = get(threadSharesAtomFork(key));
-    if (!shares?.marksWrittenNames || shares.sharedWith.length === 0) return null;
+    if (!shares?.marksWrittenNames) return null;
     const people = [{ subject: "host", name: shares.host ?? "Owner" }, ...shares.sharedWith];
     const records = new Map(
       people.map(({ subject, name }, index) => [
@@ -37,11 +37,12 @@ const writtenMentionsAtomFork = Atom.family((key: string) =>
             repositoryUrl: "",
             autolinks: (text: string) => {
               const mentions = find(text).map((mention) => {
-                const { kind, contextId } = records.get(mention.subject)!;
+                const { kind, contextId, label } = records.get(mention.subject)!;
                 return {
                   index: mention.index,
                   text: mention.text,
-                  label: mention.text,
+                  // `@owner` is how an agent writes a host whose name it was not told.
+                  label: /^@owner$/i.test(mention.text) ? label : mention.text,
                   url: formatComposerContextHref(kind, contextId),
                   kind: "reference" as const,
                 };

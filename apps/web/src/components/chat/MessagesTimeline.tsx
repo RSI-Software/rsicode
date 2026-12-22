@@ -2250,6 +2250,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
         row.kind === "message" || row.kind === "assistant-meta" ? row.message.id : undefined
       }
       data-message-role={row.kind === "message" ? row.message.role : undefined}
+      {...(row.kind === "sent-message" && { "data-message-id": row.id })} // fork-hook: colleague-collab/mention-visibility
     >
       {isWorkLogRow ? (
         <WorkLogBlock
