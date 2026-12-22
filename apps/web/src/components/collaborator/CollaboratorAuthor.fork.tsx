@@ -104,7 +104,7 @@ function useThreadRefFork() {
 }
 
 /** The thread's shares, where its machine serves collaborators; null until they load. */
-const threadSharesAtomFork = Atom.family((key: string) => {
+export const threadSharesAtomFork = Atom.family((key: string) => {
   const { environmentId, threadId } = parseThreadKey(key);
   return Atom.make((get) =>
     collaboratorsServedFork(get(environmentPresentations.serverConfigsAtom), environmentId)
