@@ -4,12 +4,14 @@ import {
   RUNTIME_APP_NAME_FORK,
   THREAD_ARTIFACT_LINKING_INSTRUCTION_FORK,
   THREAD_ISSUE_LINKING_INSTRUCTION_FORK,
+  USER_ATTENTION_INSTRUCTION_FORK,
 } from "@t3tools/provider-core/server/RuntimeInstructions.fork";
 
 /** In `runtimeInstructions.ts` order, each on its own line before `</pull_request_linking>`. */
 const FORK_INSTRUCTIONS = [
   THREAD_ISSUE_LINKING_INSTRUCTION_FORK,
   THREAD_ARTIFACT_LINKING_INSTRUCTION_FORK,
+  USER_ATTENTION_INSTRUCTION_FORK,
 ];
 
 /** Keep recorded prompts exact: every provider's names the fork and its PR watch; Muse's also gain the fork's linking lines. */
