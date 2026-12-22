@@ -140,7 +140,7 @@ export const joinWaitingNoteFork = Effect.fn("joinWaitingNoteFork")(function* <E
   return true;
 });
 
-/** The waiting note a send joined, from the command's own events, so a retry gets the same answer. */
+/** The waiting note a send joined, from the command's own events, so a retry names the same one. */
 const joinedNote = (events: ReadonlyArray<OrchestrationV2StoredEvent>, messageId: MessageId) =>
   events.flatMap(({ event }) =>
     event.type === "message.updated" &&

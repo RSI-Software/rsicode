@@ -240,6 +240,11 @@ Proof: `ThreadTerminalDrawer.test.ts`, `ChatView.logic.test.ts`, and a **Chrome 
 - A pinned **`runId` wait** keeps its run outcome
 - Thread waits **return once input is needed**
 
+A finished turn refreshes **its own thread's** pull requests, since all threads share one host quota.
+
+- A host CLI command that **may write** refreshes the project
+- A write inside a **script** shows elsewhere only on the next poll
+
 **Retires per commit**: upstream ships the fix, and the next rebase drops it.
 
 ### Rebase scan
@@ -482,7 +487,7 @@ Here it **waits its turn**, and a thread holds **one waiting agent note** that l
 - A live question still **refuses** an unmarked send
 - A **person's** queued message is never touched
 - A note a person **edits** takes no more notes
-- Sends with **attachments** still steer
+- `t3_thread_send_attachments` still **steers**
 - Results and commands keep **their own turn**
 - Notes over the **input limit** queue apart
 

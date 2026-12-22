@@ -13,8 +13,8 @@ export type TurnFork = Pick<OrchestrationV2Run, "id" | "threadId">;
 const MAX_COMMANDS = 200;
 const HOST_CLI = /(?<![\w.-])(?:gh|glab|az|cafe)\s|api\.github\.com/u;
 const HOST_READS =
-  /(?<![\w.-])gh\s+(?:pr\s+(?:view|list|checks|diff|status)|run\s+(?:view|list|watch|download)|issue\s+(?:view|list|status)|release\s+(?:view|list|download)|repo\s+(?:view|list|clone)|workflow\s+(?:view|list)|search|auth|api)(?=\s|$)/gu;
-const API_CALL = /(?<![\w.-])gh\s+api\s/u;
+  /(?<![\w.-])gh\s+(?:(?:-R|--repo)[\s=]\S+\s+)?(?:pr\s+(?:view|list|checks|diff|status)|run\s+(?:view|list|watch|download)|issue\s+(?:view|list|status)|release\s+(?:view|list|download)|repo\s+(?:view|list|clone)|workflow\s+(?:view|list)|search|auth|api)(?=\s|$)/gu;
+const API_CALL = /(?<![\w.-])gh\s+(?:(?:-R|--repo)[\s=]\S+\s+)?api\s/u;
 const API_WRITE_FLAG = /\s["']?(?:-[XfF]|--(?:method|field|raw-field|input)\b)/u;
 
 /** True unless every host CLI call in the command is a known read, so doubt refreshes too much. */

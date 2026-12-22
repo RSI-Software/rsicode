@@ -203,7 +203,7 @@ it.effect("finished turns do not spend the shared host quota on other lanes' pul
 );
 
 it.each([
-  ["gh pr view 12 --json state && gh run watch 3", false],
+  ["gh pr view 12 --json state && gh -R a/b run watch 3", false],
   ["/bin/zsh -lc 'gh api repos/a/b/pulls/1 --jq .state'", false],
   ["cat high/ghost.txt", false],
   ["gh pr merge 12 --squash", true],
