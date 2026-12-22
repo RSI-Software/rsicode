@@ -94,7 +94,7 @@ gh run view <run-id> --log-failed -R RSI-Software/rsicode   # failed steps only
 
 ## Workflow copies
 
-Each `rsi-*.yml` copy of an upstream workflow, and each `.rsi-agent/workflows/` or `.rsi/workflows/` conversion of a `.macroscope/check-run-agents/` file, **pins** what it last matched: `# fork-mirror: <path>@<full sha>`.
+Each `rsi-*.yml` copy of an upstream workflow, and each `.rsi-agent/workflows/` or `.rsi/workflows/` conversion of a `.macroscope/check-run-agents/` file, **pins** each upstream file it copies, one line per file: `# fork-mirror: <path>@<full sha>`.
 Convert by rsi-agent's [conversion guide](https://github.com/RSI-Software/rsi/blob/main/apps/rsi-agent/docs/repo-workflows.md#convert-another-bots-definitions).
 
 `fork:scan --mirror-pins` **fails a candidate** when a pinned file **changed upstream since its pin**, a copy or check agent lacks a pin, or a workflow `context:` file is gone.
@@ -125,7 +125,8 @@ Rulesets **let the app bypass** the PR rule, and only its push starts `rsi CI` o
 
 ### Workflows and merge settings
 
-**Only `rsi-*.yml` workflows stay enabled**; a sync can add an upstream one, which **arrives enabled**: disable or [copy](#workflow-copies) it.
+**Only `rsi-*.yml` workflows stay enabled**; a sync can add an upstream one, which **arrives enabled**.
+The sync report **lists each new one**: disable or [copy](#workflow-copies) it.
 
 ```bash
 gh repo edit RSI-Software/rsicode \

@@ -319,7 +319,10 @@ it("fails a workflow copy whose upstream file moved past its pin, that has no pi
   const target = "7".repeat(40);
   const copies = new Map<string, string>([
     [ci, pinned(".github/workflows/ci.yml", current)],
-    [release, pinned(".github/workflows/release.yml", stale)],
+    [
+      release,
+      `${pinned(".github/workflows/release.yml", current)}# fork-mirror: .github/workflows/release-desktop.yml@${stale}\n# fork-mirror: .github/workflows/ci.yml@main\n`,
+    ],
     [budget, "name: copy\n# Mirror upstream agent-context-budget.yml on every rebase.\n"],
     [`${copyDir}/ui.md`, `${pinned(`${source}/ui.md`, current)}context: [docs/ui.md]\n`],
     [
@@ -357,7 +360,8 @@ it("fails a workflow copy whose upstream file moved past its pin, that has no pi
   assert.deepStrictEqual(
     scanFailures(buildScanResult(scanInput({ upstreamChanged: new Set(), mirrors }))),
     [
-      `mirror: ${release}: upstream .github/workflows/release.yml changed in 2 commit(s) since pin ${stale.slice(0, 12)}; adapt the copy or record no change, then pin ${target}\n  e6ca170 fix(release): publish prereleases after assets\n  0a1b2c3 ci: bump action`,
+      `mirror: ${release}: upstream .github/workflows/release-desktop.yml changed in 2 commit(s) since pin ${stale.slice(0, 12)}; adapt the copy or record no change, then pin ${target}\n  e6ca170 fix(release): publish prereleases after assets\n  0a1b2c3 ci: bump action`,
+      `mirror: ${release}: malformed pin; write \`# fork-mirror: <upstream path>@<full sha>\``,
       `mirror: ${budget}: no \`# fork-mirror: <upstream path>@<full sha>\` header pin`,
       `mirror: ${recordDir}/record.yaml: upstream ${source}/record.md changed in 1 commit(s) since pin ${stale.slice(0, 12)}; adapt the copy or record no change, then pin ${target}\n  d4e5f6a review less`,
       `mirror: ${source}/tests.md: no pinned fork copy; convert it into ${copyDir} or ${recordDir} pinned \`# fork-mirror: ${source}/tests.md@${target}\``,

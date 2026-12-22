@@ -318,6 +318,8 @@ Code says **collaborator**; the subject prefix, tables, and this domain id **kee
 
 - `canRead` is the **one read gate**
 - `guardRpc` **allows a closed RPC set**
+- `CollaboratorConfig.fork.ts` **allows config by name**
+- A new flag their view reads **must join that list**
 - HTTP: tickets, shared reads, **signed assets only**
 - Media needs a **linked artifact** or an **embed**
 - An embed sits in a **visible agent reply**
