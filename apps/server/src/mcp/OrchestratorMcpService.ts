@@ -1,4 +1,9 @@
-import { agentNoteSendFork, joinedNoteReceiptFork } from "../orchestration-v2/agentNotes.fork.ts"; // fork-hook: agent-notes/mcp-import
+import {
+  agentNoteActorFork,
+  agentNoteNextFork,
+  agentNoteSendFork,
+  joinedNoteReceiptFork,
+} from "../orchestration-v2/agentNotes.fork.ts"; // fork-hook: agent-notes/mcp-import
 import {
   delegatedRoundProgressFork,
   isDelegatedRoundFork,
@@ -4939,6 +4944,19 @@ const make = Effect.gen(function* () {
               }),
             }
           : {}),
+        ...agentNoteNextFork({
+          send: input,
+          caller: parent?.thread,
+          linkedSender: scope.client?.senderThread,
+          target: target.thread,
+          delivery: result.delivery,
+          joined: result.message.id !== messageId,
+          promote: {
+            ...(scope.client?.linked === true ? { environmentId: scope.environmentId } : {}),
+            threadId: input.threadId,
+            queuedRunId: result.run.id,
+          },
+        }), // fork-hook: agent-notes/send-next
       } satisfies OrchestratorMcpThreadSendResult;
     }),
     waitForThread: Effect.fn("OrchestratorMcpService.waitForThread")(function* (scope, input) {
@@ -5139,6 +5157,11 @@ const make = Effect.gen(function* () {
           followRestart,
           reason: agentStopReason(input.reason),
           ...(stoppedBy === undefined ? {} : { stoppedBy }),
+          ...agentNoteActorFork({
+            caller: parent?.thread,
+            linkedSender: scope.client?.senderThread,
+            target: target.thread,
+          }), // fork-hook: agent-notes/interrupt-actor
         });
       const result = yield* interrupt(false).pipe(
         // A run that a restart cut off is stopped where it continues, as its wait follows it.
