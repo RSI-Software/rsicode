@@ -9772,6 +9772,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         completedAt: null,
       };
       const message: OrchestrationV2ConversationMessage = {
+        ...(command.agentNoteFork === undefined ? {} : { agentNoteFork: command.agentNoteFork }), // fork-hook: agent-notes/queued-message
         createdBy: command.createdBy,
         creationSource: command.creationSource,
         ...(command.scheduledTaskId === undefined
@@ -9788,7 +9789,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         role: "user",
         text: dispatchText,
         ...(command.context ? { context: command.context } : {}),
-        ...(command.agentNoteFork === undefined ? {} : { agentNoteFork: command.agentNoteFork }), // fork-hook: agent-notes/queued-message
         attachments: command.attachments,
         streaming: false,
         createdAt: now,
