@@ -787,6 +787,7 @@ export const OrchestratorMcpThreadSendResult = Schema.Struct({
   next: Schema.optional(Schema.String),
   /** The takeover the thread is under now, or null. Only for linked environments. */
   captainClaimId: Schema.optional(Schema.NullOr(Schema.String)),
+  joinedWaitingNote: Schema.optional(Schema.Literal(true)), // fork-hook: agent-notes/send-joined
 });
 export type OrchestratorMcpThreadSendResult = typeof OrchestratorMcpThreadSendResult.Type;
 
