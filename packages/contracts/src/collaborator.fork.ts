@@ -78,6 +78,13 @@ export type CollaboratorShareThreadResultFork = typeof CollaboratorShareThreadRe
 export const CollaboratorFork = Schema.Struct({ subject: Schema.String, name: Schema.String });
 export type CollaboratorFork = typeof CollaboratorFork.Type;
 
+/**
+ * Whose answer an open question waits for: everyone its text names who can answer now, the host as
+ * `host`. Absent when it names no collaborator who can: it then waits for the host alone. Empty
+ * for the moment between a shared thread's request and its text, when nobody is asked yet.
+ */
+export const NeededPeopleFork = Schema.Array(CollaboratorFork);
+
 export const CollaboratorShareFork = Schema.Struct({
   ...CollaboratorFork.fields,
   access: CollaboratorAccessFork,

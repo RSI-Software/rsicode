@@ -19,6 +19,7 @@ type WorkingThreadInput = Pick<
   | "latestRun"
   | "runtime"
   | "remoteWorking"
+  | "waitsOnFork" // fork-hook: colleague-collab/input-recipients
 >;
 
 export function isThreadWorking(thread: WorkingThreadInput): boolean {
@@ -29,6 +30,7 @@ export function isThreadWorking(thread: WorkingThreadInput): boolean {
 /** Like `isThreadWorking`, but a pending guest request does not pause the run itself. */
 export function isThreadRunWorking(thread: WorkingThreadInput): boolean {
   if (thread.hasPendingApprovals || thread.hasPendingUserInput) return false;
+  if (thread.waitsOnFork) return false; // fork-hook: colleague-collab/input-recipients
   if (thread.pendingSubagentRequest != null) return false;
   if (thread.remoteWorking) return true;
   if (!threadRuntimeIsActive(thread.runtime) && thread.runtime?.status !== "idle") return false;
@@ -355,6 +357,7 @@ export function createInboxReturnTracker() {
           const actionable =
             thread.hasPendingApprovals ||
             thread.hasPendingUserInput ||
+            thread.waitsOnFork !== undefined || // fork-hook: colleague-collab/input-recipients
             thread.pendingSubagentRequest != null ||
             (thread.pendingGuestMessageCount ?? 0) > 0 ||
             (thread.interactionMode === "plan" && thread.hasActionableProposedPlan) ||

@@ -212,6 +212,10 @@
     "./state/workspace": "./src/state/workspace.ts",
     "./icon-search": "./src/iconSearch.ts",
     "./thread-group-editor": "./src/threadGroupEditor.ts",
+    "./state/input-recipient-fork": {
+      "types": "./src/state/inputRecipient.fork.ts",
+      "default": "./src/state/inputRecipient.fork.ts"
+    },
     "./state/thread-group-title-fork": {
       "types": "./src/state/threadGroupTitleHttp.ts",
       "default": "./src/state/threadGroupTitleHttp.ts"
