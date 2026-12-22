@@ -8,6 +8,7 @@ import {
   CollaboratorSetTypingInputFork,
   CollaboratorSubmitMessageInputFork,
   type OrchestrationV2Command,
+  type OrchestrationV2StoredEvent,
   type OrchestrationV2ThreadShell,
   ProjectId,
   ProviderInstanceId,
@@ -293,7 +294,13 @@ const events = Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({
 
 // Each thread line the server wrote.
 export const threadNotices: Array<{ threadId: string; runId: RunId | null; message: string }> = [];
+// Agents' message events; the mention test supplies them.
+export const agentMessages: { stream: Stream.Stream<OrchestrationV2StoredEvent> } = {
+  stream: Stream.never,
+};
 const eventSink = Layer.mock(EventSink.EventSinkV2)({
+  latestSequence: () => Effect.succeed(0),
+  stream: () => agentMessages.stream,
   write: ({ events }) =>
     Effect.sync(() => {
       for (const event of events) {
