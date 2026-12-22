@@ -133,14 +133,15 @@ export const makeCollaboratorMentions = Effect.gen(function* () {
   const mentionAsAgent = Effect.fn("CollaboratorMentionsFork.mentionAsAgent")(function* (
     mention: AgentMentionFork,
   ) {
-    yield* sql`
+    const added = yield* sql`
       INSERT OR IGNORE INTO fork_agent_mentions (recipient_subject, thread_id, message_id,
         provider_instance_id, driver, sender_name, created_at)
       VALUES (${mention.recipient}, ${mention.threadId}, ${mention.messageId},
         ${mention.providerInstanceId}, ${mention.driver}, ${mention.senderName},
         ${DateTime.formatIso(yield* DateTime.now)})
+      RETURNING message_id
     `;
-    yield* SubscriptionRef.update(revision, (value) => value + 1);
+    if (added.length > 0) yield* SubscriptionRef.update(revision, (value) => value + 1);
   });
 
   const subscribe = (
