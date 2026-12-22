@@ -31,6 +31,7 @@ import * as JobAdapter from "./jobAdapter.fork.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import { planProjectCommand } from "./ProjectCommands.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import { neverStarted } from "./RestartBackgroundNote.ts";
 import { projectThreadProjectionForWire } from "./WireProjection.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 
@@ -507,7 +508,7 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
       runStatuses: ["cancelled", "failed"],
       includeLatestExecutedRun: true,
     });
-    const latest = runs.findLast((run) => run.startedAt !== null);
+    const latest = runs.findLast((run) => !neverStarted(run));
     if (latest) yield* v2.awaitRestartContinuation(latest);
     const now = DateTime.toEpochMillis(yield* DateTime.now);
     yield* v2.dispatch({

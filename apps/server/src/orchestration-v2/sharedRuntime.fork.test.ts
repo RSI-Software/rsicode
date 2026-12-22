@@ -26,6 +26,10 @@ const copyLiveState = (from: string, to: string) => {
   } finally {
     source.close();
   }
+  // As the live one, so a test can read it while the next host opens it.
+  const copy = new NodeSqlite.DatabaseSync(to + "/statev2.sqlite");
+  copy.exec("PRAGMA journal_mode = WAL");
+  copy.close();
 };
 
 it.live(
@@ -230,18 +234,38 @@ const untilAborted = ({ signal }: JobTurn) =>
   new Promise<never>((_, reject) =>
     signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
   );
-/** Opens one thread whose worker takes messages. `crash` reopens the state a kill leaves. */
+type StoredRun = { status: string; restartContinuationOfRunId?: string };
+const storedRuns = (directory: string): StoredRun[] => {
+  const store = new NodeSqlite.DatabaseSync(directory + "/statev2.sqlite", { readOnly: true });
+  try {
+    return store
+      .prepare("SELECT payload_json FROM orchestration_v2_projection_runs")
+      .all()
+      .map((row) => JSON.parse(String(row.payload_json)));
+  } finally {
+    store.close();
+  }
+};
+/**
+ * Opens one thread whose worker takes messages. `crash` reopens the state a kill leaves.
+ * With `during`, it kills that host too, as soon as a stored run matches.
+ */
 const withSpace = (
   execute: RuntimeOptions["execute"],
-  use: (runtime: Runtime, crash: () => Promise<Runtime>) => Promise<void>,
+  use: (
+    runtime: Runtime,
+    crash: (during?: (run: StoredRun) => boolean) => Promise<Runtime>,
+  ) => Promise<void>,
   route: Route = editor,
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const directory = yield* fs.makeTempDirectoryScoped();
     const recovered = yield* fs.makeTempDirectoryScoped();
+    const again = yield* fs.makeTempDirectoryScoped();
     const state = stateOf("tenant", "space");
     yield* fs.makeDirectory(recovered + state, { recursive: true });
+    yield* fs.makeDirectory(again + state, { recursive: true });
     yield* Effect.promise(async () => {
       const options: RuntimeOptions = {
         directory,
@@ -255,10 +279,18 @@ const withSpace = (
       let runtime = await openRuntime(options);
       try {
         await runtime.create("space", "Space", route);
-        await use(runtime, async () => {
+        await use(runtime, async (during) => {
           copyLiveState(directory + state, recovered + state);
           await runtime.close();
-          return (runtime = await openRuntime({ ...options, directory: recovered }));
+          if (!during) return (runtime = await openRuntime({ ...options, directory: recovered }));
+          const opening = openRuntime({ ...options, directory: recovered });
+          await vi.waitUntil(() => storedRuns(recovered + state).some(during), {
+            interval: 0,
+            timeout: 5000,
+          });
+          copyLiveState(recovered + state, again + state);
+          await (await opening).close();
+          return (runtime = await openRuntime({ ...options, directory: again }));
         });
       } finally {
         await runtime.close();
@@ -385,6 +417,29 @@ it.live("answers every waiting message after a kill, and keeps the two attempts 
       expect(steps).toHaveLength(2);
       expect(steps[0]).toMatchObject({ id: `step:${attemptId}:0`, status: "cancelled" });
       expect(steps[1]!.runId).not.toBe(steps[0]!.runId);
+    },
+  );
+});
+
+it.live("continues a turn when a second kill lands before its continuation starts", () => {
+  const working = Promise.withResolvers<void>();
+  return withSpace(
+    async (turn) => {
+      if (turn.text === "Queued") return "Later";
+      if (turn.restartOf) return "Continued";
+      working.resolve();
+      return untilAborted(turn);
+    },
+    async (runtime, crash) => {
+      const first = await runtime.send("space", "go", "Go");
+      await working.promise;
+      await untilRunning(runtime);
+      const queued = await runtime.send("space", "queued", "Queued");
+      const after = await crash(
+        (run) => run.status === "starting" && run.restartContinuationOfRunId !== undefined,
+      );
+      expect(await answer(after, first)).toBe("Continued");
+      expect(await answer(after, queued)).toBe("Later");
     },
   );
 });
