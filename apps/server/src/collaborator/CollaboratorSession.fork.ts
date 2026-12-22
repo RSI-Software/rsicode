@@ -722,14 +722,31 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
     );
   };
 
-  // Untraced: it gates every command output frame.
-  const sendAccess: Service["sendAccess"] = Effect.fnUntraced(function* (subject, threadId) {
+  // The one access rule. Untraced: it gates every command output frame.
+  const accessWith = Effect.fnUntraced(function* (
+    subject: string,
+    threadId: string,
+    inTeam: Effect.Effect<boolean>,
+  ) {
     const shared = current().get(subject)?.threadIds.get(threadId);
     if (shared !== undefined) return shared;
-    return (yield* teamThreads.readable(subject, threadId)) ? ("approve" as const) : undefined;
+    return (yield* inTeam) ? ("approve" as const) : undefined;
   });
+  const sendAccess: Service["sendAccess"] = (subject, threadId) =>
+    accessWith(subject, threadId, teamThreads.readable(subject, threadId));
   const canRead: Service["canRead"] = (subject, threadId) =>
     Effect.map(sendAccess(subject, threadId), (access) => access !== undefined);
+  const readableOf: Service["readableOf"] = Effect.fn("CollaboratorSharesFork.readableOf")(
+    function* (subject, listed) {
+      const team = yield* teamThreads.marksOf(subject);
+      return yield* Effect.filter(listed, ({ id, projectId }) =>
+        Effect.map(
+          accessWith(subject, id, Effect.succeed(team.has(projectId))),
+          (access) => access !== undefined,
+        ),
+      );
+    },
+  );
 
   // A share or team mark changing hides or reveals waiting requests with no message changing.
   const accessTouched = Stream.zipLatest(changes, teamThreads.changes);
@@ -1264,6 +1281,7 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
       guardRpc,
       wrapHandlers,
       canRead,
+      readableOf,
       sendAccess,
       colleaguesChanged: teamThreads.touch,
       hostName,
