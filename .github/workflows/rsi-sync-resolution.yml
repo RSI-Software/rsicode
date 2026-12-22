@@ -1,46 +1,32 @@
 name: rsi sync resolution
 
-# A marker pushed to sync/resolution reruns the upstream sync from the trunk's
-# own definition (docs/fork/operations/fork-sync.md#the-land-run). A push runs
-# the workflow files of the pushed commit; a marker's tree is its lease's, a
+# Starts the upstream sync from the trunk's own definition when the trunk moves
+# or a marker lands on sync/resolution (docs/fork/operations/fork-sync.md#the-land-run).
+# It dispatches, because rsibot reads the reports of dispatched runs only. A push
+# runs the workflow files of the pushed commit; a marker's tree is its lease's, a
 # trunk tree, so this file is always one the trunk carried. The job holds no
-# secret and only dispatches on rsi, the one ref the rsi-sync
-# environment deploys to; the dispatched run queues behind any sync in flight.
-#
-# A recoverable result without a push gets a chance to relabel. A blocked
-# result needs a decision, and a successful push already dispatched. An
-# issue_comment runs the default branch's file, which is rsi. The dispatch
-# sets rerun: a settled sticky changes no sync input, yet earns the relabel.
-
-# The comment author is matched by the rsi-agent bot's user id: the id
-# survives an App rename, the login does not.
+# secret and only dispatches on rsi, the one ref the rsi-sync environment deploys
+# to; the dispatched run queues behind any sync in flight. A marker sets rerun, so
+# pushing the same one again still runs.
 
 on:
   push:
     branches:
+      - rsi
       - sync/resolution
-  issue_comment:
-    types: [created, edited]
 
 permissions: {}
 
 jobs:
-  rerun:
-    name: Rerun the upstream sync
+  dispatch:
+    name: Start the upstream sync
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: >-
-      github.event_name == 'push' || (
-        github.event.comment.user.id == 322096285 &&
-        contains(github.event.comment.body, '<!-- rsi:fork-sync -->') &&
-        !contains(github.event.comment.body, '**running**') &&
-        !contains(github.event.comment.body, '**pushing**') &&
-        !contains(github.event.comment.body, '**blocked**') &&
-        !contains(github.event.comment.body, '**pushed**'))
     permissions:
       actions: write
     steps:
       - name: Dispatch the trunk's sync
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run rsi-upstream-sync.yml --ref rsi --repo "$GITHUB_REPOSITORY" -f rerun=true
+          RERUN: ${{ github.ref_name == 'sync/resolution' }}
+        run: gh workflow run rsi-upstream-sync.yml --ref rsi --repo "$GITHUB_REPOSITORY" -f rerun="$RERUN"

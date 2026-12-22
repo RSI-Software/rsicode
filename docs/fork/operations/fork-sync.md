@@ -9,7 +9,7 @@ This runbook owns the **land run** and the **repository** around it.
 ## Model
 
 `scripts/fork-sync.ts` rebases `rsi` onto **one upstream release tag** per run.
-A session **writes no trunk** or issue; only the land run, **in Actions**, moves `rsi`.
+A session **writes no trunk**; only the land run, **in Actions**, moves `rsi`.
 
 The **lease** is the `origin/rsi` sha the stack replays; the trunk push is **`--force-with-lease=rsi:<lease>`**.
 The rebase **never merges** upstream and **never drops** a commit or a PR link; only a `fixup!` moves, beneath its owner.
@@ -28,9 +28,9 @@ Generated files **regenerate** per `REGENERATION_ROUTES`; a branch that changes 
 
 ## The land run
 
-A push to **`sync/resolution`** dispatches `rsi-upstream-sync.yml`, as does a recoverable job result without a push.
+A push to **`sync/resolution`** or `rsi` dispatches `rsi-upstream-sync.yml`; a marker push sets `rerun`.
 The land run takes a **finished marker**, or rebases fresh; a partial marker or a stop **blocks**.
-It carries trunk commits since the lease, runs candidate CI, pushes with the lease, then files the [decision issue](#decision-issue).
+It carries trunk commits since the lease, runs candidate CI, pushes with the lease, then [reports](#report-and-issues).
 
 A marker's **tree is the lease's**, so a push runs trunk workflow files, never the candidate's.
 An applied run **cuts the nightly** once `rsi CI` is green on the trunk tip.
@@ -51,14 +51,11 @@ Unchanged inputs reach the driver **once per UTC hour**, or **once per 6 hours**
 gh workflow run rsi-upstream-sync.yml --ref rsi -f rerun=true
 ```
 
-### Decision issue
-
-A job decides every seam alone, so each **user-visible call** must outlive the attention issue.
-The land run files the marker's decisions as **one `rsi sync landed <tag>` issue**; **a human closes it**, and an answer is a normal follow-up fix.
+A run whose report never uploaded **counts as no run**: the next dispatch tries again.
 
 ### Trial run
 
-A trial **replays a past tag** through the tooling under test, on `trial/<name>/*` branches and state; it touches no live branch or issue.
+A trial **replays a past tag** through the tooling under test, on `trial/<name>/*` branches and state; it touches no live branch and **uploads no report**.
 Seed it from an `rsi`-era trunk, which carries `rsi-ci.yml`:
 
 ```bash
@@ -69,14 +66,23 @@ vp run fork:sync <tag> --land --trial <name>
 Its candidate is **`release/trial/<name>/candidate`**, so an old trunk's CI runs on it.
 The verdict skips **merge-tree and `CI`** (`ci.uncounted`); **delete its branches, candidate, and state** when done.
 
-## Attention issue
+## Report and issues
 
-Every **red land run** rewrites **one standing issue**, titled `rsi sync blocked` or `rsi sync failed`; a clean run **closes it**.
-A block, or a failure at `carry`, `hooks`, or `ci`, adds **`rsi:fork-sync`**, which starts the skill's [job](../../../.agents/skills/fork-sync/SKILL.md#job).
-A missed delivery or recoverable failure **relabels once** per key.
-An agent result of **blocked** waits for a different blocker or a human.
-After addressing the cause, add **`rsi:fork-sync`** again or push a new marker.
-A second miss or **`rsi:agent-halted`** needs a human.
+The sync **holds no issue access**.
+Each driver run that ends by itself uploads one **`fork-sync-report`** artifact, a caught crash included.
+[rsibot](https://github.com/RSI-Software/rsi/blob/main/products/rsibot/service/docs/control-plane.md#fork-sync) reads it when the run ends, and owns the **Linear issues** in team RSI:
+
+- Red: **one standing issue**, rewritten each run
+- Clean: that issue **closes**
+- Decisions: **one issue** per landing, closed by hand
+- Stable cut: **one refold issue**; a landing closes it
+
+A block, or a failure at `carry`, `hooks` or `ci`, **starts the skill's [job](../../../.agents/skills/fork-sync/SKILL.md#job) by itself**; no label does.
+The report's `failure.key` names **the same failure**: each key gets **one job and one retry**.
+A job that ends **blocked**, or a second miss, **waits for a human**: fix the cause, then push a marker or [rerun](#repeat-runs).
+
+A killed driver or a failed setup step **leaves no report**, so no issue changes: read the red run.
+A cut whose **Refold job** is red asked for nothing: [fold in a session][fold].
 
 A bot run's **summary page** carries the report; the `Run the sync driver` step log prints it:
 
@@ -144,12 +150,16 @@ T3 Connect **stays dark** unless every `T3CODE_RELAY_URL` and `T3CODE_CLERK_*` *
 
 `rsi-release.yml` **publishes a nightly** per green trunk landing and prunes old nightlies; stable is never pruned.
 `rsi-stable.yml` runs after each run that reaches Sync; it cuts the **newest upstream stable**, from the fork nightly on its commit, **unless it has a fork stable**.
-A cut files an `rsi refold` issue, **unless one is open**.
+A cut names its tag in that run's [report](#report-and-issues), which **asks for the refold**.
 
 - **Publishing creates the tag**; failures retry
 - No nightly on that commit: **no cut**
 - Recut the **tip**: `gh workflow run rsi-stable.yml`
+  - No report, so **no refold issue**
+  - Want the fold? **[Fold in a session][fold]**
 - Missing runner tool: **fix the workflow**
+
+[fold]: ../../../.agents/skills/fork-sync/SKILL.md#fold
 
 **Semver sorts channels together**: `0.0.36-rsi-nightly.20260828.1208` sorts above `0.0.35-rsi.2`.
 **Filter by shape first**: `-rsi-nightly.` or `-rsi.<n>`; older tags say `hyprws`.

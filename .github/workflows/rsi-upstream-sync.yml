@@ -3,10 +3,11 @@ name: rsi upstream sync
 # The land run: `fork:sync --land` takes a finished sync/resolution marker, or
 # rebases itself when there is none, proves the tip on candidate CI, and
 # lease-pushes the trunk. `fork:sync` is the whole state machine; this workflow
-# only gives it credentials and a checkout. A clean run closes the stale sync
-# issues, block and failure alike. A blocked or failed run files its issue
-# inside the driver before it exits non-zero, so no `if: failure()` step exists
-# here.
+# only gives it credentials and a checkout. Whatever the outcome, the driver
+# writes one report, uploaded here as `fork-sync-report`: rsibot reads it once the
+# run ends, then files, updates or closes the Linear issues and starts the job.
+# rsibot reads dispatched runs only, so a trunk push starts this through
+# rsi-sync-resolution.yml, never through a `push` trigger here.
 #
 # Each job pushes with an hour-long rsi-software-agent app token for this
 # repository: upstream commits touch .github/workflows, which GITHUB_TOKEN may
@@ -20,16 +21,13 @@ name: rsi upstream sync
 #
 # rsi-agent's workflow heartbeat dispatches this every 15 min; GitHub drops
 # most `schedule` runs, so there is none. A run's outcome follows from the
-# upstream tags, `rsi`, `sync/resolution`, and the clock behind the agent
-# retry and the marker pin, so the same inputs reach the driver once per UTC
+# upstream tags, `rsi`, `sync/resolution`, and the clock behind the marker
+# pin, so the same inputs reach the driver once per UTC
 # hour, or once per 6 hours after a block or a local fork:ci refusal, which rarely
-# clear on the same inputs. A repeat skips Sync and the stable cut. `rerun` never skips; the
-# resolution workflow's dispatch sets it (docs/fork/operations/fork-sync.md).
+# clear on the same inputs. A repeat skips Sync and the stable cut. `rerun` never skips; a
+# marker push and rsibot's retry set it (docs/fork/operations/fork-sync.md).
 
 on:
-  push:
-    branches:
-      - rsi
   workflow_dispatch:
     inputs:
       rerun:
@@ -93,7 +91,7 @@ jobs:
           echo "key=$key-$(date -u -d "@$now" +%Y%m%d%H)" >> "$GITHUB_OUTPUT"
           echo "refused=$key-refused-$((now / 21600))" >> "$GITHUB_OUTPUT"
 
-      # The path is the Sync job's driver log; it saves the key once the driver ran.
+      # The path is the Sync job's driver log; it saves the key once the report uploaded.
       - name: Look up a run on these inputs
         id: repeat
         if: ${{ !inputs.rerun }}
@@ -120,7 +118,6 @@ jobs:
       # gh run list/view: the candidate's rsi CI run
       actions: read
       contents: read
-      issues: write
     steps:
       # Actions write is for the flake rerun.
       - name: Mint push token
@@ -192,9 +189,9 @@ jobs:
 
       # The driver pushes the candidate and the trunk with the app token, built
       # here so the token never lands in .git/config or a workflow env block
-      # rebased code inherits. Its CI reads and issue writes go through gh with
-      # the job's own token and name the repository themselves; a flake rerun
-      # goes through the app token.
+      # rebased code inherits. Its CI reads go through gh with the job's
+      # own token and name the repository themselves; a flake rerun goes through
+      # the app token.
       - name: Run the sync driver
         id: driver
         env:
@@ -210,8 +207,7 @@ jobs:
           code=${PIPESTATUS[0]}
           set -e
           # A candidate CI failure stays hourly: a rerun of its flaked jobs can turn it green.
-          if jq -e '(.blocked // .failure).publishError == null
-              and (.outcome == "blocked" or (.ci.conclusion // "" | startswith("skipped: local fork:ci failed")))' \
+          if jq -e '.outcome == "blocked" or (.ci.conclusion // "" | startswith("skipped: local fork:ci failed"))' \
             .t3/fork-sync/v*.json > /dev/null; then
             echo "refused=true" >> "$GITHUB_OUTPUT"
           fi
@@ -232,10 +228,21 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # Any outcome counts: a red run already posted its issue, and a later
-      # hour retries. A run that never reached the driver saves nothing.
-      - name: Save the sync inputs
+      # `overwrite` lets a rerun of this run replace its earlier attempt's report.
+      - name: Upload the report
+        id: report
         if: ${{ !cancelled() && steps.driver.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fork-sync-report
+          path: ${{ runner.temp }}/fork-sync-report.json
+          if-no-files-found: error
+          overwrite: true
+
+      # Any reported outcome counts, and a later hour retries a red one. A run
+      # that left no report saves nothing, so the next dispatch runs again.
+      - name: Save the sync inputs
+        if: ${{ !cancelled() && steps.report.outcome == 'success' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/fork-sync.log
@@ -249,5 +256,33 @@ jobs:
     permissions:
       actions: write
       contents: read
-      issues: write
     uses: ./.github/workflows/rsi-stable.yml
+
+  # A cut asks for a refold through this run's report, which rsibot reads after the run.
+  refold:
+    name: Refold
+    needs: [stable]
+    if: ${{ !cancelled() && needs.stable.outputs.tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Download the report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fork-sync-report
+
+      - name: Name the cut tag
+        env:
+          TAG: ${{ needs.stable.outputs.tag }}
+        run: |
+          jq --arg tag "$TAG" '.refold = $tag' fork-sync-report.json > named.json
+          mv named.json fork-sync-report.json
+
+      - name: Upload the report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fork-sync-report
+          path: fork-sync-report.json
+          if-no-files-found: error
+          overwrite: true

@@ -149,15 +149,15 @@ Record a call **only when an app user would notice it**, as one line in `.t3/for
 - Branch picker: now blocked during a running turn, was allowed; alternative: allow it again
 ```
 
-The next marker carries them; the land run files them as one issue.
+The next marker carries them; the landing turns them into one Linear issue.
 
 ## Fold
 
-**Only on an `rsi refold` issue**, or when a human asks: fold the stack in the kept worktree per [fork-fold](../fork-fold/SKILL.md).
+**Only on an `rsi refold` Linear issue**, or when a human asks: fold the stack in the kept worktree per [fork-fold](../fork-fold/SKILL.md).
 A sync fix **never folds** unasked: the refold after each stable cut tidies the stack.
 
 **Trunk already has the tag:** run with **`--refold`** both times; the land run takes a refold marker, same tree as its lease.
-An **`rsi refold` issue** follows each stable cut: refold with the whole budget, or hand off nothing when no fold earns it.
+That issue follows each stable cut in a sync run, **not a manual recut**: refold with the whole budget, or hand off nothing when no fold earns it.
 
 ## Hand off
 
@@ -189,7 +189,7 @@ Before every trial hand-off, **`vp run typecheck`** and test each package your r
 
 ## Red candidate
 
-The attention issue **names each red job** instead of a seam.
+The Linear issue **names each red job** instead of a seam.
 
 1. **Run the session**; it adopts the finished marker
 2. Read each: **`gh run view --job <id> --log-failed`**
@@ -202,7 +202,8 @@ The attention issue **names each red job** instead of a seam.
 
 ## Job
 
-The `rsi:fork-sync` label starts it on the attention issue or an `rsi refold` issue.
+It **starts by itself** on the Linear issue of a red land run or an `rsi refold`; no label does.
+It gets **one retry** per failure; after that, a human fixes the cause and [reruns the sync](../../../docs/fork/operations/fork-sync.md#repeat-runs) with `rerun=true`.
 **No human reviews it**: candidate CI gates the landing.
 
 ```bash

@@ -3,11 +3,10 @@
 
 // `fork:sync [<tag>]` rebases the fork onto one upstream release tag in the kept sync worktree and
 // hands the tip on as a `sync/resolution` marker; rerunning the same command is always the next move.
-// `fork:sync --land` (sync workflow only) lease-pushes the trunk to a sha rsi CI passed and files
-// or closes one issue per failing step. `--trial <name>` moves either onto `trial/<name>/…`; it files nothing.
+// `fork:sync --land` (sync workflow only) lease-pushes the trunk to a sha rsi CI passed and writes
+// the run's report for rsibot. `--trial <name>` moves either onto `trial/<name>/…`; it writes no such report.
 
 import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import * as Schema from "effect/Schema";
@@ -62,7 +61,6 @@ import {
   type Marker,
   type MarkerRefs,
 } from "./lib/fork-sync-resolution.ts";
-import { driverSticky, type DriverState } from "./lib/fork-sync-sticky.ts";
 import {
   driveRebase,
   foldMessagePath,
@@ -73,44 +71,14 @@ import { HOOK_RETIRED_TRAILER, splitTrailerBlock } from "./lib/fork-trailers.ts"
 import { commitUpstreamContextRenames } from "./lib/fork-workflow-context.ts";
 
 const WORKTREE_DIR = "worktree";
-/** The attention issue keeps the governed label and outcome-shaped legacy titles. */
-const BLOCK_LABEL = "ci";
-/**
- * A blocked stop, a red candidate, or a conflicting carry also starts
- * rsi-agent's `.rsi-agent/workflows/fork-sync.md`, which consumes the
- * label as the job starts.
- */
-const AGENT_LABEL = "rsi:fork-sync";
-/** Failed steps a job fixes at the tip of the finished marker. */
-const AGENT_STEPS: ReadonlySet<string> = new Set(["carry", "hooks", "ci"]);
-/**
- * Every labelling write stamps its time. An unlabelled issue whose body has not
- * moved since then holds a job that failed, lost its push, or made no progress;
- * retry a missed delivery or a recoverable result once. An explicit blocker
- * waits for a human or a different failure key.
- */
-const AGENT_STAMP_PATTERN = /^<!-- agent-labelled:(\S+)( retried)? -->$/m;
-// rsi-agent can wait for admission, start and run both jobs on each of three
-// attempts, with 1 then 2 minutes of backoff. A live sticky spans all three.
-const AGENT_ATTEMPT_MINUTES = 30 + 5 + 45 + (5 + 5 + 5);
-const AGENT_RETRY_AFTER_MS = (3 * AGENT_ATTEMPT_MINUTES + 1 + 2) * 60_000;
-/** rsi-agent's one sticky comment per issue; rsi-sync-resolution.yml reads the same states. */
-const AGENT_STICKY_MARKER = "<!-- rsi:fork-sync -->";
-/** rsi-agent's own stop after repeated failed jobs; it refuses every `rsi:` label while set. */
-const AGENT_HALTED_LABEL = "rsi:agent-halted";
-const AGENT_HALTED_LINE =
-  "rsi-agent is halted (`rsi:agent-halted`) and takes no `rsi:fork-sync`; a human must fix the sync or remove the label.";
 /** A finished marker older than this stops pinning the target; the newest tag wins. */
 const MARKER_PIN_MAX_MS = 24 * 60 * 60 * 1000;
-/** The trailing line naming what an attention issue is about; a run on the same one is a repeat. */
-const ISSUE_KEY_PATTERN = /^<!-- (?:sync-failure|blocking-sha):\S+ -->$/gm;
-const agentStamp = (at: string, retried: boolean): string =>
-  `<!-- agent-labelled:${at}${retried ? " retried" : ""} -->`;
-const BLOCK_TITLE_PHRASE = '"rsi sync blocked" in:title';
-const FAILURE_TITLE_PHRASE = '"rsi sync failed" in:title';
-/** rsi-stable.yml files this after each stable cut; only a landing closes it. */
-const REFOLD_TITLE_PHRASE = '"rsi refold" in:title';
-const REPORT_SCHEMA = "fork.sync-report.v3";
+const REPORT_SCHEMA = "fork.sync-report.v4";
+/** The report rsibot reads after a land run: it files the issues and starts the job. */
+const RUN_REPORT_SCHEMA = "rsi.fork-sync-report.v1";
+const RUN_REPORT_FILE = "fork-sync-report.json";
+/** A command's whole output can sit in an error; the reader refuses an oversized report. */
+const RUN_REPORT_ERROR_LIMIT = 10_000;
 
 /** The branches a run reads and pushes, and its local marker and state. */
 interface SyncRefs extends MarkerRefs {
@@ -121,7 +89,7 @@ interface SyncRefs extends MarkerRefs {
 
 /**
  * `--trial <name>` swaps every branch, the local marker, and the state dir for its own, for a
- * session or a land run; neither files, edits, or closes an issue. The candidate sits under
+ * session or a land run; neither writes a report rsibot reads. The candidate sits under
  * `release/**`, which every past trunk's rsi CI already runs on push.
  */
 export const syncRefs = (trial: string | null): SyncRefs => {
@@ -145,16 +113,6 @@ export const syncRefs = (trial: string | null): SyncRefs => {
     trial: true,
   };
 };
-
-/** Stable per step and target, so a rerun refreshes the issue without renaming it. */
-const syncIssueTitle = (outcome: "blocked" | "failed", step: string, key: string): string =>
-  `rsi sync ${outcome} at ${step} (${key.length === 40 ? key.slice(0, 7) : key})`;
-
-const blockingShaMarker = (sha: string): string => `<!-- blocking-sha:${sha} -->`;
-export { blockingShaMarker };
-
-export const failureMarker = (step: string, key: string): string =>
-  `<!-- sync-failure:${step}:${key} -->`;
 
 /** Best-effort trunk sha for a failure that stops before any tag resolved. */
 const trunkSha = (runner: CommandRunner, root: string): string => {
@@ -231,14 +189,6 @@ export const CandidateCi = Schema.Struct({
 });
 export interface CandidateCi extends Schema.Schema.Type<typeof CandidateCi> {}
 
-/** One stale block issue an applied run tried to close after the push. */
-export const BlockClosure = Schema.Struct({
-  issue: Schema.Number,
-  /** Why the claim → comment → close sequence stopped; null when closed. */
-  refusal: Schema.NullOr(Schema.String),
-});
-export interface BlockClosure extends Schema.Schema.Type<typeof BlockClosure> {}
-
 /** The marker a run wrote or landed from. */
 export const MarkerReport = Schema.Struct({
   commit: Schema.String,
@@ -247,7 +197,7 @@ export const MarkerReport = Schema.Struct({
   finished: Schema.Boolean,
   /** Fork commits the partial marker's todo still replays; 0 once finished. */
   remaining: Schema.Number,
-  /** The calls the sync made alone; a land run files them as one issue. */
+  /** The calls the sync made alone; a landing reports them for a human to review. */
   decisions: Schema.Array(Schema.String),
 });
 export interface MarkerReport extends Schema.Schema.Type<typeof MarkerReport> {}
@@ -266,7 +216,7 @@ export const ForkSyncReport = Schema.Struct({
   /** `rebased` ends a session; only a land run reaches `applied`. */
   outcome: Schema.Literals(["applied", "already-applied", "rebased", "blocked", "failed"]),
   land: Schema.Boolean,
-  /** The `--trial` name: a run on `trial/<name>/…` branches that files no issue. */
+  /** The `--trial` name: a run on `trial/<name>/…` branches that rsibot never hears of. */
   trial: Schema.optionalKey(Schema.String),
   startedAt: Schema.String,
   finishedAt: Schema.String,
@@ -287,31 +237,15 @@ export const ForkSyncReport = Schema.Struct({
   conflicts: Schema.Array(ConflictRow),
   /** rsi CI on the candidate sha; `null` when no rebase completed. */
   ci: Schema.NullOr(CandidateCi),
-  /** The block issues the applied run closed, or failed to close, after the push. */
-  closedBlocks: Schema.Array(BlockClosure),
   decision: DecisionRoute,
-  blocked: Schema.NullOr(
-    Schema.Struct({
-      /** The open issue carrying the block; `null` when unfiled or a session. */
-      issue: Schema.NullOr(Schema.Number),
-      title: Schema.String,
-      blockingSha: Schema.String,
-      publishError: Schema.NullOr(Schema.String),
-      publishedVia: Schema.NullOr(Schema.Literal("gh")),
-    }),
-  ),
-  /** The one failure issue a non-blocked failed run files; `null` otherwise. */
+  /** The commit a `blocked` run stopped on: upstream's at a seam, the tip of a partial marker. */
+  blocked: Schema.NullOr(Schema.Struct({ sha: Schema.String, subject: Schema.String })),
+  /** What a `failed` run failed at; `null` otherwise. */
   failure: Schema.NullOr(
     Schema.Struct({
-      /** The open issue carrying the failure; `null` when unfiled or a session. */
-      issue: Schema.NullOr(Schema.Number),
-      title: Schema.String,
-      /** The failing step; names the issue and keys its marker. */
       step: Schema.String,
       /** The target tag, or the trunk sha before a tag resolved. */
       key: Schema.String,
-      publishError: Schema.NullOr(Schema.String),
-      publishedVia: Schema.NullOr(Schema.Literal("gh")),
     }),
   ),
   /** The marker this run wrote, or the one a land run read; `null` when neither. */
@@ -344,7 +278,50 @@ const mainCheckout = (runner: CommandRunner, cwd: string): string => {
 export const reportPath = (root: string, tag: string, trial: string | null = null): string =>
   NodePath.join(root, syncRefs(trial).dir, `${tag}.json`);
 
-/** Prove the report against its schema, then persist it. Decisions hit disk before any post. */
+/**
+ * A land run's report as rsibot's `rsi.fork-sync-report.v1` contract has it. `failure.key` names
+ * "the same failure": rsibot gives each key one job and one retry, so it holds no candidate sha,
+ * which moves with every carried trunk commit. `refold` is the workflow's to fill, after the cut.
+ */
+const runReport = (
+  report: ForkSyncReport,
+  run: { readonly id: number; readonly attempt: number },
+) => {
+  const base = {
+    schema: RUN_REPORT_SCHEMA,
+    run,
+    target: report.target.tag === "" ? null : report.target.tag,
+    refold: null,
+    outcome: report.outcome,
+  };
+  const { blocked, failure } = report;
+  if (blocked === null && failure === null)
+    return {
+      ...base,
+      trunk: report.trunk.after,
+      ...(report.outcome === "applied" ? { decisions: report.marker?.decisions ?? [] } : {}),
+    };
+  return {
+    ...base,
+    failure: {
+      ...(failure === null
+        ? { key: `blocking-sha:${blocked?.sha}`, step: "rebase" }
+        : { key: `sync-failure:${failure.step}:${failure.key}`, step: failure.step }),
+      error: (report.error ?? "").slice(0, RUN_REPORT_ERROR_LIMIT),
+      blocking: blocked,
+      conflicts: report.conflicts
+        .filter((row) => row.via === "manual")
+        .map((row) => ({
+          path: row.path,
+          fork: { sha: row.forkCommit, subject: row.forkSubject },
+          upstream: { sha: row.upstreamCommit, subject: row.upstreamSubject },
+          refusal: row.refuseReason ?? null,
+        })),
+    },
+  };
+};
+
+/** Prove the report against its schema, then persist it. */
 const writeReport = (root: string, report: ForkSyncReport): string => {
   decodeForkSyncReport(report);
   const path = reportPath(root, report.target.tag, report.trial ?? null);
@@ -1503,491 +1480,6 @@ export const blockingShaOf = (conflicts: ReadonlyArray<ConflictRow>): string | n
   conflicts[0]?.upstreamCommit ??
   null;
 
-/** One sync run as the standing issue's recent-runs list records it. */
-export interface StandingRun {
-  readonly date: string;
-  readonly subject: string;
-  readonly detail: string;
-}
-
-const RECENT_RUNS = 5;
-const RECENT_RUNS_HEADING = "## Recent runs";
-const STANDING_PATTERN = /<!-- sync-standing since:(\S+) targets:(\d+) -->/;
-const RUN_LINE_PATTERN = /^- (\S+) · `([^`]+)` · (.+)$/;
-
-const standingRunsOf = (body: string): ReadonlyArray<StandingRun> => {
-  const lines = body.split("\n");
-  const start = lines.indexOf(RECENT_RUNS_HEADING);
-  if (start === -1) return [];
-  const runs: StandingRun[] = [];
-  for (const line of lines.slice(start + 2)) {
-    const match = RUN_LINE_PATTERN.exec(line);
-    if (match === null) break;
-    runs.push({ date: match[1]!, subject: match[2]!, detail: match[3]! });
-  }
-  return runs;
-};
-
-/**
- * The tail of a standing sync issue: when it opened, how many targets hit it,
- * and the last few runs. Every blocked or failed run rewrites the one open
- * attention issue, so this carries forward from the body it replaces; a
- * rerun on the same target and detail changes nothing here.
- */
-const standingSection = (previous: string | undefined, run: StandingRun): ReadonlyArray<string> => {
-  const earlier = previous === undefined ? [] : standingRunsOf(previous);
-  const marker = previous === undefined ? null : STANDING_PATTERN.exec(previous);
-  const sameTarget = earlier[0]?.subject === run.subject;
-  const repeat = sameTarget && earlier[0]?.detail === run.detail && earlier[0]?.date === run.date;
-  const runs = repeat ? earlier : [run, ...earlier].slice(0, RECENT_RUNS);
-  const targets = (marker === null ? earlier.length : Number(marker[2])) + (sameTarget ? 0 : 1);
-  const since = marker?.[1] ?? earlier.at(-1)?.date ?? run.date;
-  return [
-    `Open since ${since} across ${targets} target${targets === 1 ? "" : "s"}; each red run rewrites this issue and a clean run closes it.`,
-    "",
-    RECENT_RUNS_HEADING,
-    "",
-    ...runs.map((entry) => `- ${entry.date} · \`${entry.subject}\` · ${entry.detail}`),
-    "",
-    `<!-- sync-standing since:${since} targets:${targets} -->`,
-  ];
-};
-
-export const attentionIssueBody = (report: ForkSyncReport, previous?: string): string => {
-  if (report.failure !== null) {
-    const failure = report.failure;
-    const command =
-      report.target.tag === "" ? "vp run fork:sync" : `vp run fork:sync ${report.target.tag}`;
-    const subject =
-      report.target.tag !== ""
-        ? report.target.tag
-        : report.trunk.before === ""
-          ? "the trunk"
-          : report.trunk.before.slice(0, 7);
-    return [
-      `Origin: rsi sync run onto ${subject}; \`${command}\`.`,
-      "",
-      `A sync run failed at the \`${failure.step}\` step:`,
-      "",
-      "```",
-      report.error ?? "unknown error",
-      "```",
-      ...(report.ci === null || redJobs(report.ci.jobs).length === 0
-        ? []
-        : [
-            "",
-            "| Job | Conclusion |",
-            "| --- | --- |",
-            ...redJobs(report.ci.jobs).map(
-              (job) => `| [${job.name}](${job.url}) | ${job.conclusion} |`,
-            ),
-          ]),
-      ...(report.target.tag === ""
-        ? []
-        : ["", `Report: \`${SYNC_DIR}/${report.target.tag}.json\` (schema \`${REPORT_SCHEMA}\`).`]),
-      "",
-      ...standingSection(previous, {
-        date: report.startedAt.slice(0, 10),
-        subject: subject,
-        detail: failure.step,
-      }),
-      "",
-      failureMarker(failure.step, failure.key),
-    ].join("\n");
-  }
-  const cell = (value: string): string =>
-    `\`${value.replaceAll("\\", "\\\\").replaceAll("|", "\\|")}\``;
-  const blocked = report.blocked!;
-  const partial = report.marker;
-  if (report.conflicts.length === 0 && partial !== null && !partial.finished)
-    return [
-      `Origin: rsi sync run onto ${report.target.tag}; \`vp run fork:sync ${report.target.tag}\`.`,
-      "",
-      `A sync session handed off a partial rebase of \`${TRUNK_BRANCH}\` onto \`${report.target.tag}\`: ${partial.remaining} fork commit${partial.remaining === 1 ? "" : "s"} left. A partial marker never lands.`,
-      "",
-      "## Resume",
-      "",
-      "The next run resumes from the marker on `sync/resolution`.",
-      "",
-      "```bash",
-      `vp run fork:sync ${report.target.tag}`,
-      "```",
-      "",
-      ...standingSection(previous, {
-        date: report.startedAt.slice(0, 10),
-        subject: report.target.tag,
-        detail: `partial ${partial.commit.slice(0, 7)} (${partial.remaining} left)`,
-      }),
-      "",
-      blockingShaMarker(blocked.blockingSha),
-    ].join("\n");
-  // Earlier stops' rows lead the table; the subject is the blocking commit's.
-  const blocking = report.conflicts.find((row) => row.upstreamCommit === blocked.blockingSha);
-  return [
-    `Origin: rsi sync run onto ${report.target.tag}; \`vp run fork:sync ${report.target.tag}\`.`,
-    "",
-    `A sync run rebased \`${TRUNK_BRANCH}\` onto \`${report.target.tag}\` and stopped at a seam neither hook re-apply nor regeneration resolves.`,
-    "",
-    `Blocking upstream commit: ${cell(`${blocked.blockingSha} ${blocking?.upstreamSubject ?? ""}`)}`,
-    "",
-    "| Path | Fork commit | Upstream commit | Refusal |",
-    "| --- | --- | --- | --- |",
-    ...report.conflicts.map(
-      (row) =>
-        `| ${cell(row.path)} | ${cell(`${row.forkCommit.slice(0, 7)} ${row.forkSubject}`)} | ${cell(`${row.upstreamCommit.slice(0, 7)} ${row.upstreamSubject}`)} | ${cell(row.refuseReason ?? "-")} |`,
-    ),
-    "",
-    "## Resume",
-    "",
-    "The typed report is the authority; this issue is a projection of it.",
-    "",
-    "```bash",
-    report.decision.resume,
-    "```",
-    "",
-    `Report: \`${SYNC_DIR}/${report.target.tag}.json\` (schema \`${REPORT_SCHEMA}\`).`,
-    "",
-    ...standingSection(previous, {
-      date: report.startedAt.slice(0, 10),
-      subject: report.target.tag,
-      detail: `upstream ${blocked.blockingSha.slice(0, 7)}`,
-    }),
-    "",
-    blockingShaMarker(blocked.blockingSha),
-  ].join("\n");
-};
-
-export interface OpenBlockIssue {
-  readonly number: number;
-  readonly title: string;
-  readonly body: string;
-  readonly labels?: ReadonlyArray<{ readonly name: string }>;
-  readonly comments?: ReadonlyArray<{
-    readonly author: { readonly login: string };
-    readonly body: string;
-  }>;
-}
-
-/**
- * The writes the sync projection performs against the fork repository. Reruns
- * edit the existing issue in place — create only files a fresh issue, and the
- * only comment that ever posts is the close evidence in `closeBlocks`.
- */
-export interface GitHub {
-  /** Open issues under the governed label matching one title phrase. */
-  readonly list: (titlePhrase: string) => ReadonlyArray<OpenBlockIssue>;
-  readonly create: (title: string, bodyPath: string) => number | null;
-  /**
-   * Rewrite an existing issue's title and body in place; the rerun projection.
-   * `readd` drops a label still on the issue first: re-adding it alone fires no webhook.
-   */
-  readonly edit: (
-    issue: number,
-    title: string,
-    bodyPath: string,
-    relabel: "add" | "readd" | null,
-  ) => void;
-  /** Close with the small close-evidence comment inline; never the report body. */
-  readonly close: (issue: number, comment: string) => void;
-}
-
-/** The issue type `gh` files and edits with. */
-const NOTIFICATION_TYPE = "Notification 🔔";
-
-/** Every write goes through plain `gh`; `edit` rewrites title and body in one call. */
-export const githubClient = (
-  runner: CommandRunner,
-  root: string,
-  labels: ReadonlyArray<string> = [],
-): GitHub => {
-  const repo = ["--repo", FORK_REPOSITORY];
-  const labelArgs = [BLOCK_LABEL, ...labels].flatMap((label) => ["--label", label]);
-  const list = (titlePhrase: string) =>
-    JSON.parse(
-      runRequire(
-        runner,
-        "gh",
-        [
-          "issue",
-          "list",
-          "--state",
-          "open",
-          "--label",
-          BLOCK_LABEL,
-          "--search",
-          titlePhrase,
-          ...repo,
-          "--json",
-          "number,title,body,labels,comments",
-        ],
-        { cwd: root },
-      ),
-    ) as ReadonlyArray<OpenBlockIssue>;
-  return {
-    list,
-    create: (title, bodyPath) => {
-      const result = runner.run(
-        "gh",
-        [
-          "issue",
-          "create",
-          ...repo,
-          "--title",
-          title,
-          "--body-file",
-          bodyPath,
-          "--type",
-          NOTIFICATION_TYPE,
-          ...labelArgs,
-        ],
-        { cwd: root },
-      );
-      let url = /issues\/(\d+)/.exec(`${result.stdout}\n${result.stderr}`)?.[1];
-      if (result.status !== 0 || result.error !== undefined) {
-        // An older `gh` can reject `--type` at create; retry bare and set the
-        // type by editing the fresh issue right after, noting either refusal.
-        const retry = runner.run(
-          "gh",
-          ["issue", "create", ...repo, "--title", title, "--body-file", bodyPath, ...labelArgs],
-          { cwd: root },
-        );
-        if (retry.status !== 0 || retry.error !== undefined)
-          throw new Error(
-            `gh issue create failed: ${retry.stderr.trim() || retry.stdout.trim() || result.stderr.trim() || result.error?.message || "no output"}`,
-          );
-        url = /issues\/(\d+)/.exec(`${retry.stdout}\n${retry.stderr}`)?.[1];
-        if (url !== undefined)
-          runner.run("gh", ["issue", "edit", url, ...repo, "--type", NOTIFICATION_TYPE], {
-            cwd: root,
-          });
-      }
-      return url === undefined ? null : Number(url);
-    },
-    edit: (issue, title, bodyPath, relabel) => {
-      if (relabel === "readd")
-        runRequire(
-          runner,
-          "gh",
-          [
-            "issue",
-            "edit",
-            String(issue),
-            ...repo,
-            ...labels.flatMap((label) => ["--remove-label", label]),
-          ],
-          { cwd: root },
-        );
-      runRequire(
-        runner,
-        "gh",
-        [
-          "issue",
-          "edit",
-          String(issue),
-          ...repo,
-          "--title",
-          title,
-          "--body-file",
-          bodyPath,
-          ...(relabel === null ? [] : labels.flatMap((label) => ["--add-label", label])),
-        ],
-        { cwd: root },
-      );
-    },
-    close: (issue, comment) => {
-      runRequire(
-        runner,
-        "gh",
-        ["issue", "close", String(issue), "--reason", "completed", "--comment", comment, ...repo],
-        { cwd: root },
-      );
-    },
-  };
-};
-
-const withBodyFile = <T>(body: string, effect: (path: string) => T): T => {
-  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "fork-sync-body-"));
-  const path = NodePath.join(directory, "body.md");
-  NodeFS.writeFileSync(path, body);
-  try {
-    return effect(path);
-  } finally {
-    NodeFS.rmSync(directory, { recursive: true, force: true });
-  }
-};
-
-/** An issue body for the no-write comparison: no agent stamp, no trailing whitespace. */
-const normalisedBody = (body: string): string =>
-  body
-    .split("\n")
-    .filter((line) => !/^<!-- agent-labelled:.*-->\s*$/.test(line))
-    .map((line) => line.replace(/\s+$/, ""))
-    .join("\n")
-    .trim();
-
-/** Open attention issues of either legacy kind, newest first. */
-const openAttentionIssues = (github: GitHub): ReadonlyArray<OpenBlockIssue> =>
-  [
-    ...new Map(
-      [BLOCK_TITLE_PHRASE, FAILURE_TITLE_PHRASE]
-        .flatMap((phrase) => github.list(phrase))
-        .map((issue) => [issue.number, issue]),
-    ).values(),
-  ].sort((left, right) => right.number - left.number);
-
-/**
- * Adopt the newest open issue of either legacy kind as the one attention
- * issue. Carry its recent runs forward and close surplus issues with a pointer.
- * The typed report stays authoritative; an unchanged body makes no write
- * unless its one agent retry is due.
- */
-const upsertStandingIssue = (
-  runner: CommandRunner,
-  root: string,
-  title: string,
-  labels: ReadonlyArray<string>,
-  now: string,
-  render: (previous?: string) => string,
-): { readonly issue: number | null; readonly publishedVia: "gh" } => {
-  const github = githubClient(runner, root, labels);
-  const stamped = (body: string, retried: boolean): string =>
-    labels.length === 0 ? body : `${body}\n${agentStamp(now, retried)}`;
-  const [standing, ...superseded] = openAttentionIssues(github);
-  if (standing === undefined)
-    return withBodyFile(stamped(render(), false), (bodyPath) => ({
-      issue: github.create(title, bodyPath),
-      publishedVia: "gh",
-    }));
-  const standingLabels = (standing.labels ?? []).map(({ name }) => name);
-  const halted = standingLabels.includes(AGENT_HALTED_LABEL);
-  const rendered = render(standing.body);
-  const body = halted ? `${rendered}\n\n${AGENT_HALTED_LINE}` : rendered;
-  const stamp = AGENT_STAMP_PATTERN.exec(standing.body);
-  // the candidate sha in the error moves with every carried trunk commit, so
-  // only the issue's key line makes a run new and earns a fresh label
-  const keyOf = (text: string): string | undefined => text.match(ISSUE_KEY_PATTERN)?.at(-1);
-  const newKey = keyOf(standing.body) !== keyOf(body);
-  const sticky = standing.comments?.findLast(
-    ({ author, body }) =>
-      author?.login === "rsi-software-agent" && body.includes(AGENT_STICKY_MARKER),
-  );
-  const state = sticky?.body.match(/^\*\*(\w+)\*\*/m)?.[1];
-  const jobSettled = state !== undefined && state !== "running" && state !== "pushing";
-  const labelled = standingLabels.includes(AGENT_LABEL);
-  const stale = stamp !== null && Date.parse(now) - Date.parse(stamp[1]!) >= AGENT_RETRY_AFTER_MS;
-  // a label still on past the job budget means its delivery never started a job
-  const retryDue =
-    stamp?.[2] === undefined &&
-    (labelled ? stale : state !== "blocked" && (stamp === null || jobSettled || stale));
-  const relabel =
-    labels.length > 0 && !halted && (newKey || retryDue) ? (labelled ? "readd" : "add") : null;
-  // the machine title suffix never matches the render, so the decision is on
-  // the normalised body alone
-  const drifted = normalisedBody(standing.body) !== normalisedBody(body);
-  if (drifted || relabel !== null)
-    withBodyFile(
-      relabel !== null ? stamped(body, !newKey) : stamp === null ? body : `${body}\n${stamp[0]}`,
-      (bodyPath) => github.edit(standing.number, title, bodyPath, relabel),
-    );
-  for (const issue of superseded) github.close(issue.number, `Superseded by #${standing.number}.`);
-  return { issue: standing.number, publishedVia: "gh" };
-};
-
-/** Publish the latest red run into the shared standing attention issue. */
-export const publishAttention = (
-  runner: CommandRunner,
-  root: string,
-  report: ForkSyncReport,
-): ForkSyncReport => {
-  const key = report.blocked !== null ? "blocked" : "failure";
-  const stop = report[key]!;
-  try {
-    const { issue, publishedVia } = upsertStandingIssue(
-      runner,
-      root,
-      stop.title,
-      key === "blocked" || AGENT_STEPS.has(report.failure?.step ?? "") ? [AGENT_LABEL] : [],
-      report.startedAt,
-      (previous) => attentionIssueBody(report, previous),
-    );
-    return {
-      ...report,
-      [key]: { ...stop, ...(issue === null ? {} : { issue }), publishError: null, publishedVia },
-    };
-  } catch (error) {
-    process.stdout.write(`${attentionIssueBody(report)}\n`);
-    return {
-      ...report,
-      [key]: {
-        ...stop,
-        publishError: error instanceof Error ? error.message : String(error),
-        publishedVia: null,
-      },
-    };
-  }
-};
-
-/** The applied-sha note the close carries as `gh issue close --comment`; it is the close evidence. */
-const blockCloseComment = (newSha: string): string => `Resolved by ${TRUNK_BRANCH} ${newSha}.`;
-
-/**
- * Land, then ask: a landed marker's decision items reach a human as one issue no clean run
- * closes; none files nothing. Returns the refusal, if any.
- */
-const fileDecisions = (
-  runner: CommandRunner,
-  root: string,
-  tag: string,
-  sha: string,
-  decisions: ReadonlyArray<string>,
-): string | null => {
-  if (decisions.length === 0) return null;
-  const count = `${decisions.length} decision${decisions.length === 1 ? "" : "s"}`;
-  const body = [
-    `\`${TRUNK_BRANCH}\` landed \`${tag}\` at ${sha}, taking the default at each call below.`,
-    "Tick one to keep it, or answer it with a follow-up fix; close this issue once all are settled.",
-    "",
-    ...decisions.map((item) => `- [ ] ${item}`),
-  ].join("\n");
-  try {
-    const title = `rsi sync landed ${tag}: ${count} to review`;
-    const issue = withBodyFile(body, (path) => githubClient(runner, root).create(title, path));
-    process.stdout.write(`sync: filed ${count} as #${issue ?? "?"}\n`);
-    return null;
-  } catch (error) {
-    return `filing the decision issue failed: ${error instanceof Error ? error.message : String(error)}`;
-  }
-};
-
-/**
- * A clean run closes every open sync issue, block and failure alike: the trunk moved, so none
- * can hold. Only a landing closes the refold issue. Each issue reports its own refusal; one
- * refusal never stops the other closes.
- */
-export const closeBlocks = (
-  runner: CommandRunner,
-  root: string,
-  newSha: string,
-  landed = false,
-): ReadonlyArray<BlockClosure> => {
-  const github = githubClient(runner, root);
-  const closures: BlockClosure[] = [];
-  const phrases = [BLOCK_TITLE_PHRASE, FAILURE_TITLE_PHRASE];
-  for (const titlePhrase of landed ? [...phrases, REFOLD_TITLE_PHRASE] : phrases)
-    for (const issue of github.list(titlePhrase)) {
-      try {
-        github.close(issue.number, blockCloseComment(newSha));
-        closures.push({ issue: issue.number, refusal: null });
-      } catch (error) {
-        closures.push({
-          issue: issue.number,
-          refusal: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-  return closures;
-};
-
 export const renderReport = (report: ForkSyncReport): string => {
   const head = {
     applied: "✅ applied",
@@ -2007,17 +1499,6 @@ export const renderReport = (report: ForkSyncReport): string => {
         ]),
     `Report: ${reportPath("", report.target.tag, report.trial ?? null)}`,
   ];
-  const blocks =
-    report.closedBlocks.length === 0
-      ? []
-      : [
-          "",
-          ...report.closedBlocks.map(({ issue, refusal }) =>
-            refusal === null
-              ? `- ✅ closed block #${issue}`
-              : `- ❌ block #${issue} close refused: ${refusal}`,
-          ),
-        ];
   const conflictTable =
     report.conflicts.length === 0
       ? []
@@ -2071,15 +1552,7 @@ export const renderReport = (report: ForkSyncReport): string => {
           "```",
         ];
   const failure = report.error === null ? [] : ["", `Error: ${report.error}`];
-  return [
-    ...rows,
-    ...conflictTable,
-    ...newWorkflows,
-    ...ci,
-    ...blocks,
-    ...decision,
-    ...failure,
-  ].join("\n");
+  return [...rows, ...conflictTable, ...newWorkflows, ...ci, ...decision, ...failure].join("\n");
 };
 
 export interface RunOptions {
@@ -2154,14 +1627,14 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
   }
   const trial = parsed.values.get("--trial");
   const land = parsed.flags.has("--land");
-  // Only a real land run touches issues; a trial's stays on its own branches.
-  const files = land && trial === undefined;
+  // Only a real land run reports to rsibot; a trial's stays on its own branches.
+  const reports = land && trial === undefined;
   const refoldFlag = parsed.flags.has("--refold");
   if (land && refoldFlag) {
     process.stderr.write(`--refold is a session flag; the land run reads the marker\n${USAGE}\n`);
     return 1;
   }
-  if (files && process.env.GITHUB_ACTIONS !== "true") {
+  if (reports && process.env.GITHUB_ACTIONS !== "true") {
     process.stderr.write(
       "fork:sync --land runs only in the rsi upstream sync workflow; a session rebases and hands off the marker\n",
     );
@@ -2169,41 +1642,28 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
   }
   const root = mainCheckout(runner, options.root ?? process.cwd());
   const explicit = parsed.positionals[0] ?? null;
-  // The failing step names the failure issue; it advances as the run does.
+  // The failing step names the failure; it advances as the run does.
   let step = "fetch";
-  // The resolved target, kept for the catch: it keys the failure issue when a
+  // The resolved target, kept for the catch: it keys the failure when a
   // crash lands after the target resolved.
   let resolved: ReleaseTag | null = null;
-  // A land run's live status on the open attention issue; set once the target resolves.
-  let status: ((state: DriverState, issue?: number | null) => void) | null = null;
-  const startStatus = (tag: string, picked: string | null) => {
-    const { GITHUB_SERVER_URL: server, GITHUB_REPOSITORY: repo, GITHUB_RUN_ID: id } = process.env;
-    return driverSticky(
-      runner,
-      root,
-      {
-        tag,
-        startedAt,
-        picked,
-        url: server && repo && id ? `${server}/${repo}/actions/runs/${id}` : null,
-      },
-      () => openAttentionIssues(githubClient(runner, root))[0]?.number ?? null,
-      now,
-    );
-  };
-  /** The end state of a red report, posted to the issue it published. */
-  const statusOf = (report: ForkSyncReport): DriverState => ({
-    kind: report.blocked !== null ? "blocked" : "failed",
-    step: report.failure?.step ?? "rebase",
-    detail: report.error ?? "",
-  });
-
   const finish = (report: ForkSyncReport): number => {
-    const path = writeReport(root, report);
-    process.stdout.write(`${renderReport(report)}\n${path}\n`);
-    return report.error === null && report.outcome !== "blocked" && report.outcome !== "failed"
-      ? 0
-      : 1;
+    if (reports)
+      NodeFS.writeFileSync(
+        NodePath.join(process.env.RUNNER_TEMP ?? "", RUN_REPORT_FILE),
+        JSON.stringify(
+          runReport(report, {
+            id: Number(process.env.GITHUB_RUN_ID),
+            attempt: Number(process.env.GITHUB_RUN_ATTEMPT),
+          }),
+        ),
+      );
+    // The local report is keyed by tag, so a crash before one resolves leaves only the error.
+    if (report.target.tag !== "") {
+      const path = writeReport(root, report);
+      process.stdout.write(`${renderReport(report)}\n${path}\n`);
+    }
+    return report.outcome === "blocked" || report.outcome === "failed" ? 1 : 0;
   };
 
   try {
@@ -2294,7 +1754,6 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
       newWorkflows,
       conflicts: [],
       ci: null,
-      closedBlocks: [],
       decision: emptyDecision(),
       blocked: null,
       failure: null,
@@ -2304,114 +1763,36 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
       ...partial,
     });
 
-    /**
-     * Persist a red report; a land run then files it as the attention issue
-     * beside it. A session never writes an issue.
-     */
-    const publish = (report: ForkSyncReport): number => {
-      writeReport(root, report);
-      process.stdout.write(`${renderReport(report)}\n`);
-      if (!files) return 1;
-      const published = publishAttention(runner, root, report);
-      const path = writeReport(root, published);
-      const stop = published.blocked ?? published.failure;
-      status?.(statusOf(published), stop?.issue ?? null);
-      process.stdout.write(
-        stop?.publishError !== null && stop?.publishError !== undefined
-          ? `attention publication failed: ${stop.publishError}\n${path}\n`
-          : `${path}\n`,
-      );
-      return 1;
-    };
-
     const fail = (partial: Partial<ForkSyncReport>): number =>
-      publish(
-        frame({
-          ...partial,
-          failure: {
-            issue: null,
-            title: syncIssueTitle("failed", step, target.tag),
-            step,
-            key: target.tag,
-            publishError: null,
-            publishedVia: null,
-          },
-        }),
-      );
-
-    /**
-     * The one close pass every clean land outcome shares: the trunk resolved
-     * the stale sync issues, block and failure alike, so none can hold. This
-     * runs before the report writes, so a refused close lands in the typed
-     * report and the summary instead of dying as a hidden note on stderr.
-     */
-    const closeStaleBlocks = (
-      resolvedSha: string,
-      landed: boolean,
-    ): { readonly closed: ReadonlyArray<BlockClosure>; readonly error: string | null } => {
-      if (!files) return { closed: [], error: null };
-      let closed: ReadonlyArray<BlockClosure> = [];
-      let failure: string | null = null;
-      try {
-        closed = closeBlocks(runner, root, resolvedSha, landed);
-      } catch (error) {
-        failure = error instanceof Error ? error.message : String(error);
-      }
-      const refused = closed.filter((closure) => closure.refusal !== null);
-      return {
-        closed,
-        error:
-          failure ??
-          (refused.length === 0
-            ? null
-            : `closing stale block issues failed: ${refused
-                .map(({ issue, refusal }) => `#${issue}: ${refusal}`)
-                .join("; ")}`),
-      };
-    };
+      finish(frame({ ...partial, failure: { step, key: target.tag } }));
 
     const marker = usableMarker(runner, root, fetched, target, expectedOld, refs.trunk);
     // A fold rewrites an applied tag's stack without changing its tree; it still lands.
     const refold = land
       ? marker !== null && marker.todo === null && isRefold(runner, root, marker.tip, marker.lease)
       : refoldFlag;
-    if (isAncestor(runner, root, target.sha, expectedOld) && !refold) {
-      const close = closeStaleBlocks(expectedOld, false);
-      // A no-op run posts nothing, except to settle the comment on an issue it just closed.
-      const settle = startStatus(target.tag, null);
-      for (const { issue, refusal } of close.closed)
-        if (refusal === null) settle({ kind: "landed", sha: expectedOld }, issue);
+    if (isAncestor(runner, root, target.sha, expectedOld) && !refold)
       return finish(
         frame({
           outcome: "already-applied",
           trunk: { before: expectedOld, after: expectedOld },
-          closedBlocks: [...close.closed],
-          ...(close.error === null ? {} : { error: close.error }),
         }),
       );
-    }
-    if (files) {
-      status = startStatus(target.tag, marker?.commit ?? null);
-      status({ kind: marker === null ? "rebasing" : "adopting" });
-    }
     const worktree = worktreePath(root, refs);
     const command = (flags: string): string =>
       `vp run fork:sync ${target.tag}${flags}${trial === undefined ? "" : ` --trial ${trial}`}`;
     const rerun = command("");
     // A trial lands outside Actions, so retrying its land run stays a land run.
     const retry = land && trial !== undefined ? command(" --land") : rerun;
-    const blockedStop = (blockingSha: string): ForkSyncReport["blocked"] => ({
-      issue: null,
-      title: syncIssueTitle("blocked", "rebase", target.tag),
-      blockingSha,
-      publishError: null,
-      publishedVia: null,
+    const blockedStop = (sha: string): ForkSyncReport["blocked"] => ({
+      sha,
+      subject: git(runner, root, ["log", "-1", "--format=%s", sha]),
     });
 
-    // A partial marker never lands: the attention issue names the work left.
+    // A partial marker never lands: the report names the work left.
     if (land && marker !== null && marker.todo !== null) {
       const remaining = todoCommits(marker.todo).length;
-      return publish(
+      return finish(
         frame({
           outcome: "blocked",
           marker: markerReport(marker),
@@ -2434,7 +1815,7 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
         .filter((row) => row.via === "manual")
         .map((row) => row.path);
       const blockingSha = blockingShaOf(rebase.conflicts) ?? target.sha;
-      return publish(
+      return finish(
         frame({
           outcome: "blocked",
           conflicts: [...rebase.recorded],
@@ -2535,7 +1916,6 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
 
     // ci — rsi CI on the candidate sha is the one gate before the trunk moves
     step = "ci";
-    status?.({ kind: "ci", candidate: newSha });
     const ci = candidateCi(runner, root, newSha, refs);
     if (ci.conclusion !== "success") {
       const red = redJobs(ci.jobs).map((job) => job.name);
@@ -2564,7 +1944,6 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
 
     // push — the documented expected-old lease
     step = "push";
-    status?.({ kind: "landing", candidate: newSha });
     const pushed = gitResult(runner, root, [
       "push",
       "origin",
@@ -2588,14 +1967,6 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
     dropWorktree(runner, root, refs);
     followTrunk(runner, root, refs.trunk, expectedOld, newSha);
 
-    status?.({ kind: "landed", sha: newSha });
-    const close = closeStaleBlocks(newSha, true);
-    const refused = [
-      close.error,
-      files ? fileDecisions(runner, root, target.tag, newSha, finished.decisions) : null,
-    ]
-      .filter((error) => error !== null)
-      .join("; ");
     return finish(
       frame({
         outcome: "applied",
@@ -2604,20 +1975,16 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
         ci,
         marker: markerReport(finished),
         push: { pushed: true, detail: `${newSha.slice(0, 7)} → origin/${refs.trunk}` },
-        closedBlocks: [...close.closed],
-        ...(refused === "" ? {} : { error: refused }),
       }),
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     process.stderr.write(`${message}\n`);
-    // The failure issue keys on the target tag when one resolved or was named,
-    // else the trunk sha; the report still needs a tag, so a crash before any
-    // tag writes none.
+    // The failure keys on the target tag when one resolved or was named, else the trunk sha.
     const tag = resolved?.tag ?? explicit ?? "";
-    const key = resolved?.tag ?? explicit ?? trunkSha(runner, root);
+    if (tag === "" && !reports) return 1;
     try {
-      const report: ForkSyncReport = {
+      return finish({
         schema: REPORT_SCHEMA,
         outcome: "failed",
         land,
@@ -2631,47 +1998,13 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
         base: "",
         conflicts: [],
         ci: null,
-        closedBlocks: [],
         decision: emptyDecision(),
         blocked: null,
-        failure: {
-          issue: null,
-          title: syncIssueTitle("failed", step, key),
-          step,
-          key,
-          publishError: null,
-          publishedVia: null,
-        },
+        failure: { step, key: tag === "" ? trunkSha(runner, root) : tag },
         marker: null,
         push: { pushed: false, detail: "" },
         error: message,
-      };
-      if (!files) {
-        if (tag === "") return 1;
-        return finish(report);
-      }
-      if (tag === "") {
-        // No tag keys a report; the attention issue carries the run instead.
-        const published = publishAttention(runner, root, report);
-        startStatus(key, null)(statusOf(published), published.failure?.issue ?? null);
-        if (
-          published.failure?.publishError !== null &&
-          published.failure?.publishError !== undefined
-        )
-          process.stdout.write(`failure publication failed: ${published.failure.publishError}\n`);
-        return 1;
-      }
-      writeReport(root, report);
-      process.stdout.write(`${renderReport(report)}\n`);
-      const published = publishAttention(runner, root, report);
-      (status ?? startStatus(tag, null))(statusOf(published), published.failure?.issue ?? null);
-      const path = writeReport(root, published);
-      process.stdout.write(
-        published.failure?.publishError !== null && published.failure?.publishError !== undefined
-          ? `failure publication failed: ${published.failure.publishError}\n${path}\n`
-          : `${path}\n`,
-      );
-      return 1;
+      });
     } catch {
       return 1;
     }
