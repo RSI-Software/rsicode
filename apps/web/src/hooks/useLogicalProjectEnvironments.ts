@@ -11,6 +11,7 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import { useProjects } from "../state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
+import { useWithColleaguesFork } from "../state/withColleagues.fork"; // fork-hook: colleague-collab/colleagues-environments-import
 import { useClientSettings } from "./useSettings";
 
 export function useLogicalProjectEnvironments(
@@ -19,7 +20,7 @@ export function useLogicalProjectEnvironments(
   /** An unsent chat can move machine, so each machine offers the chat's own folder of the repository. */
   unsentChat = false,
 ): readonly EnvironmentOption[] {
-  const { environments } = useEnvironments();
+  const { environments } = useWithColleaguesFork(useEnvironments()); // fork-hook: colleague-collab/colleagues-environments
   const allProjects = useProjects();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);

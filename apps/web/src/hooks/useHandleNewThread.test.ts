@@ -265,6 +265,8 @@ vi.mock("../state/entities", () => {
     useThread: () => null,
   };
 });
+vi.mock("../state/colleagues.fork", () => ({ isMineFork: () => true })); // fork-hook: colleague-collab/own-projects
+vi.mock("../commandPaletteBus", () => ({ openCommandPalette: vi.fn() })); // fork-hook: colleague-collab/own-new-thread-import
 vi.mock("../state/projects", () => ({ defaultProjectFallbackReadyAtom: () => true }));
 vi.mock("../state/olderSettledShelf", () => ({ readUnloadedThreadCount: () => 0 }));
 vi.mock("../state/presentation", () => ({

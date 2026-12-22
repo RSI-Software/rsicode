@@ -2,7 +2,6 @@ import { resolveAccessEnvironmentId } from "@t3tools/client-runtime/environment-
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
-import { useMineFork } from "../../state/colleagues.fork"; // fork-hook: colleague-collab/own-machines-import
 import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 
 /**
@@ -11,7 +10,7 @@ import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
  * runs its own server with its own access, so it is a candidate too.
  */
 export function useAccessEnvironment(requested: EnvironmentId | null) {
-  const environments = useEnvironments().environments.filter(useMineFork()); // fork-hook: colleague-collab/own-machines
+  const { environments } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const candidates = environments.filter(
     (environment) =>
