@@ -281,6 +281,8 @@ export const ForkSyncReport = Schema.Struct({
   }),
   /** The scan base: `git merge-base upstream/main <tip>`. */
   base: Schema.String,
+  /** Workflow files the target adds over the trunk's old base; absent when the run crashed. */
+  newWorkflows: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Every stop's rows, earlier runs on the same kept worktree included, in stop order. */
   conflicts: Schema.Array(ConflictRow),
   /** rsi CI on the candidate sha; `null` when no rebase completed. */
@@ -2043,6 +2045,14 @@ export const renderReport = (report: ForkSyncReport): string => {
                 `Not counted in a trial: ${report.ci.uncounted.map((job) => `${ciMark(job.conclusion)} ${job.name}`).join(", ")}`,
               ]),
         ];
+  const newWorkflows =
+    report.newWorkflows === undefined || report.newWorkflows.length === 0
+      ? []
+      : [
+          "",
+          "New upstream workflows, enabled once landed; disable or copy each:",
+          ...report.newWorkflows.map((path) => `- \`${path}\``),
+        ];
   const decision =
     report.decision.worktree === ""
       ? []
@@ -2061,7 +2071,15 @@ export const renderReport = (report: ForkSyncReport): string => {
           "```",
         ];
   const failure = report.error === null ? [] : ["", `Error: ${report.error}`];
-  return [...rows, ...conflictTable, ...ci, ...blocks, ...decision, ...failure].join("\n");
+  return [
+    ...rows,
+    ...conflictTable,
+    ...newWorkflows,
+    ...ci,
+    ...blocks,
+    ...decision,
+    ...failure,
+  ].join("\n");
 };
 
 export interface RunOptions {
@@ -2248,6 +2266,19 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
         : resolveTarget(candidates, explicit));
     resolved = target;
 
+    const base = mergeBase(expectedOld);
+    // Three dots: a target the trunk already contains adds nothing. A renamed file arrives as new.
+    const newWorkflows = lines(
+      git(runner, root, [
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "--diff-filter=A",
+        `${base}...${target.sha}`,
+        "--",
+        ".github/workflows/",
+      ]),
+    );
     const frame = (partial: Partial<ForkSyncReport>): ForkSyncReport => ({
       schema: REPORT_SCHEMA,
       outcome: "failed",
@@ -2259,7 +2290,8 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
       target: { tag: target.tag, sha: target.sha },
       lease: { expectedOld },
       trunk: { before: expectedOld, after: null },
-      base: mergeBase(expectedOld),
+      base,
+      newWorkflows,
       conflicts: [],
       ci: null,
       closedBlocks: [],
