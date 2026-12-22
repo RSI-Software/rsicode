@@ -13,11 +13,11 @@ import {
   type OrchestrationV2Command,
   type OrchestrationV2CommandOutputFrame,
   type OrchestrationV2ShellStreamItem,
+  type OrchestrationV2StoredEvent,
   type OrchestrationV2ThreadLaunchInput,
   type OrchestrationV2ThreadStreamItem,
   ORCHESTRATION_V2_WS_METHODS,
   ProjectId,
-  ProviderInstanceId,
   RpcScopeAuthorization,
   RunId,
   ThreadId,
@@ -45,6 +45,7 @@ import { collaboratorAttribution, hostAttribution } from "./CollaboratorMessages
 import * as CollaboratorShares from "./CollaboratorShares.fork.ts";
 import {
   HOST,
+  agentMessages,
   database,
   decodeSetTyping,
   decodeSubmitMessage,
@@ -1923,6 +1924,47 @@ database("CollaboratorSessionFork", (it) => {
       }),
     ),
   );
+  it.effect("an agent's finished reply marks each participant it names, and nobody else", () =>
+    Effect.gen(function* () {
+      const replies = yield* Queue.unbounded<OrchestrationV2StoredEvent, Cause.Done>();
+      const drained = yield* Deferred.make<void>();
+      agentMessages.stream = Stream.fromQueue(replies).pipe(
+        Stream.ensuring(Deferred.succeed(drained, undefined)),
+      );
+      const reply = (id: string, text: string, input: object = {}, threadId: string = shared) =>
+        Queue.offer(replies, {
+          event: {
+            type: "message.updated",
+            threadId,
+            providerInstanceId: "codex",
+            payload: { id, threadId, role: "assistant", streaming: false, text, ...input },
+          },
+        } as never);
+      yield* withService(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* shareSam(yield* CollaboratorShares.CollaboratorSharesFork, shared);
+          yield* reply("streaming", "@Sam", { streaming: true });
+          yield* reply("person", "@Sam", { role: "user" });
+          yield* reply("unshared", "@Jordan", {}, "thread-unshared");
+          yield* reply("code", "Run `@Sam`:\n\n```\n@Sam\n```\n\n[@Sam](https://example.com)");
+          yield* reply("answer", "**@Jordan:** which one? @sam, @Sam and @Stranger can wait.");
+          yield* Queue.end(replies);
+          yield* Deferred.await(drained);
+          assert.deepStrictEqual(
+            yield* sql`SELECT recipient_subject, message_id, sender_name, driver
+              FROM fork_agent_mentions ORDER BY recipient_subject`,
+            ["colleague:sam", "host"].map((recipient_subject) => ({
+              recipient_subject,
+              message_id: "answer",
+              sender_name: "Codex",
+              driver: "codex",
+            })),
+          );
+        }),
+      );
+    }).pipe(Effect.ensuring(Effect.sync(() => (agentMessages.stream = Stream.never)))),
+  );
   it.effect("validates mentioned people and preserves them through host approval", () =>
     withService(
       Effect.gen(function* () {
@@ -1968,43 +2010,6 @@ database("CollaboratorSessionFork", (it) => {
           ),
         );
         assert.isTrue(Exit.isFailure(invalid));
-        const agentMention = (person: string, threadId: string = shared, instance = "codex") =>
-          service.mentionAsAgent({
-            threadId,
-            person,
-            providerInstanceId: ProviderInstanceId.make(instance),
-          });
-        // A refusal lists who the agent may mention instead.
-        const refusedWith = (person: string, threadId?: string, instance?: string) =>
-          Effect.flip(agentMention(person, threadId, instance)).pipe(
-            Effect.map((error) =>
-              error._tag === "AgentMentionUnknownPersonErrorFork" ? error.participants : error._tag,
-            ),
-          );
-        assert.deepStrictEqual(yield* refusedWith("Stranger"), ["Sam", HOST]);
-        // The host alone is no audience: an unshared thread has nobody to mention.
-        assert.strictEqual(
-          yield* refusedWith(HOST, "thread-unshared"),
-          "AgentMentionUnavailableErrorFork",
-        );
-        assert.strictEqual(
-          yield* refusedWith("Sam", shared, "gone"),
-          "AgentMentionProviderMissingErrorFork",
-        );
-        // A running turn to anchor at, so the mention is recorded for the named participant only.
-        const sql = yield* SqlClient.SqlClient;
-        yield* sql`CREATE TABLE IF NOT EXISTS orchestration_v2_projection_runs (run_id TEXT PRIMARY KEY, status TEXT)`;
-        yield* sql`CREATE TABLE IF NOT EXISTS orchestration_v2_projection_messages (
-          message_id TEXT PRIMARY KEY, thread_id TEXT, created_at TEXT, run_id TEXT
-        )`;
-        yield* sql`INSERT INTO orchestration_v2_projection_runs VALUES ('turn', 'running')`;
-        yield* sql`INSERT INTO orchestration_v2_projection_messages
-          VALUES ('answer', ${shared}, '2026-06-20T00:00:00.000Z', 'turn')`;
-        assert.strictEqual((yield* agentMention(" sam ")).mentioned, "Sam");
-        assert.deepStrictEqual(
-          yield* sql`SELECT recipient_subject, sender_name, driver FROM fork_agent_mentions`,
-          [{ recipient_subject: "colleague:sam", sender_name: "Codex", driver: "codex" }],
-        );
         yield* shareSam(service, shared, "approve");
         const sam = service.messageHandlers("colleague:sam");
         const mentionHost = [{ contextId: "mention_host", subject: "host", name: "Spoof" }];
