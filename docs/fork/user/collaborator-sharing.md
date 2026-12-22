@@ -36,6 +36,7 @@ Change it beside their name under **Collaborators** in the thread details.
 
 While people talk to each other, the agent **stays quiet**; choose **Ask the agent** for an answer.
 An agent **notifies each person** it names as **`@Name`**, or you as **`@owner`**: see [Agent mentions](./agent-mentions.md).
+A **colleague's mention** of you notifies the same way.
 
 They reach **only shared threads** and team projects: **no terminals**, file browsing, or settings.
 

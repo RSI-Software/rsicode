@@ -405,14 +405,20 @@ export function startThreadNotifications(
         const state = entry.previous.get(threadId);
         if (!state) return;
         void getMessages().then(async (m) => {
-          const coveredFork =
-            kind === "completion" &&
-            entry.mentionsFork.coversCompletion(threadId, state.completedAt);
-          if (coveredFork && (await coveredFork)) return;
           if (watched.get(environmentId) !== entry) return;
           const current = entry.previous.get(threadId);
           if (current && visitedAtMs(current.thread) <= visitedAtMs(state.thread)) {
+            const coveredFork =
+              kind === "completion" &&
+              entry.mentionsFork.coversCompletion(threadId, state.completedAt);
+            if (coveredFork && (await coveredFork)) return;
+            if (watched.get(environmentId) !== entry) return;
             present(environmentId, state, kind, m);
+            // A visit during the wait is as good as one just after the notification.
+            closeVisitedPending(
+              environmentId,
+              entry.previous.get(threadId)?.thread ?? state.thread,
+            );
           }
         }); // fork-hook: colleague-collab/mention-notifications
       }),
