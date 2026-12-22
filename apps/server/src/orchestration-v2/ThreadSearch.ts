@@ -48,6 +48,7 @@ import {
 } from "./messageSearchIndex.ts";
 import { loadOlderSettledThreadsPage } from "./ShellStream.ts";
 import { withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
+import { andReadableFork, ReadableThreadIdsFork } from "../collaborator/readableThreads.fork.ts"; // fork-hook: colleague-collab/readable-thread-search
 
 // When the user last wrote in the thread aliased `threads`, as the clients
 // rank recency; agent notices and scheduled task prompts in the user role do not count.
@@ -442,6 +443,7 @@ export const messageHitsQuery = (
     projectIds,
     excludedThreadIds,
   }: typeof SearchRequest.Encoded,
+  readableFork?: ReadonlyArray<ThreadId>, // fork-hook: colleague-collab/readable-thread-search
 ) => {
   const index = sql.literal(
     cjkMatch === null ? "orchestration_v2_message_search" : "orchestration_v2_message_cjk_search",
@@ -474,11 +476,13 @@ export const messageHitsQuery = (
       AND projects.deleted_at IS NULL
       ${projectIds === null ? sql`` : sql`AND threads.project_id IN (SELECT value FROM json_each(${projectIds}))`}
       AND threads.thread_id NOT IN (SELECT value FROM json_each(${excludedThreadIds}))
+      ${andReadableFork(sql, readableFork)} -- fork-hook: colleague-collab/readable-thread-search
   `;
   // SQLite checks the join to eligible after every WHERE term, so with a project scope most
   // hits would pay for the run lookups and text checks below before eligible drops them.
   // Wrapped in a CASE on eligible's row, they run only after that probe; AND still short-circuits.
-  const deferToEligible = indexMatch !== null && projectIds !== null;
+  const scopedFork = projectIds !== null || readableFork !== undefined; // fork-hook: colleague-collab/readable-thread-search
+  const deferToEligible = indexMatch !== null && scopedFork; // fork-hook: colleague-collab/readable-thread-search
   return sql`
     WITH ${
       indexMatch === null
@@ -529,7 +533,7 @@ export const messageHitsQuery = (
             -- A scan reads every message it passes, so it stops at the newest ones.
             AND messages.rowid > (
               SELECT coalesce(max(rowid), 0) FROM orchestration_v2_projection_messages
-            ) - ${MESSAGE_SCAN_LIMIT}
+            ) - ${readableFork === undefined ? MESSAGE_SCAN_LIMIT : Number.MAX_SAFE_INTEGER} -- fork-hook: colleague-collab/readable-thread-search
         `
         : sql`,
           fts_hits AS (
@@ -541,7 +545,7 @@ export const messageHitsQuery = (
             -- here would drop an older message holding all of them behind newer ones holding
             -- only the pair. Pair hits are read until enough pass, at most every message
             -- holding the pair.
-            ${cjkMatch === null ? sql`LIMIT ${MESSAGE_CANDIDATE_LIMIT}` : sql``}
+            ${cjkMatch === null && readableFork === undefined ? sql`LIMIT ${MESSAGE_CANDIDATE_LIMIT}` : sql``} -- fork-hook: colleague-collab/readable-thread-search
           )
           SELECT
             messages.message_id AS "messageId",
@@ -733,10 +737,11 @@ const isUntouchedAutomated = (
 export const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
 
+  const readableFork = yield* ReadableThreadIdsFork; // fork-hook: colleague-collab/readable-thread-search
   const searchRows = SqlSchema.findAll({
     Request: SearchRequest,
     Result: SearchRow,
-    execute: (request) => messageHitsQuery(sql, request),
+    execute: (request) => messageHitsQuery(sql, request, readableFork), // fork-hook: colleague-collab/readable-thread-search
   });
 
   const threadOpens = SqlSchema.findAll({
@@ -783,6 +788,7 @@ export const make = Effect.gen(function* () {
       WHERE ${searchableThreadCondition(sql, "threads")}
         AND projects.deleted_at IS NULL
         ${projectId === null ? sql`` : sql`AND threads.project_id = ${projectId}`}
+        ${andReadableFork(sql, readableFork)} -- fork-hook: colleague-collab/readable-thread-search
     `,
   });
 

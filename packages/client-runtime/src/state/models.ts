@@ -26,6 +26,7 @@ import type { M } from "gt-i18n";
 
 import { formatSubagentDisplayTitle } from "./subagentDisplay.ts";
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
+import { type NeededFork, presentWaitingOnOthersFork } from "./inputRecipient.fork.ts"; // fork-hook: colleague-collab/input-recipients-import
 
 export interface EnvironmentProject extends OrchestrationProjectShell {
   readonly environmentId: EnvironmentId;
@@ -222,6 +223,7 @@ export interface EnvironmentThreadShell {
   readonly latestUserAuthoredMessageAt?: string | null;
   readonly hasPendingApprovals: boolean;
   readonly hasPendingUserInput: boolean;
+  readonly waitsOnFork?: NeededFork; // fork-hook: colleague-collab/input-recipients
   readonly pendingUserInputAt?: string | null;
   readonly pendingSubagentRequest?: PendingSubagentRequest | null;
   /** Guest messages waiting for the owner to send or dismiss. */
@@ -339,6 +341,8 @@ export function presentThreadShell(
   thread: OrchestrationV2ThreadShell,
   pendingSubagentRequest: PendingSubagentRequest | null = null,
 ): EnvironmentThreadShell {
+  const othersFork = presentWaitingOnOthersFork(environmentId, thread, pendingSubagentRequest); // fork-hook: colleague-collab/input-recipients
+  if (othersFork !== null) return othersFork; // fork-hook: colleague-collab/input-recipients
   const updatedAt = iso(thread.updatedAt);
   const latestRun =
     thread.latestRunId === null

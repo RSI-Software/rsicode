@@ -50,6 +50,8 @@ export const projectOf = { [shared]: sharedProject, [other]: otherProject } as R
   string,
   ProjectId
 >;
+// The host's thread list; a test may add threads, each with its project in `projectOf`.
+export const listedThreads: Array<ThreadId> = [shared, other];
 export const pairedSubjects = new Set<string>();
 export const pairingLabels: Array<string> = [];
 export const decodeSetTyping = Schema.decodeExit(CollaboratorSetTypingInputFork);
@@ -163,7 +165,7 @@ const projects = Layer.mock(ProjectStore.ProjectStoreV2)({
 const threads = Layer.mock(ThreadManagement.ThreadManagementService)({
   getThreadShell: (threadId) => Effect.succeed(threadShell(ThreadId.make(threadId))),
   listProjectThreads: () =>
-    Effect.succeed([shared, other].map((id) => ({ id, projectId: projectOf[id] })) as never),
+    Effect.succeed(listedThreads.map((id) => ({ id, projectId: projectOf[id] })) as never),
   getShellSnapshot: (options) =>
     Effect.succeed({ threads: (options?.threadIds ?? []).map(threadShell) } as never),
   getTimelinePage: (threadId) =>

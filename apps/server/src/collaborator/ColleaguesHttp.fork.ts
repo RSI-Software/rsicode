@@ -109,7 +109,7 @@ const route = <A>(
     }),
   );
 
-/** A read for the calling colleague's subject; `canRead` inside decides every thread. */
+/** A read for the calling colleague's subject; the one read check inside decides every thread. */
 const readRoute = <I, A>(
   path: `/${string}`,
   input: Schema.Codec<I, unknown>,

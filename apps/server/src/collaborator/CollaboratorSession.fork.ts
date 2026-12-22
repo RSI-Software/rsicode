@@ -45,6 +45,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import { attachmentIsPendingUpload } from "../orchestration-v2/AttachmentClaims.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
@@ -70,6 +71,7 @@ import {
   writtenPersonMentionsFork,
 } from "@t3tools/shared/personMentions.fork";
 import { makeCollaboratorMentions } from "./CollaboratorMentions.fork.ts";
+import { followInputRecipientsFork, InputRecipientsFork } from "./inputRecipients.fork.ts";
 import { makeTeamThreads } from "./TeamThreads.fork.ts";
 
 // Every host session is one person, so a host never sees their own other device.
@@ -548,22 +550,44 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
     );
     return names.set("host", (yield* hostName) ?? "Owner");
   });
+  /** Everyone of `people` an agent's text names with `@Name`, outside code and links. */
+  const writtenSubjects = (people: ReadonlyMap<string, string>, text: string) => {
+    const written = writtenPersonMentionsFork(
+      [...people].map(([subject, name]) => ({ subject, name })),
+    )(text);
+    if (written.length === 0) return new Set<string>();
+    const excluded = markdownLinkExclusionRanges(text);
+    return new Set(
+      written
+        .filter(({ index }) => !excluded.some(({ start, end }) => start <= index && index < end))
+        .map(({ subject }) => subject),
+    );
+  };
+  const inputRecipients = yield* InputRecipientsFork;
+  inputRecipients.resolve = Effect.fnUntraced(function* (threadId, text) {
+    if (text !== undefined && !text.includes("@")) return undefined;
+    const people = yield* participants(threadId);
+    if (text === undefined) return people.size > 1 ? [] : undefined;
+    const named = writtenSubjects(people, text);
+    const needed = [...people].flatMap(([subject, name]) =>
+      named.has(subject) &&
+      (subject === HOST_SUBJECT || current().get(subject)?.threadIds.get(threadId) === "send")
+        ? [{ subject, name }]
+        : [],
+    );
+    return needed.some(({ subject }) => subject !== HOST_SUBJECT) ? needed : undefined;
+  });
+  yield* followInputRecipientsFork({
+    sql: yield* SqlClient.SqlClient,
+    eventSink,
+    changes,
+  }).pipe(withoutParentSpan, Effect.forkScoped);
   /** Marks everyone an agent's finished text names with `@Name`, at its message or tool item. */
   const markWrittenMentions = Effect.fn("CollaboratorSharesFork.markWrittenMentions")(function* (
     source: { readonly threadId: ThreadId; readonly id: string; readonly text: string },
     providerInstanceId: ProviderInstanceId,
   ) {
-    const people = yield* participants(source.threadId);
-    const written = writtenPersonMentionsFork(
-      [...people].map(([subject, name]) => ({ subject, name })),
-    )(source.text);
-    if (written.length === 0) return;
-    const excluded = markdownLinkExclusionRanges(source.text);
-    const recipients = new Set(
-      written
-        .filter(({ index }) => !excluded.some(({ start, end }) => start <= index && index < end))
-        .map(({ subject }) => subject),
-    );
+    const recipients = writtenSubjects(yield* participants(source.threadId), source.text);
     if (recipients.size === 0) return;
     const instance = yield* providers.getInstance(providerInstanceId);
     if (instance === undefined) return;
@@ -722,14 +746,31 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
     );
   };
 
-  // Untraced: it gates every command output frame.
-  const sendAccess: Service["sendAccess"] = Effect.fnUntraced(function* (subject, threadId) {
+  // The one access rule. Untraced: it gates every command output frame.
+  const accessWith = Effect.fnUntraced(function* (
+    subject: string,
+    threadId: string,
+    inTeam: Effect.Effect<boolean>,
+  ) {
     const shared = current().get(subject)?.threadIds.get(threadId);
     if (shared !== undefined) return shared;
-    return (yield* teamThreads.readable(subject, threadId)) ? ("approve" as const) : undefined;
+    return (yield* inTeam) ? ("approve" as const) : undefined;
   });
+  const sendAccess: Service["sendAccess"] = (subject, threadId) =>
+    accessWith(subject, threadId, teamThreads.readable(subject, threadId));
   const canRead: Service["canRead"] = (subject, threadId) =>
     Effect.map(sendAccess(subject, threadId), (access) => access !== undefined);
+  const readableOf: Service["readableOf"] = Effect.fn("CollaboratorSharesFork.readableOf")(
+    function* (subject, listed) {
+      const team = yield* teamThreads.marksOf(subject);
+      return yield* Effect.filter(listed, ({ id, projectId }) =>
+        Effect.map(
+          accessWith(subject, id, Effect.succeed(team.has(projectId))),
+          (access) => access !== undefined,
+        ),
+      );
+    },
+  );
 
   // A share or team mark changing hides or reveals waiting requests with no message changing.
   const accessTouched = Stream.zipLatest(changes, teamThreads.changes);
@@ -1264,6 +1305,7 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
       guardRpc,
       wrapHandlers,
       canRead,
+      readableOf,
       sendAccess,
       colleaguesChanged: teamThreads.touch,
       hostName,

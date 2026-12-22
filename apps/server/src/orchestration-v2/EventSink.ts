@@ -50,6 +50,7 @@ import {
   withSubagentOwnerFenceFork,
   type SubagentOwnerGuardFork,
 } from "./SubagentOwnerFence.fork.ts"; // fork-hook: upstream-fixes/subagent-owner-fence-import
+import { withInputRecipientsFork } from "../collaborator/inputRecipients.fork.ts"; // fork-hook: colleague-collab/input-recipients-import
 
 export class EventSinkWriteError extends Schema.TaggedError<EventSinkWriteError>()(
   "EventSinkWriteError",
@@ -599,7 +600,8 @@ const layerBase: Layer.Layer<
       };
     });
 
-    const normalizeEvents = (
+    const normalizeUnaddressedFork = (
+      // fork-hook: colleague-collab/input-recipients
       events: ReadonlyArray<OrchestrationV2DomainEvent>,
       moveTurnItemToEnd?: OrchestrationV2TurnItem["id"],
       keepStoredContextUsage = false,
@@ -631,6 +633,7 @@ const layerBase: Layer.Layer<
       );
     };
 
+    const normalizeEvents = withInputRecipientsFork(sql, projectionStore, normalizeUnaddressedFork); // fork-hook: colleague-collab/input-recipients-wrap
     const normalizeWithOwnerFork = withSubagentOwnerFenceFork(sql, normalizeEvents); // fork-hook: upstream-fixes/subagent-owner-normalizer
 
     const applyStoredEvents =
