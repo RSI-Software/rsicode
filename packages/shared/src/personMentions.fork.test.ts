@@ -8,6 +8,7 @@ import {
   keepPersonMentionsInThreadFork,
   personMentionRecordFork,
   referencedPersonMentionsFork,
+  writtenPersonMentionsFork,
 } from "./personMentions.fork.ts";
 
 it("ignores plain names and deleted chips, and sends readable provider text", () => {
@@ -48,4 +49,37 @@ it("keeps stashed person mentions only in the thread they were stashed from", ()
       records: [],
     });
   }
+});
+
+it("finds the people an agent names with @, and no one it does not", () => {
+  const find = writtenPersonMentionsFork([
+    { subject: "host", name: "Jordan Lee" },
+    { subject: "sam", name: "Sam" },
+    { subject: "ana-p", name: "Ana Park" },
+    { subject: "ana-r", name: "Ana Ruiz" },
+    { subject: "mia", name: "Mia-Rose (QA)" },
+  ]);
+  const found = (text: string) => find(text).map((mention) => [mention.text, mention.subject]);
+  expect(found("**@Jordan:** pick one. _@Sam_, @sam's call, @Sam/@Jordan Lee.")).toEqual([
+    ["@Jordan", "host"],
+    ["@Sam", "sam"],
+    ["@sam", "sam"],
+    ["@Sam", "sam"],
+    ["@Jordan Lee", "host"],
+  ]);
+  expect(found("@owner, @ana ruiz, @Mia-Rose")).toEqual([
+    ["@owner", "host"],
+    ["@ana ruiz", "ana-r"],
+    ["@Mia-Rose", "mia"],
+  ]);
+  for (const text of [
+    "Sam",
+    "@Ana",
+    "@Samuel",
+    "@sam-cli",
+    "me@sam.dev",
+    "@sam/pkg",
+    "https://x.com/@sam",
+  ])
+    expect(found(text), text).toEqual([]);
 });
