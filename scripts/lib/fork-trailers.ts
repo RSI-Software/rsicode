@@ -10,6 +10,7 @@ export const FORK_DOMAINS = [
   "distribution",
   "fork-meta",
   "github-issues",
+  "helper-pressure",
   "markdown-editing",
   "pr-watch-step",
   "shared-runtime",

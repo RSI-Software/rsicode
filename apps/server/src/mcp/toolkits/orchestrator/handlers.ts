@@ -14,6 +14,7 @@ import * as ToolFailures from "../../ToolFailures.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
 import { threadWorkHandlersFork } from "./threadWork.fork.ts"; // fork-hook: upstream-fixes/mcp-thread-work
+import { helperPressureHandlersFork } from "./helperPressure.fork.ts"; // fork-hook: helper-pressure/delegate-task-import
 
 // A linked machine with Thread groups on answers with groups; this machine's setting still decides.
 const groupsHidden = Effect.map(
@@ -331,5 +332,6 @@ const handlers = {
   ),
 } satisfies McpToolAccess.Handlers<typeof OrchestratorToolkit.tools>;
 Object.assign(handlers, threadWorkHandlersFork); // fork-hook: upstream-fixes/mcp-thread-work
+Object.assign(handlers, helperPressureHandlersFork); // fork-hook: helper-pressure/delegate-task
 
 export const layer = McpToolAccess.toLayer(OrchestratorToolkit, handlers);

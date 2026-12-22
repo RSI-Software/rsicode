@@ -227,6 +227,7 @@ import {
   applyClaudeAgentQueryIdentity,
   canApplyClaudeAgentSelectionLiveFork,
 } from "../../provider/ClaudeAgentOptions.fork.ts"; // fork-hook: custom-agents/claude-agent-selection-import
+import { applyClaudeHelperPressure } from "./HelperPressure.fork.ts"; // fork-hook: helper-pressure/claude-import
 import * as ServerConfig from "../../config.ts";
 import { NativeTelemetryClient } from "../../resourceTelemetry/NativeTelemetryClient.ts";
 import * as PortScanner from "../../preview/PortScanner.ts";
@@ -15720,6 +15721,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ...(toolSearchOverride === undefined ? {} : { toolSearchOverride }),
             claudeInChrome,
           });
+          applyClaudeHelperPressure(queryOptions, turnInput.threadId, runPromise); // fork-hook: helper-pressure/claude-start
           if (shouldResume) {
             yield* adoptClaudeSessionTaskList({
               environment: adapterOptions.environment,

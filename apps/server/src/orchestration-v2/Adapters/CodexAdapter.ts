@@ -169,6 +169,7 @@ import {
   codexAgentAdditionalContext,
   resolveCodexTurnAgent,
 } from "../../provider/CodexAgentOptions.fork.ts"; // fork-hook: custom-agents/codex-turn-agent-import
+import { noteCodexHelperPressure } from "./HelperPressure.fork.ts"; // fork-hook: helper-pressure/codex-import
 import {
   boundProviderEventForLogging,
   shouldPersistProviderEvent,
@@ -4387,6 +4388,14 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             // Startup can arrive before Codex identifies the thread as a child.
             startingMcpServers.delete(input.nativeThreadId);
             pendingMcpStartup.delete(input.nativeThreadId);
+            yield* noteCodexHelperPressure(
+              {
+                threadId: input.context.input.threadId,
+                parentNativeThreadId: input.context.providerThread.nativeThreadRef?.nativeId,
+                resumed: input.resumed,
+              },
+              (params) => client.request("thread/inject_items", params),
+            ).pipe(Effect.forkIn(scope)); // fork-hook: helper-pressure/codex-start
             yield* emitProviderEvent({
               type: "app_thread.created",
               driver: CODEX_PROVIDER,
