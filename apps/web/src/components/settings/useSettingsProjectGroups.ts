@@ -3,11 +3,10 @@ import { useClientSettings } from "../../hooks/useSettings";
 import { buildSidebarProjectSnapshots } from "../../sidebarProjectGrouping";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import { useProjects } from "../../state/entities";
-import { useAtomValue } from "@effect/atom-react"; // fork-hook: colleague-collab/own-checkouts
-import { colleagueEnvironmentsAtomFork } from "../../state/colleagues.fork"; // fork-hook: colleague-collab/own-checkouts
+import { useMineFork } from "../../state/colleagues.fork"; // fork-hook: colleague-collab/own-checkouts
 
 export function useSettingsProjectGroups() {
-  const projects = useProjects();
+  const projects = useProjects().filter(useMineFork()); // fork-hook: colleague-collab/own-checkouts
   // Avoid object selector identities that rebuild groups and every settings row on each write.
   const sidebarProjectGroupingMode = useClientSettings(
     (settings) => settings.sidebarProjectGroupingMode,
@@ -25,7 +24,6 @@ export function useSettingsProjectGroups() {
       settings: { sidebarProjectGroupingMode, sidebarProjectGroupingOverrides },
       primaryEnvironmentId,
       resolveEnvironmentLabel: (id) => labels.get(id) ?? null,
-      colleagueEnvironmentIdsFork: useAtomValue(colleagueEnvironmentsAtomFork), // fork-hook: colleague-collab/own-checkouts
     },
     m,
   ).sort((a, b) => a.displayName.localeCompare(b.displayName));

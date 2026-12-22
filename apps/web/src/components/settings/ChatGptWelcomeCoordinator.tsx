@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { usesChatGptSharing } from "@t3tools/shared/usageLimits";
 import { T, Var } from "gt-react";
 import { useState } from "react";
-import { environmentPresentations } from "../../state/presentation";
+import { myEnvironmentPresentationsFork as environmentPresentations } from "../../state/colleagues.fork"; // fork-hook: colleague-collab/own-environments
 import { providersByEnvironmentIgnoringCheckedAtAtom } from "../../state/server";
 import { OpenAI } from "../Icons";
 import { Button } from "../ui/button";

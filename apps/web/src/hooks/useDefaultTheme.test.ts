@@ -25,6 +25,9 @@ vi.mock(import("../state/server"), async () => {
     themeServerEnvironmentThemesAtom: Atom.make([nightfall]),
   } as never;
 });
+vi.mock("../state/colleagues.fork", async () => ({
+  myServerConfigsAtomFork: (await import("../state/server")).environmentServerConfigsAtom,
+})); // fork-hook: colleague-collab/own-environments
 // Client settings as a queue of updates, like the real store: each runs on the settings saved so far.
 const client = vi.hoisted(() => ({
   settings: { sidebarRowLayout: {} as object, sidebarRowLayoutSetAt: "" },

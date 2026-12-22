@@ -106,6 +106,8 @@ Adaptation the candidate needs (build or test fixes, ports) **commits at the tip
   - Target deleted its code: **retire** it
   - Trailer: **`Fork-Hook-Retired: domain/name`**
 - Merge-tree: **move hook lines** off upstream's
+- New environment or project list: **mine only**
+  - `AGENTS.fork.md`'s **colleague rule** decides
 - Mirror: **adapt the [copy][copies]**, or note why
   - New check agent: **convert it**, pinned
 - Recheck: **`vp run fork:ci --only <steps>`**

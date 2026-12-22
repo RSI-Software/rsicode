@@ -10,7 +10,9 @@ import { beforeEach, expect, it, vi } from "vite-plus/test";
 import { environmentCatalog } from "~/connection/catalog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { colleagueNamesAtomFork, environmentKindFork, useMineFork } from "~/state/colleagues.fork";
+import { useEnvironments } from "~/state/environments";
 import { environmentPresentations } from "~/state/presentation";
+import { useWithColleaguesFork } from "~/state/withColleagues.fork";
 import { toastManager } from "../ui/toast";
 import { removedEverywhereFork, useSaveColleagueFork } from "./colleagues.fork";
 
@@ -78,8 +80,10 @@ const BOB = EnvironmentId.make("bob");
 
 // Before: whether a machine was a colleague's came from colleague lists, so an unloaded list made
 // Bob's attached machine count as mine. Its kind is kept on the device and needs no list. Alice's
-// machine, removed from this device but still peer-linked, was mine too.
+// machine, removed from this device but still peer-linked, was mine too. Settings also listed Bob's
+// machine as one of my environments, because every list held everyone's unless it filtered them.
 it("an attached or loaded colleague machine is never mine, before any colleague list loads", () => {
+  const presentation = (label: string) => ({ entry: { target: { label } } });
   using _presentation = vi
     .spyOn(environmentPresentations, "presentationAtom")
     .mockReturnValue(Atom.make(null) as never);
@@ -96,12 +100,26 @@ it("an attached or loaded colleague machine is never mine, before any colleague 
         },
       ],
       [colleagueNamesAtomFork, new Map([[ALICE, "Alice"]])],
+      [
+        environmentPresentations.presentationsAtom,
+        new Map([
+          [MINE, presentation("Mine")],
+          [BOB, presentation("Bob")],
+        ]),
+      ],
     ] as never,
   });
   const mine = useMineFork();
+  const listed = useEnvironments();
+  const withColleagues = useWithColleaguesFork(listed);
   hookRegistry.current.dispose();
   hookRegistry.current = null;
   expect([MINE, BOB, ALICE].filter((environmentId) => mine({ environmentId }))).toEqual([MINE]);
+  expect(listed.environments.map(({ environmentId }) => environmentId)).toEqual([MINE]);
+  expect(withColleagues.environments.map(({ environmentId }) => environmentId)).toEqual([
+    MINE,
+    BOB,
+  ]);
 });
 
 // Before: a stored share host stayed not mine after a full-access re-pair, and hid a colleague's
