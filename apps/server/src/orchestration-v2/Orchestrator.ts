@@ -18744,10 +18744,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     let updateDelegatedCompletionOnlyRunId: RunId | undefined;
     const actedOnOwnNotes = yield* actOnOwnNotesFork({
       command,
-      readQueue: loadProjectionForCommand(command, ["runs", "messages"], {
-        runStatuses: ["queued"],
-        messageRoles: ["user"],
-      }),
+      readQueue: Effect.suspend(() =>
+        loadProjectionForCommand(command, ["runs", "messages"], {
+          runStatuses: ["queued"],
+          messageRoles: ["user"],
+        }),
+      ),
       emit: emit(events, command),
       refuse: (reason) => Effect.fail(reason).pipe(mapDispatchError(command)),
     }); // fork-hook: agent-notes/own-notes
