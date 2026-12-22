@@ -2268,17 +2268,17 @@ export const run = (argv: ReadonlyArray<string>, options: RunOptions = {}): numb
 
     const base = mergeBase(expectedOld);
     // Three dots: a target the trunk already contains adds nothing. A renamed file arrives as new.
-    const newWorkflows = git(runner, root, [
-      "diff",
-      "--name-only",
-      "--no-renames",
-      "--diff-filter=A",
-      `${base}...${target.sha}`,
-      "--",
-      ".github/workflows/",
-    ])
-      .split("\n")
-      .filter((path) => path !== "");
+    const newWorkflows = lines(
+      git(runner, root, [
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "--diff-filter=A",
+        `${base}...${target.sha}`,
+        "--",
+        ".github/workflows/",
+      ]),
+    );
     const frame = (partial: Partial<ForkSyncReport>): ForkSyncReport => ({
       schema: REPORT_SCHEMA,
       outcome: "failed",

@@ -17,7 +17,8 @@ name: rsi Release
 # Left out of release-desktop.yml: signing (no secrets here), the caches and seeded
 # Windows Node.js download (a later nightly retries a flake), the shared JS bundle and
 # archive wait (each job builds its own, in order), the launch check and Windows verify
-# job (never adopted), and the patchelf install (GitHub's image has it).
+# job (never adopted), and the patchelf and Electron library installs (GitHub's
+# image has them).
 # fork-mirror: .github/workflows/release.yml@fcd16695803e5bb7db445c473d8d0c1bb737a81e
 # fork-mirror: .github/workflows/release-desktop.yml@4c66f86f102f3b3c745faa258dc848eddbf786e3
 
