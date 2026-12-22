@@ -21,6 +21,7 @@ type WorkingThreadInput = Pick<
   | "runtime"
   | "remoteWorking"
   | "hasWorkingSideChat"
+  | "waitsOnFork" // fork-hook: colleague-collab/input-recipients
 >;
 
 export function isThreadWorking(thread: WorkingThreadInput): boolean {
@@ -38,6 +39,7 @@ export function isThreadRunWorking(thread: WorkingThreadInput): boolean {
 
 function threadIsWorking(thread: WorkingThreadInput, heldBySideChat: boolean): boolean {
   if (thread.hasPendingApprovals || thread.hasPendingUserInput) return false;
+  if (thread.waitsOnFork) return false; // fork-hook: colleague-collab/input-recipients
   if (thread.pendingSubagentRequest != null) return false;
   if (thread.remoteWorking) return true;
   if (
@@ -378,6 +380,7 @@ export function createInboxReturnTracker() {
           const actionable =
             thread.hasPendingApprovals ||
             thread.hasPendingUserInput ||
+            thread.waitsOnFork !== undefined || // fork-hook: colleague-collab/input-recipients
             thread.pendingSubagentRequest != null ||
             (thread.pendingGuestMessageCount ?? 0) > 0 ||
             (thread.interactionMode === "plan" && thread.hasActionableProposedPlan) ||

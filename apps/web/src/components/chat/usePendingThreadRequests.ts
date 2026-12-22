@@ -68,6 +68,7 @@ import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { toastManager } from "../ui/toast";
+import { useInputRecipientFork } from "../collaborator/InputRecipient.fork"; // fork-hook: colleague-collab/input-recipients-import
 
 import type { ChatComposerHandle } from "./ChatComposer";
 import { returnPreparingComposerImagesFromThread } from "./preparingComposerImages";
@@ -357,8 +358,13 @@ export function usePendingThreadRequests(input: {
   const openQuestions = serverProjection?.thread.captain
     ? composerQuestions(pendingRequests.userInputs)
     : pendingRequests.userInputs;
-  const pendingUserInputs =
+  const allInputsFork = // fork-hook: colleague-collab/input-recipients
     openQuestions.length === 0 ? NO_PENDING_USER_INPUTS : derivePendingUserInputs(openQuestions);
+  const { mine: pendingUserInputs, othersQuestion: othersQuestionFork } = useInputRecipientFork(
+    environmentId,
+    activeThreadId,
+    allInputsFork,
+  ); // fork-hook: colleague-collab/input-recipients
   const activePendingUserInput = pendingUserInputs[0] ?? null;
   const activePendingRequestKey = userInputDraftKey(
     environmentId,
@@ -760,6 +766,7 @@ export function usePendingThreadRequests(input: {
   );
 
   return {
+    othersQuestionFork, // fork-hook: colleague-collab/input-recipients
     pendingApprovals,
     pendingUserInputs,
     activePendingApproval,

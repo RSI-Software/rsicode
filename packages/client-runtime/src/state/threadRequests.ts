@@ -361,6 +361,7 @@ export interface ThreadPendingUserInput {
   readonly responseCapability: OrchestrationV2RuntimeRequest["responseCapability"]["type"];
   readonly responseMode?: "message";
   readonly dismissible: boolean;
+  readonly neededFork?: OrchestrationV2RuntimeRequest["neededFork"]; // fork-hook: colleague-collab/input-recipients
 }
 
 export function questionAnswerModel(
@@ -582,6 +583,7 @@ export function derivePendingThreadRequests(
         ...(item.responseMode === "message" || responseCapability === "message"
           ? { responseMode: "message" as const }
           : {}),
+        ...(request.neededFork && { neededFork: request.neededFork }), // fork-hook: colleague-collab/input-recipients
       });
       continue;
     }
