@@ -135,6 +135,7 @@ import { projectEnvironment } from "../state/projects";
 import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
 import { threadEnvironment } from "../state/threads";
+import { isMineFork } from "../state/colleagues.fork"; // fork-hook: colleague-collab/own-projects-import
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { sourceControlEnvironment } from "../state/sourceControl";
 import { useAtomCommand } from "../state/use-atom-command";
@@ -149,7 +150,6 @@ import { useSetEnvironmentPinned } from "../hooks/useEnvironmentPin";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { reportProjectFailure, useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useTeamProjectPaletteFork } from "./collaborator/TeamProject.fork"; // fork-hook: colleague-collab/team-project-palette-import
-import { useMineFork } from "../state/colleagues.fork"; // fork-hook: colleague-collab/own-add-targets-import
 import {
   readEnvironmentProviders,
   useEnvironments,
@@ -494,7 +494,6 @@ function OpenCommandPaletteDialog(props: {
   const pathname = useLocation({ select: (location) => location.pathname });
   const { openChildSearch, setOpen } = props;
   const { environments } = useEnvironments();
-  const mineFork = useMineFork(); // fork-hook: colleague-collab/own-add-targets
   const setEnvironmentPinned = useSetEnvironmentPinned();
   const [workspaceFolder] = useState(() =>
     props.openIntent?.kind === "change-workspace-folder" ? props.openIntent.target : null,
@@ -784,7 +783,10 @@ function OpenCommandPaletteDialog(props: {
   });
   const projectPickerEntries = buildSidebarProjectPickerEntries({
     groups: pickableProjectGroups(projectGroups),
-    preferredProjectRef: contextualProjectRef,
+    preferredProjectRef:
+      contextualProjectRef && isMineFork(contextualProjectRef)
+        ? contextualProjectRef
+        : defaultProjectRef, // fork-hook: colleague-collab/own-projects
   });
   const pickerProjects = projectPickerEntries.map(({ group, targetProject }) => ({
     ...targetProject,
@@ -827,7 +829,6 @@ function OpenCommandPaletteDialog(props: {
   };
   const addProjectEnvironmentOptions = (() => {
     const options = environments
-      .filter(mineFork) // fork-hook: colleague-collab/own-add-targets
       .filter((environment) => canCreateProjectInEnvironment(environment.connection.phase))
       .map((environment): AddProjectEnvironmentOption => {
         const isPrimary = environment.entry.target._tag === "PrimaryConnectionTarget";
@@ -947,9 +948,7 @@ function OpenCommandPaletteDialog(props: {
   const activeThreadPreviewOpen = useRightPanelStore(
     (state) => selectActiveRightPanel(state.byThreadKey, previewPanelThreadRef) === "preview",
   );
-  const supportsThreadFind =
-    environments.find((environment) => environment.environmentId === activeThread?.environmentId)
-      ?.serverConfig?.threadFind === true;
+  const supportsThreadFind = activeThreadServerConfig?.threadFind === true; // fork-hook: colleague-collab/colleague-thread-find
   const currentProjectEnvironmentId =
     activeThread?.environmentId ?? activeDraftThread?.environmentId ?? null;
   const currentProjectId = activeThread?.projectId ?? activeDraftThread?.projectId ?? null;
@@ -1608,7 +1607,7 @@ function OpenCommandPaletteDialog(props: {
   if (projects.length > 0) {
     const activeProjectTitle =
       projectPickerEntries.find((entry) => entry.isPreferred)?.group.displayName ??
-      currentProject?.title ??
+      (currentProject && isMineFork(currentProject) ? currentProject.title : null) ?? // fork-hook: colleague-collab/own-projects
       null;
 
     if (activeProjectTitle) {

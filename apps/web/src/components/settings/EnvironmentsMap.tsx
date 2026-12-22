@@ -62,6 +62,7 @@ import {
   useRelayEnvironmentDiscovery,
   useRetainedRelayEnvironments,
 } from "~/state/environments";
+import { useWithColleaguesFork } from "~/state/withColleagues.fork"; // fork-hook: colleague-collab/colleagues-environments-import
 import { environmentIdsKey } from "~/state/environmentAtomList";
 import { peerLinkEnvironment, peerLinkListsAtom, usePeerLinkHosts } from "~/state/peerLinks";
 import { formatEnvironmentQueryError } from "~/state/query";
@@ -272,7 +273,9 @@ function useConnectMachines() {
 function useFleetGraph() {
   const gt = useGT();
   const m = useMessages();
-  const environments = useEnvironments().environments.filter(useListedEnvironmentFork()); // fork-hook: colleague-collab/colleague-machines
+  const environments = useWithColleaguesFork(useEnvironments()).environments.filter(
+    useListedEnvironmentFork(),
+  ); // fork-hook: colleague-collab/colleague-machines
   const hosts = usePeerLinkHosts();
   const nowMinute = useNowMinute();
   const hostsKey = environmentIdsKey(hosts.map((host) => host.environmentId));

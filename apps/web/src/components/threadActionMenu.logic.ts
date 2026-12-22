@@ -588,7 +588,7 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
-    ...(state.branch
+    ...(state.branch && state.colleagueForkFork !== true // fork-hook: colleague-collab/own-new-thread
       ? [
           {
             id: "new-thread-on-branch" as const,

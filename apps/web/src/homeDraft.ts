@@ -15,6 +15,7 @@ import { sortScopedProjectsForSidebar } from "./components/Sidebar.logic";
 import { composerDraftHasUserContent, useComposerDraftStore } from "./composerDraftStore";
 import { getClientSettings } from "./hooks/useSettings";
 import { appAtomRegistry } from "./rpc/atomRegistry";
+import { isMineFork } from "./state/colleagues.fork"; // fork-hook: colleague-collab/own-projects-import
 import { readProjects, readThreadShell, readVisibleThreadShells } from "./state/entities";
 import { readEnvironment, readPrimaryEnvironmentId } from "./state/environments";
 import { environmentSummaries } from "./state/presentation";
@@ -31,7 +32,7 @@ export function pickHomeProject(input: {
   } | null;
 }): EnvironmentProject | null {
   const recentProjects = sortScopedProjectsForSidebar(
-    input.projects.filter((project) => project.archivedAt == null),
+    input.projects.filter((project) => project.archivedAt == null && isMineFork(project)), // fork-hook: colleague-collab/own-projects
     input.threads,
     "updated_at",
   );

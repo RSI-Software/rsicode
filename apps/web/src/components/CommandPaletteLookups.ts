@@ -20,7 +20,7 @@ import { environmentPresentations } from "../state/presentation";
 import { projectIconFallbacksByKeyAtom } from "../state/projects";
 import { sortLogicalProjectsByRanks, useProjectSortRanks } from "../hooks/useSidebarProjectGroups";
 import { buildSidebarProjectSnapshots } from "../sidebarProjectGrouping";
-import { useColleagueEnvironmentsFork } from "../state/colleagues.fork"; // fork-hook: colleague-collab/own-checkouts
+import { useMineFork } from "../state/colleagues.fork"; // fork-hook: colleague-collab/own-projects-import
 import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
 import { orderItemsByPreferredIds } from "./Sidebar.logic";
 
@@ -120,12 +120,11 @@ export const selectCommandPaletteClientSettings = (settings: ClientSettings) => 
 
 export function useSortedProjectGroups(environmentLabelById: ReadonlyMap<EnvironmentId, string>) {
   const resolve = useMessages();
-  const projects = useProjects();
+  const projects = useProjects().filter(useMineFork()); // fork-hook: colleague-collab/own-projects
   const projectOrder = useUiStateStore((store) => store.projectOrder);
   const clientSettings = useClientSettings(selectCommandPaletteClientSettings);
   const ranks = useProjectSortRanks(clientSettings.sidebarProjectSortOrder, "all");
   const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const colleagueEnvironments = useColleagueEnvironmentsFork(); // fork-hook: colleague-collab/own-checkouts
   const projectGroupingSettings = {
     sidebarProjectGroupingMode: clientSettings.sidebarProjectGroupingMode,
     sidebarProjectGroupingOverrides: clientSettings.sidebarProjectGroupingOverrides,
@@ -145,7 +144,6 @@ export function useSortedProjectGroups(environmentLabelById: ReadonlyMap<Environ
       settings: projectGroupingSettings,
       primaryEnvironmentId,
       resolveEnvironmentLabel: (environmentId) => environmentLabelById.get(environmentId) ?? null,
-      colleagueEnvironmentIdsFork: colleagueEnvironments, // fork-hook: colleague-collab/own-checkouts
     },
     resolve,
   );

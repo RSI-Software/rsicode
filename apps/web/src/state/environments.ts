@@ -12,6 +12,7 @@ import { useState } from "react";
 
 import { environmentCatalog } from "../connection/catalog";
 import { colleagueMachineLabelsAtomFork, namedIdentitiesAtomFork } from "./colleagues.fork"; // fork-hook: colleague-collab/environment-names
+import { myEnvironmentPresentationsFork } from "./colleagues.fork"; // fork-hook: colleague-collab/own-environments-import
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import {
   environmentPresentations,
@@ -51,9 +52,11 @@ function projectEnvironmentPresentation(
   };
 }
 
+export { projectEnvironmentPresentation }; // fork-hook: colleague-collab/colleagues-environments
+
 export function useEnvironments() {
   const isReady = useEnvironmentCatalogReady();
-  const presentationById = useAtomValue(environmentPresentations.presentationsAtom);
+  const presentationById = useAtomValue(myEnvironmentPresentationsFork.presentationsAtom); // fork-hook: colleague-collab/own-environments
   const namesFork = useAtomValue(colleagueMachineLabelsAtomFork); // fork-hook: colleague-collab/environment-names
 
   const environments = [...presentationById.entries()].map(
