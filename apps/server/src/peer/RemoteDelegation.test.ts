@@ -276,6 +276,7 @@ const boxToolkitLayer = (thread: BoxThread, options?: BoxOptions) => {
         ...liveThreadShell(threadId, { runtimeMode: "full-access" }),
         projectId: boxProject,
         ...(linkOrigin === null ? {} : { linkOrigin }),
+        delegatedFrom: (yield* Ref.get(thread.delegatedFrom)) ?? undefined, // fork-hook: agent-notes/linked-parent
       };
     });
   const runOf = (

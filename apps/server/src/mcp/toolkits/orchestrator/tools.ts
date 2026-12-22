@@ -1,3 +1,4 @@
+import { threadSendTextFork } from "./threadSend.fork.ts"; // fork-hook: agent-notes/send-text-import
 import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import {
   OrchestrationV2StopWorkflowInput,
@@ -297,6 +298,7 @@ const ThreadUpdateTool = Tool.make("t3_thread_update", {
 const ThreadSendTool = Tool.make("t3_thread_send", {
   description:
     "Message a thread whose modes are within yours; if `readOnly`, message its parent. `mode:'auto'` starts an idle thread, steers a running turn, or queues. `queue`: new turn. `steer`: read between tool calls. `restart`: interrupt, restart. A send to a finished child thread starts a new task; returns its `taskId`. In your reply, name it as its `link` verbatim.",
+  ...threadSendTextFork, // fork-hook: agent-notes/send-text
   parameters: OrchestratorMcpThreadSendInput,
   success: OrchestratorMcpThreadSendResult,
   failure: OrchestratorMcpFailure,

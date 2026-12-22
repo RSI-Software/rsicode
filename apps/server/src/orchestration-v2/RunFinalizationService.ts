@@ -15,6 +15,7 @@ import * as VcsStatusBroadcaster from "../vcs/VcsStatusBroadcaster.ts";
 import * as WorkspaceEntries from "../workspace/WorkspaceEntries.ts";
 import * as CheckpointCapture from "./CheckpointCaptureService.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import { refreshAfterTurnFork, type TurnFork } from "./TurnPullRequestRefresh.fork.ts"; // fork-hook: upstream-fixes/turn-pull-request-refresh
 
 const REPOSITORY_REFRESH_CONCURRENCY = 4;
 
@@ -35,7 +36,10 @@ export class RunFinalizationRefreshError extends Schema.TaggedError<RunFinalizat
 ) {}
 
 export class RunFinalizationObserver extends Context.Reference<{
-  readonly refreshAfterTurn: (projectId: ProjectId) => Effect.Effect<void>;
+  readonly refreshAfterTurn: (
+    projectId: ProjectId,
+    turn: TurnFork, // fork-hook: upstream-fixes/turn-pull-request-refresh
+  ) => Effect.Effect<void>;
   readonly refresh: (input: {
     readonly cwd: string;
     readonly threadId: ThreadId;
@@ -163,7 +167,7 @@ export const layerObserver = Layer.effect(
         ),
     );
     return {
-      refreshAfterTurn: pullRequests.refreshAfterTurn,
+      refreshAfterTurn: refreshAfterTurnFork({ projections, pullRequests }), // fork-hook: upstream-fixes/turn-pull-request-refresh
       // A project can track dozens of repositories, so the next turn must not wait for them all.
       // A newer turn's refresh replaces a running one, so an older read cannot publish last, and
       // takes over the repositories it had not finished.
