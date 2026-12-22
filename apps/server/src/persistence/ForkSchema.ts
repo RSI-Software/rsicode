@@ -72,7 +72,7 @@ const FORK_TABLES = [
     message_id TEXT NOT NULL,
     PRIMARY KEY (recipient_subject, thread_id, message_id)
   )`,
-  // An agent's mention of a thread participant, at the newest message of its turn then.
+  // An agent's mention of a thread participant, at the reply that names them.
   `CREATE TABLE IF NOT EXISTS fork_agent_mentions (
     recipient_subject TEXT NOT NULL,
     thread_id TEXT NOT NULL,

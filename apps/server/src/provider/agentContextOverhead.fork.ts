@@ -4,7 +4,7 @@ import { forkPullRequestWatchByteDelta } from "@t3tools/provider-core/server/Run
 const forkContextOverhead = {
   claudeSystemAppendBytes: 1505,
   codexAdditionalContextBytes: 1503,
-  mcpToolListJsonBytes: 4929,
+  mcpToolListJsonBytes: 4505,
 };
 
 export function subtractForkContextOverhead(measured: typeof forkContextOverhead): void {

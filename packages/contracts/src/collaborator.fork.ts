@@ -147,6 +147,8 @@ export const CollaboratorThreadSharesResultFork = Schema.Struct({
   collaborators: Schema.Array(CollaboratorFork),
   /** The host's display name, else git's user.name; absent when neither is set. */
   host: Schema.optional(Schema.String),
+  /** An agent's written `@Name` mentions that person; absent from an older host. */
+  marksWrittenNames: Schema.optional(Schema.Literal(true)),
 });
 export type CollaboratorThreadSharesResultFork = typeof CollaboratorThreadSharesResultFork.Type;
 
