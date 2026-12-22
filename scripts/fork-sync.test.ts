@@ -50,6 +50,8 @@ const fixture = (options: {
   readonly baseContent?: string;
   /** Further files the base commit carries, by repo-relative path. */
   readonly baseFiles?: Readonly<Record<string, string>>;
+  /** Files the tagged upstream commit adds, by repo-relative path. */
+  readonly upstreamFiles?: Readonly<Record<string, string>>;
   /** The fork branches from the tagged upstream commit instead of its base. */
   readonly forkOnTag?: boolean;
   readonly nightlyTag?: boolean;
@@ -98,7 +100,12 @@ const fixture = (options: {
   const tagUpstream = (): void => {
     git(["checkout", "--quiet", "main"], repo);
     NodeFS.writeFileSync(NodePath.join(repo, "shared.txt"), options.upstreamContent);
-    git(["commit", "--quiet", "-am", "upstream change"], repo);
+    for (const [path, content] of Object.entries(options.upstreamFiles ?? {})) {
+      NodeFS.mkdirSync(NodePath.dirname(NodePath.join(repo, path)), { recursive: true });
+      NodeFS.writeFileSync(NodePath.join(repo, path), content);
+    }
+    git(["add", "."], repo);
+    git(["commit", "--quiet", "-m", "upstream change"], repo);
     git(["tag", "v1.0.0"], repo);
     if (options.nightlyTag === true) {
       NodeFS.writeFileSync(
@@ -2520,8 +2527,9 @@ const openBlocks = (): string =>
 const openBlocksPerPhrase = (args: ReadonlyArray<string>): CommandResult =>
   ok(args[args.indexOf("--search") + 1] === '"rsi sync blocked" in:title' ? openBlocks() : "[]");
 
-it("a clean applied run closes its open block issues unaided", () => {
-  withFixture(appliedFixture, (f) => {
+it("a clean applied run closes its open block issues unaided and lists the workflows upstream added", () => {
+  const upstreamFiles = { ".github/workflows/new.yml": "name: new\n" };
+  withFixture({ ...appliedFixture, upstreamFiles }, (f) => {
     const { runner } = exec({
       gh: (args) => {
         if (args[0] === "issue" && args[1] === "close") {
@@ -2542,6 +2550,8 @@ it("a clean applied run closes its open block issues unaided", () => {
     assert.strictEqual(report.error, null);
     assert.deepStrictEqual(report.closedBlocks, [{ issue: 1164, refusal: null }]);
     assert.match(applied.output, /- ✅ closed block #1164/);
+    assert.deepStrictEqual(report.newWorkflows, [".github/workflows/new.yml"]);
+    assert.match(applied.output, /disable or copy each:\n- `\.github\/workflows\/new\.yml`/);
   });
 });
 
