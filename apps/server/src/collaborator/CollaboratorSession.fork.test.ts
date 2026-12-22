@@ -13,7 +13,6 @@ import {
   type OrchestrationV2Command,
   type OrchestrationV2CommandOutputFrame,
   type OrchestrationV2ShellStreamItem,
-  type OrchestrationV2StoredEvent,
   type OrchestrationV2ThreadLaunchInput,
   type OrchestrationV2ThreadStreamItem,
   ORCHESTRATION_V2_WS_METHODS,
@@ -1924,39 +1923,62 @@ database("CollaboratorSessionFork", (it) => {
       }),
     ),
   );
-  it.effect("an agent's finished reply marks each participant it names, and nobody else", () =>
+  it.effect("an agent's finished text marks each participant it names, and nobody else", () =>
     Effect.gen(function* () {
-      const replies = yield* Queue.unbounded<OrchestrationV2StoredEvent, Cause.Done>();
-      const drained = yield* Deferred.make<void>();
-      agentMessages.stream = Stream.fromQueue(replies).pipe(
-        Stream.ensuring(Deferred.succeed(drained, undefined)),
-      );
+      const ready = yield* Deferred.make<void>();
+      const ended = yield* Queue.unbounded<void>();
+      const event = (type: string, threadId: string, payload: object) =>
+        ({ event: { type, threadId, providerInstanceId: "codex", payload } }) as never;
       const reply = (id: string, text: string, input: object = {}, threadId: string = shared) =>
-        Queue.offer(replies, {
-          event: {
-            type: "message.updated",
-            threadId,
-            providerInstanceId: "codex",
-            payload: { id, threadId, role: "assistant", streaming: false, text, ...input },
-          },
-        } as never);
+        event("message.updated", threadId, {
+          id,
+          threadId,
+          role: "assistant",
+          streaming: false,
+          text,
+          ...input,
+        });
+      const sent = (id: string, text: string, input: object = {}) =>
+        event("turn-item.updated", shared, {
+          id,
+          type: "dynamic_tool",
+          status: "completed",
+          toolName: "mcp__t3-code__send_to_user",
+          output: { sentMessage: text },
+          ...input,
+        });
+      agentMessages.stream = Stream.unwrap(
+        Effect.as(
+          Deferred.await(ready),
+          Stream.fromIterable([
+            reply("streaming", "@Sam", { streaming: true }),
+            reply("person", "@Sam", { role: "user" }),
+            reply("code", "Run `@Sam`:\n\n```\n@Sam\n```\n\n[@Sam](https://example.com)"),
+            reply("answer", "**@Jordan:** which one? @sam, @Sam and @Stranger can wait."),
+            reply("solo", "@owner needs to sign in. @Sam is not here.", {}, "thread-unshared"),
+            sent("running", "@Sam", { status: "running" }),
+            sent("other-tool", "@Sam", { toolName: "mcp__docs__send" }),
+            sent("sent", "@Sam, the draft is up."),
+          ]),
+        ),
+      ).pipe(Stream.ensuring(Queue.offer(ended, undefined)));
       yield* withService(
         Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient;
           yield* shareSam(yield* CollaboratorShares.CollaboratorSharesFork, shared);
-          yield* reply("streaming", "@Sam", { streaming: true });
-          yield* reply("person", "@Sam", { role: "user" });
-          yield* reply("unshared", "@Jordan", {}, "thread-unshared");
-          yield* reply("code", "Run `@Sam`:\n\n```\n@Sam\n```\n\n[@Sam](https://example.com)");
-          yield* reply("answer", "**@Jordan:** which one? @sam, @Sam and @Stranger can wait.");
-          yield* Queue.end(replies);
-          yield* Deferred.await(drained);
+          yield* Deferred.succeed(ready, undefined);
+          yield* Queue.takeN(ended, 2);
           assert.deepStrictEqual(
-            yield* sql`SELECT recipient_subject, message_id, sender_name, driver
-              FROM fork_agent_mentions ORDER BY recipient_subject`,
-            ["colleague:sam", "host"].map((recipient_subject) => ({
+            yield* sql`SELECT message_id, recipient_subject, sender_name, driver
+              FROM fork_agent_mentions ORDER BY message_id, recipient_subject`,
+            [
+              ["answer", "colleague:sam"],
+              ["answer", "host"],
+              ["sent", "colleague:sam"],
+              ["solo", "host"],
+            ].map(([message_id, recipient_subject]) => ({
+              message_id,
               recipient_subject,
-              message_id: "answer",
               sender_name: "Codex",
               driver: "codex",
             })),

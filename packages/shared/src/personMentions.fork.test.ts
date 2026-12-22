@@ -58,6 +58,8 @@ it("finds the people an agent names with @, and no one it does not", () => {
     { subject: "ana-p", name: "Ana Park" },
     { subject: "ana-r", name: "Ana Ruiz" },
     { subject: "mia", name: "Mia-Rose (QA)" },
+    { subject: "jose", name: "Jose\u0301" },
+    { subject: "zoe", name: "Zo\u00eb" },
   ]);
   const found = (text: string) => find(text).map((mention) => [mention.text, mention.subject]);
   expect(found("**@Jordan:** pick one. _@Sam_, @sam's call, @Sam/@Jordan Lee.")).toEqual([
@@ -72,8 +74,15 @@ it("finds the people an agent names with @, and no one it does not", () => {
     ["@ana ruiz", "ana-r"],
     ["@Mia-Rose", "mia"],
   ]);
+  // An accent as its own character or not, whichever form the name or the text uses.
+  for (const [name, subject] of [
+    ["@Jos\u00e9", "jose"],
+    ["@Zoe\u0308", "zoe"],
+  ])
+    expect(found(`${name}, look`)).toEqual([[name, subject]]);
   for (const text of [
     "Sam",
+    "@Sam\u0301",
     "@Ana",
     "@Samuel",
     "@sam-cli",

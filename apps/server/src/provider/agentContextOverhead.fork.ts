@@ -2,8 +2,8 @@ import { forkPullRequestWatchByteDelta } from "@t3tools/provider-core/server/Run
 
 // Exact bytes the fork's instructions and MCP tools add (agentContextBudget.json stays upstream's).
 const forkContextOverhead = {
-  claudeSystemAppendBytes: 1505,
-  codexAdditionalContextBytes: 1503,
+  claudeSystemAppendBytes: 2185,
+  codexAdditionalContextBytes: 2183,
   mcpToolListJsonBytes: 4505,
 };
 
