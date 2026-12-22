@@ -24,7 +24,7 @@ import {
   type AdditiveFinding,
 } from "./lib/fork-additive-gate.ts";
 import { overlapPaths } from "./lib/fork-overlap.ts";
-import { contextPaths, RSI_AGENT_WORKFLOWS } from "./lib/fork-workflow-context.ts";
+import { contextPaths, WORKFLOW_DIRS } from "./lib/fork-workflow-context.ts";
 import type { SituatedDeclaration } from "./lib/fork-supersedes.ts";
 import { runCommand, SystemCommandRunner, type CwdCommandRunner } from "./lib/fork-command.ts";
 import {
@@ -533,15 +533,17 @@ export const MIRROR_COPIES = [
 
 // Upstream review agents rsi-agent runs as converted copies. Every source file needs a pinned
 // copy; a copy file without a pin is fork-only.
-export const MIRROR_DIRS = [
-  { source: ".macroscope/check-run-agents", copies: RSI_AGENT_WORKFLOWS },
-] as const;
+const MIRROR_DIRS = [{ source: ".macroscope/check-run-agents", copies: WORKFLOW_DIRS }] as const;
 
 const MIRROR_PIN = /^# fork-mirror: (?<path>\S+)@(?<sha>[0-9a-f]{40})$/m;
 
-const treeFiles = (git: Pick<GitReader, "run">, ref: string, dir: string): ReadonlyArray<string> =>
+const treeFiles = (
+  git: Pick<GitReader, "run">,
+  ref: string,
+  ...dirs: ReadonlyArray<string>
+): ReadonlyArray<string> =>
   git
-    .run(["ls-tree", ref, "--", `${dir}/`])
+    .run(["ls-tree", ref, "--", ...dirs.map((dir) => `${dir}/`)])
     .split("\n")
     .flatMap((line) => {
       const [meta, path] = line.split("\t");
@@ -556,7 +558,7 @@ export const readMirrorDrift = (
   const targetSha = git.run(["rev-parse", `${target}^{commit}`]).trim();
   const copies = [
     ...MIRROR_COPIES.map((copy) => ({ copy, required: true })),
-    ...MIRROR_DIRS.flatMap((dir) => treeFiles(git, head, dir.copies)).map((copy) => ({
+    ...MIRROR_DIRS.flatMap((dir) => treeFiles(git, head, ...dir.copies)).map((copy) => ({
       copy,
       required: false,
     })),
@@ -587,11 +589,11 @@ export const readMirrorDrift = (
       .filter((source) => !pinned.has(source))
       .map(
         (source) =>
-          `${source}: no pinned fork copy; convert it into ${dir.copies}/ pinned \`# fork-mirror: ${source}@${targetSha}\``,
+          `${source}: no pinned fork copy; convert it into ${dir.copies.join(" or ")} pinned \`# fork-mirror: ${source}@${targetSha}\``,
       ),
   );
   // fork-sync follows upstream renames; a delete, or a fork edit, still lands here.
-  const missingContext = treeFiles(git, head, RSI_AGENT_WORKFLOWS).flatMap((copy) => {
+  const missingContext = treeFiles(git, head, ...WORKFLOW_DIRS).flatMap((copy) => {
     const paths = contextPaths(git.run(["show", `${head}:${copy}`]));
     if (paths.length === 0) return [];
     const present = new Set(git.run(["ls-tree", "--name-only", head, "--", ...paths]).split("\n"));
