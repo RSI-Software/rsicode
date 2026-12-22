@@ -57,7 +57,7 @@ import {
   delegatedTaskProgress,
   delegatedTaskReportRuns,
 } from "@t3tools/provider-core/server/subagentProjection";
-import type { AgentNoteFork } from "@t3tools/contracts"; // fork-hook: agent-notes/send-type-import
+import type { AgentNoteFork, AgentNoteSender } from "@t3tools/contracts"; // fork-hook: agent-notes/send-type-import
 import { joinedNoteResultFork } from "./agentNotes.fork.ts"; // fork-hook: agent-notes/send-import
 import {
   derivePendingBackgroundWork,
@@ -289,6 +289,7 @@ export interface ThreadManagementInterruptInput {
   readonly reason?: string;
   /** The thread whose agent asked for the stop. */
   readonly stoppedBy?: OrchestrationV2ThreadReference;
+  readonly agentNoteActor?: AgentNoteSender; // fork-hook: agent-notes/interrupt-input
 }
 
 export type ThreadManagementInterruptResult =
@@ -612,6 +613,7 @@ export interface ThreadManagementServiceShape {
     readonly threadId: ThreadId;
     readonly commandId: CommandId;
     readonly queuedRunId: RunId;
+    readonly agentNoteActor?: AgentNoteSender; // fork-hook: agent-notes/steer-input
   }) => Effect.Effect<
     boolean,
     Orchestrator.OrchestratorV2Error | ThreadManagementProviderInstanceDisabledError
@@ -1302,6 +1304,7 @@ const make = Effect.gen(function* () {
       queuedRunId: input.queuedRunId,
       targetRunId: steerableRun.id,
       unattended: true,
+      ...(input.agentNoteActor === undefined ? {} : { agentNoteActor: input.agentNoteActor }), // fork-hook: agent-notes/steer-actor
     });
     return true;
   });
@@ -2288,6 +2291,7 @@ const make = Effect.gen(function* () {
     if (explicitRun?.status === "queued") {
       return yield* requestStop(explicitRun, {
         type: "queued-run.cancel",
+        ...(input.agentNoteActor === undefined ? {} : { agentNoteActor: input.agentNoteActor }), // fork-hook: agent-notes/interrupt-cancel
         commandId: input.commandId,
         threadId: input.threadId,
         runId: explicitRun.id,
