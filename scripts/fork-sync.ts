@@ -77,7 +77,7 @@ const WORKTREE_DIR = "worktree";
 const BLOCK_LABEL = "ci";
 /**
  * A blocked stop, a red candidate, or a conflicting carry also starts
- * rsi-agent's `.rsi-agent/workflows/fork-sync.md`, which consumes the
+ * rsibot's `.rsi/workflows/fork-sync.yaml`, which consumes the
  * label as the job starts.
  */
 const AGENT_LABEL = "rsi:fork-sync";

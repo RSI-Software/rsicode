@@ -173,17 +173,19 @@ The land run **refuses a red tip** or a partial marker, and the next session res
 git push --force origin refs/fork-sync/resolution:refs/heads/sync/resolution
 ```
 
-**Job:** point `HEAD` at the marker and report `committed`, with the tag's commit as the one prerequisite; rsi-agent pushes `HEAD` to `sync/resolution`.
+**Job:** [`fork-sync-job.sh`](#job) refuses a stale marker, points `HEAD` at a current one, and prints the result; submit it as printed.
 
 ```bash
-git update-ref --no-deref HEAD refs/fork-sync/resolution
-git rev-parse '<tag>^{commit}'   # prerequisites: ["<sha>"]
+fork-sync-job.sh hand-off "<what you did, what remains>"
 ```
+
+rsibot pushes `HEAD` to `sync/resolution`.
 
 ### Trial
 
 A [trial](../../../docs/fork/operations/fork-sync.md#trial-run) job's brief names **`--trial <name>`**: pass it to every `fork:sync`, and touch no `rsi` or `sync/*`.
-Its report and marker sit under **`trial/<name>/`**: `.t3/fork-sync/trial/<name>/<tag>.json`, `refs/fork-sync/trial/<name>/resolution`; point `HEAD` there, and rsi-agent pushes it to `trial/<name>/resolution`.
+Its report and marker sit under **`trial/<name>/`**: `.t3/fork-sync/trial/<name>/<tag>.json`, `refs/fork-sync/trial/<name>/resolution`.
+Hand off with **`hand-off --trial <name>`**; rsibot pushes it to `trial/<name>/resolution`.
 Candidate CI judges; there is no local `fork:ci`.
 Before every trial hand-off, **`vp run typecheck`** and test each package your resolutions or tip work touched: a red candidate costs a whole fix round.
 
@@ -206,9 +208,10 @@ The `rsi:fork-sync` label starts it on the attention issue or an `rsi refold` is
 **No human reviews it**: candidate CI gates the landing.
 
 ```bash
-mkdir -p /tmp/fork-bin && ln -sf "$PWD/node_modules/.bin/vp" /tmp/fork-bin/vp
-PATH=/tmp/fork-bin:$PATH vp run fork:sync <tag>
+fork-sync-job.sh run <tag>
 ```
+
+Call the tool by the **path your prompt lists**, else as `scripts/fork-sync-job.sh`.
 
 **Foreground only:** a live background process holds the job open and can rewrite the marker after the bundle.
 
@@ -226,10 +229,10 @@ PATH=/tmp/fork-bin:$PATH vp run fork:sync <tag>
 3. **Group** by upstream file; fix a group at once
 4. **Rerun once**, after the whole batch
 
-**Memory:** scratch lives **in RAM** (`sandbox.size` in `.rsi-agent/config.yml`).
+**Memory:** scratch lives **in RAM** (`sandbox.size` in `.rsi/workflows/fork-sync.yaml`; a trial's in `.rsi-agent/config.yml`).
 The kept worktree is **the only other checkout**; never clone, copy, add one, or run a second install (`fork:fold apply`'s rebase worktree excepted).
 
-**Budget:** the `timeout` in `.rsi-agent/workflows/fork-sync.md`; **a killed job saves nothing**.
+**Budget:** the `timeout` in that YAML; **a killed job saves nothing**.
 
 - Clock: **`date -u`** at start and at every stop
 - Green marker handed off: **stop**; else work on
