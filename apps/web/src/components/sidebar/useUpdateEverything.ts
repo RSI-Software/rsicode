@@ -7,7 +7,6 @@ import * as Atom from "effect/reactivity/Atom";
 
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { isElectron } from "~/env";
-import { useMineFork } from "~/state/colleagues.fork"; // fork-hook: colleague-collab/own-machines-import
 import { useRunningAppVersion } from "~/state/desktopUpdate";
 import { useEnvironments } from "~/state/environments";
 import { environmentIdsKey } from "~/state/environmentAtomList";
@@ -78,7 +77,6 @@ export function useUpdateEverything(
   const environmentIds = environmentIdsKey(environments.map(({ environmentId }) => environmentId));
   const sessionStates = useAtomValue(environmentSessionStatesAtom(environmentIds));
   const updateStates = useAtomValue(environmentUpdateStatesAtom(environmentIds));
-  const mineFork = useMineFork(); // fork-hook: colleague-collab/own-machines-predicate
   const machines = environments.map((environment, index) => ({
     environmentId: environment.environmentId,
     label: environment.label,
@@ -90,7 +88,6 @@ export function useUpdateEverything(
     canMaintain: canUpdateServer(sessionStates[index]!),
     updateState: updateStates[index]!,
   }));
-  machines.splice(0, machines.length, ...machines.filter(mineFork)); // fork-hook: colleague-collab/own-machines
   // Servers follow the registry only when this app updates in the same run, so they never move
   // ahead of it. Preview builds have no registry track. A managed fleet can install from an update
   // mirror that trails the registry, so it keeps the version this app found.

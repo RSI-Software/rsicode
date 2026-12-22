@@ -28,6 +28,7 @@ import {
 } from "../providerInstances";
 import { readThreadShell, usePaletteThreadShells } from "../state/entities";
 import { useEnvironments } from "../state/environments";
+import { useWithColleaguesFork } from "../state/withColleagues.fork"; // fork-hook: colleague-collab/colleagues-environments-import
 import { environmentPresentations } from "../state/presentation";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { useThreadSearch } from "../state/queries";
@@ -116,7 +117,7 @@ function PaletteThreadPullRequestNumber({ thread }: { thread: SidebarThreadSumma
 }
 
 function useConnectedThreadSearch(query: string) {
-  const { environments } = useEnvironments();
+  const { environments } = useWithColleaguesFork(useEnvironments()); // fork-hook: colleague-collab/colleagues-environments
   const { projectEnvironmentLocationById } = useEnvironmentLookups();
   const environmentIds: ReadonlyArray<EnvironmentId> = environments
     .filter((environment) => environment.connection.phase === "connected")

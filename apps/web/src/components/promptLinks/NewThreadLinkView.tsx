@@ -42,6 +42,7 @@ import { readNewThreadProject } from "~/lib/newThreadProject";
 import { newProjectId } from "~/lib/utils";
 import { readThreadShells, useProjects, waitForProject } from "~/state/entities";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { isMineFork, useMineFork } from "~/state/colleagues.fork"; // fork-hook: colleague-collab/own-projects-import
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
 import { environmentPresentations } from "~/state/presentation";
 import { allReachableShellsLiveAtom, environmentShell } from "~/state/shell";
@@ -115,7 +116,7 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
   const gt = useGT();
   const navigate = useNavigate();
   const ready = useAtomValue(allReachableShellsLiveAtom);
-  const projects = useProjects();
+  const projects = useProjects().filter(useMineFork()); // fork-hook: colleague-collab/own-projects
   const { environments } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const handleNewThread = useNewThreadHandler();
@@ -140,6 +141,7 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
   const lastActiveEnvironmentId = () => {
     let latest: EnvironmentThreadShell | undefined;
     for (const thread of readThreadShells()) {
+      if (!isMineFork(thread)) continue; // fork-hook: colleague-collab/own-projects
       if (latest === undefined || thread.updatedAt > latest.updatedAt) latest = thread;
     }
     return latest?.environmentId ?? primaryEnvironmentId;

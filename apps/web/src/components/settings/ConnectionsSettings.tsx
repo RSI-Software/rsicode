@@ -60,7 +60,7 @@ import {
   ColleagueMachinesLinkFork,
   ColleaguesSettingsFork,
 } from "../collaborator/ColleaguesSettings.fork"; // fork-hook: colleague-collab/colleagues-section-import
-import { useListedEnvironmentFork } from "~/state/colleagues.fork"; // fork-hook: colleague-collab/colleague-machines-import
+import { useListedEnvironmentFork, useMineFork } from "~/state/colleagues.fork"; // fork-hook: colleague-collab/colleague-machines-import
 import { EnvironmentsMap } from "./EnvironmentsMap";
 import { LinkedEnvironmentsSettings } from "./LinkedEnvironmentsSettings";
 import { type AddEnvironmentPrefill, addEnvironmentPrefillAtom } from "~/state/linkedThreadView";
@@ -131,6 +131,7 @@ import {
   useEnvironments,
   usePrimaryEnvironment,
 } from "~/state/environments";
+import { useWithColleaguesFork } from "~/state/withColleagues.fork"; // fork-hook: colleague-collab/colleagues-environments-import
 import { requestConfirmDialog } from "~/confirmDialog";
 import { useSetEnvironmentPinned } from "~/hooks/useEnvironmentPin";
 import { useUpdateEnvironmentSettings } from "~/hooks/useSettings";
@@ -319,7 +320,7 @@ function ConnectionsSettingsContent({
   const gt = useGT();
   const m = useMessages();
   const desktopBridge = window.desktopBridge;
-  const { environments } = useEnvironments();
+  const { environments } = useWithColleaguesFork(useEnvironments()); // fork-hook: colleague-collab/colleagues-environments
   const primaryEnvironment = usePrimaryEnvironment();
   const peerLinkHosts = usePeerLinkHosts();
   const removeEnvironment = useAtomCommand(environmentCatalog.remove, { reportFailure: false });
@@ -354,6 +355,7 @@ function ConnectionsSettingsContent({
     environment,
     updateStatus: savedUpdateStates[index]!.status,
   }));
+  const mineFork = useMineFork(); // fork-hook: colleague-collab/own-environments
   const savedServerUpdateTargets = savedServerUpdateStates.flatMap(
     ({ environment, updateStatus }): ServerUpdateTarget[] => {
       const mismatch = resolveServerConfigVersionMismatch(environment.serverConfig, m);
@@ -361,6 +363,7 @@ function ConnectionsSettingsContent({
       const desktopAppUpdate = supportsDesktopAppUpdate(environment.serverConfig);
       if (
         !mismatch ||
+        !mineFork(environment) || // fork-hook: colleague-collab/own-environments
         updateStatus === "running" ||
         !environment.entry.enabled ||
         environment.connection.phase !== "connected" ||

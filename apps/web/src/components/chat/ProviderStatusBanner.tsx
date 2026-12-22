@@ -16,6 +16,7 @@ import { welcomeGuidesInstance } from "../../onboarding/welcomePage.logic";
 import { formatProviderDriverKindLabel } from "../../providerModels";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useEnvironments } from "../../state/environments";
+import { useWithColleaguesFork } from "../../state/withColleagues.fork"; // fork-hook: colleague-collab/with-colleagues-import
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -166,7 +167,7 @@ export const ProviderStatusBanner = memo(function ProviderStatusBanner({
   const gt = useGT();
   const messages = useMessages();
   const navigate = useNavigate();
-  const { environments } = useEnvironments();
+  const { environments } = useWithColleaguesFork(useEnvironments()); // fork-hook: colleague-collab/with-colleagues
   const canRefresh = useAtomValue(serverEnvironment.refreshProviders.permissionAtom(environmentId));
   // Welcome refuses Set up without this, so the banner offers it only with it.
   const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);

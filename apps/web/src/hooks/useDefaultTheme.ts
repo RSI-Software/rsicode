@@ -4,6 +4,7 @@ import {
 } from "@t3tools/client-runtime/thread-row-layout";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { myServerConfigsAtomFork } from "../state/colleagues.fork"; // fork-hook: colleague-collab/own-environments-import
 import { localEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { environmentServerConfigsAtom, themeServerSettingsAtom } from "../state/server";
 import { getThemeDefinition, singleAppearanceOf, subscribeToCustomThemes } from "../themePalette";
@@ -122,7 +123,7 @@ let pendingSidebarRowLayoutSetAt = "";
  */
 function adoptAgentSidebarRowLayout(): void {
   const newest = newestAgentSidebarRowLayout(
-    appAtomRegistry.get(environmentServerConfigsAtom).values(),
+    appAtomRegistry.get(myServerConfigsAtomFork).values(), // fork-hook: colleague-collab/own-environments
     getClientSettings().sidebarRowLayoutSetAt,
   );
   if (newest === null || newest.setAt <= pendingSidebarRowLayoutSetAt) return;

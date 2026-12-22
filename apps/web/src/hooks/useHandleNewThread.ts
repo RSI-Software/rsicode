@@ -57,6 +57,8 @@ import {
   storedModeFork,
 } from "../lib/worktrunkDefault.fork"; // fork-hook: worktrunk-hooks/wt-toml-default-import
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { openCommandPalette } from "../commandPaletteBus"; // fork-hook: colleague-collab/own-new-thread-import
+import { isMineFork } from "../state/colleagues.fork"; // fork-hook: colleague-collab/own-projects-import
 import { environmentSummaries } from "../state/presentation";
 import { environmentServerConfigsAtom } from "../state/server";
 import { resolveThreadRouteTarget } from "../threadRoutes";
@@ -133,6 +135,25 @@ export function createNewThreadHandler(router: AnyRouter) {
   ): Promise<{ draftId: DraftId; threadId: ThreadId } | null> => {
     const projects = readProjects();
     const projectGroupingSettings = selectProjectGroupingSettings(getClientSettings());
+    if (!isMineFork(projectRef)) {
+      // A colleague's server starts no thread for me, and `options` name its branch and folders.
+      const own = resolveDefaultProjectRef(
+        projects,
+        useUiStateStore.getState().projectOrder,
+        readLastUsedProjectKey(),
+        true,
+        projectGroupingSettings,
+      );
+      if (own !== null) {
+        const { prompt, replace } = options ?? {};
+        return createNewThreadHandler(router)(own, {
+          ...(prompt === undefined ? {} : { prompt }),
+          ...(replace === undefined ? {} : { replace }),
+        });
+      }
+      openCommandPalette({ open: "new-thread-in" });
+      return Promise.resolve(null);
+    } // fork-hook: colleague-collab/own-new-thread
     // Read at call time; status pushes replace the config map and would recreate every sidebar handler.
     const environmentServerConfigs = appAtomRegistry.get(environmentServerConfigsAtom);
     const targetServerSettings =
@@ -471,6 +492,7 @@ export function resolveDefaultProjectRef(
   fallbackReady = true,
   groupingSettings?: ProjectGroupingSettings,
 ): ScopedProjectRef | null {
+  projects = projects.filter(isMineFork); // fork-hook: colleague-collab/own-projects
   const lastUsed = projects.find(
     (project) =>
       project.archivedAt == null &&
