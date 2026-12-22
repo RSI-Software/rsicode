@@ -21,7 +21,10 @@ import {
   CLAUDE_MODEL_SELECTION,
   materializeFixtureInput,
 } from "../../../testkit/fixtures/shared.ts";
-import { runOrchestratorV2ProviderReplayScenario } from "../../../testkit/ProviderReplayHarness.ts";
+import {
+  runOrchestratorV2ProviderReplayScenario,
+  type ProviderReplayLayerOptions,
+} from "../../../testkit/ProviderReplayHarness.ts";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import {
   materializeReplayTranscriptWorkspace,
@@ -85,7 +88,11 @@ export const runClaudeResumeReplayFork = (priorStatus: "completed" | "failed") =
           Layer.provide(platform),
         ),
       };
-      const runPhase = (steps: typeof materialized.steps, name: string) =>
+      const runPhase = (
+        steps: typeof materialized.steps,
+        name: string,
+        phaseOptions: ProviderReplayLayerOptions,
+      ) =>
         Effect.scoped(
           runOrchestratorV2ProviderReplayScenario(
             {
@@ -97,18 +104,21 @@ export const runClaudeResumeReplayFork = (priorStatus: "completed" | "failed") =
               runtimePolicyOverride: { cwd: workspace },
             },
             harness,
-            options,
+            phaseOptions,
           ),
         );
       const first = yield* runPhase(
         materialized.steps.slice(0, splitIndex + 1),
         `resume:${priorStatus}:launch`,
+        options,
       );
       const firstParent = first.projections.get(materialized.projectionThreadIds[0]!);
       assert.equal(firstParent?.subagents[0]?.status, priorStatus);
       const result = yield* runPhase(
         materialized.steps.slice(splitIndex + 1),
         `resume:${priorStatus}:restart`,
+        // A checkpoint capture the first runtime left running blocks this turn until recovery.
+        { ...options, recoverOnStartup: true },
       );
       yield* assertComplete;
       return { first, result, transcript };
