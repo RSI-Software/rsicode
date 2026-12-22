@@ -13,7 +13,6 @@ import {
 import { useRef, useState } from "react";
 import { useMessages, T, useGT } from "gt-react";
 
-import { useMineFork } from "~/state/colleagues.fork"; // fork-hook: colleague-collab/own-machines-import
 import {
   useEnvironments,
   useProviderUpdateCandidates,
@@ -119,7 +118,6 @@ export function useProviderUpdates() {
   const updateProvider = useAtomCommand(serverEnvironment.updateProvider, {
     reportFailure: false,
   });
-  const mineFork = useMineFork(); // fork-hook: colleague-collab/own-machines-predicate
   const machines = environments.flatMap((environment) => {
     if (
       environment.connection.phase !== "connected" ||
@@ -132,7 +130,6 @@ export function useProviderUpdates() {
       ? [{ environmentId: environment.environmentId, label: environment.label, candidates }]
       : [];
   });
-  machines.splice(0, machines.length, ...machines.filter(mineFork)); // fork-hook: colleague-collab/own-machines
 
   const updateAll = async ({
     quiet = false,

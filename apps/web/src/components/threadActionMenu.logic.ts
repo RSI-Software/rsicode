@@ -591,7 +591,9 @@ export function buildSidebarThreadMenuItems(
       ...captainMenuItems(state, resolve).map(({ icon: _icon, ...item }) => item),
     ],
     [
-      ...(state.branch ? [newThreadOnBranchItem(state.branch, resolve)] : []),
+      ...(state.branch && state.colleagueForkFork !== true
+        ? [newThreadOnBranchItem(state.branch, resolve)]
+        : []), // fork-hook: colleague-collab/own-sidebar-new-thread
       ...(state.canPopout
         ? [
             {
@@ -666,7 +668,7 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
-    ...(state.branch
+    ...(state.branch && state.colleagueForkFork !== true // fork-hook: colleague-collab/own-new-thread
       ? [{ ...newThreadOnBranchItem(state.branch, resolve), icon: "message-square-plus" }]
       : []),
     ...(state.supports.pinning
