@@ -202,7 +202,23 @@ const model = {
   slug: "opus",
   name: "Opus",
   isCustom: false,
-  capabilities: { optionDescriptors: [{ id: "fast", label: "Fast", type: "boolean" }] },
+  capabilities: {
+    optionDescriptors: [
+      { id: "fast", label: "Fast", type: "boolean" },
+      { id: "effort", label: "Effort", type: "select", options: [{ id: "high", label: "High" }] },
+    ],
+  },
+};
+const hostModel = {
+  ...model,
+  capabilities: {
+    optionDescriptors: model.capabilities.optionDescriptors.map((option) => ({
+      ...option,
+      later: HOST_ONLY,
+    })),
+    later: HOST_ONLY,
+  },
+  later: HOST_ONLY,
 };
 const agent = (instanceId: string, driver = "claudeAgent", rest: object = {}) => ({
   instanceId,
@@ -217,7 +233,7 @@ const agent = (instanceId: string, driver = "claudeAgent", rest: object = {}) =>
   auth: { status: "authenticated", email: HOST_ONLY, label: HOST_ONLY, later: HOST_ONLY },
   checkedAt: "2026-01-01T00:00:00.000Z",
   message: `Signed in at ${HOST_ONLY}`,
-  models: [{ ...model, later: HOST_ONLY }],
+  models: [hostModel],
   subProviders: [{ name: "zen" }, { name: "off", unavailableReason: HOST_ONLY }],
   slashCommands: [{ name: "compact" }],
   skills: [{ name: "review", path: `${HOST_ONLY}/SKILL.md`, enabled: true }],
@@ -257,7 +273,10 @@ const hostSettings = {
     claude_work: {
       driver: "claudeAgent",
       environment: [{ name: HOST_ONLY, value: HOST_ONLY, sensitive: false }],
-      config: { homePath: HOST_ONLY },
+      config: {
+        homePath: HOST_ONLY,
+        customModels: ["opus-mine", { slug: "haiku-mine", name: "Mine", later: HOST_ONLY }],
+      },
     },
     acp_agent: {
       driver: "acpRegistry",
@@ -1301,7 +1320,7 @@ database("CollaboratorSessionFork", (it) => {
             payload: { status: "running", totalThreadCount: 9 },
           },
         ];
-        let failing = false;
+        let failing: Effect.Effect<never, ServerSettingsError> | undefined;
         const failure = new ServerSettingsError({
           settingsPath: HOST_ONLY,
           operation: "read-file",
@@ -1310,10 +1329,10 @@ database("CollaboratorSessionFork", (it) => {
         const hostHandlers = {
           ...handlers,
           [WS_METHODS.serverGetConfig]: () =>
-            Effect.suspend(() => (failing ? Effect.fail(failure) : Effect.succeed(hostConfig))),
+            Effect.suspend(() => failing ?? Effect.succeed(hostConfig)),
           [WS_METHODS.subscribeServerConfig]: (input: object) => {
             inputs.push(input);
-            return failing ? Stream.fail(failure) : Stream.fromIterable(events);
+            return failing ? Stream.fromEffect(failing) : Stream.fromIterable(events);
           },
           [WS_METHODS.subscribeServerLifecycle]: () => Stream.fromIterable(lifecycle),
         };
@@ -1406,7 +1425,17 @@ database("CollaboratorSessionFork", (it) => {
           promptSuggestionsEnabled: false,
           providerInstances: {
             pi: { driver: "pi", enabled: true },
-            claude_work: { driver: "claudeAgent", enabled: true },
+            // Pickers list custom models from here alone.
+            claude_work: {
+              driver: "claudeAgent",
+              enabled: true,
+              config: {
+                customModels: [
+                  { slug: "opus-mine", name: "opus-mine" },
+                  { slug: "haiku-mine", name: "Mine" },
+                ],
+              },
+            },
             acp_agent: { driver: "acpRegistry", enabled: true, config: { agentId: "goose" } },
             claude_off: { driver: "claudeAgent", enabled: true },
           },
@@ -1463,12 +1492,10 @@ database("CollaboratorSessionFork", (it) => {
           ],
         );
 
-        failing = true;
-        for (const error of [
-          yield* Effect.flip(getConfig),
-          yield* Effect.flip(stream(WS_METHODS.subscribeServerConfig)),
-        ]) {
-          wire(ServerSettingsError, error);
+        for (const problem of [Effect.fail(failure), Effect.die(new Error(HOST_ONLY))]) {
+          failing = problem;
+          wire(ServerSettingsError, yield* Effect.flip(getConfig));
+          wire(ServerSettingsError, yield* Effect.flip(stream(WS_METHODS.subscribeServerConfig)));
         }
       }).pipe(Effect.scoped),
     ),

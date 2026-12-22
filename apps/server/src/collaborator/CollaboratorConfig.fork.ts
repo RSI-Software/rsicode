@@ -8,6 +8,7 @@ import {
   type KeybindingsConfigError,
   ProviderDriverKind,
   ProviderInstanceId,
+  type ProviderOptionDescriptor,
   type EnvironmentAuthorizationError,
   resolveProviderInstanceEnabled,
   type ServerConfig,
@@ -20,7 +21,10 @@ import {
   type WsSubscribeServerConfigRpc,
 } from "@t3tools/contracts";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
+import { readCustomModelEntries } from "@t3tools/shared/model";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import type { Rpc } from "effect/rpc";
 
@@ -106,6 +110,20 @@ const environmentFor = (
   capabilities: pick(environment.capabilities, CAPABILITIES),
 });
 
+const optionFor = (descriptor: ProviderOptionDescriptor): ProviderOptionDescriptor => {
+  const base = pick(descriptor, ["id", "label", "description"]);
+  return descriptor.type === "boolean"
+    ? { ...base, type: descriptor.type, ...pick(descriptor, ["currentValue", "role"]) }
+    : {
+        ...base,
+        type: descriptor.type,
+        ...pick(descriptor, ["currentValue", "promptInjectedValues", "customAgentFork", "role"]),
+        options: descriptor.options.map((option) =>
+          pick(option, ["id", "label", "description", "isDefault"]),
+        ),
+      };
+};
+
 /**
  * The model picker and composer's view of each provider. Its status text, account, versions, and
  * usage stay with the host: they can name paths, emails, and plans.
@@ -156,7 +174,11 @@ const providersFor = (providers: ReadonlyArray<ServerProvider>): ReadonlyArray<S
         "isLegacy",
         "supportsAudioInput",
       ]),
-      capabilities: model.capabilities && pick(model.capabilities, ["optionDescriptors"]),
+      capabilities:
+        model.capabilities &&
+        (model.capabilities.optionDescriptors === undefined
+          ? {}
+          : { optionDescriptors: model.capabilities.optionDescriptors.map(optionFor) }),
     })),
     ...(provider.subProviders && {
       subProviders: provider.subProviders.map(({ name, unavailableReason }) => ({
@@ -187,15 +209,24 @@ const providersFor = (providers: ReadonlyArray<ServerProvider>): ReadonlyArray<S
   }));
 };
 
-/** The registry agent whose name and icon a client shows, or that the agent is a local one. */
-const agentBranding = (config: unknown) => {
+/**
+ * The parts of an instance's config that clients read: its custom models, which pickers list from
+ * here alone, and which registry agent's name and icon to show, or that the agent is a local one.
+ */
+const instanceConfigFor = (driver: string, config: unknown) => {
   if (config === null || typeof config !== "object") return {};
-  const branding = Object.entries(config).filter(
-    ([key, value]) =>
-      typeof value === "string" &&
-      (key === "agentId" || key === "registryIconUrl" || (key === "source" && value === "local")),
-  );
-  return branding.length === 0 ? {} : { config: Object.fromEntries(branding) };
+  const { customModels, agentId, registryIconUrl, source } = config as Record<string, unknown>;
+  const kept = {
+    ...(Array.isArray(customModels) && {
+      customModels: readCustomModelEntries(customModels).map(({ slug, name }) => ({ slug, name })),
+    }),
+    ...(driver === "acpRegistry" && {
+      ...(typeof agentId === "string" && { agentId }),
+      ...(typeof registryIconUrl === "string" && { registryIconUrl }),
+      ...(source === "local" && { source }),
+    }),
+  };
+  return Object.keys(kept).length === 0 ? {} : { config: kept };
 };
 
 /**
@@ -224,7 +255,7 @@ const providerInstancesFor = (settings: ServerSettings): ServerSettings["provide
       {
         driver: instance.driver,
         enabled: resolveProviderInstanceEnabled(instance) || inProjects.has(id),
-        ...agentBranding(instance.driver === "acpRegistry" ? instance.config : undefined),
+        ...instanceConfigFor(instance.driver, instance.config),
       },
     ]),
   ]);
@@ -292,11 +323,19 @@ const configFor = (
   },
 });
 
-/** Config errors name the host's files. */
-const withheldError = (error: ConfigError) =>
-  error._tag === "EnvironmentAuthorizationError"
-    ? error
-    : new ServerSettingsError({ settingsPath: WITHHELD, operation: "read-file" });
+/** Failures and defects can name the host's files; the host's log keeps the defect. */
+const withheldCause = (cause: Cause.Cause<ConfigError>) => {
+  const error = Cause.findErrorOption(cause);
+  if (Option.isSome(error) && error.value._tag === "EnvironmentAuthorizationError") {
+    return Effect.fail(error.value);
+  }
+  if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause);
+  return Effect.logWarning("Could not read the config for a collaborator", { cause }).pipe(
+    Effect.andThen(
+      Effect.fail(new ServerSettingsError({ settingsPath: WITHHELD, operation: "read-file" })),
+    ),
+  );
+};
 
 /** Compares what a client shows: times alone never resend a config. */
 const shown = (value: unknown) =>
@@ -339,7 +378,7 @@ export const collaboratorConfigHandlersFork = (
   [CONFIG]: (input, options) =>
     handlers[CONFIG](input, options).pipe(
       Effect.map((config) => configFor(config)),
-      Effect.mapError(withheldError),
+      Effect.catchCause(withheldCause),
     ),
   // Asks for the plain form only: a full snapshot, then whole provider lists and settings. The
   // compact and delta forms and `knownConfigDigest` are opt-in, so every client reads this one, and
@@ -359,7 +398,7 @@ export const collaboratorConfigHandlersFork = (
         (held, event: ServerConfigStreamEvent) =>
           nextEvent(held, event, input.omitKeybindings === true ? [] : undefined),
       ),
-      Stream.mapError(withheldError),
+      Stream.catchCause((cause) => Stream.fromEffect(withheldCause(cause))),
     ),
   [LIFECYCLE]: (input, options) =>
     handlers[LIFECYCLE](input, options).pipe(
