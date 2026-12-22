@@ -279,6 +279,8 @@
   "eb0ccd7dfd7cabc6": "Najpierw zaloguj się do GitHub przez gh.",
   "0ec6f6043ed0e233": ["Hostuje ", ["name"]],
   "e516791741ce5e80": ["na maszynie ", ["machine"], " użytkownika ", ["name"]],
+  "4d671924f5ad512a": ["Oczekiwanie na: ", ["name"]],
+  "0c74d1bfbb308dbd": "Odpowiedz",
   "e542f93a3fe868c1": "Oznacz wzmiankę jako przeczytaną",
   "9a74f17387a6bcbf": "Nie udało się zapytać agenta",
   "c11f30de6787dae8": "Zapytaj agenta",

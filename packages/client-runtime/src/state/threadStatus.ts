@@ -29,6 +29,7 @@ export type ThreadListStatusInput = Pick<
 > & {
   readonly pendingBackgroundTasks?: EnvironmentThreadShell["pendingBackgroundTasks"] | undefined;
   readonly source?: Pick<EnvironmentThreadShell["source"], "pendingRuntimeRequest"> | undefined;
+  readonly waitsOnFork?: EnvironmentThreadShell["waitsOnFork"]; // fork-hook: colleague-collab/input-recipients
 };
 
 export type ThreadUnseenCompletionInput = Pick<EnvironmentThreadShell, "latestRun"> & {
@@ -87,6 +88,7 @@ export function resolveThreadRequest(thread: ThreadListStatusInput) {
 export function resolveThreadListStatus(thread: ThreadListStatusInput): ThreadListStatus {
   const request = resolveThreadRequest(thread);
   if (request) return request;
+  if (thread.waitsOnFork) return "waiting"; // fork-hook: colleague-collab/input-recipients
   const connectionStatus = resolveThreadConnectionStatus(thread);
   if (connectionStatus !== null) return connectionStatus;
   if (thread.runtime?.status === "running" && thread.blockedOnThreadWait === true) {

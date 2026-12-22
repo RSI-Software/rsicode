@@ -2517,6 +2517,7 @@ function pendingRuntimeRequestSummary(
     kind: request.kind,
     createdAt: request.createdAt,
     blocking: request.responseCapability.type !== "message",
+    ...(request.neededFork && { neededFork: request.neededFork }), // fork-hook: colleague-collab/input-recipients-shell
   };
 }
 
