@@ -260,6 +260,8 @@
   "eb0ccd7dfd7cabc6": "Primero inicia sesión en GitHub con gh.",
   "0ec6f6043ed0e233": ["Alojado por ", ["name"]],
   "e516791741ce5e80": ["en ", ["machine"], " de ", ["name"]],
+  "4d671924f5ad512a": ["Esperando a ", ["name"]],
+  "0c74d1bfbb308dbd": "Responder",
   "e542f93a3fe868c1": "Marcar mención como leída",
   "9a74f17387a6bcbf": "No se pudo preguntar al agente",
   "c11f30de6787dae8": "Preguntar al agente",
