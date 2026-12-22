@@ -1,5 +1,19 @@
+import { RegistryContext } from "@effect/atom-react";
+import type { LegendListRef } from "@legendapp/list/react";
+import { AuthOrchestrationReadScope, EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import { AsyncResult, AtomRegistry } from "effect/reactivity";
+import { createRef } from "react";
 import { expect, it, vi } from "vite-plus/test";
+
+import "~/index.css";
 import { render } from "../../../test/render";
+import type { TimelineEntry } from "../../session-logic";
+import { environmentPresentations } from "../../state/presentation";
+import { environmentSession } from "../../state/session";
+import { MessagesTimeline } from "../chat/MessagesTimeline";
+import { threadSharesSubscription } from "./collaboratorAccess.fork";
+import { mentions, readMentionFork } from "./MentionAttention.fork";
 import { observeVisibleMentionsFork } from "./mentionVisibility.fork";
 
 it("reads only visible mentioned messages and observes newly mounted rows", async () => {
@@ -60,4 +74,106 @@ it("reads nothing while the window is unfocused, then reads rows in view on focu
   focused.mockReturnValue(true);
   window.dispatchEvent(new Event("focus"));
   await vi.waitFor(() => expect(read.mock.calls).toEqual([["first"]]));
+});
+
+it("opens, marks and reads a mention an agent sent mid-turn in a solo thread", async () => {
+  const read = vi.fn();
+  using _read = vi
+    .spyOn(readMentionFork, "run")
+    .mockImplementation((_registry, input) => Effect.sync(() => read(input)) as never);
+  const focused = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  using _focus = { [Symbol.dispose]: () => focused.mockRestore() };
+  const environmentId = EnvironmentId.make("mine");
+  const threadId = ThreadId.make("solo");
+  const createdAt = "2026-03-17T19:12:28.000Z";
+  // What the thread's machine serves: these atoms answer without a connection.
+  const capabilities = { collaboratorsFork: true, mentionsFork: true };
+  using _configs = vi
+    .spyOn(environmentPresentations.serverConfigsAtom, "read")
+    .mockReturnValue(new Map([[environmentId, { environment: { capabilities } } as never]]));
+  using _session = vi
+    .spyOn(environmentSession.sessionStateAtom(environmentId), "read")
+    .mockReturnValue(
+      AsyncResult.success({ authenticated: true, scopes: [AuthOrchestrationReadScope] } as never),
+    );
+  using _shares = vi
+    .spyOn(threadSharesSubscription({ environmentId, input: { threadId } }), "read")
+    .mockReturnValue(
+      AsyncResult.success({
+        host: "Hana Host",
+        marksWrittenNames: true,
+        sharedWith: [],
+        collaborators: [],
+      }),
+    );
+  using _mentions = vi
+    .spyOn(mentions({ environmentId, input: {} }), "read")
+    .mockReturnValue(
+      AsyncResult.success([{ threadId, messageId: "sent", senderName: "Codex", createdAt }]),
+    );
+  const registry = AtomRegistry.make();
+  using _registry = { [Symbol.dispose]: () => registry.dispose() };
+  const prompt = (index: number): TimelineEntry => ({
+    id: `entry-${index}`,
+    kind: "message",
+    createdAt,
+    message: {
+      id: MessageId.make(`message-${index}`),
+      role: "user",
+      text: `Prompt ${index}`,
+      runId: null,
+      createdAt,
+      updatedAt: createdAt,
+      streaming: false,
+    },
+  });
+  const prompts = Array.from({ length: 60 }, (_, index) => prompt(index));
+  const container = document.createElement("div");
+  container.style.cssText = "height: 600px; width: 900px; display: flex; flex-direction: column;";
+  await using screen = await render(
+    <RegistryContext value={registry}>
+      <MessagesTimeline
+        isWorking={false}
+        listRef={createRef<LegendListRef | null>()}
+        latestRun={null}
+        turnDiffSummaries={[]}
+        runs={[]}
+        routeThreadKey={`${environmentId}:${threadId}`}
+        onOpenThread={() => {}}
+        onForkFromRun={async () => {}}
+        supportsConversationRollback={false}
+        onRevertToTurnCount={() => {}}
+        isRevertingCheckpoint={false}
+        onImageExpand={() => {}}
+        activeThreadEnvironmentId={environmentId}
+        markdownCwd={undefined}
+        resolvedTheme="light"
+        timestampFormat="locale"
+        workspaceRoot={undefined}
+        anchorMessageId={null}
+        onAnchorReady={() => {}}
+        onAnchorSizeChanged={() => {}}
+        contentInsetEndAdjustment={0}
+        emptyPlaceholderInset={0}
+        liveFollowEnabled
+        onIsAtEndChange={() => {}}
+        timelineEntries={[
+          ...prompts.slice(0, 30),
+          { id: "sent", kind: "sent-message", createdAt, runId: null, text: "@owner pick a name" },
+          ...prompts.slice(30),
+        ]}
+        mentionRequestFork={{
+          environmentId,
+          threadId,
+          messageId: MessageId.make("sent"),
+          key: "open",
+        }}
+      />
+    </RegistryContext>,
+    { container },
+  );
+  await expect.element(screen.getByText("@Hana Host")).toBeInViewport();
+  await vi.waitFor(() =>
+    expect(read.mock.calls).toEqual([[{ environmentId, input: { threadId, messageId: "sent" } }]]),
+  );
 });
