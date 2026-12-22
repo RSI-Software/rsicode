@@ -14,6 +14,7 @@ import { connectionAtomRuntime } from "~/connection/runtime";
 import { getLocalStorageItem, setLocalStorageItem } from "~/hooks/useLocalStorage";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useEnvironment, useEnvironments } from "~/state/environments";
+import { useWithColleaguesFork } from "~/state/withColleagues.fork";
 import { environmentSession } from "~/state/session";
 import { environmentSnapshotAtom, useEnvironmentShellStatus } from "~/state/shell";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -141,7 +142,7 @@ function CopyColleague(props: { readonly environmentId: EnvironmentId }) {
 
 /** Keeps a copy of every thread shared with this app, from each environment that shares one. */
 export function ColleagueCopiesSyncFork() {
-  const { environments } = useEnvironments();
+  const { environments } = useWithColleaguesFork(useEnvironments());
   return environments.map(({ environmentId }) => (
     <CopyColleague key={environmentId} environmentId={environmentId} />
   ));

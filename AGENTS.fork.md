@@ -30,6 +30,17 @@ Correctness and client compatibility remain the baseline.
 Rebase targets are **stable or nightly tags**, never an untagged commit; never base on stale local `rsi`.
 Upstream edits stay **narrow extension hooks**; `fork:ci` **overrides the upstream restriction** on repo-wide checks.
 
+**Colleagues are people, not machines.**
+You pair with a person; their environments are **theirs, never yours**.
+Upstream has no colleagues, so a synced list that reads raw atoms **shows theirs**; make it mine:
+
+- Lists and pickers: **`useEnvironments()`**
+- Project pickers: **`useProjects().filter(useMineFork())`**
+- Outside a render: **`isMineFork`**
+- Raw atoms: **`myEnvironmentPresentationsFork`**
+- Full configs: **`myServerConfigsAtomFork`**
+- **Shared threads** only: `useWithColleaguesFork`
+
 **Fork copy:** web keys live in `apps/web/src/i18n/fork-translations`; run `vp run fork:i18n --write`, never `i18n:generate` in `apps/web`.
 
 **PRs:** the RSI `pr` skill decides who opens and watches PRs; it overrides AGENTS.md Pull requests.

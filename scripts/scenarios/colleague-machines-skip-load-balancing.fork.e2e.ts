@@ -1,5 +1,6 @@
-// Fork-only (colleague-collab): a colleague's server refuses my thread starts and PR requests, so
-// Load balancing and Pull request sharing list only my own machines.
+// Fork-only (colleague-collab): a colleague is a person I pair with, and their machines are theirs.
+// Their server also refuses my settings, thread starts, and PR requests, so the settings scope,
+// Load balancing, and Pull request sharing list only my own machines.
 import { expect } from "e2e";
 
 import { T3_HOME } from "../e2e.config.ts";
@@ -8,7 +9,7 @@ import { startSecondServer } from "./second-server.ts";
 import { test, WEB } from "./t3.ts";
 
 test(
-  "Load balancing and Pull request sharing list only my own machines",
+  "the settings scope, Load balancing, and Pull request sharing list only my own machines",
   WEB,
   async ({ t3, app, browser, screen }) => {
     await t3.project("mine");
@@ -61,6 +62,14 @@ test(
           await expect(screen.getByRole("combobox", /^Alice .*pull request routing$/)).toHaveCount(
             0,
           );
+
+          await t3.open("/settings/providers");
+          await screen.getByRole("button", /^Environment scope/).tap({ timeout: 30_000 });
+          await expect(screen.getByRole("menuitemradio", /^Scenario/)).toHaveCount(2, {
+            timeout: 20_000,
+          });
+          await app.screenshot("settings-scope");
+          await expect(screen.getByRole("menuitemradio", /Alice/)).toHaveCount(0);
         } finally {
           await colleagues.remove();
         }
