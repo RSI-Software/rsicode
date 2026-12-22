@@ -44,7 +44,8 @@ Only **that green sha** reaches the trunk; on red, **`rsi` stays** and the repor
 ### Repeat runs
 
 rsi-agent's [workflow heartbeat](https://github.com/RSI-Software/rsi/blob/main/apps/rsi-agent/docs/control-plane.md#workflow-heartbeats) **dispatches the sync every 15 min**; the workflow has **no `schedule`**.
-Unchanged inputs reach the driver **once per UTC hour**; `rerun: true` never skips:
+Unchanged inputs reach the driver **once per UTC hour**, or **once per 6 hours** after a block or a local `fork:ci` refusal.
+`rerun: true` never skips:
 
 ```bash
 gh workflow run rsi-upstream-sync.yml --ref rsi -f rerun=true
@@ -121,7 +122,7 @@ Rulesets **let the app bypass** the PR rule, and only its push starts `rsi CI` o
 
 `stable tags` matches `v*-rsi.*` and `v*-hyprws.*`.
 
-`CI` **fails unless every other job passed**, or `Changes` skipped it; `rsi-body.yml` is **advisory**.
+`CI` **fails unless every other job passed**, or `Changes` skipped it; a trunk push skips server tests its PR passed on the **same tree**; `rsi-body.yml` is **advisory**.
 
 ### Workflows and merge settings
 
