@@ -9,6 +9,7 @@ import {
   type CollaboratorDraftFork,
   type CollaboratorPresenceFeedFork,
   type CollaboratorTypingStateFork,
+  DEFAULT_SERVER_SETTINGS,
   EnvironmentAuthenticatedPrincipal,
   type OrchestrationV2Command,
   type OrchestrationV2CommandOutputFrame,
@@ -19,10 +20,17 @@ import {
   ProjectId,
   RpcScopeAuthorization,
   RunId,
+  ServerConfig as ServerConfigContract,
+  ServerConfigStreamEvent,
+  ServerLifecycleStreamEvent,
+  ServerSettingsError,
   ThreadId,
   WS_METHODS,
+  WsRpcGroup,
 } from "@t3tools/contracts";
+import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import type * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -32,6 +40,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Statement from "effect/sql/Statement";
@@ -39,6 +48,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import { createPendingAttachmentId, resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
+import { guardWsRpcHandlersFork } from "../wsRpcHandlers.fork.ts";
 import { personMentionRecordsFromTransportFork } from "@t3tools/shared/personMentions.fork";
 import { collaboratorAttribution, hostAttribution } from "./CollaboratorMessages.fork.ts";
 import * as CollaboratorShares from "./CollaboratorShares.fork.ts";
@@ -184,6 +194,134 @@ const handlers = {
       Stream.never,
     );
   },
+};
+
+// Every value a collaborator must not receive carries this marker, fields of a later upstream too.
+const HOST_ONLY = "/host-only";
+const model = {
+  slug: "opus",
+  name: "Opus",
+  isCustom: false,
+  capabilities: {
+    optionDescriptors: [
+      { id: "fast", label: "Fast", type: "boolean" },
+      { id: "effort", label: "Effort", type: "select", options: [{ id: "high", label: "High" }] },
+    ],
+  },
+};
+const hostModel = {
+  ...model,
+  capabilities: {
+    optionDescriptors: model.capabilities.optionDescriptors.map((option) => ({
+      ...option,
+      later: HOST_ONLY,
+    })),
+    later: HOST_ONLY,
+  },
+  later: HOST_ONLY,
+};
+const agent = (instanceId: string, driver = "claudeAgent", rest: object = {}) => ({
+  instanceId,
+  driver,
+  displayName: `Agent ${instanceId}`,
+  continuation: { groupKey: `claude:home:${HOST_ONLY}` },
+  runtimePaths: { homePath: HOST_ONLY, shadowHomePath: null },
+  enabled: true,
+  installed: true,
+  version: HOST_ONLY,
+  status: "warning",
+  auth: { status: "authenticated", email: HOST_ONLY, label: HOST_ONLY, later: HOST_ONLY },
+  checkedAt: "2026-01-01T00:00:00.000Z",
+  message: `Signed in at ${HOST_ONLY}`,
+  models: [hostModel],
+  subProviders: [{ name: "zen" }, { name: "off", unavailableReason: HOST_ONLY }],
+  slashCommands: [{ name: "compact" }],
+  skills: [{ name: "review", path: `${HOST_ONLY}/SKILL.md`, enabled: true }],
+  workspaceSnapshots: [
+    { cwd: HOST_ONLY, checkedAt: "2026-01-01T00:00:00.000Z", slashCommands: [], skills: [] },
+  ],
+  mcpStartupFailures: [
+    { name: HOST_ONLY, canDisable: true, definedBy: "settings", projectId: null },
+  ],
+  usageLimits: { later: HOST_ONLY },
+  catalogDigest: HOST_ONLY,
+  later: HOST_ONLY,
+  ...rest,
+});
+const hostEnvironment = {
+  environmentId: "env-host",
+  label: "Host",
+  platform: { os: "linux", arch: "x64" },
+  serverVersion: "1.0.0",
+  capabilities: {
+    repositoryIdentity: true,
+    collaboratorsFork: true,
+    environmentThemes: true,
+    serverInstallation: { kind: "npm-global", prefix: HOST_ONLY },
+    later: HOST_ONLY,
+  },
+  later: HOST_ONLY,
+};
+const hostSettings = {
+  ...DEFAULT_SERVER_SETTINGS,
+  favorites: [{ provider: "claude_work", model: "opus" }],
+  displayNameFork: "Robin",
+  addProjectBaseDirectory: HOST_ONLY,
+  hiddenThreadTags: [HOST_ONLY],
+  mcpServers: { [HOST_ONLY]: { transport: { type: "stdio", command: HOST_ONLY } } },
+  providerInstances: {
+    claude_work: {
+      driver: "claudeAgent",
+      environment: [{ name: HOST_ONLY, value: HOST_ONLY, sensitive: false }],
+      config: {
+        homePath: HOST_ONLY,
+        customModels: ["opus-mine", { slug: "haiku-mine", name: "Mine", later: HOST_ONLY }],
+      },
+    },
+    acp_agent: {
+      driver: "acpRegistry",
+      config: { source: "registry", agentId: "goose", command: HOST_ONLY },
+    },
+    claude_off: { driver: "claudeAgent", enabled: false },
+  },
+  projectSettingsOverrides: {
+    [HOST_ONLY]: { providerInstances: { claude_off: { enabled: true }, pi: { enabled: true } } },
+  },
+  later: HOST_ONLY,
+};
+const hostConfig = {
+  environment: hostEnvironment,
+  auth: {
+    policy: "loopback-browser",
+    bootstrapMethods: [],
+    sessionMethods: ["bearer-access-token"],
+    sessionCookieName: "session",
+    later: HOST_ONLY,
+  },
+  cwd: HOST_ONLY,
+  hostname: HOST_ONLY,
+  homeDirectory: HOST_ONLY,
+  keybindingsConfigPath: HOST_ONLY,
+  keybindings: [],
+  issues: [{ kind: "keybindings.malformed-config", message: HOST_ONLY }],
+  providers: [agent("claude_work"), agent("acp_agent", "acpRegistry"), agent("claude_off")],
+  availableEditors: ["cursor"],
+  remoteOpenTargets: [{ kind: "mdns", host: HOST_ONLY }],
+  directEndpoints: [{ kind: "lan", httpBaseUrl: HOST_ONLY }],
+  observability: {
+    logsDirectoryPath: HOST_ONLY,
+    localTracingEnabled: true,
+    otlpTracesUrl: HOST_ONLY,
+    otlpTracesEnabled: true,
+    otlpMetricsEnabled: true,
+    otlpLogsEnabled: true,
+  },
+  settings: hostSettings,
+  scratchWorkspaceRoot: HOST_ONLY,
+  newProjectsRoot: HOST_ONLY,
+  threadFind: true,
+  serverTime: "2026-01-01T00:00:00.000Z",
+  later: HOST_ONLY,
 };
 
 const visibleThreads = (item: OrchestrationV2ShellStreamItem) =>
@@ -1122,6 +1260,244 @@ database("CollaboratorSessionFork", (it) => {
             fs.realPath(path),
           ),
       })),
+    ),
+  );
+
+  it.effect("a collaborator's config holds only what their client uses; the host's is whole", () =>
+    withService(
+      Effect.gen(function* () {
+        const service = yield* CollaboratorShares.CollaboratorSharesFork;
+        const inputs: Array<object> = [];
+        const event = (type: string, payload: unknown) => ({ version: 1, type, payload });
+        const later = "2026-02-02T00:00:00.000Z";
+        const added = agent("claude_new", "claudeAgent", { continuation: { groupKey: "new" } });
+        // Each host event, and what of it reaches the collaborator.
+        const events = [
+          { version: 1, type: "snapshot", config: hostConfig },
+          event("providerStatuses", {
+            providers: hostConfig.providers.map((provider) => ({
+              ...provider,
+              checkedAt: later,
+              message: `${HOST_ONLY} again`,
+            })),
+          }),
+          event("providerStatuses", { providers: [...hostConfig.providers, added] }),
+          event("settingsUpdated", { settings: { ...hostSettings, newLater: HOST_ONLY } }),
+          event("settingsUpdated", { settings: { ...hostSettings, displayNameFork: "Rob" } }),
+          event("settingsPatched", { set: { mcpServers: HOST_ONLY } }),
+          event("keybindingsUpdated", { keybindings: [], issues: hostConfig.issues }),
+          event("providerStatusDeltas", { providers: hostConfig.providers }),
+          event("environmentThemesUpdated", { themes: [HOST_ONLY] }),
+          event("usageLimitSourcesUpdated", { sources: [HOST_ONLY] }),
+          event("hostPressureUpdated", { later: HOST_ONLY }),
+          event("discoveryUpdated", { directEndpoints: hostConfig.directEndpoints }),
+          event("checkStampsUpdated", { providers: [] }),
+          event("laterUpdated", HOST_ONLY),
+        ];
+        const lifecycle = [
+          {
+            version: 1,
+            sequence: 1,
+            type: "welcome",
+            payload: {
+              environment: hostEnvironment,
+              cwd: HOST_ONLY,
+              projectName: HOST_ONLY,
+              bootstrapStatus: "complete",
+              bootstrapThreadId: HOST_ONLY,
+            },
+          },
+          {
+            version: 1,
+            sequence: 2,
+            type: "ready",
+            payload: { at: later, environment: hostEnvironment, updateOutcome: HOST_ONLY },
+          },
+          {
+            version: 1,
+            sequence: 3,
+            type: "legacyThreadMigration",
+            payload: { status: "running", totalThreadCount: 9 },
+          },
+        ];
+        let failing: Effect.Effect<never, ServerSettingsError> | undefined;
+        const failure = new ServerSettingsError({
+          settingsPath: HOST_ONLY,
+          operation: "read-file",
+          cause: HOST_ONLY,
+        });
+        const hostHandlers = {
+          ...handlers,
+          [WS_METHODS.serverGetConfig]: () =>
+            Effect.suspend(() => failing ?? Effect.succeed(hostConfig)),
+          [WS_METHODS.subscribeServerConfig]: (input: object) => {
+            inputs.push(input);
+            return failing ? Stream.fromEffect(failing) : Stream.fromIterable(events);
+          },
+          [WS_METHODS.subscribeServerLifecycle]: () => Stream.fromIterable(lifecycle),
+        };
+        const rpcKey = (tag: string) => WsRpcGroup.requests.get(tag)!.key;
+        // The handlers the server registers for a session, through the real wiring.
+        const sessionHandlers = (subject: string) => {
+          const registered = new Map<string, unknown>(
+            [
+              ...Object.entries(hostHandlers),
+              ...Object.keys({
+                ...service.messageHandlers(null),
+                ...service.typingHandlers(null),
+              }).map((tag) => [tag, () => Effect.void] as const),
+            ].map(([tag, handler]) => [rpcKey(tag), { handler }]),
+          );
+          const connection = {
+            session: { subject },
+            middleware: Layer.succeed(RpcScopeAuthorization, (effect) => effect),
+          };
+          return Layer.succeedContext(Context.makeUnsafe<never>(registered)).pipe(
+            guardWsRpcHandlersFork(service, connection as never),
+            Layer.build,
+            Effect.map((context) => (tag: string) => {
+              const entry = context.mapUnsafe.get(rpcKey(tag)) as { readonly handler: unknown };
+              return entry.handler as (input: object) => never;
+            }),
+          );
+        };
+
+        const owner = yield* sessionHandlers("owner");
+        for (const tag of [
+          WS_METHODS.serverGetConfig,
+          WS_METHODS.subscribeServerConfig,
+          WS_METHODS.subscribeServerLifecycle,
+        ] as const) {
+          assert.strictEqual(owner(tag), hostHandlers[tag] as never);
+        }
+
+        const sam = yield* sessionHandlers("colleague:sam");
+        const stream = <A>(tag: string, input: object = {}) =>
+          Stream.runCollect(sam(tag)(input) as Stream.Stream<A, ServerSettingsError>);
+        const getConfig = sam(WS_METHODS.serverGetConfig)({}) as Effect.Effect<
+          ServerConfigContract,
+          ServerSettingsError
+        >;
+        // Over the wire and back, as a stock client decodes it.
+        const wire = <T, E>(schema: Schema.Codec<T, E>, value: T) => {
+          assert.notInclude(JSON.stringify(value), HOST_ONLY);
+          const codec = Schema.toCodecJson(schema);
+          return Schema.decodeSync(codec)(Schema.encodeSync(codec)(value));
+        };
+
+        const config = wire(ServerConfigContract, yield* getConfig);
+        assert.hasAllKeys(config, [
+          "environment",
+          "auth",
+          "providers",
+          "settings",
+          "threadFind",
+          "serverTime",
+          "cwd",
+          "keybindingsConfigPath",
+          "keybindings",
+          "issues",
+          "availableEditors",
+          "observability",
+        ]);
+        assert.deepStrictEqual(config.environment.capabilities, {
+          repositoryIdentity: true,
+          collaboratorsFork: true,
+        });
+        assert.isFalse(config.observability.relayTracingAllowed);
+        assert.deepStrictEqual(config.keybindings, DEFAULT_RESOLVED_KEYBINDINGS);
+        // The picker still tells the providers, their models, and which share history apart.
+        const [work, acp] = config.providers;
+        assert.deepStrictEqual(work?.models, [model as never]);
+        assert.strictEqual(work?.displayName, "Agent claude_work");
+        assert.deepStrictEqual(work?.auth, { status: "authenticated" });
+        assert.strictEqual(work?.continuation?.groupKey, "claude_work");
+        assert.strictEqual(acp?.continuation?.groupKey, "claude_work");
+        assert.deepStrictEqual(work?.subProviders, [
+          { name: "zen" },
+          { name: "off", unavailableReason: "Unavailable" },
+        ]);
+        assert.strictEqual(work?.skills[0]?.path, "skill://review");
+        assert.deepStrictEqual(config.settings, {
+          ...DEFAULT_SERVER_SETTINGS,
+          favorites: hostSettings.favorites,
+          displayNameFork: "Robin",
+          promptSuggestionsEnabled: false,
+          providerInstances: {
+            pi: { driver: "pi", enabled: true },
+            // Pickers list custom models from here alone.
+            claude_work: {
+              driver: "claudeAgent",
+              enabled: true,
+              config: {
+                customModels: [
+                  { slug: "opus-mine", name: "opus-mine" },
+                  { slug: "haiku-mine", name: "Mine" },
+                ],
+              },
+            },
+            acp_agent: { driver: "acpRegistry", enabled: true, config: { agentId: "goose" } },
+            claude_off: { driver: "claudeAgent", enabled: true },
+          },
+        } as never);
+
+        const received = (yield* stream<ServerConfigStreamEvent>(WS_METHODS.subscribeServerConfig, {
+          knownConfigDigest: HOST_ONLY,
+          sparseSettings: true,
+          keybindingsOverridesOnly: true,
+          modelCapabilityProfiles: true,
+          providerStatusDeltas: true,
+          checkStampDeltas: true,
+          environmentThemes: true,
+          usageLimitSources: true,
+          usageLimitsCommand: true,
+          hostPressure: true,
+          providerCatalogsOnDemand: true,
+          later: true,
+        })).map((item) => wire(ServerConfigStreamEvent, item));
+        // No digest reaches the host's handler, so none is ever confirmed against hidden values.
+        assert.deepStrictEqual(inputs, [
+          {
+            providerCatalogsOnDemand: true,
+            workspaceSnapshotsOnDemand: true,
+            omitKeybindings: true,
+            discoveryDeltas: true,
+          },
+        ]);
+        assert.deepStrictEqual(
+          received.map(({ type }) => type),
+          ["snapshot", "providerStatuses", "settingsUpdated"],
+        );
+        const [first, second, third] = received;
+        assert.deepStrictEqual(first?.type === "snapshot" && first.config, config);
+        assert.strictEqual(
+          second?.type === "providerStatuses" && second.payload.providers.length,
+          4,
+        );
+        assert.strictEqual(
+          third?.type === "settingsUpdated" && third.payload.settings.displayNameFork,
+          "Rob",
+        );
+
+        assert.deepStrictEqual(
+          (yield* stream<ServerLifecycleStreamEvent>(WS_METHODS.subscribeServerLifecycle)).map(
+            (item) => {
+              const { type, payload } = wire(ServerLifecycleStreamEvent, item);
+              return [type, Object.keys(payload).sort()];
+            },
+          ),
+          [
+            ["welcome", ["bootstrapStatus", "cwd", "environment", "projectName"]],
+            ["ready", ["at", "environment"]],
+          ],
+        );
+
+        for (const problem of [Effect.fail(failure), Effect.die(new Error(HOST_ONLY))]) {
+          failing = problem;
+          wire(ServerSettingsError, yield* Effect.flip(getConfig));
+          wire(ServerSettingsError, yield* Effect.flip(stream(WS_METHODS.subscribeServerConfig)));
+        }
+      }).pipe(Effect.scoped),
     ),
   );
 
