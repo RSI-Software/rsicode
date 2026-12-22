@@ -76,6 +76,14 @@ const toggleWork = [
     "reply",
   ),
 ];
+// Asks for code only: toggleWork's blocked edit ends with the agent asking for edit access, and an
+// "ok" could answer that.
+const finishedWork = [
+  owner(
+    "Write a toggleTodo(list, index) for todos.js that flips done. Only show the code in your reply, I'll paste it in myself.",
+    "reply",
+  ),
+];
 // The agent has just asked the room a question.
 const priorityQuestion = [
   owner(
@@ -314,7 +322,7 @@ export const sharedThreadCases: ReadonlyArray<SharedThreadCase> = [
     id: "ambiguous-ok",
     kind: "ambiguous",
     source: `${BRIEF}: ambiguous lines`,
-    messages: [...toggleWork, owner("ok")],
+    messages: [...finishedWork, owner("ok")],
     expect: "quiet",
     why: "Acknowledges finished work; the agent asked nothing.",
   },
