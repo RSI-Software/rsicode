@@ -204,6 +204,11 @@ export class CollaboratorSharesFork extends Context.Service<
      * a team project's thread, whose messages wait for the host.
      */
     readonly canRead: (subject: string, threadId: string) => Effect.Effect<boolean>;
+    /** The listed threads `canRead` allows, in order, reading the team marks once for them all. */
+    readonly readableOf: <T extends Pick<OrchestrationV2ThreadShell, "id" | "projectId">>(
+      subject: string,
+      listed: ReadonlyArray<T>,
+    ) => Effect.Effect<ReadonlyArray<T>>;
     /** How `canRead`'s subject may send there: a hand share's access, else a team's `approve`. */
     readonly sendAccess: (
       subject: string,

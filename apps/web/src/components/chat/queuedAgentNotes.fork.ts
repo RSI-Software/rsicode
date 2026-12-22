@@ -6,6 +6,6 @@ export const queuedAgentNotesFork = (
   message: { readonly agentNoteFork?: AgentNoteFork | undefined } | undefined,
   previewText: string,
 ): { readonly previewText?: string } =>
-  message?.agentNoteFork?.joined
+  message?.agentNoteFork?.parts
     ? { previewText: replaceThreadLinks(previewText, (link, label) => label ?? link.threadId) }
     : {};

@@ -48,7 +48,7 @@ import {
   ThreadId,
   type TurnItemId,
 } from "@t3tools/contracts";
-import type { AgentNoteFork } from "@t3tools/contracts"; // fork-hook: agent-notes/send-type-import
+import type { AgentNoteFork, AgentNoteSender } from "@t3tools/contracts"; // fork-hook: agent-notes/send-type-import
 import { joinedNoteResultFork } from "./agentNotes.fork.ts"; // fork-hook: agent-notes/send-import
 import { delegatedTaskProgress } from "@t3tools/provider-core/server/subagentProjection";
 import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
@@ -242,6 +242,7 @@ export interface ThreadManagementInterruptInput {
   /** Target the current restart continuation of the named run. */
   readonly followRestart?: boolean;
   readonly reason?: string;
+  readonly agentNoteActor?: AgentNoteSender; // fork-hook: agent-notes/interrupt-input
 }
 
 export type ThreadManagementInterruptResult =
@@ -1811,6 +1812,7 @@ const make = Effect.gen(function* () {
     if (explicitRun?.status === "queued") {
       const dispatch = yield* orchestrator.dispatch({
         type: "queued-run.cancel",
+        ...(input.agentNoteActor === undefined ? {} : { agentNoteActor: input.agentNoteActor }), // fork-hook: agent-notes/interrupt-cancel
         commandId: input.commandId,
         threadId: input.threadId,
         runId: explicitRun.id,
