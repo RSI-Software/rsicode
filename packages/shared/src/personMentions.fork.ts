@@ -117,7 +117,7 @@ export interface WrittenPersonMentionFork {
 }
 
 const escapeRegExp = (text: string) => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
-const nameKey = (name: string) => name.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+const nameKey = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
 
 /**
  * Finds each `@Name` an agent wrote for one of `people`, in any case: their full name, or a first
@@ -137,13 +137,12 @@ export function writtenPersonMentionsFork(
     return subjects;
   };
   const subjects = new Map([...named((name) => name.split(" ")[0]!), ...named((name) => name)]);
-  // An accent can be its own character, so each name is looked for in both forms.
-  const names = [...new Set([...subjects.keys()].flatMap((name) => [name, name.normalize("NFD")]))]
+  const names = [...subjects.keys()]
     .sort((a, b) => b.length - a.length)
     .map((name) => name.split(" ").map(escapeRegExp).join("\\s+"));
   // Not in an email, a package scope, a path or a URL, nor the start of a longer name.
   const written = new RegExp(
-    `@(?<![\\p{L}\\p{N}@.\\\\-]@|://\\S*@)(${names.join("|")})(?!\\p{M}|[-_./@]?[\\p{L}\\p{N}])`,
+    `@(?<![\\p{L}\\p{N}@.\\\\-]@|://\\S*@)(${names.join("|")})(?![-_./@]?[\\p{L}\\p{N}])`,
     "giu",
   );
   return (text) =>
