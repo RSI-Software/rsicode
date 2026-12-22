@@ -366,6 +366,10 @@ export const make = Effect.gen(function* () {
           ),
         ),
       );
+      // An install restarts the service, which migrates the database as it starts; `up` opens it
+      // too, and fails on a schema it may not migrate while the service owns the home.
+      // After a failed install the service may be stopped, and `up` is what restarts it.
+      if (cli === app) yield* awaitService;
       yield* runCli(["up", lan ? "--lan" : "--no-lan"], cli);
       const record = yield* awaitService;
       const url = new URL(`http://127.0.0.1:${record.port}`);
