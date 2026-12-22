@@ -108,3 +108,48 @@ export function keepPersonMentionsInThreadFork<
       : {}),
   };
 }
+
+export interface WrittenPersonMentionFork {
+  readonly index: number;
+  /** The mention as written, `@` included. */
+  readonly text: string;
+  readonly subject: string;
+}
+
+const escapeRegExp = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&");
+const nameKey = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * Finds each `@Name` an agent wrote for one of `people`, in any case: their full name, or a first
+ * name only one of them has. A name two people share finds nobody. `@owner` finds the host, whose
+ * name a collaborator's message does not tell the agent.
+ */
+export function writtenPersonMentionsFork(
+  people: ReadonlyArray<{ readonly subject: string; readonly name: string }>,
+): (text: string) => ReadonlyArray<WrittenPersonMentionFork> {
+  const named = (key: (name: string) => string) => {
+    const subjects = new Map<string, string | null>([["owner", "host"]]);
+    for (const { subject, name } of people) {
+      const at = key(nameKey(name));
+      const taken = subjects.get(at);
+      if (at !== "") subjects.set(at, taken === undefined || taken === subject ? subject : null);
+    }
+    return subjects;
+  };
+  const subjects = new Map([...named((name) => name.split(" ")[0]!), ...named((name) => name)]);
+  const names = [...subjects.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map((name) => name.split(" ").map(escapeRegExp).join("\\s+"));
+  // Not in an email, a package scope, a path or a URL, nor the start of a longer name.
+  const written = new RegExp(
+    `@(?<![\\p{L}\\p{N}@.\\\\-]@|://\\S*@)(${names.join("|")})(?![-_./@]?[\\p{L}\\p{N}])`,
+    "giu",
+  );
+  return (text) =>
+    text.includes("@")
+      ? Array.from(text.matchAll(written)).flatMap((match) => {
+          const subject = subjects.get(nameKey(match[1]!));
+          return subject ? [{ index: match.index, text: match[0], subject }] : [];
+        })
+      : [];
+}

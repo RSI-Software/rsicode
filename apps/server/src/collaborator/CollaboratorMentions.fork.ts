@@ -8,64 +8,14 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 
-/** An agent mentioned outside a running turn of a shared thread. */
-export class AgentMentionUnavailableErrorFork extends Schema.TaggedError<AgentMentionUnavailableErrorFork>()(
-  "AgentMentionUnavailableErrorFork",
-  {},
-) {
-  override get message() {
-    return "Mention only from a running turn of a shared thread.";
-  }
-}
-
-/** The agent's name matched no one, or several, of the thread's participants. */
-export class AgentMentionUnknownPersonErrorFork extends Schema.TaggedError<AgentMentionUnknownPersonErrorFork>()(
-  "AgentMentionUnknownPersonErrorFork",
-  { asked: Schema.String, participants: Schema.Array(Schema.String) },
-) {
-  /** Echoes stay bounded: names cut to 200 characters, the list to its first 20. */
-  static bounded(asked: string, participants: readonly string[]) {
-    return new AgentMentionUnknownPersonErrorFork({
-      asked: asked.slice(0, 200),
-      participants: participants.slice(0, 20).map((name) => name.slice(0, 200)),
-    });
-  }
-  override get message() {
-    return `"${this.asked}" names no one person in this thread. Participants: ${this.participants.join(", ")}.`;
-  }
-}
-
-/** The thread's provider instance is gone, so the mention has no sender to name. */
-export class AgentMentionProviderMissingErrorFork extends Schema.TaggedError<AgentMentionProviderMissingErrorFork>()(
-  "AgentMentionProviderMissingErrorFork",
-  { providerInstanceId: Schema.String },
-) {
-  override get message() {
-    return "This thread's provider is no longer configured.";
-  }
-}
-
-export class AgentMentionRecordErrorFork extends Schema.TaggedError<AgentMentionRecordErrorFork>()(
-  "AgentMentionRecordErrorFork",
-  {
-    stage: Schema.Literals(["find-turn", "record"]),
-    threadId: Schema.String,
-    cause: Schema.Defect(),
-  },
-) {
-  override get message() {
-    return "Could not record the mention.";
-  }
-}
-
 interface AgentMentionFork {
   readonly threadId: string;
+  readonly messageId: string;
   readonly recipient: string;
   readonly providerInstanceId: ProviderInstanceId;
   readonly driver: ProviderDriverKind;
@@ -179,45 +129,18 @@ export const makeCollaboratorMentions = Effect.gen(function* () {
     yield* SubscriptionRef.update(revision, (value) => value + 1);
   });
 
-  // Anchored at the turn's newest message now, so the recipient opens where the agent was.
-  // Its own read state: a person's earlier receipt for that message must not hide it.
+  // Kept when already there: a reply can be written again after its recipient read it.
   const mentionAsAgent = Effect.fn("CollaboratorMentionsFork.mentionAsAgent")(function* (
     mention: AgentMentionFork,
   ) {
-    const [anchor] = yield* sql<{ readonly message_id: string }>`
-      SELECT m.message_id FROM orchestration_v2_projection_messages AS m
-      JOIN orchestration_v2_projection_runs AS run ON run.run_id = m.run_id
-      WHERE m.thread_id = ${mention.threadId}
-        AND run.status IN ('starting', 'running', 'waiting')
-      ORDER BY m.created_at DESC, m.message_id DESC LIMIT 1
-    `.pipe(
-      Effect.mapError(
-        (cause) =>
-          new AgentMentionRecordErrorFork({
-            stage: "find-turn",
-            threadId: mention.threadId,
-            cause,
-          }),
-      ),
-    );
-    if (anchor === undefined) return yield* new AgentMentionUnavailableErrorFork();
-    const createdAt = DateTime.formatIso(yield* DateTime.now);
     yield* sql`
-      INSERT INTO fork_agent_mentions (recipient_subject, thread_id, message_id,
+      INSERT OR IGNORE INTO fork_agent_mentions (recipient_subject, thread_id, message_id,
         provider_instance_id, driver, sender_name, created_at)
-      VALUES (${mention.recipient}, ${mention.threadId}, ${anchor.message_id},
-        ${mention.providerInstanceId}, ${mention.driver}, ${mention.senderName}, ${createdAt})
-      ON CONFLICT (recipient_subject, thread_id, message_id) DO UPDATE SET
-        provider_instance_id = excluded.provider_instance_id, driver = excluded.driver,
-        sender_name = excluded.sender_name, created_at = excluded.created_at, read_at = NULL
-    `.pipe(
-      Effect.mapError(
-        (cause) =>
-          new AgentMentionRecordErrorFork({ stage: "record", threadId: mention.threadId, cause }),
-      ),
-    );
+      VALUES (${mention.recipient}, ${mention.threadId}, ${mention.messageId},
+        ${mention.providerInstanceId}, ${mention.driver}, ${mention.senderName},
+        ${DateTime.formatIso(yield* DateTime.now)})
+    `;
     yield* SubscriptionRef.update(revision, (value) => value + 1);
-    return anchor.message_id;
   });
 
   const subscribe = (

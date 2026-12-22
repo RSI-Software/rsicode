@@ -35,6 +35,7 @@ A **Team** project, set in its settings, lets every colleague **read all its thr
 Change it beside their name under **Collaborators** in the thread details.
 
 While people talk to each other, the agent **stays quiet**; choose **Ask the agent** for an answer.
+An agent that needs someone writes **`@Name`** in its reply, which marks the thread for them.
 
 They reach **only shared threads** and team projects: **no terminals**, file browsing, or settings.
 

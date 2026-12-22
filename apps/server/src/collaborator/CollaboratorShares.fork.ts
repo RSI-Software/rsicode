@@ -29,7 +29,6 @@ import {
   type RpcScopeAuthorization,
   ThreadId,
   TurnItemId,
-  type ProviderInstanceId,
 } from "@t3tools/contracts";
 import { isPrivateNetworkHost } from "@t3tools/shared/hostClassification";
 import * as Context from "effect/Context";
@@ -54,12 +53,6 @@ import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerConfig from "../config.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
-import type {
-  AgentMentionProviderMissingErrorFork,
-  AgentMentionRecordErrorFork,
-  AgentMentionUnavailableErrorFork,
-  AgentMentionUnknownPersonErrorFork,
-} from "./CollaboratorMentions.fork.ts";
 import {
   buildPairingUrl,
   isLoopbackHost,
@@ -211,18 +204,6 @@ export class CollaboratorSharesFork extends Context.Service<
      * a team project's thread, whose messages wait for the host.
      */
     readonly canRead: (subject: string, threadId: string) => Effect.Effect<boolean>;
-    /** A thread's agent mentions one of its participants by name, at its turn's newest message. */
-    readonly mentionAsAgent: (input: {
-      readonly threadId: string;
-      readonly providerInstanceId: ProviderInstanceId;
-      readonly person: string;
-    }) => Effect.Effect<
-      { readonly mentioned: string; readonly messageId: string },
-      | AgentMentionUnavailableErrorFork
-      | AgentMentionUnknownPersonErrorFork
-      | AgentMentionProviderMissingErrorFork
-      | AgentMentionRecordErrorFork
-    >;
     /** How `canRead`'s subject may send there: a hand share's access, else a team's `approve`. */
     readonly sendAccess: (
       subject: string,
@@ -606,6 +587,7 @@ const make = Effect.gen(function* () {
           }),
           collaborators: isCollaboratorSubject(viewer) ? [] : collaborators,
           ...(host === undefined ? {} : { host }),
+          marksWrittenNames: true as const,
         };
       }),
       Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),

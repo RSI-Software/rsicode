@@ -26,6 +26,7 @@ import {
   type OrchestrationMessageContext,
   type OrchestrationV2ArchivedShellSnapshot,
   type OrchestrationV2Command,
+  type OrchestrationV2ConversationMessage,
   type OrchestrationV2ShellStreamItem,
   type OrchestrationV2SubscribeShellInput,
   type OrchestrationV2ThreadLaunchInput,
@@ -46,6 +47,7 @@ import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
 
 import { attachmentIsPendingUpload } from "../orchestration-v2/AttachmentClaims.ts";
+import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import type { CollaboratorShare, CollaboratorSharesFork } from "./CollaboratorShares.fork.ts";
@@ -59,16 +61,13 @@ import { makeCollaboratorArtifacts } from "./CollaboratorArtifacts.fork.ts";
 import { HOST_SUBJECT, makeCollaboratorPresence } from "./CollaboratorPresence.fork.ts";
 import { isCollaboratorSubject } from "./collaboratorSubject.fork.ts";
 import { makeOwnNameFork } from "./ownName.fork.ts";
+import { markdownLinkExclusionRanges } from "@t3tools/shared/composerContextReferences";
 import {
   personMentionRecordsFromTransportFork,
   personMentionTransportFork,
+  writtenPersonMentionsFork,
 } from "@t3tools/shared/personMentions.fork";
-import {
-  AgentMentionUnavailableErrorFork,
-  AgentMentionProviderMissingErrorFork,
-  AgentMentionUnknownPersonErrorFork,
-  makeCollaboratorMentions,
-} from "./CollaboratorMentions.fork.ts";
+import { makeCollaboratorMentions } from "./CollaboratorMentions.fork.ts";
 import { makeTeamThreads } from "./TeamThreads.fork.ts";
 
 // Every host session is one person, so a host never sees their own other device.
@@ -535,6 +534,7 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
   const hostName = ownName.current;
   const mentions = yield* makeCollaboratorMentions;
   const providers = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
+  const eventSink = yield* EventSink.EventSinkV2;
   /** Who may be mentioned in a thread: the host and each live share, by subject. */
   const participants = Effect.fn("CollaboratorSharesFork.participants")(function* (
     threadId: string,
@@ -546,37 +546,66 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
     );
     return names.set("host", (yield* hostName) ?? "Owner");
   });
-  const mentionAsAgent = Effect.fn("CollaboratorSharesFork.mentionAsAgent")(function* (input: {
-    readonly threadId: string;
-    readonly providerInstanceId: ProviderInstanceId;
-    readonly person: string;
-  }) {
-    const names = yield* participants(input.threadId);
-    if (names.size === 1) return yield* new AgentMentionUnavailableErrorFork();
-    const fold = (name: string) => name.normalize("NFKC").trim().toLocaleLowerCase();
-    const matches = [...names].filter(([, name]) => fold(name) === fold(input.person));
-    const [match] = matches;
-    if (match === undefined || matches.length > 1) {
-      return yield* AgentMentionUnknownPersonErrorFork.bounded(input.person, [...names.values()]);
-    }
-    const instance = yield* providers.getInstance(input.providerInstanceId);
-    if (instance === undefined) {
-      return yield* new AgentMentionProviderMissingErrorFork({
-        providerInstanceId: input.providerInstanceId,
+  /** Marks everyone an agent's finished reply names with `@Name`, at that reply. */
+  const markWrittenMentions = Effect.fn("CollaboratorSharesFork.markWrittenMentions")(function* (
+    message: OrchestrationV2ConversationMessage,
+    providerInstanceId: ProviderInstanceId,
+  ) {
+    const people = yield* participants(message.threadId);
+    // The host alone is no audience: an unshared thread has nobody to mention.
+    if (people.size === 1) return;
+    const written = writtenPersonMentionsFork(
+      [...people].map(([subject, name]) => ({ subject, name })),
+    )(message.text);
+    if (written.length === 0) return;
+    const excluded = markdownLinkExclusionRanges(message.text);
+    const recipients = new Set(
+      written
+        .filter(({ index }) => !excluded.some(({ start, end }) => start <= index && index < end))
+        .map(({ subject }) => subject),
+    );
+    if (recipients.size === 0) return;
+    const instance = yield* providers.getInstance(providerInstanceId);
+    if (instance === undefined) return;
+    const senderName =
+      instance.displayName ??
+      (yield* instance.snapshot.getSnapshot).displayName ??
+      instance.driverKind;
+    for (const recipient of recipients) {
+      yield* mentions.mentionAsAgent({
+        threadId: message.threadId,
+        messageId: message.id,
+        recipient,
+        providerInstanceId,
+        driver: instance.driverKind,
+        senderName,
       });
     }
-    const messageId = yield* mentions.mentionAsAgent({
-      threadId: input.threadId,
-      recipient: match[0],
-      providerInstanceId: instance.instanceId,
-      driver: instance.driverKind,
-      senderName:
-        instance.displayName ??
-        (yield* instance.snapshot.getSnapshot).displayName ??
-        instance.driverKind,
-    });
-    return { mentioned: match[1], messageId };
   });
+  yield* Stream.unwrap(
+    Effect.map(eventSink.latestSequence(), (afterSequence) =>
+      eventSink.stream({ afterSequence, eventType: "message.updated" }),
+    ),
+  ).pipe(
+    Stream.runForEach(({ event }) =>
+      event.type === "message.updated" &&
+      event.payload.role === "assistant" &&
+      !event.payload.streaming &&
+      event.providerInstanceId !== undefined &&
+      event.payload.text.includes("@")
+        ? markWrittenMentions(event.payload, event.providerInstanceId).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Could not record an agent's mentions", {
+                threadId: event.threadId,
+                cause,
+              }),
+            ),
+          )
+        : Effect.void,
+    ),
+    Effect.catchCause((cause) => Effect.logWarning("Agent mentions stopped", { cause })),
+    Effect.forkScoped,
+  );
   const validateMentions = Effect.fn("CollaboratorSharesFork.validateMentions")(function* (
     threadId: string,
     sender: string,
@@ -1218,7 +1247,6 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
       guardRpc,
       wrapHandlers,
       canRead,
-      mentionAsAgent,
       sendAccess,
       colleaguesChanged: teamThreads.touch,
       hostName,

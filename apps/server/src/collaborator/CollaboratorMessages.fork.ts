@@ -44,8 +44,7 @@ import {
 } from "./storedAttachments.fork.ts";
 
 // Model-facing: evals/shared-thread-quiet grades this text; rerun it after any change.
-// A name in a reply marks nothing for its person; the tool's own text loads too late to say so.
-const MENTION_HINT = `To need one person's answer or decision, @mention them with t3_mention_person; their name in your reply notifies no one. `;
+const MENTION_HINT = `Only @ and a name in your reply, like @Jordan or @owner, notifies a person: whenever your reply asks people for an answer, review or decision, write each one's name that way, the writer's too; anywhere else write names without the @. `;
 
 const sharedThreadRule = (people: string) =>
   `This thread is shared: ${people} read it and your replies live, and people here also talk to each other. ` +

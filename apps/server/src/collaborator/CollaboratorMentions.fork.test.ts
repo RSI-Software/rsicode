@@ -119,7 +119,7 @@ layer("personal mentions", (it) => {
       }),
   );
 
-  it.effect("an agent's mention reaches only its recipient, at its turn, until read", () =>
+  it.effect("an agent's mention reaches only its recipient, at its reply, once", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* sql`INSERT INTO orchestration_v2_projection_runs VALUES ('turn', 'running', '{}')`;
@@ -135,12 +135,13 @@ layer("personal mentions", (it) => {
           .pipe(Stream.runHead, Effect.map(Option.getOrThrow));
       const mention = {
         threadId: "agent-thread",
+        messageId: "answer",
         recipient: "colleague:sam",
         providerInstanceId: ProviderInstanceId.make("claude-work"),
         driver: ProviderDriverKind.make("claudeAgent"),
         senderName: "Claude",
       };
-      assert.strictEqual(yield* mentions.mentionAsAgent(mention), "answer");
+      yield* mentions.mentionAsAgent(mention);
       const [row, ...more] = yield* inThread("colleague:sam");
       assert.deepStrictEqual(more, []);
       assert.strictEqual(row?.messageId, "answer");
@@ -157,12 +158,9 @@ layer("personal mentions", (it) => {
         messageId: "answer",
       });
       assert.deepStrictEqual(yield* inThread("colleague:sam"), []);
+      // The reply written again, as when its turn settles, is no second mention.
       yield* mentions.mentionAsAgent(mention);
-      assert.strictEqual((yield* inThread("colleague:sam")).length, 1);
-      // Outside a running turn there is nothing of the agent's to point at.
-      yield* sql`UPDATE orchestration_v2_projection_runs SET status = 'completed' WHERE run_id = 'turn'`;
-      const idle = yield* Effect.flip(mentions.mentionAsAgent(mention));
-      assert.strictEqual(idle._tag, "AgentMentionUnavailableErrorFork");
+      assert.deepStrictEqual(yield* inThread("colleague:sam"), []);
     }),
   );
 });
