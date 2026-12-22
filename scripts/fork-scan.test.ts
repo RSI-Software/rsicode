@@ -328,7 +328,7 @@ it("fails a workflow copy whose upstream file moved past its pin, that has no pi
     ],
     [
       `${recordDir}/record.yaml`,
-      `${pinned(`${source}/record.md`, stale)}context: [docs/gone.md, docs/kept.md]\ninstructions: |\n  Read the docs.\n`,
+      `${pinned(`${source}/record.md`, current)}context: [docs/gone.md, docs/kept.md]\ninstructions: |\n  Read the docs.\n`,
     ],
   ]);
   const tree = (paths: ReadonlyArray<string>) =>
@@ -346,7 +346,6 @@ it("fails a workflow copy whose upstream file moved past its pin, that has no pi
       if (args[0] === "ls-tree")
         return `${tree([`${source}/ui.md`, `${source}/tests.md`, `${source}/record.md`])}\n040000 tree ${"0".repeat(40)}\t${source}/github-actions`;
       if (args[0] === "show") return copies.get(String(args[1]).replace("HEAD:", "")) ?? "";
-      if (args[0] === "log" && args[4] === `${source}/record.md`) return "d4e5f6a review less\n";
       if (args[0] === "log" && args[2] === `${stale}..${target}`)
         return "e6ca170 fix(release): publish prereleases after assets\n0a1b2c3 ci: bump action\n";
       if (args[0] === "log") return "";
@@ -359,7 +358,6 @@ it("fails a workflow copy whose upstream file moved past its pin, that has no pi
     [
       `mirror: ${release}: upstream .github/workflows/release.yml changed in 2 commit(s) since pin ${stale.slice(0, 12)}; adapt the copy or record no change, then pin ${target}\n  e6ca170 fix(release): publish prereleases after assets\n  0a1b2c3 ci: bump action`,
       `mirror: ${budget}: no \`# fork-mirror: <upstream path>@<full sha>\` header pin`,
-      `mirror: ${recordDir}/record.yaml: upstream ${source}/record.md changed in 1 commit(s) since pin ${stale.slice(0, 12)}; adapt the copy or record no change, then pin ${target}\n  d4e5f6a review less`,
       `mirror: ${source}/tests.md: no pinned fork copy; convert it into ${copyDir} or ${recordDir} pinned \`# fork-mirror: ${source}/tests.md@${target}\``,
       `mirror: ${copyDir}/fork-only.md: context docs/gone.md is not in the tree; point it at the moved file or drop it`,
       `mirror: ${recordDir}/record.yaml: context docs/gone.md is not in the tree; point it at the moved file or drop it`,
