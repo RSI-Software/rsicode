@@ -1715,6 +1715,7 @@ export default function ChatView(props: ChatViewProps) {
     setLocalDraftErrorsByDraftId,
   });
   const {
+    othersQuestionFork, // fork-hook: colleague-collab/input-recipients
     pendingApprovals,
     pendingUserInputs,
     activePendingApproval,
@@ -4763,7 +4764,10 @@ export default function ChatView(props: ChatViewProps) {
                                 onRemoveEditingQueuedAttachment={
                                   queuedRunEdit.removeEditingAttachment
                                 }
-                                {...collaboratorFork.composer(composerBannerItems)} // fork-hook: colleague-collab/chat-composer
+                                {...collaboratorFork.composer(
+                                  composerBannerItems,
+                                  othersQuestionFork,
+                                )} // fork-hook: colleague-collab/chat-composer
                                 onRestoreEditingQueuedAttachment={
                                   queuedRunEdit.restoreEditingAttachment
                                 }

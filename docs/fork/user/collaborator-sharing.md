@@ -40,6 +40,16 @@ A **colleague's mention** of you notifies the same way.
 
 They reach **only shared threads** and team projects: **no terminals**, file browsing, or settings.
 
+### Questions
+
+An agent's question waits for **the host**, or for whoever it names as **`@Name`**.
+
+- **That person** gets **Input**, and the notification
+- **Everyone else** sees **Waiting for** and their name
+- Only someone who **Can send** can be named
+- **Answer** opens it for anyone else who **Can send**
+- **One answer** clears it for everyone
+
 ## Stop sharing
 
 **Stop sharing**, under **Collaborators**, freezes their copy; a **team project** still gives them access.
