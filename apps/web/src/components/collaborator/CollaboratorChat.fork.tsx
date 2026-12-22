@@ -94,6 +94,7 @@ import {
   typingSubscription,
 } from "./CollaboratorPresence.fork";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
+import { type OthersQuestionFork, useOthersQuestionBannerFork } from "./InputRecipient.fork";
 import { handLeaveServedFork, setJoinedFork } from "./leaveThread.fork";
 import { FrozenNoCopyFork, useFrozenWithoutCopyFork } from "./FrozenNoCopy.fork";
 import {
@@ -221,6 +222,7 @@ export function useCollaboratorChatFork(
   const resolve = useAtomCommand(resolveMessageCommand);
   const clearComposerContent = useComposerDraftStore((store) => store.clearComposerContent);
   const access = thread?.collaboratorFork;
+  const othersQuestionBanner = useOthersQuestionBannerFork(thread?.environmentId ?? null);
   const noCopy = useFrozenWithoutCopyFork(thread);
   const configs = useServerConfigs();
   const served =
@@ -468,8 +470,15 @@ export function useCollaboratorChatFork(
   return {
     typing:
       thread == null ? null : <CollaboratorTypingFork thread={thread} draftTarget={draftTarget} />,
-    composer: (items: ReadonlyArray<ComposerBannerStackItem>) => {
-      const bannerItems = hostOffline(items);
+    composer: (
+      items: ReadonlyArray<ComposerBannerStackItem>,
+      othersQuestion: OthersQuestionFork | null,
+    ) => {
+      const asked =
+        othersQuestion === null || access === "frozen"
+          ? items
+          : [othersQuestionBanner(othersQuestion), ...items];
+      const bannerItems = hostOffline(asked);
       if (access === "frozen") {
         const stopped = gt`The host stopped sharing this thread.`;
         const banner = localizedBanner(FROZEN_BANNER, messages);
@@ -581,7 +590,7 @@ export function useCollaboratorChatFork(
           ],
         };
       }
-      return sendMenu;
+      return asked === items ? sendMenu : { ...sendMenu, bannerItems: asked };
     },
     /** Nothing will load into a frozen thread this device never kept. */
     footerStatus: noCopy ? { footerStatus: null } : {},
