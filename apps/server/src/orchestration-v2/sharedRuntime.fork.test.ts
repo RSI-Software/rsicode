@@ -522,3 +522,8 @@ it.live("queues a message for a worker that takes none, and leaves its running j
     reviewer,
   );
 });
+
+it("keeps the lead route's provider and model", () => {
+  expect(lead.provider).toBe("pi");
+  expect(lead.model).toBe("lead");
+});
