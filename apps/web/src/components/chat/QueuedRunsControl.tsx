@@ -26,6 +26,7 @@ import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-mes
 import { useQueuedMentionRevealFork } from "../collaborator/mentionNavigation.fork"; // fork-hook: colleague-collab/queued-mention-target
 import { CollaboratorSentByHostFork } from "../collaborator/CollaboratorMessageOutcome.fork"; // fork-hook: colleague-collab/queued-sent-by-host-import
 import { useCollaboratorQueueFork } from "../collaborator/CollaboratorQueuedRuns.fork"; // fork-hook: colleague-collab/queued-read-only-import
+import { queuedAgentNotesFork } from "./queuedAgentNotes.fork"; // fork-hook: agent-notes/queued-senders-import
 import { queuedLineLockedFork } from "../collaborator/collaboratorQueue.logic.fork"; // fork-hook: colleague-collab/queued-not-editable-import
 import { Link } from "@tanstack/react-router";
 import {
@@ -365,6 +366,7 @@ export function QueuedRunsControl({
                 environmentId={props.environmentId}
                 message={item.message}
                 previewText={previewText}
+                {...queuedAgentNotesFork(item.message, previewText)} // fork-hook: agent-notes/queued-senders
                 thumbnails={item.thumbnails}
                 isEditing={isEditing}
                 timestampFormat={props.timestampFormat}
