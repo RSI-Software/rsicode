@@ -523,8 +523,8 @@ export const findForkOwnedTypecheckGaps = (
   return [...gaps.values()].toSorted((left, right) => left.path.localeCompare(right.path));
 };
 
-// Fork copies of disabled upstream workflows. Each header pins the upstream file and the commit it
-// last matched, so a sync sees every upstream change since.
+// Fork copies of disabled upstream workflows. Each header pins every upstream file it copies and
+// the commit it last matched, so a sync sees every upstream change since.
 export const MIRROR_COPIES = [
   ".github/workflows/rsi-ci.yml",
   ".github/workflows/rsi-release.yml",
@@ -535,7 +535,8 @@ export const MIRROR_COPIES = [
 // copy; a copy file without a pin is fork-only.
 const MIRROR_DIRS = [{ source: ".macroscope/check-run-agents", copies: WORKFLOW_DIRS }] as const;
 
-const MIRROR_PIN = /^# fork-mirror: (?<path>\S+)@(?<sha>[0-9a-f]{40})$/m;
+// A malformed pin still matches, without groups, so it fails instead of going unread.
+const MIRROR_PIN = /^# fork-mirror:(?: (?<path>\S+)@(?<sha>[0-9a-f]{40})$)?/gm;
 
 const treeFiles = (
   git: Pick<GitReader, "run">,
@@ -565,24 +566,26 @@ export const readMirrorDrift = (
   ];
   const pinned = new Set<string>();
   const drift = copies.flatMap(({ copy, required }) => {
-    const pin = MIRROR_PIN.exec(git.run(["show", `${head}:${copy}`]))?.groups;
-    if (pin?.path === undefined || pin.sha === undefined) {
-      return required
-        ? [`${copy}: no \`# fork-mirror: <upstream path>@<full sha>\` header pin`]
-        : [];
-    }
-    pinned.add(pin.path);
-    const commits = git
-      .run(["log", "--format=%h %s", `${pin.sha}..${targetSha}`, "--", pin.path])
-      .split("\n")
-      .filter((line) => line.length > 0);
-    if (commits.length === 0) return [];
-    return [
-      [
-        `${copy}: upstream ${pin.path} changed in ${commits.length} commit(s) since pin ${pin.sha.slice(0, 12)}; adapt the copy or record no change, then pin ${targetSha}`,
-        ...commits.map((line) => `  ${line}`),
-      ].join("\n"),
-    ];
+    const pins = [...git.run(["show", `${head}:${copy}`]).matchAll(MIRROR_PIN)];
+    if (pins.length === 0 && required)
+      return [`${copy}: no \`# fork-mirror: <upstream path>@<full sha>\` header pin`];
+    return pins.flatMap(({ groups }) => {
+      if (groups?.path === undefined || groups.sha === undefined)
+        return [`${copy}: malformed pin; write \`# fork-mirror: <upstream path>@<full sha>\``];
+      const { path, sha } = groups;
+      pinned.add(path);
+      const commits = git
+        .run(["log", "--format=%h %s", `${sha}..${targetSha}`, "--", path])
+        .split("\n")
+        .filter((line) => line.length > 0);
+      if (commits.length === 0) return [];
+      return [
+        [
+          `${copy}: upstream ${path} changed in ${commits.length} commit(s) since pin ${sha.slice(0, 12)}; adapt the copy or record no change, then pin ${targetSha}`,
+          ...commits.map((line) => `  ${line}`),
+        ].join("\n"),
+      ];
+    });
   });
   const uncovered = MIRROR_DIRS.flatMap((dir) =>
     treeFiles(git, targetSha, dir.source)
