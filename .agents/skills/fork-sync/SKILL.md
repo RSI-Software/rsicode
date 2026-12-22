@@ -202,7 +202,7 @@ The attention issue **names each red job** instead of a seam.
 
 ## Job
 
-The `rsi:fork-sync` label starts it on the attention issue or an `rsi refold` issue.
+The `rsi:fork-sync` label starts it on the **Linear** attention issue or an `rsi refold` issue.
 **No human reviews it**: candidate CI gates the landing.
 
 ```bash

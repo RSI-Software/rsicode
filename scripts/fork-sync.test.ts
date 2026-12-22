@@ -10,11 +10,9 @@ import { resolveFixups } from "./fork-delta.ts";
 import type { FoldCommit } from "./fork-fold.ts";
 import {
   attentionIssueBody,
-  blockingShaMarker,
   candidateCi,
   checkFailureDetail,
   closeBlocks,
-  failureMarker,
   foldSyncMessages,
   lostHooks,
   refuseDroppedLinks,
@@ -25,9 +23,17 @@ import {
   renderReport,
   reportPath,
   run,
+  standingState,
   syncRefs,
   type ForkSyncReport,
 } from "./fork-sync.ts";
+import {
+  agentState,
+  fileRefold,
+  linearClient,
+  settledJobs,
+  LINEAR_KEY_ENV,
+} from "./fork-sync-linear.ts";
 import { runCommand, type CommandResult } from "./lib/fork-command.ts";
 import { driverSticky } from "./lib/fork-sync-sticky.ts";
 import { GENERATED_HOOK_PATH } from "./lib/fork-hook-guard.ts";
@@ -36,6 +42,130 @@ import { placeFixups } from "./lib/fork-sync-todo.ts";
 
 const ok = (stdout = ""): CommandResult => ({ status: 0, stdout, stderr: "" });
 const refused = (stderr: string): CommandResult => ({ status: 1, stdout: "", stderr });
+
+const LINEAR_KEY = 'lin_api_"test"';
+process.env[LINEAR_KEY_ENV] = LINEAR_KEY;
+
+interface FakeIssue {
+  title: string;
+  description: string;
+  state: string;
+  labels: string[];
+  comments: Array<{ id: string; body: string; app: boolean; updatedAt: string }>;
+}
+
+/** Linear's side of every sync write, with ids that name what they are. */
+const fakeLinear = (
+  seed: Record<string, Partial<FakeIssue>> = {},
+  refuse: (operation: string, variables: any) => string | null = () => null,
+) => {
+  const issues = new Map<string, FakeIssue>(
+    Object.entries(seed).map(([id, issue]) => [
+      id,
+      { title: "", description: "", state: "Triage", labels: [], comments: [], ...issue },
+    ]),
+  );
+  const writes: Array<{ readonly operation: string; readonly variables: any }> = [];
+  let next = 42;
+  const answer = (operation: string, variables: any): unknown => {
+    const issue = issues.get(variables.id ?? variables.issue ?? variables.input?.issueId);
+    switch (operation) {
+      case "Open": {
+        const nodes = [...issues]
+          .filter(
+            ([, { title, state }]) =>
+              state !== "Done" &&
+              variables.filter.or.some((or: any) => title.startsWith(or.title.startsWith)),
+          )
+          .map(([identifier, { description, labels, comments }]) => ({
+            identifier,
+            number: Number(identifier.split("-")[1]),
+            description,
+            labels: { nodes: labels.map((name) => ({ name })) },
+            comments: {
+              nodes: comments.filter(({ app, body }) => app && body.startsWith(variables.marker)),
+            },
+          }));
+        return { issues: { nodes } };
+      }
+      case "Team":
+        return { teams: { nodes: [{ id: "team" }] } };
+      case "State":
+        return { workflowStates: { nodes: [{ id: variables.name }] } };
+      case "Label":
+        return { issueLabels: { nodes: [{ id: variables.name, team: null }] } };
+      case "Own":
+        return {
+          issue: {
+            comments: {
+              nodes: issue!.comments.filter(
+                ({ app, body }) => !app && body.startsWith(variables.marker),
+              ),
+            },
+          },
+        };
+      case "File": {
+        const identifier = `RSI-${next++}`;
+        const { title, description, stateId, labelIds } = variables.input;
+        issues.set(identifier, {
+          title,
+          description,
+          state: stateId,
+          labels: labelIds,
+          comments: [],
+        });
+        return { issueCreate: { success: true, issue: { identifier } } };
+      }
+      case "Update": {
+        const { title, description, stateId, addedLabelIds, removedLabelIds } = variables.input;
+        if (title !== undefined) issue!.title = title;
+        if (description !== undefined) issue!.description = description;
+        if (stateId !== undefined) issue!.state = stateId;
+        issue!.labels = issue!.labels
+          .filter((name) => !removedLabelIds?.includes(name))
+          .concat(addedLabelIds ?? []);
+        return { issueUpdate: { success: true } };
+      }
+      case "Comment": {
+        const id = `comment-${next++}`;
+        issue!.comments.push({ id, body: variables.input.body, app: false, updatedAt: "" });
+        return { commentCreate: { success: true, comment: { id } } };
+      }
+      case "EditComment": {
+        const comment = [...issues.values()]
+          .flatMap(({ comments }) => comments)
+          .find(({ id }) => id === variables.id);
+        comment!.body = variables.input.body;
+        return { commentUpdate: { success: true } };
+      }
+      default:
+        return assert.fail(`unknown Linear operation ${operation}`);
+    }
+  };
+  return {
+    issues,
+    writes,
+    curl: (args: ReadonlyArray<string>, config: string): CommandResult => {
+      assert.notInclude(args.join(" "), "lin_api_", "the key stays out of argv");
+      const [header, , data] = config
+        .split("\n")
+        .map((line) => line.replace(/^\w+ = "|"$/g, "").replace(/\\(.)/g, "$1"));
+      assert.strictEqual(header, `Authorization: ${LINEAR_KEY}`);
+      const { query, variables } = JSON.parse(data!);
+      const [, kind, operation] = /^(query|mutation) (\w+)/.exec(query)!;
+      if (kind === "mutation") writes.push({ operation: operation!, variables });
+      const message = refuse(operation!, variables);
+      return ok(
+        JSON.stringify(
+          message === null
+            ? { data: answer(operation!, variables) }
+            : { data: null, errors: [{ message }] },
+        ),
+      );
+    },
+  };
+};
+type FakeLinear = ReturnType<typeof fakeLinear>;
 
 interface Fixture {
   readonly root: string;
@@ -183,11 +313,12 @@ interface CiFake {
 const exec = (
   handlers: {
     readonly vp?: (args: ReadonlyArray<string>) => CommandResult;
-    readonly gh?: (args: ReadonlyArray<string>) => CommandResult;
+    readonly linear?: FakeLinear;
     readonly ci?: CiFake;
   } = {},
 ): Recording => {
   const calls: Array<{ command: string; args: ReadonlyArray<string> }> = [];
+  const linear = handlers.linear ?? fakeLinear();
   const candidates = new Set(handlers.ci?.known ?? []);
   const log = handlers.ci?.log;
   const mergeTree = handlers.ci?.mergeTree;
@@ -247,7 +378,8 @@ const exec = (
         if (command === "vp") return handlers.vp?.(args) ?? ok();
         if (command === "sleep") return ok();
         if (command === "gh" && args[0] === "run") return fakeCi(args);
-        if (command === "gh") return handlers.gh?.(args) ?? ok("[]");
+        if (command === "gh") return assert.fail(`unexpected gh ${args.join(" ")}`);
+        if (command === "curl") return linear.curl(args, spec.input ?? "");
         const result = runCommand(command, args, {
           cwd: spec.cwd,
           ...(spec.env === undefined ? {} : { env: spec.env }),
@@ -474,17 +606,10 @@ it("lands a handed-off finished marker's tip without rebasing again, then files 
       const finished = readReport(f.root, "v1.0.0").marker!;
       assert.deepEqual(finished.decisions, decisions);
       handOff(f);
-      const filed: string[] = [];
-      const landing = exec({
-        gh: (args) => {
-          if (args[1] !== "create") return ok("[]");
-          filed.push(args[args.indexOf("--title") + 1]!);
-          filed.push(NodeFS.readFileSync(args[args.indexOf("--body-file") + 1]!, "utf8"));
-          return refuse
-            ? { status: 1, stdout: "", stderr: "HTTP 403" }
-            : ok("https://github.com/RSI-Software/rsicode/issues/9");
-        },
-      });
+      const linear = fakeLinear({}, (operation) =>
+        refuse && operation === "File" ? "forbidden" : null,
+      );
+      const landing = exec({ linear });
       // A refused post keeps the landing but fails the run, so the summary shows it.
       assert.strictEqual(
         capture(() => land(["v1.0.0"], { runner: landing.runner, root: f.root })).value,
@@ -499,8 +624,10 @@ it("lands a handed-off finished marker's tip without rebasing again, then files 
       );
       assert.strictEqual(report.trunk.after, finished.tip);
       assert.strictEqual(report.marker?.commit, finished.commit);
-      assert.strictEqual(filed[0], "rsi sync landed v1.0.0: 2 decisions to review");
-      assert.include(filed[1], `- [ ] ${decisions[0]}\n- [ ] ${decisions[1]}`);
+      const { title, description, labelIds } = linear.writes[0]!.variables.input;
+      assert.strictEqual(title, "rsi sync landed v1.0.0: 2 decisions to review");
+      assert.include(description, `- [ ] ${decisions[0]}\n- [ ] ${decisions[1]}`);
+      assert.deepStrictEqual(labelIds, ["RSI-Software/rsicode"]);
       assert.strictEqual(f.git(["rev-parse", "origin/rsi"], f.root), finished.tip);
       assert.isFalse(
         landing.calls.some(({ command, args }) => command === "git" && args.includes("rebase")),
@@ -546,7 +673,8 @@ it("blocks a land run on a partial marker and never pushes the trunk", () => {
     const shas = forkShas(f);
     session(f);
     handOff(f);
-    const landing = exec();
+    const linear = fakeLinear();
+    const landing = exec({ linear });
     assert.strictEqual(
       capture(() => land(["v1.0.0"], { runner: landing.runner, root: f.root })).value,
       1,
@@ -556,9 +684,7 @@ it("blocks a land run on a partial marker and never pushes the trunk", () => {
     assert.isFalse(report.marker?.finished);
     assert.match(report.error ?? "", /^partial marker [0-9a-f]{7}: 1 fork commit left$/);
     assert.isFalse(landing.calls.some(isLeasePush));
-    assert.isTrue(
-      landing.calls.some(({ command, args }) => command === "gh" && args[1] === "create"),
-    );
+    assert.include(linear.issues.get("RSI-42")!.description, "handed off a partial rebase");
     assert.strictEqual(f.git(["rev-parse", "origin/rsi"], f.root), shas.fork);
   });
 });
@@ -1054,7 +1180,7 @@ it("runs a trial's land, fix session, and land again on its own branches and sta
     const before = refs();
     // A past tag's own fork:ci and merge-tree job judge it against today's upstream: always red.
     const recording = exec({
-      gh: () => ok(JSON.stringify([{ number: 9, title: "rsi sync failed at ci", body: "" }])),
+      linear: fakeLinear({}, () => assert.fail("a trial touches no issue")),
       vp: (args) => (args[1] === "fork:ci" ? refused("merge-tree") : ok()),
       ci: { mergeTree: "failure" },
     });
@@ -1709,19 +1835,8 @@ it("refuses a target that is not a release tag on upstream", () => {
       upstreamContent: "line1\nline2 upstream\nline3\n",
     },
     (f) => {
-      const created: Array<{ readonly title: string; readonly body: string }> = [];
-      const recording = exec({
-        gh: (args) => {
-          if (args[0] === "issue" && args[1] === "create") {
-            created.push({
-              title: args[args.indexOf("--title") + 1] ?? "",
-              body: NodeFS.readFileSync(args[args.indexOf("--body-file") + 1] ?? "", "utf8"),
-            });
-            return ok("https://github.com/RSI-Software/rsicode/issues/45\n");
-          }
-          return ok("[]");
-        },
-      });
+      const linear = fakeLinear();
+      const recording = exec({ linear });
       const code = capture(() =>
         land(["v9.9.9"], { runner: recording.runner, root: f.root }),
       ).value;
@@ -1732,14 +1847,15 @@ it("refuses a target that is not a release tag on upstream", () => {
       assert.strictEqual(report.outcome, "failed");
       assert.match(report.error ?? "", /not a release tag/);
       // the named target keys the failure issue even though it never resolved
-      assert.strictEqual(created[0]?.title, "rsi sync failed at target (v9.9.9)");
-      assert.include(created[0]?.body ?? "", failureMarker("target", "v9.9.9"));
+      const filed = linear.issues.get("RSI-42")!;
+      assert.strictEqual(filed.title, "rsi sync failed at target (v9.9.9)");
+      assert.strictEqual(standingState(filed.description)?.key, "sync-failure:target:v9.9.9");
     },
   );
 });
 
 const blockedReport = (blockingSha: string): ForkSyncReport => ({
-  schema: "fork.sync-report.v3",
+  schema: "fork.sync-report.v4",
   outcome: "blocked",
   land: true,
   startedAt: "2026-09-21T10:00:00.000Z",
@@ -1772,7 +1888,6 @@ const blockedReport = (blockingSha: string): ForkSyncReport => ({
     title: "rsi sync blocked at rebase (v1.0.0)",
     blockingSha,
     publishError: null,
-    publishedVia: null,
   },
   failure: null,
   marker: null,
@@ -1781,7 +1896,7 @@ const blockedReport = (blockingSha: string): ForkSyncReport => ({
 });
 
 const failedReport = (step: string, key: string): ForkSyncReport => ({
-  schema: "fork.sync-report.v3",
+  schema: "fork.sync-report.v4",
   outcome: "failed",
   land: true,
   startedAt: "2026-09-21T10:00:00.000Z",
@@ -1806,41 +1921,46 @@ const failedReport = (step: string, key: string): ForkSyncReport => ({
     step,
     key,
     publishError: null,
-    publishedVia: null,
   },
   marker: null,
   push: { pushed: false, detail: "" },
   error: "rsi CI failure on candidate 1111111: Check",
 });
 
+const AGENT = "rsi:fork-sync";
+const REPO = "RSI-Software/rsicode";
+
+/** rsi-agent's status comment, as its Linear label trigger writes one for a branch write. */
+const agentComment = (head: string, summary: string, updatedAt: string, app = true) => ({
+  id: "agent",
+  app,
+  updatedAt,
+  body: `[//]: # (rsi:fork-sync)\n\n### \`rsi:fork-sync\` · ${head}\n\n${summary}\n\n*rsibot for Linear* · 🕐 21 Sept 22:00\n\n[//]: # (rsi-status e30)`,
+});
+const settledComment = (status: string, updatedAt: string, app = true) =>
+  agentComment(
+    status === "pushed" ? "✅ done" : "⚠️ failed",
+    `fork-sync on [RSI-11](https://linear.app/x/issue/RSI-11): ${status} to \`sync/resolution\`: the reason.`,
+    updatedAt,
+    app,
+  );
+
 it("edits one driver status comment in place across a run's states", () => {
-  let comments = "";
-  const recording = exec({
-    gh: (args) => {
-      if (args[0] !== "api") return ok("[]");
-      if (args.includes("--paginate")) return ok(comments);
-      if (args.includes("PATCH")) return ok("{}");
-      comments = "55\n";
-      return ok("55\n");
-    },
-  });
+  const linear = fakeLinear({ "RSI-7": {} });
+  const client = linearClient(exec({ linear }).runner, "/tmp", REPO);
   const run = { tag: "v1.0.0", startedAt: new Date(0), picked: null, url: null };
-  const writes = () =>
-    recording.calls.filter(({ args }) => args.some((arg) => arg.startsWith("body=")));
   driverSticky(
-    recording.runner,
-    "/tmp",
+    client,
     run,
     () => null,
     () => new Date(0),
   )({ kind: "rebasing" });
-  assert.lengthOf(writes(), 0, "no open issue: nothing to post on");
+  assert.lengthOf(linear.writes, 0, "no open issue: nothing to post on");
   for (const _ of [0, 1]) {
     const post = driverSticky(
-      recording.runner,
-      "/tmp",
+      client,
       run,
-      () => 7,
+      () => "RSI-7",
       () => new Date(60_000),
     );
     post({ kind: "rebasing" });
@@ -1848,20 +1968,18 @@ it("edits one driver status comment in place across a run's states", () => {
     post({ kind: "landed", sha: "b".repeat(40) });
   }
   assert.deepStrictEqual(
-    writes().map(({ args }) => (args.includes("PATCH") ? "edit" : "create")),
-    ["create", "edit", "edit", "edit", "edit", "edit"],
+    linear.writes.map(({ operation }) => operation),
+    ["Comment", ...Array.from({ length: 5 }, () => "EditComment")],
   );
-  assert.include(writes().at(-1)!.args, "repos/RSI-Software/rsicode/issues/comments/55");
-  const denied = exec({ gh: () => refused("Resource not accessible by integration") });
+  assert.lengthOf(linear.issues.get("RSI-7")!.comments, 1);
   using stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
   driverSticky(
-    denied.runner,
-    "/tmp",
+    linearClient(exec({ linear: fakeLinear({}, () => "no access") }).runner, "/tmp", REPO),
     run,
-    () => 7,
+    () => "RSI-7",
     () => new Date(0),
   )({ kind: "rebasing" });
-  assert.match(String(stderr.mock.calls[0]?.[0]), /driver status not posted: .*not accessible/);
+  assert.match(String(stderr.mock.calls[0]?.[0]), /driver status not posted: .*no access/);
 });
 
 it.each([
@@ -1870,447 +1988,237 @@ it.each([
   ["ci", true],
   ["push", false],
 ] as const)("a failure at %s labels the job: %s", (step, labelled) => {
-  const recording = exec({
-    gh: (args) =>
-      args[1] === "create" ? ok("https://github.com/RSI-Software/rsicode/issues/9\n") : ok("[]"),
+  const linear = fakeLinear();
+  publishAttention(exec({ linear }).runner, "/tmp", failedReport(step, "v1.0.0"));
+  assert.strictEqual(linear.issues.get("RSI-42")!.labels.includes(AGENT), labelled);
+});
+
+it("files one Triage issue under the repo label, then adds the agent label", () => {
+  const linear = fakeLinear();
+  const report = publishAttention(exec({ linear }).runner, "/tmp", blockedReport("5".repeat(40)));
+  assert.strictEqual(report.blocked?.issue, "RSI-42");
+  const [file, label, ...rest] = linear.writes;
+  assert.deepStrictEqual(rest, []);
+  const { description, ...filed } = file!.variables.input;
+  assert.deepStrictEqual(filed, {
+    teamId: "team",
+    stateId: "Triage",
+    labelIds: [REPO],
+    title: "rsi sync blocked at rebase (v1.0.0)",
   });
-  publishAttention(recording.runner, "/tmp", failedReport(step, "v1.0.0"));
-  const create = recording.calls.find(({ args }) => args[0] === "issue" && args[1] === "create");
-  assert.strictEqual(create?.args.includes("rsi:fork-sync"), labelled);
+  assert.deepStrictEqual(label!.variables, { id: "RSI-42", input: { addedLabelIds: [AGENT] } });
+  assert.match(description, /^Origin: rsi sync run onto v1\.0\.0; `vp run fork:sync v1\.0\.0`\./);
+  assert.match(
+    description,
+    /\| `apps\/web\/src\/page\.tsx` \| `4444444 feat: fork seam` \| `5555555 feat: upstream rewrite` \|/,
+  );
+  assert.notInclude(description, "<!--", "Linear shows an HTML comment as text");
+  assert.strictEqual(standingState(description)?.key, `blocking-sha:${"5".repeat(40)}`);
 });
 
 it.each(["blocked", "failed"] as const)(
-  "adopts the newest legacy %s issue across red kinds and closes on green",
+  "keeps one %s issue across red kinds and targets, supersedes older ones, and closes it on green",
   (kind) => {
     const block = blockedReport("5".repeat(40));
     const failure = failedReport("ci", "v1.0.0");
-    const seed = kind === "blocked" ? block : failure;
-    const older = kind === "blocked" ? failure : block;
-    const issues = new Map([
-      [
-        7,
-        {
-          number: 7,
-          title: (older.blocked ?? older.failure)!.title,
-          body: attentionIssueBody(older),
-        },
-      ],
-      [
-        12,
-        {
-          number: 12,
-          title: (seed.blocked ?? seed.failure)!.title,
-          body: attentionIssueBody(seed),
-        },
-      ],
-    ]);
-    const recording = exec({
-      gh: (args) => {
-        if (args[1] === "list") {
-          const phrase = args[args.indexOf("--search") + 1]!.split('"')[1]!;
-          return ok(
-            JSON.stringify([...issues.values()].filter((issue) => issue.title.includes(phrase))),
-          );
-        }
-        if (args[1] === "edit") {
-          const number = Number(args[2]);
-          issues.set(number, {
-            number,
-            title: args[args.indexOf("--title") + 1]!,
-            body: NodeFS.readFileSync(args[args.indexOf("--body-file") + 1]!, "utf8"),
-          });
-          return ok();
-        }
-        if (args[1] === "close") {
-          issues.delete(Number(args[2]));
-          return ok();
-        }
-        assert.fail("a legacy issue must be adopted, not created");
-      },
+    const linear = fakeLinear({ "RSI-7": { title: "rsi sync failed at check (v0.9.0)" } });
+    const { runner } = exec({ linear });
+    const publish = (report: ForkSyncReport) => {
+      const published = publishAttention(runner, "/tmp", report);
+      return (published.blocked ?? published.failure)!.issue;
+    };
+    linear.issues.set("RSI-12", {
+      ...linear.issues.get("RSI-7")!,
+      title: `rsi sync ${kind} at rebase (v1.0.0)`,
     });
-    assert.strictEqual(publishAttention(recording.runner, "/tmp", block).blocked?.issue, 12);
-    assert.strictEqual(publishAttention(recording.runner, "/tmp", failure).failure?.issue, 12);
-    assert.deepStrictEqual([...issues.keys()], [12]);
-    assert.include(issues.get(12)!.body, "upstream 5555555");
-    assert.include(issues.get(12)!.body, "each red run rewrites this issue");
-    assert.include(issues.get(12)!.body, "across 1 target;");
-    assert.include(issues.get(12)!.body, "`v1.0.0` · ci");
-    const superseded = recording.calls.find(({ args }) => args[1] === "close");
-    assert.include(superseded!.args, "Superseded by #12.");
-    assert.deepStrictEqual(closeBlocks(recording.runner, "/tmp", "abc1234"), [
-      { issue: 12, refusal: null },
+    assert.strictEqual(publish(kind === "blocked" ? block : failure), "RSI-12");
+    assert.strictEqual(linear.issues.get("RSI-7")!.state, "Done");
+    assert.strictEqual(linear.issues.get("RSI-7")!.comments[0]?.body, "Superseded by RSI-12.");
+    assert.strictEqual(publish(block), "RSI-12");
+    assert.strictEqual(publish(failure), "RSI-12");
+    const next = { ...failedReport("ci", "v1.1.0"), startedAt: "2026-09-22T10:00:00.000Z" };
+    assert.strictEqual(publish(next), "RSI-12");
+    const { title, description } = linear.issues.get("RSI-12")!;
+    assert.strictEqual(title, "rsi sync failed at ci (v1.1.0)");
+    assert.include(description, "Open since 2026-09-21 across 2 targets; each red run rewrites");
+    assert.include(
+      description,
+      "- 2026-09-22 · `v1.1.0` · ci\n- 2026-09-21 · `v1.0.0` · ci\n- 2026-09-21 · `v1.0.0` · upstream 5555555",
+    );
+    assert.deepStrictEqual(closeBlocks(runner, "/tmp", "abc1234"), [
+      { issue: "RSI-12", refusal: null },
     ]);
-    assert.strictEqual(issues.size, 0);
+    assert.strictEqual(linear.issues.get("RSI-12")!.state, "Done");
+    assert.strictEqual(linear.issues.size, 2, "never files again");
   },
 );
 
-it("files one attention issue with the governed fields", () => {
-  const issueBodies: string[] = [];
-  const recording = exec({
-    gh: (args) => {
-      if (args[0] === "issue" && args[1] === "create") {
-        issueBodies.push(NodeFS.readFileSync(args[args.indexOf("--body-file") + 1] ?? "", "utf8"));
-        return ok("https://github.com/RSI-Software/rsicode/issues/42\n");
-      }
-      return ok("[]");
-    },
-  });
-  const report = publishAttention(recording.runner, "/tmp", blockedReport("5".repeat(40)));
-  assert.strictEqual(report.blocked?.issue, 42);
-  assert.strictEqual(report.blocked?.publishedVia, "gh");
-  const create = recording.calls.find(
-    ({ command, args }) => command === "gh" && args[0] === "issue" && args[1] === "create",
-  );
-  assert.notStrictEqual(create, undefined);
-  const args = create!.args;
-  const value = (name: string): string | undefined => args[args.indexOf(name) + 1];
-  assert.strictEqual(value("--title"), "rsi sync blocked at rebase (v1.0.0)");
-  assert.strictEqual(value("--type"), "Notification 🔔");
-  assert.deepStrictEqual(
-    args.filter((argument, index) => args[index - 1] === "--label"),
-    ["ci", "rsi:fork-sync"],
-  );
-  const list = recording.calls.find(
-    ({ command, args }) => command === "gh" && args[0] === "issue" && args[1] === "list",
-  );
-  assert.notStrictEqual(list, undefined);
-  assert.strictEqual(list!.args[list!.args.indexOf("--search") + 1], '"rsi sync blocked" in:title');
-  const body = issueBodies[0] ?? "";
-  assert.match(body, /^Origin: rsi sync run onto v1\.0\.0; `vp run fork:sync v1\.0\.0`\./);
-  assert.match(
-    body,
-    /\| `apps\/web\/src\/page\.tsx` \| `4444444 feat: fork seam` \| `5555555 feat: upstream rewrite` \|/,
-  );
-  assert.include(body, blockingShaMarker("5".repeat(40)));
-});
-
-it("edits the open issue in place when the rendered body drifts, never comments", () => {
-  const edits: Array<{ readonly args: ReadonlyArray<string>; readonly body: string }> = [];
-  const recording = exec({
-    gh: (args) => {
-      if (args[0] === "issue" && args[1] === "edit") {
-        edits.push({
-          args,
-          body: NodeFS.readFileSync(args[args.indexOf("--body-file") + 1] ?? "", "utf8"),
-        });
-        return ok();
-      }
-      return ok(
-        JSON.stringify([
-          { number: 11, title: "old", body: `stale\n${blockingShaMarker("5".repeat(40))}` },
-        ]),
-      );
-    },
-  });
-  const report = publishAttention(recording.runner, "/tmp", blockedReport("5".repeat(40)));
-  assert.strictEqual(report.blocked?.issue, 11);
-  // exactly one in-place edit, no fresh filing, and the report body never posts
-  // as a comment
-  assert.strictEqual(edits.length, 1);
-  const args = edits[0]!.args;
-  assert.deepStrictEqual(args.slice(0, 2), ["issue", "edit"]);
-  assert.strictEqual(args[2], "11");
-  const value = (name: string): string | undefined => args[args.indexOf(name) + 1];
-  assert.strictEqual(value("--title"), "rsi sync blocked at rebase (v1.0.0)");
-  assert.strictEqual(value("--add-label"), "rsi:fork-sync");
-  assert.include(edits[0]!.body, blockingShaMarker("5".repeat(40)));
-  assert.strictEqual(
-    recording.calls.some(({ args }) => args[0] === "issue" && args[1] === "comment"),
-    false,
-  );
-  assert.strictEqual(
-    recording.calls.some(({ args }) => args[0] === "issue" && args[1] === "create"),
-    false,
-  );
-});
-
-it("rewrites the one standing issue for a new target and supersedes older open ones", () => {
-  const first = failedReport("check", "v1.0.0");
-  const next = { ...failedReport("check", "v1.1.0"), startedAt: "2026-09-22T10:00:00.000Z" };
-  const edits: Array<{ readonly args: ReadonlyArray<string>; readonly body: string }> = [];
-  const recording = exec({
-    gh: (args) => {
-      if (args[0] === "issue" && args[1] === "edit") {
-        edits.push({
-          args,
-          body: NodeFS.readFileSync(args[args.indexOf("--body-file") + 1] ?? "", "utf8"),
-        });
-        return ok();
-      }
-      if (args[0] === "issue" && args[1] === "list")
-        return ok(
-          JSON.stringify([
-            { number: 7, title: "legacy", body: "older failure" },
-            { number: 12, title: first.failure!.title, body: attentionIssueBody(first) },
-          ]),
-        );
-      return ok();
-    },
-  });
-  const published = publishAttention(recording.runner, "/tmp", next);
-  assert.strictEqual(published.failure?.issue, 12);
-  assert.strictEqual(edits.length, 1);
-  const args = edits[0]!.args;
-  assert.strictEqual(args[2], "12");
-  assert.strictEqual(args[args.indexOf("--title") + 1], "rsi sync failed at check (v1.1.0)");
-  assert.notInclude(args, "--add-label");
-  const body = edits[0]!.body;
-  assert.include(body, "Open since 2026-09-21 across 2 targets;");
-  assert.include(body, "- 2026-09-22 · `v1.1.0` · check\n- 2026-09-21 · `v1.0.0` · check");
-  // the same target and step on a later day still records the recurrence
-  const again = { ...next, startedAt: "2026-09-23T10:00:00.000Z" };
-  assert.include(
-    attentionIssueBody(again, body),
-    "- 2026-09-23 · `v1.1.0` · check\n- 2026-09-22 · `v1.1.0` · check",
-  );
-  // the older open issue of the same kind closes as superseded; nothing new files
-  const close = recording.calls.find(({ args }) => args[0] === "issue" && args[1] === "close");
-  assert.strictEqual(close?.args[2], "7");
-  assert.include(close?.args ?? [], "Superseded by #12.");
-  assert.strictEqual(
-    recording.calls.some(({ args }) => args[0] === "issue" && args[1] === "create"),
-    false,
-  );
-});
-
-it("relabels an unchanged body once, after its job settles or the job budget has passed", () => {
+it("retries the agent once per key, after its job settles or the job budget has passed", () => {
   const report = blockedReport("5".repeat(40));
-  const publish = (
-    stamp: string,
-    labels: ReadonlyArray<string>,
-    previous = attentionIssueBody(report),
-    sticky?: string,
-    login = "rsi-software-agent",
+  /** The standing issue as an earlier run left it at `labelledAt`, then republished at 10:00. */
+  const republish = (
+    labelledAt: string,
+    issue: {
+      readonly labels?: ReadonlyArray<string>;
+      readonly comment?: FakeIssue["comments"][number];
+      readonly retried?: boolean;
+      readonly sha?: string;
+      readonly describe?: (description: string) => string;
+    } = {},
   ) => {
-    const writes: Array<{ readonly args: ReadonlyArray<string>; readonly body: string }> = [];
-    const recording = exec({
-      gh: (args) => {
-        if (args[1] !== "list") {
-          const bodyFile = args.indexOf("--body-file");
-          writes.push({
-            args,
-            body: bodyFile === -1 ? "" : NodeFS.readFileSync(args[bodyFile + 1]!, "utf8"),
-          });
-          return ok();
-        }
-        return ok(
-          JSON.stringify([
-            {
-              number: 11,
-              title: report.blocked!.title,
-              body: `${previous}\n${stamp}`,
-              labels: labels.map((name) => ({ name })),
-              comments:
-                sticky === undefined
-                  ? []
-                  : [{ author: { login }, body: `<!-- rsi:fork-sync -->\n${sticky}` }],
-            },
-          ]),
-        );
-      },
+    const linear = fakeLinear();
+    const { runner } = exec({ linear });
+    const at = (hour: string) => ({ startedAt: `2026-09-21T${hour}:00.000Z` });
+    publishAttention(runner, "/tmp", {
+      ...blockedReport(issue.sha ?? "5".repeat(40)),
+      ...at(issue.retried === true ? "00:00" : labelledAt),
     });
-    const published = publishAttention(recording.runner, "/tmp", report);
+    const standing = linear.issues.get("RSI-42")!;
+    if (issue.retried === true) {
+      standing.labels = [REPO];
+      publishAttention(runner, "/tmp", { ...report, ...at(labelledAt) });
+      assert.isTrue(standingState(standing.description)?.retried);
+    }
+    standing.labels = [REPO, ...(issue.labels ?? [])];
+    standing.comments = issue.comment === undefined ? [] : [issue.comment];
+    standing.description = (issue.describe ?? ((text) => text))(standing.description);
+    linear.writes.length = 0;
+    const published = publishAttention(runner, "/tmp", report);
     assert.strictEqual(published.blocked?.publishError, null);
-    return writes;
+    return {
+      state: standingState(standing.description)!,
+      writes: linear.writes.map(({ variables: { input } }) =>
+        input.removedLabelIds ? "drop" : input.addedLabelIds ? "add" : "edit",
+      ),
+      description: standing.description,
+    };
   };
+  const writes = (...args: Parameters<typeof republish>) => republish(...args).writes;
+  const after = "2026-09-21T09:30:00.000Z";
+  const running = agentComment("🔄 running", "", after);
+
   // still labelled, or a job may still be running: no write
-  assert.deepStrictEqual(publish("", ["ci", "rsi:fork-sync"]), []);
-  assert.deepStrictEqual(publish("<!-- agent-labelled:2026-09-21T09:00:00.000Z -->", ["ci"]), []);
-  const recent = "<!-- agent-labelled:2026-09-21T09:00:00.000Z -->";
-  assert.deepStrictEqual(publish(recent, ["ci"], undefined, "**running**: the agent works"), []);
-  // Three hours in, a retry can still be live after waiting for admission.
-  const retrying = "<!-- agent-labelled:2026-09-21T07:00:00.000Z -->";
-  assert.deepStrictEqual(publish(retrying, ["ci"], undefined, "**running**: the agent works"), []);
-  // a job that settled inside the budget, such as one whose push lost its lease, retries at once
-  const [settled] = publish(recent, ["ci"], undefined, "**refused** `6b06ba4`: remote head moved");
-  assert.strictEqual(settled!.args[settled!.args.indexOf("--add-label") + 1], "rsi:fork-sync");
-  // the job's label is gone and the body never moved: one retry
-  const stale = "<!-- agent-labelled:2026-09-21T01:00:00.000Z -->";
-  const [retry, ...rest] = publish(stale, ["ci"]);
-  assert.deepStrictEqual(rest, []);
-  assert.strictEqual(retry!.args[retry!.args.indexOf("--add-label") + 1], "rsi:fork-sync");
-  assert.include(retry!.body, "<!-- agent-labelled:2026-09-21T10:00:00.000Z retried -->");
-  // a label still on past the job budget never reached a job: drop it, then re-add it
-  const [drop, readd, ...after] = publish(stale, ["ci", "rsi:fork-sync"]);
-  assert.deepStrictEqual(after, []);
-  assert.strictEqual(drop!.args[drop!.args.indexOf("--remove-label") + 1], "rsi:fork-sync");
-  assert.strictEqual(readd!.args[readd!.args.indexOf("--add-label") + 1], "rsi:fork-sync");
-  // Only the bot can stop retries. A different commit or an unconsumed label still gets a turn.
-  const older = attentionIssueBody(blockedReport("6".repeat(40)));
-  const blocked = "### 🧩 Fork sync · `sync/resolution`\n\n**blocked**: a human must decide";
-  assert.deepStrictEqual(publish(recent, ["ci"], undefined, blocked), []);
-  assert.deepStrictEqual(publish(stale, ["ci"], undefined, blocked), []);
-  assert.include(publish(stale, ["ci"], older, blocked)[0]!.args, "--add-label");
-  assert.include(
-    publish(stale, ["ci", "rsi:fork-sync"], undefined, blocked)[1]!.args,
-    "--add-label",
-  );
-  assert.include(publish(stale, ["ci"], undefined, blocked, "someone")[0]!.args, "--add-label");
-  const [rekeyDrop, rekey] = publish(recent, ["ci", "rsi:fork-sync"], older);
-  assert.include(rekeyDrop!.args, "--remove-label");
-  assert.include(rekey!.args, "--add-label");
-  // the retry missed too: a human decides
-  assert.deepStrictEqual(
-    publish("<!-- agent-labelled:2026-09-21T07:00:00.000Z retried -->", ["ci"]),
-    [],
-  );
-  // a body that moved under the same key (a new candidate sha) rewrites without a label
-  const moved = attentionIssueBody(report).replace("A sync run", "An earlier sync run");
-  const retried = "<!-- agent-labelled:2026-09-21T07:00:00.000Z retried -->";
-  const [rewrite, ...more] = publish(retried, ["ci"], moved);
-  assert.deepStrictEqual(more, []);
-  assert.notInclude(rewrite!.args, "--add-label");
-  assert.include(rewrite!.body, retried);
-  // a halted agent gets no label; the body says a human must act, and drops it once unhalted
-  const [halted] = publish("", ["ci", "rsi:agent-halted"]);
-  assert.notInclude(halted!.args, "--add-label");
-  assert.include(halted!.body, "rsi-agent is halted (`rsi:agent-halted`)");
-  const haltedBody = `${attentionIssueBody(report)}\n\nrsi-agent is halted (\`rsi:agent-halted\`) and takes no \`rsi:fork-sync\`; a human must fix the sync or remove the label.`;
-  const [unhalted] = publish(retried, ["ci"], haltedBody);
-  assert.notInclude(unhalted!.body, "rsi:agent-halted");
-});
-
-it("falls back to gh issue edit --type when gh rejects --type at create", () => {
-  const recording = exec({
-    gh: (args) => {
-      if (args[0] === "issue" && args[1] === "create")
-        return args.includes("--type")
-          ? refused("unknown flag: --type")
-          : ok("https://github.com/RSI-Software/rsicode/issues/44\n");
-      if (args[0] === "issue" && args[1] === "list") return ok("[]");
-      return ok();
-    },
-  });
-  const report = publishAttention(recording.runner, "/tmp", blockedReport("5".repeat(40)));
-  assert.strictEqual(report.blocked?.issue, 44);
-  assert.strictEqual(report.blocked?.publishedVia, "gh");
-  assert.strictEqual(report.blocked?.publishError, null);
-  const creates = recording.calls.filter(
-    ({ command, args }) => command === "gh" && args[0] === "issue" && args[1] === "create",
-  );
-  assert.strictEqual(creates.length, 2, "one refused attempt, one bare retry");
-  assert.strictEqual(creates[0]!.args.includes("--type"), true);
-  assert.strictEqual(creates[1]!.args.includes("--type"), false);
-  // the fresh issue gets its Notification type by editing right after create
-  const typeEdit = recording.calls.find(
-    ({ command, args }) => command === "gh" && args[0] === "issue" && args[1] === "edit",
-  );
-  assert.notStrictEqual(typeEdit, undefined);
-  assert.strictEqual(typeEdit!.args[2], "44");
-  const typeIndex = typeEdit!.args.indexOf("--type");
-  assert.strictEqual(typeEdit!.args[typeIndex + 1], "Notification 🔔");
-  // the same labels on the landed create
-  assert.deepStrictEqual(
-    creates[1]!.args.filter((argument, index) => creates[1]!.args[index - 1] === "--label"),
-    ["ci", "rsi:fork-sync"],
-  );
-});
-
-it("prints the body and records the refusal when gh refuses", () => {
-  const recording = exec({
-    gh: (args) =>
-      args[0] === "issue" && args[1] === "create"
-        ? refused("delegated agents cannot create issues")
-        : ok("[]"),
-  });
-  const printed = capture(() =>
-    publishAttention(recording.runner, "/tmp", blockedReport("5".repeat(40))),
-  );
-  assert.match(printed.value.blocked?.publishError ?? "", /cannot create issues/);
-  assert.strictEqual(printed.value.blocked?.publishedVia, null);
-  assert.match(printed.output, /\| Path \| Fork commit \| Upstream commit \|/);
-  assert.include(printed.output, blockingShaMarker("5".repeat(40)));
-});
-
-it("closes every open block and failure issue with one close-and-comment call", () => {
-  const bodies: string[] = [];
-  // each governed search matches only its own phrase: block issues under the
-  // blocked phrase, the failure issue under the sync-failure phrase
-  const recording = exec({
-    gh: (args) => {
-      if (args[0] === "issue" && args[1] === "close") {
-        bodies.push(args[args.indexOf("--comment") + 1] ?? "");
-        return ok();
-      }
-      return ok(
-        JSON.stringify(
-          args[args.indexOf("--search") + 1] === '"rsi sync failed" in:title'
-            ? [{ number: 11, title: "f", body: "z" }]
-            : args[args.indexOf("--search") + 1] === '"rsi refold" in:title'
-              ? [{ number: 13, title: "r", body: "w" }]
-              : [
-                  { number: 7, title: "a", body: "x" },
-                  { number: 9, title: "b", body: "y" },
-                ],
-        ),
-      );
-    },
-  });
-  const closures = closeBlocks(recording.runner, "/tmp", "abc1234def");
-  assert.deepStrictEqual(closures, [
-    { issue: 7, refusal: null },
-    { issue: 9, refusal: null },
-    { issue: 11, refusal: null },
+  assert.deepStrictEqual(writes("09:00", { labels: [AGENT] }), []);
+  assert.deepStrictEqual(writes("09:00"), []);
+  assert.deepStrictEqual(writes("09:00", { comment: running }), []);
+  // three hours in, a retry can still be live after waiting for admission
+  assert.deepStrictEqual(writes("07:00", { comment: running }), []);
+  // a settled job retries at once, whether its push was refused or it never pushed
+  for (const status of ["refused `6b06ba4`", "unchanged `6b06ba4`", "failed", "withheld"]) {
+    const { state, writes } = republish("09:00", { comment: settledComment(status, after) });
+    assert.deepStrictEqual(writes, ["add"], status);
+    assert.deepStrictEqual(
+      [state.labelledAt, state.retried],
+      ["2026-09-21T10:00:00.000Z", true],
+      status,
+    );
+  }
+  // a status from before the label says nothing about its job
+  const stalePush = settledComment("refused", "2026-09-21T08:00:00.000Z");
+  assert.deepStrictEqual(writes("09:00", { comment: stalePush }), []);
+  // the label was consumed and the job never reported: one retry past the budget
+  assert.deepStrictEqual(writes("01:00"), ["add"]);
+  // a label still on past the budget never reached a job: only a real change fires a webhook
+  assert.deepStrictEqual(writes("01:00", { labels: [AGENT] }), ["drop", "add"]);
+  // an explicit blocker waits for a human; only the app's own comment says so
+  const blocked = settledComment("blocked", after);
+  assert.deepStrictEqual(writes("09:00", { comment: blocked }), []);
+  assert.deepStrictEqual(writes("01:00", { comment: blocked }), []);
+  assert.deepStrictEqual(writes("01:00", { comment: settledComment("blocked", after, false) }), [
+    "add",
   ]);
-  // one gh issue close call per issue, no sleeps between
-  const sequence = recording.calls
-    .filter(({ command, args }) => command === "gh" && args[1] === "close")
-    .map(({ args }) => String(args[2]));
-  assert.deepStrictEqual(sequence, ["7", "9", "11"]);
-  // the comment names the applied trunk sha and is the close evidence
-  assert.deepStrictEqual(bodies, [
-    "Resolved by rsi abc1234def.",
-    "Resolved by rsi abc1234def.",
-    "Resolved by rsi abc1234def.",
-  ]);
-  const close = recording.calls.find(
-    ({ command, args }) => command === "gh" && args[1] === "close",
-  );
-  assert.notStrictEqual(close, undefined);
-  assert.ok(close!.args.includes("--reason"));
-  assert.ok(close!.args.includes("--comment"));
-  // only a landing closes the refold issue; a no-op run leaves the fold in flight
+  // a different blocking commit is new work, even past a blocker or a spent retry
+  const older = { sha: "6".repeat(40) };
+  assert.deepStrictEqual(writes("01:00", { ...older, comment: blocked }), ["add"]);
+  assert.deepStrictEqual(writes("09:00", { ...older, labels: [AGENT] }), ["drop", "add"]);
+  // the retry missed too, or its state is unreadable: a human decides
+  const spent = { retried: true, comment: settledComment("failed", after) };
+  assert.deepStrictEqual(writes("09:00", spent), []);
+  const lost = republish("01:00", { describe: () => "rewritten by hand" });
+  assert.deepStrictEqual(lost.writes, ["edit"]);
+  assert.isTrue(lost.state.retried);
+  // a halted agent gets no label, and the body says a human must act
+  const halted = republish("01:00", { labels: ["rsi:agent-halted"] });
+  assert.deepStrictEqual(halted.writes, ["edit"]);
+  assert.include(halted.description, "The agent is halted (`rsi:agent-halted`)");
+});
+
+it("reads rsi-agent's status comment and keys only a result that can earn the retry", () => {
+  const at = "2026-09-21T09:30:00.000Z";
+  const history = "\n\n+++ History\n\n| 21 Sept | ⚠️ failed | 4m | |\n\n+++";
+  const states = [
+    agentComment("⏳ queued", "", at),
+    agentComment("🔄 running · retrying", `This try failed; the queue tries again.${history}`, at),
+    settledComment("pushed `6b06ba4`", at),
+    settledComment("blocked", at),
+    settledComment("unchanged `6b06ba4`", at),
+    agentComment("⚠️ failed", "Something else broke.", at),
+  ].map(({ body }) => agentState(body));
+  assert.deepStrictEqual(states, ["queued", "running", "pushed", "blocked", "unchanged", "failed"]);
+  const issues = states.map((state, index) => ({
+    identifier: `RSI-${index}`,
+    number: index,
+    description: "",
+    labels: [],
+    agent: { state, updatedAt: at },
+  }));
+  assert.deepStrictEqual(settledJobs(issues), [`RSI-4 unchanged ${at}`, `RSI-5 failed ${at}`]);
+});
+
+it("files one labelled refold issue, unless one is open", () => {
+  const linear = fakeLinear();
+  const client = linearClient(exec({ linear }).runner, "/tmp", REPO);
+  assert.strictEqual(fileRefold(client, "v1.0.0-rsi.1"), "filed RSI-42");
+  assert.strictEqual(fileRefold(client, "v1.0.1-rsi.1"), "RSI-42 is already open");
+  const { title, state, labels } = linear.issues.get("RSI-42")!;
   assert.deepStrictEqual(
-    closeBlocks(recording.runner, "/tmp", "abc1234def", true).map(({ issue }) => issue),
-    [7, 9, 11, 13],
+    [title, state, labels],
+    ["rsi refold (v1.0.0-rsi.1)", "Triage", [REPO, AGENT]],
   );
 });
 
-it("records a refused close per issue and still closes the others", () => {
-  const recording = exec({
-    gh: (args) => {
-      if (args[0] === "issue" && args[1] === "close")
-        return args[2] === "7"
-          ? refused("Issue RSI-Software/rsicode#7 was not closed: no assignee.")
-          : ok();
-      return ok(
-        JSON.stringify(
-          args[args.indexOf("--search") + 1] === '"rsi sync failed" in:title'
-            ? []
-            : [
-                { number: 7, title: "a", body: "x" },
-                { number: 9, title: "b", body: "y" },
-              ],
-        ),
-      );
-    },
-  });
-  const closures = closeBlocks(recording.runner, "/tmp", "abc1234def");
-  assert.deepStrictEqual(closures, [
-    {
-      issue: 7,
-      refusal:
-        'gh issue close 7 --reason completed --comment "Resolved by rsi abc1234def." --repo RSI-Software/rsicode failed: Issue RSI-Software/rsicode#7 was not closed: no assignee.',
-    },
-    { issue: 9, refusal: null },
-  ]);
-  // the close still ran for the refused issue, alongside the untouched one
-  const closeCalls = recording.calls.filter(
-    ({ command, args }) => command === "gh" && args[1] === "close",
+it("prints the body and records the refusal when Linear refuses, is down, or has no key", () => {
+  const report = blockedReport("5".repeat(40));
+  const publish = (runner: CommandRunner) =>
+    capture(() => publishAttention(runner, "/tmp", report));
+  const denied = publish(exec({ linear: fakeLinear({}, () => "no access") }).runner);
+  const down = publish({ run: () => refused("curl: (6) Could not resolve host") });
+  vi.stubEnv(LINEAR_KEY_ENV, "");
+  const keyless = publish(exec().runner);
+  vi.unstubAllEnvs();
+  for (const [{ value, output }, error] of [
+    [denied, /no access/],
+    [down, /Could not resolve host/],
+    [keyless, /RSI_SYNC_LINEAR_KEY is not set/],
+  ] as const) {
+    assert.match(value.blocked?.publishError ?? "", error);
+    assert.notInclude(value.blocked?.publishError ?? "", "lin_api_");
+    assert.strictEqual(value.blocked?.issue, null);
+    assert.match(output, /\| Path \| Fork commit \| Upstream commit \|/);
+  }
+});
+
+it("closes every open sync issue with its evidence, past a refusal; only a landing closes the refold", () => {
+  const seed = {
+    "RSI-7": { title: "rsi sync blocked at rebase (v1.0.0)" },
+    "RSI-9": { title: "rsi sync failed at ci (v1.0.0)" },
+    "RSI-13": { title: "rsi refold (v1.0.0-rsi.1)" },
+    "RSI-14": { title: "rsi sync landed v1.0.0: 1 decision to review" },
+  };
+  const linear = fakeLinear(seed, (operation, { id }) =>
+    operation === "Update" && id === "RSI-9" ? "no access" : null,
   );
+  assert.deepStrictEqual(closeBlocks(exec({ linear }).runner, "/tmp", "abc1234def"), [
+    { issue: "RSI-9", refusal: "Linear: no access" },
+    { issue: "RSI-7", refusal: null },
+  ]);
+  assert.strictEqual(linear.issues.get("RSI-7")!.state, "Done");
+  assert.strictEqual(linear.issues.get("RSI-7")!.comments[0]?.body, "Resolved by rsi abc1234def.");
   assert.deepStrictEqual(
-    closeCalls.map(({ args }) => args[2]),
-    ["7", "9"],
+    closeBlocks(exec({ linear: fakeLinear(seed) }).runner, "/tmp", "abc1234def", true).map(
+      ({ issue }) => issue,
+    ),
+    ["RSI-13", "RSI-9", "RSI-7"],
   );
 });
 
@@ -2319,177 +2227,59 @@ const checkRedFixture = {
   upstreamContent: "line1\nline2\nline3 upstream\n",
 };
 
-it("files one governed failure issue when rsi CI is red on the candidate", () => {
+it("a red candidate files one issue with its driver status, and a rerun reuses it", () => {
   withFixture(checkRedFixture, (f) => {
-    const issueBodies: string[] = [];
-    const recording = exec({
-      ci: { conclusion: "failure" },
-      gh: (args) => {
-        if (args[0] === "issue" && args[1] === "create") {
-          issueBodies.push(
-            NodeFS.readFileSync(args[args.indexOf("--body-file") + 1] ?? "", "utf8"),
-          );
-          return ok("https://github.com/RSI-Software/rsicode/issues/42\n");
-        }
-        return ok("[]");
-      },
-    });
-    const code = capture(() => land(["v1.0.0"], { runner: recording.runner, root: f.root })).value;
-    assert.strictEqual(code, 1);
-    const report = readReport(f.root, "v1.0.0");
-    assert.strictEqual(report.outcome, "failed");
-    assert.strictEqual(report.failure?.step, "ci");
-    assert.strictEqual(report.failure?.key, "v1.0.0");
-    assert.strictEqual(report.failure?.issue, 42);
-    assert.strictEqual(report.failure?.publishedVia, "gh");
-    assert.strictEqual(report.failure?.publishError, null);
-    const create = recording.calls.find(
-      ({ command, args }) => command === "gh" && args[0] === "issue" && args[1] === "create",
-    );
-    assert.notStrictEqual(create, undefined);
-    const args = create!.args;
-    const value = (name: string): string | undefined => args[args.indexOf(name) + 1];
-    assert.strictEqual(value("--title"), "rsi sync failed at ci (v1.0.0)");
-    assert.strictEqual(value("--type"), "Notification 🔔");
-    assert.deepStrictEqual(
-      args.filter((argument, index) => args[index - 1] === "--label"),
-      ["ci", "rsi:fork-sync"],
-    );
-    assert.deepStrictEqual(
-      recording.calls
-        .filter(({ args }) => args[0] === "issue" && args[1] === "list")
-        .map(({ args }) => args[args.indexOf("--search") + 1]),
-      // the driver status looks once at start, then the publish adopts or files
-      [
-        '"rsi sync blocked" in:title',
-        '"rsi sync failed" in:title',
-        '"rsi sync blocked" in:title',
-        '"rsi sync failed" in:title',
-      ],
-    );
-    // no issue was open while it ran, so the end state is the status's one write
-    const statusWrites = recording.calls.filter(
-      ({ command, args }) =>
-        command === "gh" && args[0] === "api" && args.some((arg) => arg.startsWith("body=")),
-    );
-    assert.strictEqual(statusWrites.length, 1);
-    assert.include(statusWrites[0]!.args, "repos/RSI-Software/rsicode/issues/42/comments");
+    const linear = fakeLinear();
+    const { runner } = exec({ ci: { conclusion: "failure" }, linear });
+    for (const _ of [0, 1]) {
+      assert.strictEqual(capture(() => land(["v1.0.0"], { runner, root: f.root })).value, 1);
+      const { failure, outcome } = readReport(f.root, "v1.0.0");
+      assert.strictEqual(outcome, "failed");
+      assert.deepStrictEqual(failure, {
+        issue: "RSI-42",
+        title: "rsi sync failed at ci (v1.0.0)",
+        step: "ci",
+        key: "v1.0.0",
+        publishError: null,
+      });
+    }
+    assert.strictEqual(linear.issues.size, 1, "never files again");
+    const { description, comments } = linear.issues.get("RSI-42")!;
+    assert.match(description, /failed at the `ci` step/);
     assert.match(
-      statusWrites[0]!.args.find((arg) => arg.startsWith("body=")) ?? "",
-      /^body=<!-- rsi:sync-driver -->\n[^]*❌ \*\*failed\*\* at `ci`: rsi CI failure on candidate [0-9a-f]{7}: Test Server 2/,
+      description,
+      /```\nrsi CI failure on candidate [0-9a-f]{7}: Test Server 2 \(https:/,
     );
-    const body = issueBodies[0] ?? "";
-    assert.match(body, /failed at the `ci` step/);
-    assert.match(body, /```\nrsi CI failure on candidate [0-9a-f]{7}: Test Server 2 \(https:/);
-    assert.include(body, `| [Test Server 2](${RUN_URL}/job/2) | failure |`);
-    assert.notInclude(body, "[Check]");
-    assert.include(body, failureMarker("ci", "v1.0.0"));
-  });
-});
-
-it("a rerun with the same failure edits the issue in place instead of filing again", () => {
-  withFixture(checkRedFixture, (f) => {
-    let creates = 0;
-    const edits: string[] = [];
-    let listResponse = ok("[]");
-    const recording = exec({
-      ci: { conclusion: "failure" },
-      gh: (args) => {
-        if (args[0] === "issue" && args[1] === "list") return listResponse;
-        if (args[0] === "issue" && args[1] === "create") {
-          creates += 1;
-          return ok("https://github.com/RSI-Software/rsicode/issues/42\n");
-        }
-        if (args[0] === "issue" && args[1] === "edit") edits.push(args[2] ?? "");
-        return ok();
-      },
-    });
-    assert.strictEqual(
-      capture(() => land(["v1.0.0"], { runner: recording.runner, root: f.root })).value,
-      1,
+    assert.include(description, `| [Test Server 2](${RUN_URL}/job/2) | failure |`);
+    assert.notInclude(description, "[Check]");
+    assert.lengthOf(comments, 1);
+    assert.match(
+      comments[0]!.body,
+      /^\[\/\/\]: # \(rsi:sync-driver\)\n[^]*❌ \*\*failed\*\* at `ci`: rsi CI failure on candidate [0-9a-f]{7}: Test Server 2/,
     );
-    assert.strictEqual(creates, 1);
-
-    listResponse = ok(
-      JSON.stringify([
-        {
-          number: 42,
-          title: "rsi sync failed at ci (v1.0.0)",
-          body: `first failure\n${failureMarker("ci", "v1.0.0")}`,
-        },
-      ]),
-    );
-    assert.strictEqual(
-      capture(() => land(["v1.0.0"], { runner: recording.runner, root: f.root })).value,
-      1,
-    );
-    assert.strictEqual(creates, 1, "never files again");
-    // the drifted body is rewritten in place, never commented
-    assert.deepStrictEqual(edits, ["42"]);
-    assert.strictEqual(
-      recording.calls.some(({ args }) => args[0] === "issue" && args[1] === "comment"),
-      false,
-    );
-    const report = readReport(f.root, "v1.0.0");
-    assert.strictEqual(report.failure?.issue, 42);
-    assert.strictEqual(report.failure?.publishedVia, "gh");
   });
 });
 
 it("files a failure issue keyed by the trunk sha when the run crashes before a tag resolves", () => {
   withFixture(checkRedFixture, (f) => {
     const head = f.git(["rev-parse", "HEAD"], f.root);
-    const created: Array<{ readonly title: string; readonly body: string }> = [];
-    const recording = exec({
-      gh: (args) => {
-        if (args[0] === "issue" && args[1] === "create") {
-          created.push({
-            title: args[args.indexOf("--title") + 1] ?? "",
-            body: NodeFS.readFileSync(args[args.indexOf("--body-file") + 1] ?? "", "utf8"),
-          });
-          return ok("https://github.com/RSI-Software/rsicode/issues/44\n");
-        }
-        return ok("[]");
-      },
-    });
+    const linear = fakeLinear();
+    const recording = exec({ linear });
     const runner: CommandRunner = {
       run: (command, args, spec) =>
         command === "git" && args[0] === "fetch"
           ? refused("network unreachable")
           : recording.runner.run(command, args, spec),
     };
-    const code = capture(() => land([], { runner, root: f.root })).value;
-    assert.strictEqual(code, 1);
+    assert.strictEqual(capture(() => land([], { runner, root: f.root })).value, 1);
     // no tag resolved, none was named, so no report is written
     assert.strictEqual(NodeFS.existsSync(reportPath(f.root, "v1.0.0")), false);
-    assert.strictEqual(created[0]?.title, `rsi sync failed at fetch (${head.slice(0, 7)})`);
-    assert.include(created[0]?.body ?? "", failureMarker("fetch", head));
-    assert.include(created[0]?.body ?? "", "network unreachable");
-    const status = recording.calls.find(({ args }) => args.some((arg) => arg.startsWith("body=")));
-    assert.include(status?.args ?? [], "repos/RSI-Software/rsicode/issues/44/comments");
-    assert.match(
-      status?.args.find((arg) => arg.startsWith("body=")) ?? "",
-      /❌ \*\*failed\*\* at `fetch`: .*network unreachable/,
-    );
+    const { title, description, comments } = linear.issues.get("RSI-42")!;
+    assert.strictEqual(title, `rsi sync failed at fetch (${head.slice(0, 7)})`);
+    assert.strictEqual(standingState(description)?.key, `sync-failure:fetch:${head}`);
+    assert.include(description, "network unreachable");
+    assert.match(comments[0]!.body, /❌ \*\*failed\*\* at `fetch`: .*network unreachable/);
   });
-});
-
-it("prints the body and records the refusal when the failure issue cannot publish", () => {
-  const recording = exec({
-    gh: (args) =>
-      args[0] === "issue" && args[1] === "create"
-        ? refused("delegated agents cannot create issues")
-        : ok("[]"),
-  });
-  const body = attentionIssueBody(failedReport("push", "v1.0.0"));
-  assert.match(body, /failed at the `push` step/);
-  assert.include(body, failureMarker("push", "v1.0.0"));
-  const printed = capture(() =>
-    publishAttention(recording.runner, "/tmp", failedReport("push", "v1.0.0")),
-  );
-  assert.match(printed.value.failure?.publishError ?? "", /cannot create issues/);
-  assert.strictEqual(printed.value.failure?.publishedVia, null);
-  assert.include(printed.output, failureMarker("push", "v1.0.0"));
 });
 
 it("renders the report and the issue body as pure output of the typed report", () => {
@@ -2502,7 +2292,6 @@ it("renders the report and the issue body as pure output of the typed report", (
   const body = attentionIssueBody(report);
   assert.match(body, /\| Path \| Fork commit \| Upstream commit \| Refusal \|/);
   assert.match(body, /The typed report is the authority/);
-  assert.include(body, blockingShaMarker("5".repeat(40)));
   assert.match(body, /git -C \/tmp\/fork-sync\/worktree add/);
 });
 
@@ -2513,129 +2302,65 @@ const appliedFixture = {
 
 const alreadyAppliedFixture = { ...appliedFixture, forkOnTag: true } as const;
 
-const openBlocks = (): string =>
-  JSON.stringify([{ number: 1164, title: "rsi sync blocked at v1.0.0", body: "stale" }]);
+const openBlock = () => ({ "RSI-9": { title: "rsi sync blocked at rebase (v1.0.0)" } });
 
-/** Each governed search matches only its own phrase; no failure issue exists in these runs. */
-const openBlocksPerPhrase = (args: ReadonlyArray<string>): CommandResult =>
-  ok(args[args.indexOf("--search") + 1] === '"rsi sync blocked" in:title' ? openBlocks() : "[]");
-
-it("a clean applied run closes its open block issues unaided", () => {
-  withFixture(appliedFixture, (f) => {
-    const { runner } = exec({
-      gh: (args) => {
-        if (args[0] === "issue" && args[1] === "close") {
-          assert.match(
-            args[args.indexOf("--comment") + 1] ?? "",
-            new RegExp(`Resolved by rsi ${f.git(["rev-parse", "origin/rsi"], f.root)}\\.`),
-          );
-          return ok();
-        }
-        return openBlocksPerPhrase(args);
-      },
+it.each([
+  ["applied", appliedFixture],
+  ["already-applied", alreadyAppliedFixture],
+] as const)("a clean %s run closes its open issue, and fails on a refused close", (outcome, on) => {
+  for (const refuse of [false, true])
+    withFixture(on, (f) => {
+      const linear = fakeLinear(openBlock(), (operation, { input }) =>
+        refuse && operation === "Update" && input.stateId === "Done" ? "no access" : null,
+      );
+      const { runner } = exec({ linear });
+      const closed = capture(() => land(["v1.0.0"], { runner, root: f.root }));
+      // the push landed; a refused close still fails the run so a person sees it
+      assert.strictEqual(closed.value, refuse ? 1 : 0);
+      const report = readReport(f.root, "v1.0.0");
+      assert.strictEqual(report.outcome, outcome);
+      assert.strictEqual(report.push.pushed, outcome === "applied");
+      assert.deepStrictEqual(report.closedBlocks, [
+        { issue: "RSI-9", refusal: refuse ? "Linear: no access" : null },
+      ]);
+      const { state, comments } = linear.issues.get("RSI-9")!;
+      assert.include(
+        comments.map(({ body }) => body),
+        `Resolved by rsi ${f.git(["rev-parse", "origin/rsi"], f.root)}.`,
+      );
+      if (refuse) {
+        assert.match(report.error ?? "", /closing stale block issues failed: RSI-9: .*no access/);
+        assert.match(closed.output, /- ❌ block RSI-9 close refused: .*no access/);
+        return;
+      }
+      assert.strictEqual(state, "Done");
+      assert.strictEqual(report.error, null);
+      assert.match(closed.output, /- ✅ closed block RSI-9/);
+      assert.isTrue(comments.some(({ body }) => /✅ \*\*landed\*\*/.test(body)));
     });
-    const applied = capture(() => land(["v1.0.0"], { runner, root: f.root }));
-    assert.strictEqual(applied.value, 0);
-    const report = readReport(f.root, "v1.0.0");
-    assert.strictEqual(report.outcome, "applied");
-    assert.strictEqual(report.push.pushed, true);
-    assert.strictEqual(report.error, null);
-    assert.deepStrictEqual(report.closedBlocks, [{ issue: 1164, refusal: null }]);
-    assert.match(applied.output, /- ✅ closed block #1164/);
-  });
 });
 
-it("fails the applied run and records the refusal when the block close is refused", () => {
+it("a landing survives a Linear outage as a reported error", () => {
   withFixture(appliedFixture, (f) => {
-    const { runner } = exec({
-      gh: (args) =>
-        args[0] === "issue" && args[1] === "close"
-          ? refused("Issue RSI-Software/rsicode#1164 was not closed: no assignee.")
-          : openBlocksPerPhrase(args),
-    });
-    const applied = capture(() => land(["v1.0.0"], { runner, root: f.root }));
-    assert.strictEqual(applied.value, 1);
+    const { runner } = exec({ linear: fakeLinear({}, () => "down for maintenance") });
+    using _stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    assert.strictEqual(capture(() => land(["v1.0.0"], { runner, root: f.root })).value, 1);
     const report = readReport(f.root, "v1.0.0");
-    // the push landed; the run still fails so a person sees the refusal
     assert.strictEqual(report.outcome, "applied");
-    assert.strictEqual(report.push.pushed, true);
-    assert.deepStrictEqual(report.closedBlocks, [
-      {
-        issue: 1164,
-        refusal: `gh issue close 1164 --reason completed --comment "Resolved by rsi ${f.git(["rev-parse", "origin/rsi"], f.root)}." --repo RSI-Software/rsicode failed: Issue RSI-Software/rsicode#1164 was not closed: no assignee.`,
-      },
-    ]);
-    assert.match(report.error ?? "", /closing stale block issues failed/);
-    assert.match(report.error ?? "", /no assignee/);
-    assert.match(applied.output, /- ❌ block #1164 close refused: .*no assignee/);
-    assert.match(applied.output, /Error: closing stale block issues failed/);
+    assert.isTrue(report.push.pushed);
+    assert.match(report.error ?? "", /down for maintenance/);
   });
 });
 
 it("an already-applied session performs no issue operations", () => {
   withFixture(alreadyAppliedFixture, (f) => {
-    const recording = exec({ gh: openBlocksPerPhrase });
+    const recording = exec({ linear: fakeLinear(openBlock()) });
     const applied = capture(() => run(["v1.0.0"], { runner: recording.runner, root: f.root }));
     assert.strictEqual(applied.value, 0);
     const report = readReport(f.root, "v1.0.0");
     assert.strictEqual(report.outcome, "already-applied");
-    assert.strictEqual(report.land, false);
     assert.deepStrictEqual(report.closedBlocks, []);
-    assert.deepStrictEqual(
-      recording.calls.filter(({ command, args }) => command === "gh" && args[0] === "issue"),
-      [],
-    );
-  });
-});
-
-it("an already-applied run also closes its open block issues unaided", () => {
-  withFixture(alreadyAppliedFixture, (f) => {
-    const recording = exec({
-      gh: (args) => {
-        if (args[0] === "issue" && args[1] === "close") {
-          assert.match(
-            args[args.indexOf("--comment") + 1] ?? "",
-            new RegExp(`Resolved by rsi ${f.git(["rev-parse", "origin/rsi"], f.root)}\\.`),
-          );
-          return ok();
-        }
-        return openBlocksPerPhrase(args);
-      },
-    });
-    const applied = capture(() => land(["v1.0.0"], { runner: recording.runner, root: f.root }));
-    assert.strictEqual(applied.value, 0);
-    const report = readReport(f.root, "v1.0.0");
-    assert.strictEqual(report.outcome, "already-applied");
-    assert.strictEqual(report.push.pushed, false);
-    assert.strictEqual(report.error, null);
-    assert.deepStrictEqual(report.closedBlocks, [{ issue: 1164, refusal: null }]);
-    assert.match(applied.output, /- ✅ closed block #1164/);
-    const status = recording.calls.find(({ args }) => args.some((arg) => arg.startsWith("body=")));
-    assert.include(status?.args ?? [], "repos/RSI-Software/rsicode/issues/1164/comments");
-    assert.match(status?.args.find((arg) => arg.startsWith("body=")) ?? "", /✅ \*\*landed\*\*/);
-  });
-});
-
-it("an already-applied run fails and records the refusal when the block close is refused", () => {
-  withFixture(alreadyAppliedFixture, (f) => {
-    const { runner } = exec({
-      gh: (args) =>
-        args[0] === "issue" && args[1] === "close"
-          ? refused("Issue RSI-Software/rsicode#1164 was not closed: no assignee.")
-          : openBlocksPerPhrase(args),
-    });
-    const applied = capture(() => land(["v1.0.0"], { runner, root: f.root }));
-    assert.strictEqual(applied.value, 1);
-    const report = readReport(f.root, "v1.0.0");
-    assert.strictEqual(report.outcome, "already-applied");
-    assert.deepStrictEqual(report.closedBlocks, [
-      {
-        issue: 1164,
-        refusal: `gh issue close 1164 --reason completed --comment "Resolved by rsi ${f.git(["rev-parse", "origin/rsi"], f.root)}." --repo RSI-Software/rsicode failed: Issue RSI-Software/rsicode#1164 was not closed: no assignee.`,
-      },
-    ]);
-    assert.match(report.error ?? "", /closing stale block issues failed/);
-    assert.match(applied.output, /- ❌ block #1164 close refused/);
+    assert.isFalse(recording.calls.some(({ command }) => command === "curl"));
   });
 });
 
@@ -3192,6 +2917,7 @@ it("runs the worktree setup in a scrubbed environment", () => {
         [],
       );
       assert.strictEqual(env.GH_TOKEN, "kept");
+      assert.notProperty(env, LINEAR_KEY_ENV);
     });
   } finally {
     for (const [key, value] of Object.entries(inherited)) {

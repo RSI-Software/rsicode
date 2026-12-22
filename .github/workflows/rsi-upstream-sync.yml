@@ -16,14 +16,17 @@ name: rsi upstream sync
 # those keys from everything it spawns there. The same token checks out the
 # trunk; the scrub step below removes it before any rebased code can run. The
 # app key lives in the rsi-sync environment, which deploys only to rsi: a
-# run started from any other ref never sees it.
+# run started from any other ref never sees it. RSI_SYNC_LINEAR_KEY lives there
+# too: only the steps that read or write the sync's Linear issues get it, and the
+# driver scrubs it like the push token.
 #
 # rsi-agent's workflow heartbeat dispatches this every 15 min; GitHub drops
 # most `schedule` runs, so there is none. A run's outcome follows from the
-# upstream tags, `rsi`, `sync/resolution`, and the clock behind the agent
-# retry and the marker pin, so the same inputs reach the driver once per UTC
-# hour: a repeat skips Sync and the stable cut. `rerun` never skips; the
-# resolution workflow's dispatch sets it (docs/fork/operations/fork-sync.md).
+# upstream tags, `rsi`, `sync/resolution`, an agent job settled in Linear, and
+# the clock behind the agent retry and the marker pin, so the same inputs reach
+# the driver once per UTC hour: a repeat skips Sync and the stable cut. `rerun`
+# never skips; the resolution workflow's dispatch sets it
+# (docs/fork/operations/fork-sync.md).
 
 on:
   push:
@@ -82,10 +85,29 @@ jobs:
           git push origin upstream/main:refs/heads/main
           git push origin --tags --force
 
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      # A job that settles without a push changes no ref, only its Linear status.
+      # An outage leaves it out of the key, and the hour still turns.
+      - name: Read a settled agent job
+        id: agent
+        continue-on-error: true
+        env:
+          RSI_SYNC_LINEAR_KEY: ${{ secrets.RSI_SYNC_LINEAR_KEY }}
+        run: |
+          settled="$(node scripts/fork-sync-linear.ts settled)"
+          echo "settled=$settled" >> "$GITHUB_OUTPUT"
+
       - name: Key the sync inputs
         id: inputs
+        env:
+          SETTLED: ${{ steps.agent.outputs.settled }}
         run: |
-          inputs="$(git ls-remote --tags upstream && git ls-remote origin refs/heads/rsi refs/heads/sync/resolution)"
+          inputs="$(git ls-remote --tags upstream && git ls-remote origin refs/heads/rsi refs/heads/sync/resolution && echo "$SETTLED")"
           echo "key=rsi-sync-$(sha256sum <<<"$inputs" | cut -c1-16)-$(date -u +%Y%m%d%H)" >> "$GITHUB_OUTPUT"
 
       # The path is the Sync job's driver log; it saves the key once the driver ran.
@@ -114,7 +136,6 @@ jobs:
       # gh run list/view: the candidate's rsi CI run
       actions: read
       contents: read
-      issues: write
     steps:
       # Actions write is for the flake rerun.
       - name: Mint push token
@@ -186,14 +207,15 @@ jobs:
 
       # The driver pushes the candidate and the trunk with the app token, built
       # here so the token never lands in .git/config or a workflow env block
-      # rebased code inherits. Its CI reads and issue writes go through gh with
-      # the job's own token and name the repository themselves; a flake rerun
-      # goes through the app token.
+      # rebased code inherits. Its CI reads go through gh with the job's own
+      # token and name the repository themselves; a flake rerun goes through the
+      # app token, and issue writes go to Linear.
       - name: Run the sync driver
         id: driver
         env:
           GH_TOKEN: ${{ github.token }}
           RSI_PUSH_TOKEN: ${{ steps.app.outputs.token }}
+          RSI_SYNC_LINEAR_KEY: ${{ secrets.RSI_SYNC_LINEAR_KEY }}
         run: |
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
@@ -237,5 +259,6 @@ jobs:
     permissions:
       actions: write
       contents: read
-      issues: write
+    # The called job's environment secrets arrive empty without this.
+    secrets: inherit
     uses: ./.github/workflows/rsi-stable.yml

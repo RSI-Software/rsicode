@@ -7,7 +7,7 @@ name: rsi Stable
 # instead, named after the newest upstream stable it contains. A cut dispatches
 # rsi-release.yml from the trunk with its tag and sha; the publish creates
 # the tag, so a failed release is retried on the next run. It also files a
-# refold issue for the fork-sync agent unless one is open
+# refold issue in Linear for the fork-sync agent unless one is open
 # (docs/fork/operations/fork-sync.md); a landing closes it.
 
 on:
@@ -33,12 +33,12 @@ concurrency:
 jobs:
   cut:
     name: Cut stable
+    environment: rsi-sync
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       actions: write
       contents: read
-      issues: write
     steps:
       - name: Checkout fork trunk
         uses: actions/checkout@v6
@@ -54,15 +54,18 @@ jobs:
         name: Pick the stable commit and tag
         run: node scripts/fork-stable-cut.ts ${{ inputs.recut && '--recut' || '' }} --github-output
 
-      - name: Release and request a refold
+      - name: Release
         if: steps.decide.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ steps.decide.outputs.tag }}
           SHA: ${{ steps.decide.outputs.sha }}
-        run: |
-          gh workflow run rsi-release.yml --ref rsi -f channel=stable -f tag="$TAG" -f sha="$SHA"
-          open=$(gh issue list --state open --label ci --search '"rsi refold" in:title' --json number --jq length)
-          [[ "$open" == 0 ]] || exit 0
-          gh issue create --title "rsi refold ($TAG)" --label ci --label rsi:fork-sync --body "Stable \`$TAG\` is cut, so fold the \`rsi\` stack now: follow the fork-sync skill's Fold section with \`--refold\`, since the trunk already has its upstream tag. Fold what earns it; when nothing does, hand off nothing."
+        run: gh workflow run rsi-release.yml --ref rsi -f channel=stable -f tag="$TAG" -f sha="$SHA"
+
+      - name: Request a refold
+        if: steps.decide.outputs.tag != ''
+        env:
+          RSI_SYNC_LINEAR_KEY: ${{ secrets.RSI_SYNC_LINEAR_KEY }}
+          TAG: ${{ steps.decide.outputs.tag }}
+        run: node scripts/fork-sync-linear.ts refold "$TAG"

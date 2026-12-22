@@ -28,7 +28,7 @@ Generated files **regenerate** per `REGENERATION_ROUTES`; a branch that changes 
 
 ## The land run
 
-A push to **`sync/resolution`** dispatches `rsi-upstream-sync.yml`, as does a recoverable job result without a push.
+A push to **`sync/resolution`** dispatches `rsi-upstream-sync.yml`.
 The land run takes a **finished marker**, or rebases fresh; a partial marker or a stop **blocks**.
 It carries trunk commits since the lease, runs candidate CI, pushes with the lease, then files the [decision issue](#decision-issue).
 
@@ -44,7 +44,9 @@ Only **that green sha** reaches the trunk; on red, **`rsi` stays** and the repor
 ### Repeat runs
 
 rsi-agent's [workflow heartbeat](https://github.com/RSI-Software/rsi/blob/main/apps/rsi-agent/docs/control-plane.md#workflow-heartbeats) **dispatches the sync every 15 min**; the workflow has **no `schedule`**.
-Unchanged inputs reach the driver **once per UTC hour**; `rerun: true` never skips:
+Unchanged inputs reach the driver **once per UTC hour**.
+A job that **settles without a push** counts as a change, so its retry follows within one dispatch.
+`rerun: true` never skips:
 
 ```bash
 gh workflow run rsi-upstream-sync.yml --ref rsi -f rerun=true
@@ -70,12 +72,17 @@ The verdict skips **merge-tree and `CI`** (`ci.uncounted`); **delete its branche
 
 ## Attention issue
 
+Sync issues live in **Linear**: team RSI, **Triage**, `repo` label `RSI-Software/rsicode`.
+GitHub holds only the **branches and CI**.
+
 Every **red land run** rewrites **one standing issue**, titled `rsi sync blocked` or `rsi sync failed`; a clean run **closes it**.
 A block, or a failure at `carry`, `hooks`, or `ci`, adds **`rsi:fork-sync`**, which starts the skill's [job](../../../.agents/skills/fork-sync/SKILL.md#job).
 A missed delivery or recoverable failure **relabels once** per key.
 An agent result of **blocked** waits for a different blocker or a human.
 After addressing the cause, add **`rsi:fork-sync`** again or push a new marker.
-A second miss or **`rsi:agent-halted`** needs a human.
+A second miss needs a human.
+Linear has **no automatic halt**: an `rsi:agent-halted` label **you add** stops every relabel.
+The description's last, hidden line holds the **retry state**; without it, the driver **never labels** that key.
 
 A bot run's **summary page** carries the report; the `Run the sync driver` step log prints it:
 
@@ -111,6 +118,16 @@ Each sync job **mints an hour-long `rsi-software-agent` token** from the `RSI_SY
 Rulesets **let the app bypass** the PR rule, and only its push starts `rsi CI` on the candidate.
 **Never widen** the job's `GITHUB_TOKEN`.
 
+### Linear key
+
+`RSI_SYNC_LINEAR_KEY`, in the **`rsi-sync` environment**, files and closes the sync issues.
+
+- A **personal API key**, from an active full member
+- **Never** an app's: rsi-agent ignores its labels
+- Scope: **Read and Write**, team **RSI** only
+
+A missing or refused key is a **reported publish error**; landings go on.
+
 ### Rulesets
 
 - `rsi`: **pull request**, 0 approvals, **`CI` and `merge-tree`**
@@ -142,7 +159,7 @@ T3 Connect **stays dark** unless every `T3CODE_RELAY_URL` and `T3CODE_CLERK_*` *
 
 `rsi-release.yml` **publishes a nightly** per green trunk landing and prunes old nightlies; stable is never pruned.
 `rsi-stable.yml` runs after each run that reaches Sync; it cuts the **newest upstream stable**, from the fork nightly on its commit, **unless it has a fork stable**.
-A cut files an `rsi refold` issue, **unless one is open**.
+A cut files an `rsi refold` issue in Linear, **unless one is open**.
 
 - **Publishing creates the tag**; failures retry
 - No nightly on that commit: **no cut**

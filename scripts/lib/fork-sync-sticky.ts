@@ -1,19 +1,8 @@
-import {
-  FORK_REPOSITORY,
-  TRUNK_BRANCH,
-  SYNC_CANDIDATE_BRANCH,
-  SYNC_RESOLUTION_BRANCH,
-} from "./fork-policy.ts";
-import { runRequire, type CommandRunner } from "./fork-sync-git.ts";
+import type { Linear } from "../fork-sync-linear.ts";
+import { TRUNK_BRANCH, SYNC_CANDIDATE_BRANCH, SYNC_RESOLUTION_BRANCH } from "./fork-policy.ts";
 
-/**
- * The land run's one live-status comment on the open attention issue, edited in place.
- * `rsi-sync-resolution.yml` reruns the sync only on rsi-agent's comments, so this
- * one never triggers a run; keep its gate on that author.
- */
-export const DRIVER_STICKY_MARKER = "<!-- rsi:sync-driver -->";
-/** The land run posts with the workflow's `github.token`; a foreign marker comment is never edited. */
-const DRIVER_LOGIN = "github-actions[bot]";
+/** The land run's one live-status comment on the open attention issue, edited in place. */
+export const DRIVER_STICKY_MARKER = "[//]: # (rsi:sync-driver)";
 
 export type DriverState =
   | { readonly kind: "rebasing" | "adopting" }
@@ -59,6 +48,7 @@ export const renderDriverSticky = (run: DriverRun, state: DriverState, now: Date
   const started = `${run.startedAt.toISOString().slice(0, 16).replace("T", " ")} UTC`;
   return [
     DRIVER_STICKY_MARKER,
+    "",
     `### 🔄 Upstream sync · \`${run.tag}\``,
     "",
     stateLine(state),
@@ -66,7 +56,7 @@ export const renderDriverSticky = (run: DriverRun, state: DriverState, now: Date
       ? []
       : ["", `picked up \`${SYNC_RESOLUTION_BRANCH}\` ${short(run.picked)}`]),
     "",
-    `<sub>🕐 ${started} · ⏱️ ${minutes} min${run.url === null ? "" : ` · [run](${run.url})`}</sub>`,
+    `🕐 ${started} · ⏱️ ${minutes} min${run.url === null ? "" : ` · [run](${run.url})`}`,
   ].join("\n");
 };
 
@@ -75,46 +65,25 @@ export const renderDriverSticky = (run: DriverRun, state: DriverState, now: Date
  * an end state names the issue it published. Best effort: a refused write never fails the run.
  */
 export const driverSticky = (
-  runner: CommandRunner,
-  root: string,
+  linear: Linear,
   run: DriverRun,
-  openIssue: () => number | null,
+  openIssue: () => string | null,
   now: () => Date,
 ) => {
-  const api = (args: ReadonlyArray<string>): string =>
-    runRequire(runner, "gh", ["api", ...args], { cwd: root });
-  let standing: number | null | undefined;
-  let comment: { readonly issue: number; id: string | null } | null = null;
-  return (state: DriverState, published?: number | null): void => {
+  let standing: string | null | undefined;
+  let comment: { readonly issue: string; readonly id: string } | null = null;
+  return (state: DriverState, published?: string | null): void => {
     try {
       const issue = published ?? (standing === undefined ? (standing = openIssue()) : standing);
       if (issue === null) return;
       const body = renderDriverSticky(run, state, now());
-      if (comment?.issue !== issue) {
-        const found = api([
-          "--paginate",
-          `repos/${FORK_REPOSITORY}/issues/${issue}/comments`,
-          "--jq",
-          `.[] | select(.user.login == "${DRIVER_LOGIN}" and (.body | startswith("${DRIVER_STICKY_MARKER}"))) | .id`,
-        ]);
-        comment = { issue, id: /^\d+$/m.exec(found)?.[0] ?? null };
+      const id =
+        comment?.issue === issue ? comment.id : linear.ownComment(issue, DRIVER_STICKY_MARKER);
+      if (id === null) comment = { issue, id: linear.comment(issue, body) };
+      else {
+        comment = { issue, id };
+        linear.editComment(id, body);
       }
-      if (comment.id === null)
-        comment.id = api([
-          `repos/${FORK_REPOSITORY}/issues/${issue}/comments`,
-          "-f",
-          `body=${body}`,
-          "--jq",
-          ".id",
-        ]).trim();
-      else
-        api([
-          "-X",
-          "PATCH",
-          `repos/${FORK_REPOSITORY}/issues/comments/${comment.id}`,
-          "-f",
-          `body=${body}`,
-        ]);
     } catch (error) {
       process.stderr.write(
         `sync: driver status not posted: ${error instanceof Error ? error.message : String(error)}\n`,

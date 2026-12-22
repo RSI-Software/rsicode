@@ -1,10 +1,9 @@
 ---
 name: Fork sync
-on: [issue-label]
+on: [linear-label]
 context: [.agents/skills/fork-sync/SKILL.md, AGENTS.fork.md]
 needs: [checkout, push]
 outputs: { branch: sync/resolution }
-trust: { bots: ["github-actions[bot]"] }
 timeout: 45
 ---
 

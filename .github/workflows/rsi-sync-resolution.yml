@@ -7,20 +7,13 @@ name: rsi sync resolution
 # secret and only dispatches on rsi, the one ref the rsi-sync
 # environment deploys to; the dispatched run queues behind any sync in flight.
 #
-# A recoverable result without a push gets a chance to relabel. A blocked
-# result needs a decision, and a successful push already dispatched. An
-# issue_comment runs the default branch's file, which is rsi. The dispatch
-# sets rerun: a settled sticky changes no sync input, yet earns the relabel.
-
-# The comment author is matched by the rsi-agent bot's user id: the id
-# survives an App rename, the login does not.
+# A job that settles without a push writes only its Linear status; the sync's
+# own input key sees that (rsi-upstream-sync.yml).
 
 on:
   push:
     branches:
       - sync/resolution
-  issue_comment:
-    types: [created, edited]
 
 permissions: {}
 
@@ -29,14 +22,6 @@ jobs:
     name: Rerun the upstream sync
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: >-
-      github.event_name == 'push' || (
-        github.event.comment.user.id == 322096285 &&
-        contains(github.event.comment.body, '<!-- rsi:fork-sync -->') &&
-        !contains(github.event.comment.body, '**running**') &&
-        !contains(github.event.comment.body, '**pushing**') &&
-        !contains(github.event.comment.body, '**blocked**') &&
-        !contains(github.event.comment.body, '**pushed**'))
     permissions:
       actions: write
     steps:
