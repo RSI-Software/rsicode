@@ -26,7 +26,7 @@ import {
   type OrchestrationMessageContext,
   type OrchestrationV2ArchivedShellSnapshot,
   type OrchestrationV2Command,
-  type OrchestrationV2ConversationMessage,
+  type OrchestrationV2DomainEvent,
   type OrchestrationV2ShellStreamItem,
   type OrchestrationV2SubscribeShellInput,
   type OrchestrationV2ThreadLaunchInput,
@@ -63,6 +63,7 @@ import { HOST_SUBJECT, makeCollaboratorPresence } from "./CollaboratorPresence.f
 import { isCollaboratorSubject } from "./collaboratorSubject.fork.ts";
 import { makeOwnNameFork } from "./ownName.fork.ts";
 import { markdownLinkExclusionRanges } from "@t3tools/shared/composerContextReferences";
+import { sentMessageFromToolItem } from "@t3tools/shared/toolOutput";
 import {
   personMentionRecordsFromTransportFork,
   personMentionTransportFork,
@@ -547,19 +548,17 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
     );
     return names.set("host", (yield* hostName) ?? "Owner");
   });
-  /** Marks everyone an agent's finished reply names with `@Name`, at that reply. */
+  /** Marks everyone an agent's finished text names with `@Name`, at its message or tool item. */
   const markWrittenMentions = Effect.fn("CollaboratorSharesFork.markWrittenMentions")(function* (
-    message: OrchestrationV2ConversationMessage,
+    source: { readonly threadId: ThreadId; readonly id: string; readonly text: string },
     providerInstanceId: ProviderInstanceId,
   ) {
-    const people = yield* participants(message.threadId);
-    // The host alone is no audience: an unshared thread has nobody to mention.
-    if (people.size === 1) return;
+    const people = yield* participants(source.threadId);
     const written = writtenPersonMentionsFork(
       [...people].map(([subject, name]) => ({ subject, name })),
-    )(message.text);
+    )(source.text);
     if (written.length === 0) return;
-    const excluded = markdownLinkExclusionRanges(message.text);
+    const excluded = markdownLinkExclusionRanges(source.text);
     const recipients = new Set(
       written
         .filter(({ index }) => !excluded.some(({ start, end }) => start <= index && index < end))
@@ -574,8 +573,8 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
       instance.driverKind;
     for (const recipient of recipients) {
       yield* mentions.mentionAsAgent({
-        threadId: message.threadId,
-        messageId: message.id,
+        threadId: source.threadId,
+        messageId: source.id,
         recipient,
         providerInstanceId,
         driver: instance.driverKind,
@@ -583,31 +582,47 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
       });
     }
   });
-  yield* Stream.unwrap(
-    Effect.map(eventSink.latestSequence(), (afterSequence) =>
-      eventSink.stream({ afterSequence, eventType: "message.updated" }),
-    ),
-  ).pipe(
-    Stream.runForEach(({ event }) =>
-      event.type === "message.updated" &&
-      event.payload.role === "assistant" &&
-      !event.payload.streaming &&
-      event.providerInstanceId !== undefined &&
-      event.payload.text.includes("@")
-        ? markWrittenMentions(event.payload, event.providerInstanceId).pipe(
-            Effect.catchCause((cause) =>
-              Effect.logWarning("Could not record an agent's mentions", {
-                threadId: event.threadId,
-                cause,
-              }),
-            ),
-          )
-        : Effect.void,
-    ),
-    Effect.catchCause((cause) => Effect.logWarning("Agent mentions stopped", { cause })),
-    withoutParentSpan,
-    Effect.forkScoped,
-  );
+  /** The finished text an event shows as the agent's own words, and the row that shows it. */
+  const agentText = ({ type, payload, threadId }: OrchestrationV2DomainEvent) => {
+    if (type === "message.updated")
+      return payload.role === "assistant" && !payload.streaming
+        ? { threadId, id: payload.id, text: payload.text }
+        : undefined;
+    if (
+      type !== "turn-item.updated" ||
+      payload.type !== "dynamic_tool" ||
+      payload.status !== "completed"
+    )
+      return undefined;
+    const text = sentMessageFromToolItem(payload);
+    return text === undefined ? undefined : { threadId, id: payload.id, text };
+  };
+  for (const eventType of ["message.updated", "turn-item.updated"] as const) {
+    yield* Stream.unwrap(
+      Effect.map(eventSink.latestSequence(), (afterSequence) =>
+        eventSink.stream({ afterSequence, eventType }),
+      ),
+    ).pipe(
+      Stream.runForEach(({ event }) => {
+        const source = agentText(event);
+        return source?.text.includes("@") && event.providerInstanceId !== undefined
+          ? markWrittenMentions(source, event.providerInstanceId).pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning("Could not record an agent's mentions", {
+                  threadId: event.threadId,
+                  cause,
+                }),
+              ),
+            )
+          : Effect.void;
+      }),
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Agent mentions stopped", { eventType, cause }),
+      ),
+      withoutParentSpan,
+      Effect.forkScoped,
+    );
+  }
   const validateMentions = Effect.fn("CollaboratorSharesFork.validateMentions")(function* (
     threadId: string,
     sender: string,

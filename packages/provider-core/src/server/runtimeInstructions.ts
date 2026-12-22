@@ -1,6 +1,7 @@
 import { forkNamesRuntime, nameForkRuntime } from "./RuntimeInstructions.fork.ts"; // fork-hook: distribution/runtime-app-name-import
 import { THREAD_ISSUE_LINKING_INSTRUCTION_FORK } from "./RuntimeInstructions.fork.ts"; // fork-hook: github-issues/runtime-instructions-import
 import { THREAD_ARTIFACT_LINKING_INSTRUCTION_FORK } from "./RuntimeInstructions.fork.ts"; // fork-hook: thread-artifacts/runtime-instructions-import
+import { USER_ATTENTION_INSTRUCTION_FORK } from "./RuntimeInstructions.fork.ts"; // fork-hook: colleague-collab/runtime-instructions-import
 import type { AgentFeedbackMode } from "@t3tools/contracts/settings";
 
 import type { ProviderAdapterRuntimePolicy } from "./ProviderAdapter.ts";
@@ -18,6 +19,7 @@ If the user wants no PR links, or this thread open after merges: unlink_pull_req
 If available, link_issue each issue you take on or file, even via CLI; skip ones you only read.
 ${THREAD_ISSUE_LINKING_INSTRUCTION_FORK /* fork-hook: github-issues/runtime-instructions */}
 ${THREAD_ARTIFACT_LINKING_INSTRUCTION_FORK /* fork-hook: thread-artifacts/runtime-instructions */}
+${USER_ATTENTION_INSTRUCTION_FORK /* fork-hook: colleague-collab/runtime-instructions */}
 </pull_request_linking>`;
 
 /** Omit model and effort when the harness can change them without resending this text. */
