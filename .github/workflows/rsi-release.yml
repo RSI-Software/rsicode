@@ -10,10 +10,17 @@ name: rsi Release
 # nightly manual dispatches publish v<next>-rsi-nightly.<date>.<run> from
 # rsi.
 # Upstream release.yml stays disabled on the fork; this copy keeps its build shape,
-# setup, and action versions. The pin names the upstream commit it last matched;
+# setup, and action versions, and the linux-x64 and win-x64 builds of the
+# release-desktop.yml it calls. Each pin names the upstream commit it last matched;
 # fork:scan flags a sync past it (docs/fork/operations/fork-sync.md).
 # Its release test jobs stay out: the gate requires a green rsi CI instead.
+# Left out of release-desktop.yml: signing (no secrets here), the caches and seeded
+# Windows Node.js download (a later nightly retries a flake), the shared JS bundle and
+# archive wait (each job builds its own, in order), the launch check and Windows verify
+# job (never adopted), and the patchelf and Electron library installs (GitHub's
+# image has them).
 # fork-mirror: .github/workflows/release.yml@fcd16695803e5bb7db445c473d8d0c1bb737a81e
+# fork-mirror: .github/workflows/release-desktop.yml@4c66f86f102f3b3c745faa258dc848eddbf786e3
 
 on:
   workflow_run:
@@ -386,9 +393,9 @@ jobs:
 
       # The self-contained CLI archive every runtime installer downloads.
       # Mirrors the cli_archive steps of upstream release-desktop.yml for
-      # linux-x64; mirror them again on every rebase. The fork publishes no npm
-      # packages, so upstream publish_cli has no counterpart here. Setup Vite+
-      # selects the exact engines.node version the executable embeds.
+      # linux-x64. The fork publishes no npm packages, so upstream publish_cli has
+      # no counterpart here. Setup Vite+ selects the exact engines.node version the
+      # executable embeds.
       - name: Build CLI single-executable
         shell: bash
         run: node apps/server/scripts/cli.ts build-exe --verbose
