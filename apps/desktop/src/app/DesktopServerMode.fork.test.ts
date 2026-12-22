@@ -2,7 +2,9 @@ import * as NodeSqlite from "node:sqlite";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -43,15 +45,28 @@ const serverModeIn = (setup: Setup) =>
     const stateDir = path.join(baseDir, "userdata");
     yield* fs.makeDirectory(stateDir, { recursive: true });
     const calls: Array<ReadonlyArray<string>> = [];
+    const record = path.join(stateDir, "server-runtime.json");
+    const upCalled = yield* Deferred.make<void>();
+    // An install restarts the service, which comes up once the app looks for it.
+    let starting = false;
+    const readFileString: typeof fs.readFileString = (file, encoding) =>
+      Effect.suspend(() => {
+        if (file === record) starting = false;
+        return fs.readFileString(file, encoding);
+      });
     const spawner = ChildProcessSpawner.make((command) =>
-      Effect.sync(() => {
+      Effect.gen(function* () {
         const { command: cli, args } = command as unknown as {
           readonly command: string;
           readonly args: ReadonlyArray<string>;
         };
         calls.push([cli, ...args.slice(0, -2)]);
+        if (args[0] === "up") yield* Deferred.succeed(upCalled, undefined);
         const failing = [args[0]!, `${args[0]} ${args[1]}`];
-        const exitCode = failing.some((name) => setup.failing?.includes(name)) ? 1 : 0;
+        // `up` cannot migrate the database while a starting service owns the home.
+        const refused = args[0] === "up" && starting;
+        const exitCode = refused || failing.some((name) => setup.failing?.includes(name)) ? 1 : 0;
+        if (args[1] === "install" && exitCode === 0) starting = true;
         const stdout =
           args[1] === "pairing"
             ? JSON.stringify({ credential: `pairing-${calls.length}` })
@@ -128,7 +143,7 @@ const serverModeIn = (setup: Setup) =>
     } as unknown as DesktopEnvironment.DesktopEnvironment["Service"]);
     if (setup.mode) yield* fs.writeFileString(path.join(stateDir, "server-mode.fork"), setup.mode);
     yield* fs.writeFileString(
-      path.join(stateDir, "server-runtime.json"),
+      record,
       JSON.stringify({
         pid: process.pid,
         port: 3773,
@@ -148,34 +163,46 @@ const serverModeIn = (setup: Setup) =>
       Effect.provideService(DesktopEnvironment.DesktopEnvironment, environment),
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       Effect.provideService(HttpClient.HttpClient, service),
+      Effect.provideService(FileSystem.FileSystem, { ...fs, readFileString }),
     );
     // Read-only status probes are free to change; tests compare only the commands that act.
     const commands = () =>
       calls.map((call) => call.slice(1).join(" ")).filter((command) => command !== "status --json");
-    return { serverMode, calls, commands, exchanges, baseDir, stateDir, stopService };
+    return {
+      serverMode,
+      calls,
+      commands,
+      exchanges,
+      baseDir,
+      stateDir,
+      stopService,
+      upCalled: Deferred.await(upCalled),
+    };
   });
 
 it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
-  it.effect("runs `up` with the app's network access and reuses an accepted session", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const { serverMode, commands, stateDir } = yield* serverModeIn({
-        mode: "service",
-        running: true,
-        unit: true,
-        lan: true,
-      });
-      yield* fs.writeFileString(`${stateDir}/service-session.fork`, "saved\n");
+  it.effect(
+    "once the installed service is up, runs `up` with the app's network access and reuses an accepted session",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { serverMode, commands, stateDir } = yield* serverModeIn({
+          mode: "service",
+          running: true,
+          unit: true,
+          lan: true,
+        });
+        yield* fs.writeFileString(`${stateDir}/service-session.fork`, "saved\n");
 
-      const started = yield* serverMode.startService(true);
+        const started = yield* serverMode.startService(true);
 
-      expect(commands()).toEqual(["service install", "up --lan"]);
-      expect(Option.map(started, ({ url, port, lan }) => [url.href, port, lan])).toEqual(
-        Option.some(["http://127.0.0.1:3773/", 3773, true]),
-      );
-      expect(yield* serverMode.bearerToken).toEqual(Option.some("saved"));
-      expect(yield* serverMode.state).toEqual({ mode: "service", error: null });
-    }),
+        expect(commands()).toEqual(["service install", "up --lan"]);
+        expect(Option.map(started, ({ url, port, lan }) => [url.href, port, lan])).toEqual(
+          Option.some(["http://127.0.0.1:3773/", 3773, true]),
+        );
+        expect(yield* serverMode.bearerToken).toEqual(Option.some("saved"));
+        expect(yield* serverMode.state).toEqual({ mode: "service", error: null });
+      }),
   );
 
   it.effect("after a failed install, this home's service keeps its own version and runs `up`", () =>
@@ -197,6 +224,22 @@ it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
         "--no-lan",
       ]);
       expect(commands()).not.toContain("service uninstall");
+    }),
+  );
+
+  it.effect("after a failed install, `up` runs at once to restart a stopped service", () =>
+    Effect.gen(function* () {
+      const { serverMode, commands, upCalled } = yield* serverModeIn({
+        mode: "service",
+        unit: true,
+        failing: ["service"],
+      });
+
+      const starting = yield* Effect.forkChild(serverMode.startService(false));
+      // No service is up and test time stands still, so an `up` that waits never runs.
+      yield* upCalled;
+      expect(commands()).toEqual(["service install", "up --no-lan"]);
+      yield* Fiber.interrupt(starting);
     }),
   );
 
