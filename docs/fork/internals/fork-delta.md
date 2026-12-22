@@ -371,6 +371,9 @@ A colleague is a **person** with **their own environments**; a list holds **only
 - It works in **every thread**, a solo one too
 - The **thread's host** marks it, from the saved text
 - Clients show a chip only if it **`marksWrittenNames`**
+- A question's `@Name` sets **`neededFork`** on its request
+- Stamped **in the event sink's write**, so no client sees it unnamed
+- An access change **restamps** it; absent means **the host**
 - Agent sends need a **run the user drove**
 - The `agent` claim can **only lower** the author
 - Colleague machines **never route** work
