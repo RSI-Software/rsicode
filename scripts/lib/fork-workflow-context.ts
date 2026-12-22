@@ -8,29 +8,31 @@ import { fromYaml } from "@t3tools/shared/schemaYaml";
 
 import { git, gitResult, lines, type CommandRunner } from "./fork-sync-git.ts";
 
-/** rsi-agent's workflow definitions; each reads its `context:` files at the reviewed sha. */
-export const RSI_AGENT_WORKFLOWS = ".rsi-agent/workflows";
+/** rsi-agent's workflow definitions, Markdown then YAML records; each reads its `context:` files. */
+export const WORKFLOW_DIRS = [".rsi-agent/workflows", ".rsi/workflows"] as const;
 
 const FRONTMATTER = /^﻿?---[ \t]*\r?\n(?<yaml>[\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 
-const decodeFrontmatter = Schema.decodeUnknownSync(
+const decodeSettings = Schema.decodeUnknownSync(
   fromYaml(Schema.Record(Schema.String, Schema.Unknown)),
 );
 
-/** The definition's decoded frontmatter; null when it is missing or not YAML. */
-const frontmatterOf = (definition: string): Readonly<Record<string, unknown>> | null => {
-  const yaml = FRONTMATTER.exec(definition)?.groups?.yaml;
-  if (yaml === undefined) return null;
+/** A Markdown definition's frontmatter; a YAML record is all settings. */
+const settingsText = (definition: string): string =>
+  FRONTMATTER.exec(definition)?.groups?.yaml ?? definition;
+
+/** The definition's decoded settings; null when they are not a YAML map. */
+const settingsOf = (definition: string): Readonly<Record<string, unknown>> | null => {
   try {
-    return decodeFrontmatter(yaml);
+    return decodeSettings(settingsText(definition));
   } catch {
     return null;
   }
 };
 
-/** The definition's `context:` paths; none when its frontmatter is missing or not YAML. */
+/** The definition's `context:` paths; none when its settings are not a YAML map. */
 export const contextPaths = (definition: string): ReadonlyArray<string> => {
-  const context = frontmatterOf(definition)?.context;
+  const context = settingsOf(definition)?.context;
   return Array.isArray(context) ? context.filter((path) => typeof path === "string") : [];
 };
 
@@ -60,13 +62,14 @@ export const followContextRenames = (
   const next = paths.map((path) => (exists(path) ? path : (renames.get(path) ?? path)));
   if (next.every((path, index) => path === paths[index])) return definition;
   const scalars = next.map((path) => (PLAIN_PATH.test(path) ? path : JSON.stringify(path)));
-  const edited = definition.replace(FRONTMATTER, (frontmatter: string, yaml: string) => {
-    const opening = frontmatter.indexOf("\n") + 1;
-    const node = replaceContextNode(yaml, `context: [${scalars.join(", ")}]`);
-    return frontmatter.slice(0, opening) + node + frontmatter.slice(opening + yaml.length);
-  });
-  const expected = JSON.stringify({ ...frontmatterOf(definition), context: next });
-  return JSON.stringify(frontmatterOf(edited)) === expected ? edited : definition;
+  const yaml = settingsText(definition);
+  const start = definition.indexOf(yaml);
+  const edited =
+    definition.slice(0, start) +
+    replaceContextNode(yaml, `context: [${scalars.join(", ")}]`) +
+    definition.slice(start + yaml.length);
+  const expected = JSON.stringify({ ...settingsOf(definition), context: next });
+  return JSON.stringify(settingsOf(edited)) === expected ? edited : definition;
 };
 
 /**
@@ -95,7 +98,7 @@ export const commitUpstreamContextRenames = (
   if (renames.size === 0) return false;
   const exists = (path: string): boolean =>
     gitResult(runner, worktree, ["cat-file", "-e", `HEAD:${path}`]).status === 0;
-  const moved = lines(git(runner, worktree, ["ls-files", "--", RSI_AGENT_WORKFLOWS])).filter(
+  const moved = lines(git(runner, worktree, ["ls-files", "--", ...WORKFLOW_DIRS])).filter(
     (file) => {
       const path = NodePath.join(worktree, file);
       const definition = NodeFS.readFileSync(path, "utf8");
