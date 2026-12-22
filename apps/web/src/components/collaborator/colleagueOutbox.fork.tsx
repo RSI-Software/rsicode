@@ -40,6 +40,7 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { attachmentEnvironment } from "~/state/attachments";
 import { useEnvironmentSettings } from "~/hooks/useSettings";
 import { useEnvironments } from "~/state/environments";
+import { useWithColleaguesFork } from "~/state/withColleagues.fork";
 import { useEnvironmentQuery } from "~/state/query";
 import { useEnvironmentsWithScope } from "~/state/session";
 import { environmentThreadShells, threadEnvironment } from "~/state/threads";
@@ -239,7 +240,7 @@ export function useColleagueOutboxFork(
   const savers = useAtomValue(colleagueSaversAtomFork);
   const server =
     colleague?.listings.find((listing) => savers.get(listing.server) === "yes")?.server ?? null;
-  const { environments } = useEnvironments();
+  const { environments } = useWithColleaguesFork(useEnvironments());
   const queue = useAtomCommand(queueCommand, quiet);
   const uploadAll = useAtomCommand(uploadAllCommand, quiet);
   const gt = useGT();
@@ -448,7 +449,7 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
   const gt = useGT();
   const messages = useMessages();
   const queued = useOutbox(server);
-  const { environments } = useEnvironments();
+  const { environments } = useWithColleaguesFork(useEnvironments());
   const colleagueNames = useSharerNamesFork();
   // The complete list: a thread the host's tag filter hides from the sidebar still takes its messages.
   const shells = useAtomValue(

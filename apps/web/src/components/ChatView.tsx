@@ -355,6 +355,7 @@ import {
   useEnvironments,
   usePrimaryEnvironment,
 } from "../state/environments";
+import { useWithColleaguesFork } from "../state/withColleagues.fork"; // fork-hook: colleague-collab/colleagues-environments-import
 import {
   resolveThreadDetailRef,
   useEnvironmentSupportsServerBrowser,
@@ -686,7 +687,7 @@ export default function ChatView(props: ChatViewProps) {
     label: "load earlier thread history",
     reportFailure: false,
   });
-  const { environments } = useEnvironments();
+  const { environments } = useWithColleaguesFork(useEnvironments()); // fork-hook: colleague-collab/colleagues-environments
   const providersByEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
   const primaryEnvironment = usePrimaryEnvironment();
   const environmentById = new Map(

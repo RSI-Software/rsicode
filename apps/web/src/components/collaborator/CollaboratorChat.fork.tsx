@@ -68,6 +68,7 @@ import {
 } from "~/lib/attachmentUploadQueue";
 import { colleagueNamesAtomFork } from "~/state/colleagues.fork";
 import { useEnvironments } from "~/state/environments";
+import { useWithColleaguesFork } from "~/state/withColleagues.fork";
 import { useProject, useQuietThreadShell, useServerConfigs } from "~/state/entities";
 import { useEnvironmentQuery, useEnvironmentQuerySelector } from "~/state/query";
 import { environmentSession } from "~/state/session";
@@ -848,7 +849,7 @@ function EnvironmentMessageToasts({ environmentId }: { readonly environmentId: E
 }
 
 export function CollaboratorMessageToastsFork() {
-  const { environments } = useEnvironments();
+  const { environments } = useWithColleaguesFork(useEnvironments());
   return environments.map(({ environmentId }) => (
     <EnvironmentMessageToasts key={environmentId} environmentId={environmentId} />
   ));

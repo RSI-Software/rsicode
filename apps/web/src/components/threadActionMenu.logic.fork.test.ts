@@ -119,13 +119,13 @@ describe("collaboratorShareMenuItems", () => {
 
 describe("colleagueForkMenuItemsFork", () => {
   it.each([buildThreadActionMenuItems, buildSidebarThreadMenuItems])(
-    "%s keeps Fork here and Leave enabled without operate",
+    "%s keeps Fork here and Leave enabled without operate, and offers no thread on their branch",
     (buildMenu) => {
       const items = buildMenu({
         canOperate: false,
         colleagueForkFork: true,
         leaveFork: true,
-        branch: null,
+        branch: "their-branch",
         confirmsDelete: false,
         isPinned: false,
         isSettled: false,
@@ -144,6 +144,7 @@ describe("colleagueForkMenuItemsFork", () => {
         },
         snoozePresets: [],
       });
+      expect(items.map((item) => item.id)).not.toContain("new-thread-on-branch");
       for (const id of ["fork-to-my-machine", "leave-thread"]) {
         const item = items.find((candidate) => candidate.id === id);
         expect(item).toBeDefined();
