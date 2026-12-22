@@ -217,6 +217,7 @@ export function rateLimitTag(input: {
         errors.some(
           (error) =>
             error.type === "RATE_LIMITED" ||
+            error.type === "RATE_LIMIT" || // fork-hook: upstream-fixes/graphql-rate-limit-type
             (typeof error.message === "string" &&
               /rate limit (already )?exceeded/i.test(error.message)),
         ))) ||

@@ -397,7 +397,10 @@ export class PullRequestService extends Context.Service<
     ) => Effect.Effect<void, PullRequestError>;
     readonly invalidate: (
       input: PullRequestInvalidateInput,
-      options?: { readonly notifyReaders?: boolean },
+      options?: {
+        readonly notifyReaders?: boolean;
+        readonly reason?: PullRequestRefreshReason; // fork-hook: upstream-fixes/turn-pull-request-refresh
+      },
     ) => Effect.Effect<void>;
   }
 >()("t3/pullRequest/PullRequestService") {}
@@ -4952,7 +4955,7 @@ const make = Effect.gen(function* () {
         Effect.flatMap(({ project, ref }) =>
           forgetProviderReads({ repository: ref.repository, number: ref.number }).pipe(
             Effect.andThen(
-              invalidateRefAndEmit(ref, "invalidate", {
+              invalidateRefAndEmit(ref, options?.reason ?? "invalidate", {
                 emit: options?.notifyReaders === true,
                 project,
                 inputRef: reference,
@@ -4964,7 +4967,7 @@ const make = Effect.gen(function* () {
           options?.notifyReaders === true
             ? emitRefresh(
                 { projectId: reference.projectId, reference: refreshReference(reference) },
-                "invalidate",
+                options?.reason ?? "invalidate",
               )
             : Effect.void,
         ),

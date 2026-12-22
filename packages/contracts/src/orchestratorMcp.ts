@@ -772,6 +772,7 @@ export const OrchestratorMcpThreadSendResult = Schema.Struct({
   /** With `steered`: whether the provider has read the message yet. */
   read: Schema.optional(Schema.Boolean),
   next: Schema.optional(Schema.String),
+  joinedWaitingNote: Schema.optional(Schema.Literal(true)), // fork-hook: agent-notes/send-joined
 });
 export type OrchestratorMcpThreadSendResult = typeof OrchestratorMcpThreadSendResult.Type;
 
