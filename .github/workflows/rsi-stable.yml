@@ -1,7 +1,7 @@
 name: rsi Stable
 
 # Cuts fork stable releases. After every upstream sync run that reaches Sync
-# (rsi-upstream-sync.yml calls this; a repeat waits for the next hour), the
+# (rsi-upstream-sync.yml calls this; a repeat skips it), the
 # newest upstream stable without a fork stable is cut from the fork nightly
 # built on exactly that upstream commit. A manual dispatch recuts the trunk tip
 # instead, named after the newest upstream stable it contains. A cut dispatches

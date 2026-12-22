@@ -101,6 +101,7 @@ import {
 } from "./providerRuntime.ts";
 import { ThreadTokenUsageSnapshot } from "./providerRuntime.ts";
 import * as ThreadArtifactsFork from "./threadArtifacts.fork.ts"; // fork-hook: thread-artifacts/orchestration-v2-import
+import { AgentNoteFork } from "./agentNote.fork.ts"; // fork-hook: agent-notes/orchestration-v2-import
 import { ColleagueThreadOriginFork } from "./collaborator.fork.ts"; // fork-hook: colleague-collab/notice-origin-import
 
 export const OrchestrationV2Actor = Schema.Literals(["user", "agent", "system"]);
@@ -1749,6 +1750,7 @@ export const OrchestrationV2ConversationMessage = Schema.Struct({
   context: Schema.optional(OrchestrationMessageContext),
   attachments: Schema.Array(ChatAttachment),
   mediaSizes: Schema.optional(OrchestrationV2MessageMediaSizes),
+  agentNoteFork: Schema.optional(AgentNoteFork), // fork-hook: agent-notes/message-note
   streaming: Schema.Boolean,
   createdAt: Schema.DateTimeUtc,
   updatedAt: Schema.DateTimeUtc,
@@ -3921,6 +3923,7 @@ export const OrchestrationV2Command = Schema.Union([
     usageLimitRecoveryRequestId: Schema.optional(CommandId),
     deliveryIntent: Schema.optional(Schema.Literals(["auto", "steer", "restart"])),
     explicitQueue: Schema.optional(Schema.Literal(true)),
+    agentNoteFork: Schema.optional(AgentNoteFork), // fork-hook: agent-notes/dispatch-note
     delegatedCompletion: Schema.optional(
       Schema.Struct({
         parentRunId: RunId,

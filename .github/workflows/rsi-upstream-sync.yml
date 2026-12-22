@@ -22,7 +22,8 @@ name: rsi upstream sync
 # most `schedule` runs, so there is none. A run's outcome follows from the
 # upstream tags, `rsi`, `sync/resolution`, and the clock behind the agent
 # retry and the marker pin, so the same inputs reach the driver once per UTC
-# hour: a repeat skips Sync and the stable cut. `rerun` never skips; the
+# hour, or once per 6 hours after a block or a local fork:ci refusal, which rarely
+# clear on the same inputs. A repeat skips Sync and the stable cut. `rerun` never skips; the
 # resolution workflow's dispatch sets it (docs/fork/operations/fork-sync.md).
 
 on:
@@ -32,7 +33,7 @@ on:
   workflow_dispatch:
     inputs:
       rerun:
-        description: Run even when the inputs match a run this hour
+        description: Run even when the inputs match an earlier run
         type: boolean
         default: false
 
@@ -51,7 +52,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       key: ${{ steps.inputs.outputs.key }}
-      repeat: ${{ steps.repeat.outputs.cache-hit }}
+      refused: ${{ steps.inputs.outputs.refused }}
+      repeat: ${{ steps.repeat.outputs.cache-matched-key != '' }}
     steps:
       - name: Mint push token
         id: app
@@ -86,21 +88,25 @@ jobs:
         id: inputs
         run: |
           inputs="$(git ls-remote --tags upstream && git ls-remote origin refs/heads/rsi refs/heads/sync/resolution)"
-          echo "key=rsi-sync-$(sha256sum <<<"$inputs" | cut -c1-16)-$(date -u +%Y%m%d%H)" >> "$GITHUB_OUTPUT"
+          key="rsi-sync-$(sha256sum <<<"$inputs" | cut -c1-16)"
+          now=$(date -u +%s)
+          echo "key=$key-$(date -u -d "@$now" +%Y%m%d%H)" >> "$GITHUB_OUTPUT"
+          echo "refused=$key-refused-$((now / 21600))" >> "$GITHUB_OUTPUT"
 
       # The path is the Sync job's driver log; it saves the key once the driver ran.
-      - name: Look up a run this hour
+      - name: Look up a run on these inputs
         id: repeat
         if: ${{ !inputs.rerun }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/fork-sync.log
           key: ${{ steps.inputs.outputs.key }}
+          restore-keys: ${{ steps.inputs.outputs.refused }}
           lookup-only: true
 
       - name: Skip a repeat
-        if: steps.repeat.outputs.cache-hit == 'true'
-        run: echo "Inputs match a run this hour (\`${{ steps.inputs.outputs.key }}\`); Sync skips. Rerun with \`-f rerun=true\`." >> "$GITHUB_STEP_SUMMARY"
+        if: steps.repeat.outputs.cache-matched-key != ''
+        run: echo "Inputs match an earlier run (\`${{ steps.repeat.outputs.cache-matched-key }}\`); Sync skips. Rerun with \`-f rerun=true\`." >> "$GITHUB_STEP_SUMMARY"
 
   sync:
     name: Sync
@@ -203,6 +209,12 @@ jobs:
           vp run fork:sync --land 2>&1 | tee "$RUNNER_TEMP/fork-sync.log"
           code=${PIPESTATUS[0]}
           set -e
+          # A candidate CI failure stays hourly: a rerun of its flaked jobs can turn it green.
+          if jq -e '(.blocked // .failure).publishError == null
+              and (.outcome == "blocked" or (.ci.conclusion // "" | startswith("skipped: local fork:ci failed")))' \
+            .t3/fork-sync/v*.json > /dev/null; then
+            echo "refused=true" >> "$GITHUB_OUTPUT"
+          fi
           exit "$code"
 
       - name: Summarize the run
@@ -220,16 +232,16 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # Any outcome counts: a red run already posted its issue, and the next
+      # Any outcome counts: a red run already posted its issue, and a later
       # hour retries. A run that never reached the driver saves nothing.
       - name: Save the sync inputs
         if: ${{ !cancelled() && steps.driver.outcome != 'skipped' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/fork-sync.log
-          key: ${{ needs.mirror.outputs.key }}
+          key: ${{ steps.driver.outputs.refused == 'true' && needs.mirror.outputs.refused || needs.mirror.outputs.key }}
 
-  # The cut reads only tags; a new fork nightly waits for the next hour's run.
+  # The cut reads only tags; a new fork nightly waits for the next run that reaches Sync.
   stable:
     name: Stable
     needs: [sync]

@@ -1253,7 +1253,8 @@ export const layer: Layer.Layer<
         };
         // Startup failure and stream shutdown can report the same attempt.
         const refreshAfterTurn = yield* Effect.cached(
-          finalizationObserver.refreshAfterTurn(input.appThread.projectId).pipe(
+          // fork-hook: upstream-fixes/turn-pull-request-refresh
+          finalizationObserver.refreshAfterTurn(input.appThread.projectId, input.run).pipe(
             Effect.catchCause((cause) =>
               Effect.logWarning("failed to refresh pull requests after run termination", {
                 threadId: input.run.threadId,

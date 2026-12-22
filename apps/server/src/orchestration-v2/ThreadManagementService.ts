@@ -48,6 +48,8 @@ import {
   ThreadId,
   type TurnItemId,
 } from "@t3tools/contracts";
+import type { AgentNoteFork } from "@t3tools/contracts"; // fork-hook: agent-notes/send-type-import
+import { joinedNoteResultFork } from "./agentNotes.fork.ts"; // fork-hook: agent-notes/send-import
 import { delegatedTaskProgress } from "@t3tools/provider-core/server/subagentProjection";
 import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { latestUnheldRun, runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
@@ -181,6 +183,7 @@ export interface ThreadManagementSendInput {
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly modelSelection?: ModelSelection;
   readonly mode: ThreadManagementSendMode;
+  readonly agentNoteFork?: AgentNoteFork; // fork-hook: agent-notes/send-input
   /** Start a new provider session; the orchestrator queues it instead of steering. */
   readonly freshContext?: boolean;
   /** Ask the run for a result as data matching this JSON Schema; it is queued, never steered. */
@@ -1092,9 +1095,16 @@ const make = Effect.gen(function* () {
       dispatchMode,
       ...(mode === "auto" ? { deliveryIntent: "auto" } : {}),
       ...(mode === "queue" ? { explicitQueue: true as const } : {}),
+      ...(input.agentNoteFork === undefined ? {} : { agentNoteFork: input.agentNoteFork }), // fork-hook: agent-notes/send-dispatch
       createdBy: input.createdBy,
       creationSource: input.creationSource,
     });
+    const joinedNote = yield* joinedNoteResultFork(
+      dispatched,
+      input.messageId,
+      getProjectThreadRecords(input, ["runs"]),
+    ); // fork-hook: agent-notes/send-joined
+    if (joinedNote !== undefined) return joinedNote; // fork-hook: agent-notes/send-joined-return
     const projection = yield* getProjectThreadRecords(input, ["runs", "messages", "turnItems"], {
       messageIds: [input.messageId],
       runForMessageId: input.messageId,

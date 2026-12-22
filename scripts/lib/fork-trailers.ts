@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 export const FORK_DOMAINS = [
+  "agent-notes",
   "browser-bookmarks",
   "citation-annotations",
   "colleague-collab",
