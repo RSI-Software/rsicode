@@ -178,6 +178,7 @@ export function SentMessageTimelineRow({
 }) {
   const ctx = use(TimelineRowCtx);
   const isReply = use(CaptainTimelineContext);
+  const writtenMentions = useWrittenMentionsFork(ctx.threadRef, row.text, false); // fork-hook: colleague-collab/written-mentions
 
   return (
     <div className={cn("min-w-0 px-1 py-0.5", isReply && "group/assistant pb-2.5")}>
@@ -202,6 +203,7 @@ export function SentMessageTimelineRow({
             onUseArtifactTemplate={ctx.onUseArtifactTemplate}
             onRunShellCommand={ctx.onRunShellCommand}
             onImageExpand={ctx.onImageExpand}
+            {...writtenMentions} // fork-hook: colleague-collab/written-mentions-props
           />
         </AssistantCitationSource>
       </div>
