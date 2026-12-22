@@ -1,4 +1,8 @@
-import { agentNoteSendFork, joinedNoteReceiptFork } from "../orchestration-v2/agentNotes.fork.ts"; // fork-hook: agent-notes/mcp-import
+import {
+  agentNoteActorFork,
+  agentNoteSendFork,
+  joinedNoteReceiptFork,
+} from "../orchestration-v2/agentNotes.fork.ts"; // fork-hook: agent-notes/mcp-import
 import {
   delegatedRoundProgressFork,
   isDelegatedRoundFork,
@@ -4525,6 +4529,11 @@ const make = Effect.gen(function* () {
           threadId: input.threadId,
           ...(input.runId === undefined ? {} : { runId: input.runId }),
           reason: agentStopReason(input.reason),
+          ...agentNoteActorFork({
+            caller: parent?.thread,
+            linkedSender: scope.client?.senderThread,
+            target: target.thread,
+          }), // fork-hook: agent-notes/interrupt-actor
         })
         .pipe(
           Effect.mapError((error) =>
