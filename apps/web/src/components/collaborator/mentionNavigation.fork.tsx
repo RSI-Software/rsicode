@@ -66,6 +66,12 @@ export function useMentionRequestFork(threadKey: string) {
 
 export type MentionRequestFork = NonNullable<ReturnType<typeof useMentionRequestFork>>;
 
+/** Whether an entry or row shows the mentioned text: a message, or a `send_to_user` item by its own id. */
+const showsMentionFork = (shown: TimelineEntry | MessagesTimelineRow, messageId: MessageId) =>
+  shown.kind === "message"
+    ? shown.message.id === messageId
+    : shown.kind === "sent-message" && shown.id === messageId;
+
 /** Opens the run and superseded attempt folding the mentioned message, once per activation. */
 export function useMentionFoldsFork(input: {
   request: MentionRequestFork | null;
@@ -79,9 +85,7 @@ export function useMentionFoldsFork(input: {
   if (!request && expandedFor !== null) setExpandedFor(null);
   const entry =
     request && expandedFor !== request.key
-      ? input.entries.find(
-          (candidate) => candidate.kind === "message" && candidate.message.id === request.messageId,
-        )
+      ? input.entries.find((candidate) => showsMentionFork(candidate, request.messageId))
       : undefined;
   if (request && entry) {
     setExpandedFor(request.key);
@@ -260,9 +264,7 @@ export function useMentionNavigationFork({
     );
   const [finished, setFinished] = useState<string | null>(null);
   const onNavigate = useStableCallback(navigate);
-  const rowIndex = request
-    ? rows.findIndex((row) => row.kind === "message" && row.message.id === request.messageId)
-    : -1;
+  const rowIndex = request ? rows.findIndex((row) => showsMentionFork(row, request.messageId)) : -1;
   const pending = request !== null && finished !== request.key && history._tag !== "failed";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- positions the virtual list on the message selected from personal thread-card attention
   useEffect(() => {

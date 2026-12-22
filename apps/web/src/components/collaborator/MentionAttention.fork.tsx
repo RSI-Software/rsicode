@@ -4,6 +4,7 @@ import {
   createEnvironmentRpcSubscriptionAtomFamily,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  type CollaboratorMentionFork,
   type EnvironmentId,
   type ScopedThreadRef,
   type ThreadId,
@@ -38,12 +39,17 @@ export function useMentionsFork() {
   return new Map(useServedMentions(targets).values);
 }
 
+/** The part of a thread's link that lands on the mentioned message. */
+export const mentionLinkFork = (mention: CollaboratorMentionFork) => ({
+  hash: new URLSearchParams({ message: mention.messageId }).toString(),
+});
+
 /** Opening a card that holds a mention lands on the mentioned message, so seeing it reads it. */
 export function useMentionRouteFork() {
   const mentions = useMentionsFork();
   return useStableCallback((ref: ScopedThreadRef) => {
     const first = mentions.get(ref.environmentId)?.find((row) => row.threadId === ref.threadId);
-    return first ? { hash: new URLSearchParams({ message: first.messageId }).toString() } : {};
+    return first ? mentionLinkFork(first) : {};
   });
 }
 

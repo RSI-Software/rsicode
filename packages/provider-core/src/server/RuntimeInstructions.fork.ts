@@ -22,6 +22,11 @@ export const THREAD_ISSUE_LINKING_INSTRUCTION_FORK = `${LINK_PRUNING}\n${GITHUB_
 export const THREAD_ARTIFACT_LINKING_INSTRUCTION_FORK =
   "When the t3-code MCP server exposes link_artifact and you write a document the user should keep seeing, such as an HTML visualization or report, a plan, a tracker, or notes, call link_artifact once after creating it. Write HTML as a standalone page with its own CSS and a prefers-color-scheme dark mode, so it works in any browser. Later edits show automatically, so do not relink it or paste its contents into chat.";
 
+/** An agent's `@owner` notifies the user while it works on (fork domain `colleague-collab`). */
+export const USER_ATTENTION_INSTRUCTION_FORK = `<user_attention>
+Work on your own as far as you can. When something needs the user but does not stop you, give it its own line that starts with @owner: that notifies them, and plain text does not. It fits a step only they can do, a serious problem you found, even one outside your task, or a choice you made that they may want to undo. Example: "@owner The deploy waits for you to approve it in the console." If they should know before your turn ends, write it with send_to_user, then keep working. Ask with a question tool only when you cannot go on without the answer. Never write @owner for progress, finished routine work, or an answer they are waiting for.
+</user_attention>`;
+
 // RSI-1858: every other name an agent sees says T3 Code, so the one identity answer names the fork.
 export const RUNTIME_APP_NAME_FORK = `${FORK_APP_NAME} (\`${FORK_MACHINE_NAME}\`), RSI's fork of T3 Code,`;
 const UPSTREAM_RUNTIME_APP = "you are running in T3 Code through";

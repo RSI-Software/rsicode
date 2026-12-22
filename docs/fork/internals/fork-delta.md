@@ -365,7 +365,9 @@ A colleague is a **person** with **their own environments**; a list holds **only
 - Viewers see **who types, never drafts**
 - People's mentions stay **out of provider text**
 - An agent's written `@Name` **is its mention**
-- The **thread's host** marks it, from the saved reply
+- Also in a **`send_to_user`** text, by its **item id**
+- It works in **every thread**, a solo one too
+- The **thread's host** marks it, from the saved text
 - Clients show a chip only if it **`marksWrittenNames`**
 - Agent sends need a **run the user drove**
 - The `agent` claim can **only lower** the author

@@ -73,10 +73,13 @@ export const makeCollaboratorMentions = Effect.gen(function* () {
         FROM fork_agent_mentions WHERE recipient_subject = ${subject} AND read_at IS NULL
       )
       SELECT x.* FROM mentioned AS x
-      JOIN orchestration_v2_projection_messages AS m ON m.message_id = x.message_id
-      LEFT JOIN orchestration_v2_projection_runs AS run ON run.run_id = m.run_id
+      LEFT JOIN orchestration_v2_projection_messages AS m ON m.message_id = x.message_id
+      -- A send_to_user text has no message: its mention names the tool item that shows it.
+      LEFT JOIN orchestration_v2_projection_turn_items AS item ON item.turn_item_id = x.message_id
+      LEFT JOIN orchestration_v2_projection_runs AS run ON run.run_id = COALESCE(m.run_id, item.run_id)
       LEFT JOIN orchestration_v2_projection_threads AS thread ON thread.thread_id = x.thread_id
       WHERE thread.deleted_at IS NULL
+        AND (m.message_id IS NOT NULL OR item.turn_item_id IS NOT NULL)
         AND (run.status IS NULL OR (run.status <> 'rolled_back'
           AND NOT (run.status = 'cancelled' AND json_extract(run.payload_json, '$.startedAt') IS NULL)))
       ORDER BY x.created_at, x.message_id
