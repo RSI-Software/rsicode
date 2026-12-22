@@ -20,7 +20,6 @@ import * as DesktopServerMode from "./DesktopServerMode.fork.ts";
 const VERSION = "0.1.16-rsi-nightly.20261208.22";
 
 // `running` holds the home's lock, as a running service does; `unit` is a unit for this home.
-// `restarts`: an install restarts the service, which comes up once the app looks for it.
 interface Setup {
   readonly mode?: "app" | "service";
   readonly running?: boolean;
@@ -30,7 +29,6 @@ interface Setup {
   readonly accepts?: (token: string) => boolean;
   readonly appVersion?: string;
   readonly platform?: string;
-  readonly restarts?: boolean;
 }
 
 const statusJson = ({ unit = false, lan = false }: Setup) =>
@@ -49,6 +47,7 @@ const serverModeIn = (setup: Setup) =>
     const calls: Array<ReadonlyArray<string>> = [];
     const record = path.join(stateDir, "server-runtime.json");
     const upCalled = yield* Deferred.make<void>();
+    // An install restarts the service, which comes up once the app looks for it.
     let starting = false;
     const readFileString: typeof fs.readFileString = (file, encoding) =>
       Effect.suspend(() => {
@@ -63,11 +62,11 @@ const serverModeIn = (setup: Setup) =>
         };
         calls.push([cli, ...args.slice(0, -2)]);
         if (args[0] === "up") yield* Deferred.succeed(upCalled, undefined);
-        if (setup.restarts && args[1] === "install") starting = true;
         const failing = [args[0]!, `${args[0]} ${args[1]}`];
         // `up` cannot migrate the database while a starting service owns the home.
         const refused = args[0] === "up" && starting;
         const exitCode = refused || failing.some((name) => setup.failing?.includes(name)) ? 1 : 0;
+        if (args[1] === "install" && exitCode === 0) starting = true;
         const stdout =
           args[1] === "pairing"
             ? JSON.stringify({ credential: `pairing-${calls.length}` })
@@ -182,41 +181,28 @@ const serverModeIn = (setup: Setup) =>
   });
 
 it.layer(NodeServices.layer)("DesktopServerModeFork", (it) => {
-  it.effect("runs `up` with the app's network access and reuses an accepted session", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const { serverMode, commands, stateDir } = yield* serverModeIn({
-        mode: "service",
-        running: true,
-        unit: true,
-        lan: true,
-      });
-      yield* fs.writeFileString(`${stateDir}/service-session.fork`, "saved\n");
+  it.effect(
+    "once the installed service is up, runs `up` with the app's network access and reuses an accepted session",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { serverMode, commands, stateDir } = yield* serverModeIn({
+          mode: "service",
+          running: true,
+          unit: true,
+          lan: true,
+        });
+        yield* fs.writeFileString(`${stateDir}/service-session.fork`, "saved\n");
 
-      const started = yield* serverMode.startService(true);
+        const started = yield* serverMode.startService(true);
 
-      expect(commands()).toEqual(["service install", "up --lan"]);
-      expect(Option.map(started, ({ url, port, lan }) => [url.href, port, lan])).toEqual(
-        Option.some(["http://127.0.0.1:3773/", 3773, true]),
-      );
-      expect(yield* serverMode.bearerToken).toEqual(Option.some("saved"));
-      expect(yield* serverMode.state).toEqual({ mode: "service", error: null });
-    }),
-  );
-
-  it.effect("runs `up` once the service the install restarted is up", () =>
-    Effect.gen(function* () {
-      const { serverMode, commands } = yield* serverModeIn({
-        mode: "service",
-        running: true,
-        unit: true,
-        restarts: true,
-        accepts: () => true,
-      });
-
-      expect(Option.isSome(yield* serverMode.startService(false))).toBe(true);
-      expect(commands().slice(0, 2)).toEqual(["service install", "up --no-lan"]);
-    }),
+        expect(commands()).toEqual(["service install", "up --lan"]);
+        expect(Option.map(started, ({ url, port, lan }) => [url.href, port, lan])).toEqual(
+          Option.some(["http://127.0.0.1:3773/", 3773, true]),
+        );
+        expect(yield* serverMode.bearerToken).toEqual(Option.some("saved"));
+        expect(yield* serverMode.state).toEqual({ mode: "service", error: null });
+      }),
   );
 
   it.effect("after a failed install, this home's service keeps its own version and runs `up`", () =>
