@@ -10,10 +10,16 @@ import {
   type AuthSessionId,
   ORCHESTRATION_V2_WS_METHODS,
   RpcScopeAuthorization,
+  WS_METHODS,
   WsRpcGroup,
   wsRpcsFork,
 } from "@t3tools/contracts";
 
+import {
+  collaboratorConfigHandlersFork,
+  type CollaboratorConfigHandlersFork,
+} from "./collaborator/CollaboratorConfig.fork.ts";
+import { isCollaboratorSubject } from "./collaborator/collaboratorSubject.fork.ts";
 import * as CollaboratorShares from "./collaborator/CollaboratorShares.fork.ts";
 import * as Colleagues from "./collaborator/Colleagues.fork.ts";
 import * as ColleagueThreadFork from "./collaborator/ColleagueThreadFork.fork.ts";
@@ -29,7 +35,8 @@ const WsRpcGroupFork = RpcGroup.make(...wsRpcsFork)
   .middleware(RpcInstrumentation);
 
 type SharesFork = CollaboratorShares.CollaboratorSharesFork["Service"];
-type ThreadHandlersFork = Parameters<SharesFork["wrapHandlers"]>[1];
+type GuardedHandlersFork = Parameters<SharesFork["wrapHandlers"]>[1] &
+  CollaboratorConfigHandlersFork;
 
 export const guardWsRpcHandlersFork =
   (collaborators: SharesFork, connection: WsConnectionContext) =>
@@ -45,8 +52,8 @@ export const guardWsRpcHandlersFork =
         }
         return { key: rpc.key, entry };
       };
-      const original = <Tag extends keyof ThreadHandlersFork>(tag: Tag) =>
-        lookup(tag).entry.handler as ThreadHandlersFork[Tag];
+      const original = <Tag extends keyof GuardedHandlersFork>(tag: Tag) =>
+        lookup(tag).entry.handler as GuardedHandlersFork[Tag];
       const methods = ORCHESTRATION_V2_WS_METHODS;
       const wrapped = collaborators.wrapHandlers(subject, {
         [methods.dispatchCommand]: original(methods.dispatchCommand),
@@ -56,7 +63,14 @@ export const guardWsRpcHandlersFork =
         [methods.subscribeCommandOutput]: original(methods.subscribeCommandOutput),
         [methods.getArchivedShellSnapshot]: original(methods.getArchivedShellSnapshot),
       });
-      for (const [tag, handler] of Object.entries(wrapped)) {
+      const config = isCollaboratorSubject(subject)
+        ? collaboratorConfigHandlersFork({
+            [WS_METHODS.serverGetConfig]: original(WS_METHODS.serverGetConfig),
+            [WS_METHODS.subscribeServerConfig]: original(WS_METHODS.subscribeServerConfig),
+            [WS_METHODS.subscribeServerLifecycle]: original(WS_METHODS.subscribeServerLifecycle),
+          })
+        : {};
+      for (const [tag, handler] of Object.entries({ ...wrapped, ...config })) {
         const { key, entry } = lookup(tag);
         entries.set(key, { ...entry, handler });
       }
