@@ -101,7 +101,7 @@ import {
 } from "./providerRuntime.ts";
 import { ThreadTokenUsageSnapshot } from "./providerRuntime.ts";
 import * as ThreadArtifactsFork from "./threadArtifacts.fork.ts"; // fork-hook: thread-artifacts/orchestration-v2-import
-import { AgentNoteFork } from "./agentNote.fork.ts"; // fork-hook: agent-notes/orchestration-v2-import
+import { AgentNoteFork, agentNoteActorFieldsFork } from "./agentNote.fork.ts"; // fork-hook: agent-notes/orchestration-v2-import
 import { ColleagueThreadOriginFork } from "./collaborator.fork.ts"; // fork-hook: colleague-collab/notice-origin-import
 import { NeededPeopleFork } from "./collaborator.fork.ts"; // fork-hook: colleague-collab/input-recipients-import
 
@@ -3994,6 +3994,7 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("queued-message.promote-to-steer"),
+    ...agentNoteActorFieldsFork, // fork-hook: agent-notes/promote-actor
     commandId: CommandId,
     threadId: ThreadId,
     queuedRunId: RunId,
@@ -4014,6 +4015,7 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("queued-run.reorder"),
+    ...agentNoteActorFieldsFork, // fork-hook: agent-notes/reorder-actor
     commandId: CommandId,
     threadId: ThreadId,
     runId: RunId,
@@ -4021,12 +4023,14 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("queued-run.cancel"),
+    ...agentNoteActorFieldsFork, // fork-hook: agent-notes/cancel-actor
     commandId: CommandId,
     threadId: ThreadId,
     runId: RunId,
   }),
   Schema.Struct({
     type: Schema.Literal("queued-run.edit"),
+    ...agentNoteActorFieldsFork, // fork-hook: agent-notes/edit-actor
     modelSelection: Schema.optional(ModelSelection),
     context: Schema.optional(OrchestrationMessageContext),
     commandId: CommandId,

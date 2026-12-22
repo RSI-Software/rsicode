@@ -494,6 +494,17 @@ Here it **waits its turn**, and a thread holds **one waiting agent note** that l
 - Results and commands keep **their own turn**
 - Notes over the **input limit** queue apart
 
+A sender **edits or cancels only its own part**, through `t3_queue` or `t3_thread_interrupt`:
+
+- Its notes in one message count as **one part**
+- The **last part** cancelled removes the run
+- Reorder and promote **refuse** a shared message
+- An edit holding the **whole shared text** is refused
+- The thread **itself**, its parent and people act on the whole
+
+The message keeps each note in `agentNoteFork.parts`, and its text is **built from them**.
+The command names the agent in `agentNoteActor`; **no actor** means the whole message.
+
 The join runs **under the thread lock**, so a note that lands as the waiting one starts queues itself.
 A joined note has **no message of its own**: its receipt comes from the command's `message.updated` event.
 Notes from several senders **drop the message's sender**; each part names its own.
@@ -507,6 +518,7 @@ The queue shows **plain text**, so it swaps their links for **names**.
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
 | `apps/server/src/orchestration-v2/agentNotes.fork.ts`, `apps/server/src/mcp/toolkits/orchestrator/threadSend.fork.ts`, `packages/contracts/src/agentNote.fork.ts`, `apps/web/src/components/chat/queuedAgentNotes.fork.ts` | Fork-only  |
 | `apps/server/src/orchestration-v2/Orchestrator.ts`, `apps/server/src/orchestration-v2/ThreadManagementService.ts`, `apps/server/src/mcp/OrchestratorMcpService.ts`, `apps/server/src/mcp/toolkits/orchestrator/tools.ts`   | Hook lines |
+| `apps/server/src/mcp/toolkits/thread/handlers.ts`                                                                                                                                                                          | Hook lines |
 | `packages/contracts/src/orchestrationV2.ts`, `packages/contracts/src/orchestratorMcp.ts`, `packages/contracts/src/index.ts`, `apps/web/src/components/chat/QueuedRunsControl.tsx`                                          | Hook lines |
 
 ## shared-runtime
