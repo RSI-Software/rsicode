@@ -5,6 +5,7 @@ import * as Atom from "effect/reactivity/Atom";
 
 import { environmentCatalog } from "../../connection/catalog";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { myEnvironmentPresentationsFork } from "../../state/colleagues.fork"; // fork-hook: colleague-collab/own-environments-import
 import {
   environmentPresentations,
   environmentSummaries,
@@ -16,7 +17,7 @@ import { environmentStarting } from "./workflowsStartup.logic";
 
 const workflowEnvironmentIdsAtom = Atom.make((get) => {
   const connectedIds = get(environmentSummaries.connectedEnvironmentIdsAtom);
-  const configs = get(environmentPresentations.serverConfigsAtom);
+  const configs = get(myEnvironmentPresentationsFork.serverConfigsAtom); // fork-hook: colleague-collab/own-environments
   return connectedIds.filter((id) => configs.get(id)?.settings.workflowsEnabled === true);
 });
 
