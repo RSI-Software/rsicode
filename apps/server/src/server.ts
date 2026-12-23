@@ -1529,6 +1529,7 @@ const layerMakeServer = Layer.unwrap(
       Layer.provideMerge(
         Layer.merge(layerHttpServer, ServiceLauncherClient.layerReportTrialMigrations),
       ),
+      Layer.provide(layerCommitWindowFork), // fork-hook: upstream-fixes/commit-window-layer
       Layer.provide(DatabaseMigrationProgress.layer),
       Layer.provide(layerApplicationObservability),
       Layer.provideMerge(FetchHttpClient.layer),
@@ -1545,6 +1546,5 @@ export const runServer = Layer.launch(
   // For the layers above whose spawner requirement is not met by one of them.
   layerMakeServer.pipe(
     Layer.provide(ProcessLauncher.layerServer.pipe(Layer.provide(layerSpawner))),
-    Layer.provide(layerCommitWindowFork), // fork-hook: upstream-fixes/commit-window-layer
   ),
 );
