@@ -209,6 +209,7 @@ import * as WorktreeSetupTracker from "./project/WorktreeSetupTracker.ts";
 import * as Observability from "./observability/Observability.ts";
 import * as HeapSnapshot from "./observability/HeapSnapshot.ts";
 import * as MemoryWatch from "./observability/MemoryWatch.fork.ts"; // fork-hook: upstream-fixes/memory-watch-import
+import { layerCommitWindowFork } from "./orchestration-v2/diskWrites.fork.ts"; // fork-hook: upstream-fixes/commit-window-layer-import
 import * as EventLoopMonitor from "./observability/EventLoopMonitor.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as DirectEndpoints from "./environment/DirectEndpoints.ts";
@@ -1528,6 +1529,7 @@ const layerMakeServer = Layer.unwrap(
       Layer.provideMerge(
         Layer.merge(layerHttpServer, ServiceLauncherClient.layerReportTrialMigrations),
       ),
+      Layer.provide(layerCommitWindowFork), // fork-hook: upstream-fixes/commit-window-layer
       Layer.provide(DatabaseMigrationProgress.layer),
       Layer.provide(layerApplicationObservability),
       Layer.provideMerge(FetchHttpClient.layer),
