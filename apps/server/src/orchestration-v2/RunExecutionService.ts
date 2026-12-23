@@ -52,6 +52,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import { ThreadViewers } from "./ThreadViewers.ts";
 import { makeTurnUsageCheckpoints } from "./turnUsageCheckpoints.ts";
+import { joinsCommitWindowFork } from "./diskWrites.fork.ts"; // fork-hook: upstream-fixes/commit-window-join-import
 import { shouldPrepareBackgroundCompaction } from "./BackgroundCompaction.ts";
 import * as DelegateLaunches from "./DelegateLaunches.ts";
 import * as EventSink from "./EventSink.ts";
@@ -2507,6 +2508,9 @@ export const layer: Layer.Layer<
               event: ProviderAdapter.ProviderAdapterEvent | { readonly type: "idle_flush" },
             ) {
               if (event.type === "idle_flush" || (yield* Ref.get(rootTerminalSeen))) return false;
+              const turn = yield* Ref.get(latestRootProviderTurn); // fork-hook: upstream-fixes/commit-window-turn
+              const joins = joinsCommitWindowFork(event, turn, inheritedBackgroundTurnItemsById); // fork-hook: upstream-fixes/commit-window-joins
+              if (joins !== undefined) return joins; // fork-hook: upstream-fixes/commit-window-join
               // Tool lifecycles commit as worker mutations. Waiting on the stream's
               // earlier items here also keeps starts and completions in order.
               if (event.type === "node.updated" && event.node.kind === "tool_call") return false;

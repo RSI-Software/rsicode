@@ -12,6 +12,7 @@ import * as Stream from "effect/Stream";
 
 import { withoutParentSpan } from "../serverActivation.ts";
 import { estimateSerializedBytes } from "./LiveStreamBudget.ts";
+import * as DiskWritesFork from "./diskWrites.fork.ts"; // fork-hook: upstream-fixes/commit-window-import
 
 const MAX_EVENTS = 64;
 const MAX_BYTES = 1024 * 1024;
@@ -161,6 +162,7 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
   isViewed: (threadId: string) => boolean = () => false,
 ) {
   const wake = yield* Queue.sliding<void>(1);
+  const windowMs = yield* DiskWritesFork.CommitWindowMsFork; // fork-hook: upstream-fixes/commit-window-length
   const backlog = yield* Semaphore.make(MAX_QUEUED);
   const streams = new Set<StreamState>();
   const pending = new Set<Job>();
@@ -393,6 +395,14 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
   if (enabled) {
     yield* Effect.forever(
       Effect.gen(function* () {
+        yield* DiskWritesFork.awaitCommitWindowFork(
+          windowMs,
+          wake,
+          pending,
+          waitingWrites,
+          MAX_EVENTS,
+          MAX_BYTES,
+        ); // fork-hook: upstream-fixes/commit-window
         const batch = nextBatch(yield* Clock.currentTimeMillis);
         if (batch === undefined) return yield* Queue.take(wake);
         const taken = yield* commitPrefix(batch.units, batch.reason);
@@ -434,6 +444,7 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
     );
     return yield* Effect.uninterruptibleMask((restore) => {
       waitingWrites.set(jobs, priority);
+      Queue.offerUnsafe(wake, undefined); // fork-hook: upstream-fixes/commit-window-barrier
       return restore(
         Effect.gen(function* () {
           for (const job of jobs) yield* job.settled;
@@ -491,20 +502,25 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
           let reply: Effect.Effect<boolean, E | E2 | CommitBatchError, R2>;
           let check = false;
           const snapshot =
-            signal._tag === "Event" && isSnapshot(signal.event) && (yield* batches(signal.event))
+            signal._tag === "Event" &&
+            (isSnapshot(signal.event) || DiskWritesFork.isRootTurnUpdate(signal.event, priority)) &&
+            (yield* batches(signal.event))
               ? signal.event
-              : undefined;
+              : undefined; // fork-hook: upstream-fixes/commit-window-usage
           if (snapshot !== undefined) {
             const bytes = estimateSerializedBytes(snapshot);
             reply = yield* enqueue(
               process(snapshot).pipe(Effect.as(false)),
               stream,
-              snapshotEntity(snapshot),
+              isSnapshot(snapshot)
+                ? snapshotEntity(snapshot)
+                : DiskWritesFork.rootTurnEntity(snapshot, priority!), // fork-hook: upstream-fixes/commit-window-usage-owner
               bytes,
               false,
             );
           } else {
             if (stream.unsettled > 0) stream.finishing = true;
+            if (stream.finishing) Queue.offerUnsafe(wake, undefined); // fork-hook: upstream-fixes/commit-window-finish
             if (signal._tag === "End") reply = Effect.succeed(true);
             else if (signal._tag === "Failure") reply = Effect.failCause(signal.cause);
             else {
