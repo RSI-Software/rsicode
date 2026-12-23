@@ -6,8 +6,10 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import * as Tracer from "effect/Tracer";
 import * as TestClock from "effect/testing/TestClock";
 
+import { Provider, Story, Thread } from "../../testkit/story/Story.ts";
 import { CommitWindowMsFork, joinsCommitWindowFork } from "./diskWrites.fork.ts";
 import * as ProviderCommitBatch from "./ProviderCommitBatch.ts";
 
@@ -145,4 +147,53 @@ it.effect.each(["command", "write", "approval", "end", "events", "bytes"] as con
       assert.isTrue(commits.flat().includes("later"));
       assert.isAtLeast(commits.length, before + 1);
     }).pipe(withWindow),
+);
+
+it.effect("a clock set back while a snapshot waits does not hold it longer", () =>
+  Effect.gen(function* () {
+    const { commits, barrier, stream, settle } = yield* recordCommits;
+    const input = yield* stream;
+    yield* settle(20_000);
+    yield* Queue.offer(input, node("a"));
+    yield* settle(1);
+    yield* TestClock.setTime(10_000);
+    // Wakes the wait without queueing a newer snapshot, whose own deadline would hide the step.
+    yield* barrier(Effect.void, ["idle"], "command");
+    yield* settle(100);
+    assert.deepEqual(commits, [["a"]]);
+  }).pipe(withWindow),
+);
+
+// Fails if a sync drops the hook in RunExecutionService.
+it.effect("a run's tool steps share a commit, and a command finishes while its turn starts", () =>
+  Effect.gen(function* () {
+    const thread = Thread.ref("commit-window");
+    const commits: Array<Tracer.Span> = [];
+    const tracer = Tracer.make({
+      span(options) {
+        const span = new Tracer.NativeSpan(options);
+        if (span.name === "orchestrationV2.EventSink.providerBatch") commits.push(span);
+        return span;
+      },
+    });
+    const step = (id: string) =>
+      Story.emit(Provider.noWait(Provider.commandItem(thread, { id, command: "ls" })));
+    yield* Story.make({ name: "commit-window" })(
+      Story.when(Thread.create(thread)),
+      Story.when(Thread.send(thread, "go")),
+      Story.call(Provider.startTurn, { threadId: thread }),
+      Story.succeed(Provider.startTurn),
+      Story.emit(Provider.noWait(Provider.turnRunning(thread))),
+      Story.when(Thread.updateMetadata(thread, { branch: "feature" })),
+      Story.runs(thread, ["running"]),
+      step("first"),
+      step("second"),
+      Story.advance("100 millis"),
+      Story.emit(Provider.turnCompleted(thread)),
+    ).pipe(Effect.withTracer(tracer));
+    assert.deepEqual(
+      commits.map((span) => span.attributes.get("orchestration_v2.batch_writes")),
+      [2],
+    );
+  }).pipe(withWindow),
 );

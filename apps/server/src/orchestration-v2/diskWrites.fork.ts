@@ -37,9 +37,9 @@ export const rootTurnEntity = (event: ProviderTurnUpdate, run: RunStream) => ({
 
 /**
  * Whether an event may join the shared commit; undefined leaves it to upstream's rules. Tool steps
- * join, as do newer token counters of a root turn already stored as running. A turn's other updates
- * must commit alone: the first takes the thread's command lock, and a command holding that lock
- * waits for the shared commit.
+ * do, overriding upstream's "Tool lifecycles commit as worker mutations" below the hook, as do newer
+ * counters of a root turn stored as running. Its other updates commit alone: the first takes the
+ * thread's command lock, and a command holding that lock waits for the shared commit.
  */
 export const joinsCommitWindowFork = (
   event: ProviderAdapterEvent,
@@ -96,7 +96,8 @@ export const awaitCommitWindowFork = Effect.fnUntraced(function* <Job extends Qu
       return;
     const deadline = Math.min(...queued.map((job) => job.queuedAt)) + windowMs;
     const waitMs = deadline - (yield* Clock.currentTimeMillis);
-    if (waitMs <= 0) return;
+    // A longer wait than the window means the clock was set back.
+    if (waitMs <= 0 || waitMs > windowMs) return;
     yield* Queue.take(wake).pipe(Effect.timeoutOption(waitMs));
   }
 });
