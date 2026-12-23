@@ -12,6 +12,7 @@ import * as Stream from "effect/Stream";
 
 import { withoutParentSpan } from "../serverActivation.ts";
 import { estimateSerializedBytes } from "./LiveStreamBudget.ts";
+import { awaitCommitWindowFork, CommitWindowMsFork } from "./diskWrites.fork.ts"; // fork-hook: upstream-fixes/commit-window-import
 
 const MAX_EVENTS = 64;
 const MAX_BYTES = 1024 * 1024;
@@ -161,6 +162,8 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
   isViewed: (threadId: string) => boolean = () => false,
 ) {
   const wake = yield* Queue.sliding<void>(1);
+  const windowMs = yield* CommitWindowMsFork; // fork-hook: upstream-fixes/commit-window-length
+  const hurry = yield* Queue.sliding<void>(1); // fork-hook: upstream-fixes/commit-window-hurry
   const backlog = yield* Semaphore.make(MAX_QUEUED);
   const streams = new Set<StreamState>();
   const pending = new Set<Job>();
@@ -393,6 +396,9 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
   if (enabled) {
     yield* Effect.forever(
       Effect.gen(function* () {
+        // fork-hook: upstream-fixes/commit-window
+        if (pending.size < MAX_EVENTS && !Array.from(waitingWrites.values()).includes("command"))
+          yield* awaitCommitWindowFork(windowMs, hurry);
         const batch = nextBatch(yield* Clock.currentTimeMillis);
         if (batch === undefined) return yield* Queue.take(wake);
         const taken = yield* commitPrefix(batch.units, batch.reason);
@@ -434,6 +440,7 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
     );
     return yield* Effect.uninterruptibleMask((restore) => {
       waitingWrites.set(jobs, priority);
+      if (priority === "command") Queue.offerUnsafe(hurry, undefined); // fork-hook: upstream-fixes/commit-window-command
       return restore(
         Effect.gen(function* () {
           for (const job of jobs) yield* job.settled;

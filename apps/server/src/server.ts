@@ -209,6 +209,7 @@ import * as WorktreeSetupTracker from "./project/WorktreeSetupTracker.ts";
 import * as Observability from "./observability/Observability.ts";
 import * as HeapSnapshot from "./observability/HeapSnapshot.ts";
 import * as MemoryWatch from "./observability/MemoryWatch.fork.ts"; // fork-hook: upstream-fixes/memory-watch-import
+import { layerCommitWindowFork } from "./orchestration-v2/diskWrites.fork.ts"; // fork-hook: upstream-fixes/commit-window-layer-import
 import * as EventLoopMonitor from "./observability/EventLoopMonitor.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as DirectEndpoints from "./environment/DirectEndpoints.ts";
@@ -1544,5 +1545,6 @@ export const runServer = Layer.launch(
   // For the layers above whose spawner requirement is not met by one of them.
   layerMakeServer.pipe(
     Layer.provide(ProcessLauncher.layerServer.pipe(Layer.provide(layerSpawner))),
+    Layer.provide(layerCommitWindowFork), // fork-hook: upstream-fixes/commit-window-layer
   ),
 );

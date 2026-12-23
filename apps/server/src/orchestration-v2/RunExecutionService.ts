@@ -2336,16 +2336,9 @@ export const layer: Layer.Layer<
               event: ProviderAdapter.ProviderAdapterEvent | { readonly type: "idle_flush" },
             ) {
               if (event.type === "idle_flush" || (yield* Ref.get(rootTerminalSeen))) return false;
-              // Tool lifecycles commit as worker mutations. Waiting on the stream's
-              // earlier items here also keeps starts and completions in order.
-              if (event.type === "node.updated" && event.node.kind === "tool_call") return false;
+              // fork-hook: upstream-fixes/commit-window-tools
+              // Upstream commits each tool step alone here. They join the commit window instead.
               if (event.type === "turn_item.updated") {
-                if (
-                  processBoundToolCallTypes.has(event.turnItem.type) &&
-                  (isSettledTurnItemStatus(event.turnItem.status) ||
-                    !(yield* Ref.get(activeBackgroundTurnItems)).has(event.turnItem.id))
-                )
-                  return false;
                 // Completing an inherited item revokes its route. A later replay must not
                 // coalesce away that transition when unrelated snapshots no longer intervene.
                 if (
