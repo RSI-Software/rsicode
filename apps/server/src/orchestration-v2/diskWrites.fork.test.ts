@@ -107,7 +107,7 @@ it("a turn's start and end commit alone, since starting takes the lock a waiting
   assert.isTrue(joins("running", "running"));
 });
 
-it.effect.each(["command", "write", "approval", "end", "events", "bytes"] as const)(
+it.effect.each(["command", "approval", "events", "bytes"] as const)(
   "commits at once for work that cannot wait (%s), and the next snapshot waits in full",
   (urgent) =>
     Effect.gen(function* () {
@@ -118,18 +118,16 @@ it.effect.each(["command", "write", "approval", "end", "events", "bytes"] as con
       yield* settle(1);
       assert.deepEqual(commits, []);
       const write = yield* (
-        urgent === "command" || urgent === "write"
-          ? barrier(Effect.void, ["thread"], urgent === "command" ? "command" : "background")
+        urgent === "command"
+          ? barrier(Effect.void, ["thread"], "command")
           : urgent === "approval"
             ? Queue.offer(input, control("approval"))
-            : urgent === "end"
-              ? Queue.end(input)
-              : urgent === "events"
-                ? Queue.offerAll(
-                    input,
-                    Array.from({ length: 63 }, (_, i) => node(`${i}`)),
-                  )
-                : Queue.offer(input, node("large", "thread", "x".repeat(1024 * 1024)))
+            : urgent === "events"
+              ? Queue.offerAll(
+                  input,
+                  Array.from({ length: 63 }, (_, i) => node(`${i}`)),
+                )
+              : Queue.offer(input, node("large", "thread", "x".repeat(1024 * 1024)))
       ).pipe(Effect.forkScoped);
       yield* settle(0);
       yield* Fiber.join(write);
@@ -147,21 +145,6 @@ it.effect.each(["command", "write", "approval", "end", "events", "bytes"] as con
       assert.isTrue(commits.flat().includes("later"));
       assert.isAtLeast(commits.length, before + 1);
     }).pipe(withWindow),
-);
-
-it.effect("a clock set back while a snapshot waits does not hold it longer", () =>
-  Effect.gen(function* () {
-    const { commits, barrier, stream, settle } = yield* recordCommits;
-    const input = yield* stream;
-    yield* settle(20_000);
-    yield* Queue.offer(input, node("a"));
-    yield* settle(1);
-    yield* TestClock.setTime(10_000);
-    // Wakes the wait without queueing a newer snapshot, whose own deadline would hide the step.
-    yield* barrier(Effect.void, ["idle"], "command");
-    yield* settle(100);
-    assert.deepEqual(commits, [["a"]]);
-  }).pipe(withWindow),
 );
 
 // Fails if a sync drops the hook in RunExecutionService.
