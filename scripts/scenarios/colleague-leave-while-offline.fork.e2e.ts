@@ -53,7 +53,7 @@ async function reachableFork() {
 test(
   "Leaving an offline colleague's thread takes it off my list and tells them once they are back",
   WEB,
-  async ({ t3, app, screen }) => {
+  async ({ t3, app, browser, screen }) => {
     await t3.project("mine");
     const origin = app.baseUrl ?? "";
     const network = await reachableFork();
@@ -93,6 +93,9 @@ test(
 
         await network.offline();
         await expect(main.getByText(/is offline/).first()).toBeVisible({ timeout: 20_000 });
+        // A reload leaves this app without Alice's word on what Bob may do there.
+        await browser.reload();
+        await expect(main.getByText(/is offline/).first()).toBeVisible({ timeout: 30_000 });
         await app.screenshot("offline");
         const leave = screen.getByRole("button", { name: "Leave thread" }).first();
         await row.hover();
@@ -101,11 +104,15 @@ test(
         await app.screenshot("left-while-offline");
         await expect(leave).toHaveCount(0);
 
-        // Undo brings the row back; leaving again waits for Alice.
         await screen.getByRole("button", { name: "Undo", exact: true }).tap();
         await expect(leave).toHaveCount(1);
-        await row.hover();
-        await leave.tap();
+        // The composer leaves and undoes too; the last leave waits for Alice.
+        const composerLeave = main.getByRole("button", { name: "Leave", exact: true });
+        await composerLeave.tap();
+        await expect(leave).toHaveCount(0);
+        await main.getByRole("button", { name: "Undo leave" }).tap();
+        await expect(leave).toHaveCount(1);
+        await composerLeave.tap();
         await expect(leave).toHaveCount(0);
 
         await network.online();
