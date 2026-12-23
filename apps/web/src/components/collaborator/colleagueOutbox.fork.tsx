@@ -1,13 +1,12 @@
 // Fork-only (colleague-collab): messages for an offline colleague's thread, and every one the
 // user's agent leaves, wait on this app's own server and go out once their environment connects:
 // a send where the share allows it, else a request for approval. Each keeps its id, so a repeat
-// lands once. Their files wait here too, and copy over as each one goes out.
+// lands once. Their files wait here too, and copy over as each one goes out. A leave waits in line.
 import { useAtomValue } from "@effect/atom-react";
 import { MarkedText, translatableMessage } from "@t3tools/client-runtime/errors";
 import { deletePendingAttachmentUpload } from "@t3tools/client-runtime/state/attachments";
 import {
   createEnvironmentRpcCommand,
-  createEnvironmentRpcSubscriptionAtomFamily,
   createRuntimeCommand,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -20,6 +19,7 @@ import {
   CommandId,
   type ColleagueQueuedMessageFork,
   type PersonMentionFork,
+  EnvironmentAuthorizationError,
   type EnvironmentId,
   MessageId,
   type OrchestrationV2ThreadShell,
@@ -51,11 +51,7 @@ import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
-import {
-  colleagueKeepersAtomFork,
-  colleaguePeopleAtomFork,
-  colleagueSaversAtomFork,
-} from "~/state/colleagues.fork";
+import { colleagueKeepersAtomFork, colleaguePeopleAtomFork } from "~/state/colleagues.fork";
 import {
   copyColleagueAttachmentFork,
   uploadColleagueAttachmentFork,
@@ -69,19 +65,18 @@ import {
   flushColleagueOutboxFork,
   type OutboxRouteFork,
 } from "./colleagueOutbox.logic.fork";
+import {
+  outboxAtom,
+  queueCommand,
+  queueServersAtom,
+  unqueueCommand,
+} from "./colleagueOutboxState.fork";
+import { joinedFork, setJoinedCommand } from "./leaveThread.fork";
 
 /** @public A message left for the host of a shared thread to send. */
 export const submitMessageCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "send message for approval",
   tag: WS_METHODS.collaboratorSubmitMessageFork,
-});
-const queueCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
-  label: "colleagues:queue-message",
-  tag: WS_METHODS.colleagueQueueMessageFork,
-});
-const unqueueCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
-  label: "colleagues:unqueue-message",
-  tag: WS_METHODS.colleagueUnqueueMessageFork,
 });
 const claimCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "colleagues:claim-message",
@@ -178,12 +173,8 @@ function dropUploads(environmentId: EnvironmentId, attachments: ReadonlyArray<Ch
   }
 }
 
-const outboxFamily = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
-  label: "colleagues:outbox",
-  tag: WS_METHODS.colleagueSubscribeOutboxFork,
-});
-
 const NO_QUEUED: ReadonlyArray<ColleagueQueuedMessageFork> = [];
+const isEnvironmentAuthorizationError = Schema.is(EnvironmentAuthorizationError);
 const FIRST_RETRY_MS = 30_000;
 const LAST_RETRY_MS = 10 * 60_000;
 const quiet = { reportFailure: false } as const;
@@ -213,9 +204,7 @@ function release(ids: ReadonlyArray<string>) {
 }
 
 function useOutbox(server: EnvironmentId | null) {
-  const { data } = useEnvironmentQuery(
-    server === null ? null : outboxFamily({ environmentId: server, input: {} }),
-  );
+  const { data } = useEnvironmentQuery(server === null ? null : outboxAtom(server));
   return data ?? NO_QUEUED;
 }
 
@@ -233,13 +222,11 @@ export function useColleagueOutboxFork(
     | null
     | undefined,
 ) {
-  // The thread's colleague machine, and the first environment of mine holding it that can queue.
   const colleague = useAtomValue(colleaguePeopleAtomFork)
     .flatMap((person) => person.machines)
     .find((machine) => machine.environmentId === thread?.environmentId);
-  const savers = useAtomValue(colleagueSaversAtomFork);
-  const server =
-    colleague?.listings.find((listing) => savers.get(listing.server) === "yes")?.server ?? null;
+  const queueServers = useAtomValue(queueServersAtom);
+  const server = (thread && queueServers.get(thread.environmentId)) ?? null;
   const { environments } = useWithColleaguesFork(useEnvironments());
   const queue = useAtomCommand(queueCommand, quiet);
   const uploadAll = useAtomCommand(uploadAllCommand, quiet);
@@ -247,7 +234,10 @@ export function useColleagueOutboxFork(
   const messages = useMessages();
   const unqueue = useAtomCommand(unqueueCommand, quiet);
   const queued = useOutbox(server).filter(
-    (message) => message.environmentId === thread?.environmentId && message.threadId === thread.id,
+    (message) =>
+      message.environmentId === thread?.environmentId &&
+      message.threadId === thread.id &&
+      !message.leaveFork,
   );
   const environment = environments.find(
     (candidate) => candidate.environmentId === thread?.environmentId,
@@ -462,6 +452,7 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
   const copyAll = useAtomCommand(copyAllCommand, quiet);
   const unqueue = useAtomCommand(unqueueCommand, quiet);
   const claim = useAtomCommand(claimCommand, quiet);
+  const setJoined = useAtomCommand(setJoinedCommand, quiet);
   const flushing = useRef(false);
   // Bumped after each flush, so messages that became ready during it get their turn.
   const [, setRound] = useState(0);
@@ -483,10 +474,45 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
   const route = (message: ColleagueQueuedMessageFork): OutboxRouteFork => {
     if (!connected.has(message.environmentId)) return null;
     if ((appAtomRegistry.get(heldAtom).get(message.id)?.retryAt ?? 0) > Date.now()) return null;
+    if (message.leaveFork) return "leave";
     const access = shellOf(message)?.collaboratorFork;
     return access === "send" || access === "approve" ? access : null;
   };
-  const deliver = async (message: ColleagueQueuedMessageFork, how: "send" | "approve") => {
+  const leave = async (message: ColleagueQueuedMessageFork) => {
+    const claimed = await claim({
+      environmentId: server,
+      input: { id: message.id, leaveFork: true },
+    });
+    if (claimed._tag === "Success" && claimed.value === false) {
+      hold(message.id, false);
+      return false;
+    }
+    const result =
+      claimed._tag !== "Success"
+        ? claimed
+        : await setJoined({
+            environmentId: message.environmentId,
+            input: { threadId: message.threadId, joined: false },
+          });
+    if (result._tag === "Success") return true;
+    // The host refuses to leave a thread it stopped sharing, so there is nothing left to do.
+    const shell = shellOf(message);
+    if (
+      isEnvironmentAuthorizationError(squashAtomCommandFailure(result)) &&
+      (shell === undefined || !joinedFork(shell))
+    ) {
+      return true;
+    }
+    if (hold(message.id) && !isAtomCommandInterrupted(result)) {
+      toastManager.add({ type: "error", title: gt`Could not leave the thread` });
+    }
+    return false;
+  };
+  const deliver = async (
+    message: ColleagueQueuedMessageFork,
+    how: NonNullable<OutboxRouteFork>,
+  ) => {
+    if (how === "leave") return leave(message);
     const shell = shellOf(message);
     if (shell === undefined) return false;
     const target = collaboratorMessageCommandId(message.id);

@@ -1,8 +1,14 @@
 // Fork-only (colleague-collab): Leave a thread someone else hosts. The composer, the sidebar row,
-// and the thread menus share it; a team thread joins again from the composer. Free of React, so
-// the menus import it without the row's components.
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+// and the thread menus share it; a team thread joins again from the composer. While the host is
+// offline, my own server queues the leave. Free of React, so the menus import it without the row's
+// components.
 import {
+  scopedThreadKey,
+  scopeProjectRef,
+  scopeThreadRef,
+} from "@t3tools/client-runtime/environment";
+import {
+  type AtomCommandResult,
   createEnvironmentRpcCommand,
   isAtomCommandInterrupted,
   runAtomCommand,
@@ -19,12 +25,19 @@ import { getMessages, msg } from "gt-react";
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { colleagueNamesAtomFork } from "~/state/colleagues.fork";
+import { environmentPresentations } from "~/state/presentation";
 import { environmentProjects } from "~/state/projects";
 import { environmentServerConfigsAtom } from "~/state/server";
 import { toastManager } from "../ui/toast";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
+import {
+  queueCommand,
+  queuedLeavesAtom,
+  queueServersAtom,
+  unqueueCommand,
+} from "./colleagueOutboxState.fork";
 
-const setJoinedCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
+export const setJoinedCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "join or leave a colleague's thread",
   tag: WS_METHODS.collaboratorSetJoinedFork,
 });
@@ -53,6 +66,9 @@ export const leavableFork = (
 
 /** The thread menus' Leave gate, read once as the menu opens. */
 export const canLeaveThreadFork = (thread: LeaveThread) =>
+  !appAtomRegistry
+    .get(queuedLeavesAtom)
+    .has(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))) &&
   leavableFork(
     thread,
     appAtomRegistry.get(colleagueNamesAtomFork).has(thread.environmentId),
@@ -63,32 +79,87 @@ export const canLeaveThreadFork = (thread: LeaveThread) =>
       .capabilities,
   );
 
-/** Joins or leaves on the host; a failure toasts. */
+const quiet = { reportFailure: false } as const;
+
+/** Joins or leaves on the host, or queues a leave while the host is offline; a failure toasts. */
 export async function setJoinedFork(threadRef: ScopedThreadRef, joined: boolean): Promise<void> {
-  const result = await runAtomCommand(
-    appAtomRegistry,
-    setJoinedCommand,
-    { environmentId: threadRef.environmentId, input: { threadId: threadRef.threadId, joined } },
-    { reportFailure: false },
-  );
-  if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
-  const error = squashAtomCommandFailure(result);
+  const { environmentId, threadId } = threadRef;
   const messages = await getMessages();
+  const failed = (description?: string) =>
+    toastManager.add({
+      type: "error",
+      title: joined
+        ? messages(msg("Could not join the thread"))
+        : messages(msg("Could not leave the thread")),
+      ...(description === undefined ? {} : { description }),
+    });
+  const presentation = appAtomRegistry.get(
+    environmentPresentations.presentationAtom(environmentId),
+  );
+  const online = presentation?.connection.phase === "connected";
+  const server = joined ? undefined : appAtomRegistry.get(queueServersAtom).get(environmentId);
+  const name = appAtomRegistry.get(colleagueNamesAtomFork).get(environmentId) ?? "";
+  // Without its host, a session's scopes are unknown, so the request would fail as a refusal.
+  if (!online && server === undefined) {
+    failed(messages(msg`${{ environment: name }} is offline`));
+    return;
+  }
+  const result: AtomCommandResult<unknown, unknown> =
+    online || server === undefined
+      ? await runAtomCommand(
+          appAtomRegistry,
+          setJoinedCommand,
+          { environmentId, input: { threadId, joined } },
+          quiet,
+        )
+      : await runAtomCommand(
+          appAtomRegistry,
+          queueCommand,
+          { environmentId: server, input: { environmentId, threadId, leaveFork: true } },
+          quiet,
+        );
+  if (result._tag !== "Failure") {
+    if (online) return;
+    const toastId = toastManager.add({
+      type: "success",
+      title: messages(msg`You'll leave when ${{ name }} is back`),
+      actionProps: {
+        children: messages(msg("Undo")),
+        onClick: () => {
+          toastManager.close(toastId);
+          void undoLeaveFork(threadRef);
+        },
+      },
+    });
+    return;
+  }
+  if (isAtomCommandInterrupted(result)) return;
+  const error = squashAtomCommandFailure(result);
   // The share error's copy says "Could not share", which contradicts the title here.
   const shareError =
     typeof error === "object" && error !== null && "_tag" in error
       ? error._tag === "CollaboratorShareErrorFork"
       : false;
-  toastManager.add({
-    type: "error",
-    title: joined
-      ? messages(msg("Could not join the thread"))
-      : messages(msg("Could not leave the thread")),
-    ...(shareError
-      ? {}
-      : {
-          description:
-            collaboratorErrorTextFork(error, messages) ?? messages(msg("An error occurred.")),
-        }),
-  });
+  failed(
+    shareError
+      ? undefined
+      : (collaboratorErrorTextFork(error, messages) ?? messages(msg("An error occurred."))),
+  );
+}
+
+/** Takes back a leave that still waits for its host. */
+export async function undoLeaveFork(threadRef: ScopedThreadRef): Promise<void> {
+  const leave = appAtomRegistry.get(queuedLeavesAtom).get(scopedThreadKey(threadRef));
+  const result =
+    leave === undefined
+      ? undefined
+      : await runAtomCommand(
+          appAtomRegistry,
+          unqueueCommand,
+          { environmentId: leave.server, input: { id: leave.id } },
+          quiet,
+        );
+  if (result?._tag === "Success") return;
+  const messages = await getMessages();
+  toastManager.add({ type: "error", title: messages(msg("Could not undo the leave")) });
 }
