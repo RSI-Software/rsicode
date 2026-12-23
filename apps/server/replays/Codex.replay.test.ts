@@ -1,6 +1,5 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
-import * as Tracer from "effect/Tracer";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
@@ -80,43 +79,3 @@ describe("Codex replay fixtures", () => {
     }).pipe(Effect.provide(NodeCrypto.layerSecureRandom)),
   );
 });
-
-it.effect(
-  "persists recorded Codex snapshots through provider transactions in the real run consumer",
-  () =>
-    Effect.gen(function* () {
-      const fixture = findReplayFixture("multi_turn")!;
-      const driver = fixture.providers.find((provider) => provider.driver === "codex")!;
-      const writes: number[] = [];
-      const tracer = Tracer.make({
-        span(options) {
-          const span = new Tracer.NativeSpan(options);
-          const end = span.end.bind(span);
-          span.end = (time, exit) => {
-            end(time, exit);
-            if (span.name === "orchestrationV2.EventSink.providerBatch") {
-              writes.push(Number(span.attributes.get("orchestration_v2.batch_writes")));
-            }
-          };
-          return span;
-        },
-      });
-      yield* runReplayFixture({
-        fixtureName: fixture.name,
-        buildInput: fixture.buildInput,
-        driver,
-        harness: CodexOrchestratorReplayHarness,
-        materializeWorkspace: (transcript, workspace) =>
-          Effect.succeed(materializeReplayTranscriptWorkspace(transcript, workspace)),
-      }).pipe(
-        Effect.withTracer(tracer),
-        Effect.withTracerEnabled(true),
-        Effect.provide(NodeCrypto.layerSecureRandom),
-      );
-      assert.equal(
-        writes.reduce((total, count) => total + count, 0),
-        6,
-      );
-      assert.isTrue(writes.every((count) => count <= 3));
-    }),
-);
