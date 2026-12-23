@@ -55,6 +55,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import { ThreadViewers } from "./ThreadViewers.ts";
 import { makeTurnUsageCheckpoints } from "./turnUsageCheckpoints.ts";
+import { joinsCommitWindowFork } from "./diskWrites.fork.ts"; // fork-hook: upstream-fixes/commit-window-join-import
 import { shouldPrepareBackgroundCompaction } from "./BackgroundCompaction.ts";
 import * as DelegateLaunches from "./DelegateLaunches.ts";
 import * as EventSink from "./EventSink.ts";
@@ -2890,6 +2891,9 @@ export const layer: Layer.Layer<
               }
               // A write that may be held must not hold the shared commit with it.
               if (yield* rootTurnReportedEnded) return false;
+              const turn = yield* Ref.get(latestRootProviderTurn); // fork-hook: upstream-fixes/commit-window-turn
+              const joins = joinsCommitWindowFork(event, turn, inheritedBackgroundTurnItemsById); // fork-hook: upstream-fixes/commit-window-joins
+              if (joins !== undefined) return joins; // fork-hook: upstream-fixes/commit-window-join
               // The first root report takes the command lock and proves ownership outside the batch.
               if (event.type === "provider_turn.updated") {
                 return (
