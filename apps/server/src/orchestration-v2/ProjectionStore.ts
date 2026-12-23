@@ -182,7 +182,6 @@ import {
   type TurnFoldCandidateRun,
 } from "./threadHistoryPaging.ts";
 import { threadArtifactsField } from "./ThreadArtifacts.fork.ts"; // fork-hook: thread-artifacts/projection-artifacts-import
-import { isStreamedEventFork, threadTouchDueFork } from "./diskWrites.fork.ts"; // fork-hook: upstream-fixes/disk-writes-import
 import { routineSpan } from "@t3tools/shared/observability";
 
 export class ProjectionStoreApplyEventError extends Schema.TaggedError<ProjectionStoreApplyEventError>()(
@@ -1317,10 +1316,8 @@ export const finishProviderBatch = Effect.fnUntraced(function* (
   sql: SqlClient.SqlClient,
   batch: ProviderBatchProjection,
 ) {
-  const writes = Array.from(
-    batch.threadTouches,
-    ([id, updatedAt]) =>
-      sql`${threadTouch(sql, id, updatedAt)} AND ${threadTouchDueFork(sql, updatedAt)}`, // fork-hook: upstream-fixes/disk-writes-batch-touch
+  const writes = Array.from(batch.threadTouches, ([id, updatedAt]) =>
+    threadTouch(sql, id, updatedAt),
   );
   if (batch.projectedSequence !== undefined)
     writes.push(yield* recordProjectedSequence(sql, batch.projectedSequence));
@@ -4152,14 +4149,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             event.type !== "provider-session.detached"
           ) {
             const updatedAt = yield* encodeThreadUpdatedAt(event.occurredAt);
-            const streamed = isStreamedEventFork(event); // fork-hook: upstream-fixes/disk-writes-streamed
-            if (batch !== undefined && streamed) batch.threadTouches.set(event.threadId, updatedAt);
+            if (batch !== undefined) batch.threadTouches.set(event.threadId, updatedAt);
             else {
-              batch?.threadTouches.delete(event.threadId);
-              const exact = threadTouch(sql, event.threadId, updatedAt);
-              const touch = streamed
-                ? sql`${exact} AND ${threadTouchDueFork(sql, updatedAt)}`
-                : exact;
+              const touch = threadTouch(sql, event.threadId, updatedAt);
               // An unchanged tool node inserts no event. Its projection and
               // the subsequent thread touch must both leave the prior row alone.
               writes.push(
