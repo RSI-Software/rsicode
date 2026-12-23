@@ -74,6 +74,7 @@ interface QueuedJob {
  * Holds the queued jobs so later ones can share their commit. The oldest job sets the deadline, so
  * time spent behind another commit counts. Nothing is held once a batch is full, or once a write,
  * a control event or the end of a stream needs a queued job committed first.
+ * Untraced: it runs on every pass of the commit loop.
  */
 export const awaitCommitWindowFork = Effect.fnUntraced(function* <Job extends QueuedJob>(
   windowMs: number,
