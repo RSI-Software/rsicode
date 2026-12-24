@@ -110,18 +110,20 @@ export const inboxPinsFork = <
 /**
  * Which threads `view` lists: My inbox leaves out team-only reads; Shared keeps hand shares only;
  * All every colleague's thread I read and mine in a team project or shared out; undefined lists all.
+ * Mine and Shared drop a thread I am `leaving` before its offline host hears of it.
  */
 export const inboxListsThreadFork = <T extends InboxThreadFork>(
   view: InboxViewFork,
   sharedOut: (thread: T) => boolean,
   teamProjectKeys: ReadonlySet<string>,
+  leaving: (thread: T) => boolean,
 ): ((thread: T) => boolean) | undefined => {
-  if (view === "shared") return (thread) => handSharedFork(thread, sharedOut);
+  if (view === "shared") return (thread) => handSharedFork(thread, sharedOut) && !leaving(thread);
   if (view === "all") {
     const inTeam = inTeamProjectFork(teamProjectKeys);
     return (thread) => thread.collaboratorFork !== undefined || sharedOut(thread) || inTeam(thread);
   }
-  return view === "mine" ? notTeamOnlyFork : undefined;
+  return view === "mine" ? (thread) => notTeamOnlyFork(thread) && !leaving(thread) : undefined;
 };
 
 /**

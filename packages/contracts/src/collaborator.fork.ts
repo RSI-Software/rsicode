@@ -625,17 +625,26 @@ export const ColleagueQueuedMessageFork = Schema.Struct({
   mentionsFork: Schema.optional(PersonMentionsFork),
   /** Queued by the user's agent (`t3_colleague_thread_send`), so it goes out as theirs. */
   agentFork: Schema.optional(Schema.Literal(true)),
+  /** Leaves the thread instead of sending; its text is empty. */
+  leaveFork: Schema.optional(Schema.Literal(true)),
 });
 export type ColleagueQueuedMessageFork = typeof ColleagueQueuedMessageFork.Type;
 
-export const ColleagueQueueMessageInputFork = Schema.Struct({
-  environmentId: EnvironmentId,
-  threadId: ThreadId,
-  text: CollaboratorMessageText,
-  /** Pending uploads to this server. */
-  attachments: Schema.optional(Schema.Array(ChatAttachment)),
-  mentionsFork: Schema.optional(PersonMentionsFork),
-});
+export const ColleagueQueueMessageInputFork = Schema.Union([
+  Schema.Struct({
+    environmentId: EnvironmentId,
+    threadId: ThreadId,
+    text: CollaboratorMessageText,
+    /** Pending uploads to this server. */
+    attachments: Schema.optional(Schema.Array(ChatAttachment)),
+    mentionsFork: Schema.optional(PersonMentionsFork),
+  }),
+  Schema.Struct({
+    environmentId: EnvironmentId,
+    threadId: ThreadId,
+    leaveFork: Schema.Literal(true),
+  }),
+]);
 export type ColleagueQueueMessageInputFork = typeof ColleagueQueueMessageInputFork.Type;
 
 export const ColleagueUnqueueMessageInputFork = Schema.Struct({
@@ -648,6 +657,8 @@ export type ColleagueUnqueueMessageInputFork = typeof ColleagueUnqueueMessageInp
 /** Claims a queued message for one sender. */
 export const ColleagueClaimMessageInputFork = Schema.Struct({
   id: TrimmedNonEmptyString,
+  /** The sender knows a queued leave; an older one would send its empty text. */
+  leaveFork: Schema.optional(Schema.Literal(true)),
 });
 export type ColleagueClaimMessageInputFork = typeof ColleagueClaimMessageInputFork.Type;
 
