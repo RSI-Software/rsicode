@@ -301,7 +301,6 @@
   "fb497cd1db794eb2": ["Sends when ", ["name"], " is back"],
   "3a7f91da7f92baec": "Not sent: no longer shared",
   "cc1c37eeca5b05e9": "Could not send, retrying",
-  "be53fcb88a74fd09": "Edit",
   "f730fb0960cde8e7": "Remove message",
   "ada6bdee195caf09": "Remove",
   "0df81d451d435c3a": ["Could not send your queued message to ", ["name"]],
