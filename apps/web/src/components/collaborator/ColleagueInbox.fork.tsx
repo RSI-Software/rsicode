@@ -54,6 +54,7 @@ import {
   removedColleagueMachinesAtomFork,
 } from "~/state/colleagues.fork";
 import { useMentionedFamiliesFork } from "./MentionAttention.fork";
+import { queuedLeavesAtom } from "./colleagueOutboxState.fork";
 import { sharedWithAtomFork } from "./colleagueShare.fork";
 import {
   useThreadFamiliesFork,
@@ -171,10 +172,13 @@ const useInboxListsFork = <T extends InboxSidebarThreadFork>({
   teamProjectKeys,
 }: Pick<ColleagueInboxFork, "view" | "teamProjectKeys">) => {
   const sharedWith = useAtomValue(sharedWithAtomFork);
+  const leaves = useAtomValue(queuedLeavesAtom);
+  const keyOf = (thread: T) => scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
   return inboxListsThreadFork(
     view,
-    (thread: T) => sharedWith.has(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))),
+    (thread: T) => sharedWith.has(keyOf(thread)),
     teamProjectKeys,
+    (thread: T) => leaves.has(keyOf(thread)),
   );
 };
 

@@ -45,6 +45,7 @@ import {
   KeyRoundIcon,
   MessageCircleQuestionIcon,
   ReplyIcon,
+  Undo2Icon,
   UnplugIcon,
   XIcon,
 } from "lucide-react";
@@ -95,7 +96,8 @@ import {
 } from "./CollaboratorPresence.fork";
 import { collaboratorErrorTextFork } from "./collaboratorErrors.fork";
 import { type OthersQuestionFork, useOthersQuestionBannerFork } from "./InputRecipient.fork";
-import { handLeaveServedFork, setJoinedFork } from "./leaveThread.fork";
+import { queuedLeavesAtom } from "./colleagueOutboxState.fork";
+import { handLeaveServedFork, joinedFork, setJoinedFork, undoLeaveFork } from "./leaveThread.fork";
 import { FrozenNoCopyFork, useFrozenWithoutCopyFork } from "./FrozenNoCopy.fork";
 import {
   QueuedForColleagueFork,
@@ -243,23 +245,31 @@ export function useCollaboratorChatFork(
     useProject(thread == null ? null : scopeProjectRef(thread.environmentId, thread.projectId))
       ?.teamFork === true;
   const colleagueNames = useAtomValue(colleagueNamesAtomFork);
+  const threadRef = thread == null ? null : scopeThreadRef(thread.environmentId, thread.id);
+  const shell = useQuietThreadShell(threadRef);
+  const leaving = useAtomValue(queuedLeavesAtom).has(
+    threadRef === null ? "" : scopedThreadKey(threadRef),
+  );
+  // An offline host answers no typing state, so the last shell it sent says whether I joined.
+  const joinedHere = shared || (!outbox.online && shell !== null && joinedFork(shell));
   // Only a saved colleague joins or leaves; a team thread is joined and left here, a hand share left.
   const joinAction =
+    threadRef !== null &&
     thread != null &&
     (access === "approve" || access === "send") &&
     colleagueNames.has(thread.environmentId) &&
     (team ||
-      (shared &&
+      (joinedHere &&
         handLeaveServedFork(configs.get(thread.environmentId)?.environment.capabilities))) ? (
       <Button
         size="xs"
         variant="ghost"
         onClick={() =>
-          void setJoinedFork({ environmentId: thread.environmentId, threadId: thread.id }, !shared)
+          void (leaving ? undoLeaveFork(threadRef) : setJoinedFork(threadRef, !joinedHere))
         }
       >
-        {shared ? <LogOutIcon /> : <LogInIcon />}
-        {shared ? gt`Leave` : gt`Join`}
+        {leaving ? <Undo2Icon /> : joinedHere ? <LogOutIcon /> : <LogInIcon />}
+        {leaving ? gt`Undo leave` : joinedHere ? gt`Leave` : gt`Join`}
       </Button>
     ) : null;
   const inbox = useColleagueInboxFork();
