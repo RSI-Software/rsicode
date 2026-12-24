@@ -2,12 +2,9 @@
 // Watches each linked file's parent directory, since editors and agents often replace a file by
 // rename, which ends a watch on the file itself. Observations fold back through
 // `thread.artifact.observe`, so replay rebuilds the same projection.
-import {
-  CommandId,
-  type OrchestrationV2AppThread,
-  type ThreadArtifactLink,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { CommandId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadArtifactLink } from "@t3tools/contracts/threadArtifacts.fork";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";

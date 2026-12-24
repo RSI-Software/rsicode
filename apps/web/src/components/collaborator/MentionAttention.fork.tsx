@@ -3,13 +3,10 @@ import {
   createEnvironmentRpcCommand,
   createEnvironmentRpcSubscriptionAtomFamily,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  type CollaboratorMentionFork,
-  type EnvironmentId,
-  type ScopedThreadRef,
-  type ThreadId,
-  WS_METHODS,
-} from "@t3tools/contracts";
+import type { CollaboratorMentionFork } from "@t3tools/contracts/collaborator.fork";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { msg } from "gt-react";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { connectionAtomRuntime } from "~/connection/runtime";

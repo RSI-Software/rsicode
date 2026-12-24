@@ -871,7 +871,7 @@ function delegatedTaskWork(
   limitedRunIds: ReadonlySet<RunId>,
 ) {
   const childRun = delegatedTaskRun(child, task);
-  const progress = delegatedRoundProgressFork(child, task.threadId); // fork-hook: delegated-rounds/mcp-progress
+  const progress = delegatedRoundProgressFork(child, task.threadId, { limitedRunIds }); // fork-hook: delegated-rounds/mcp-progress
   const followupRuns =
     childRun?.delegatedTaskId === task.id ? delegatedTaskRuns(child, task.id) : undefined;
   const taskResultRun =

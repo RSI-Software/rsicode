@@ -6,7 +6,7 @@ import {
   othersNeededFork,
 } from "@t3tools/client-runtime/state/input-recipient-fork";
 import type { ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
-import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react";
 import { HourglassIcon } from "lucide-react";
 import { useState } from "react";

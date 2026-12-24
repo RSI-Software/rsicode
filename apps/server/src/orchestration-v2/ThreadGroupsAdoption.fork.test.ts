@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
-import type { OrchestrationV2ThreadShell, ThreadGroup, ThreadId } from "@t3tools/contracts";
+import type { OrchestrationV2ThreadShell, ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";

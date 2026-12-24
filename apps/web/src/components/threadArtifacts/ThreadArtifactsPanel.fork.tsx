@@ -2,7 +2,8 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { ScopedThreadRef, ThreadArtifactLink } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ThreadArtifactLink } from "@t3tools/contracts/threadArtifacts.fork";
 import { ArrowUpRightIcon, CopyIcon, MoreHorizontalIcon } from "lucide-react";
 import { useState } from "react";
 

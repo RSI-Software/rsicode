@@ -1,13 +1,9 @@
 // Fork-owned client logic for thread artifact links: the files an agent writes and links to a
 // thread. Upstream modules reach this only through marked hook lines.
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import {
-  CommandId,
-  type EnvironmentId,
-  type RunId,
-  type ScopedThreadRef,
-  type ThreadArtifactLink,
-} from "@t3tools/contracts";
+import { CommandId, type EnvironmentId, type RunId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ThreadArtifactLink } from "@t3tools/contracts/threadArtifacts.fork";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import {
   isWorkspaceImagePreviewPath,

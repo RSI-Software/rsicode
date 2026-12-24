@@ -65,7 +65,17 @@ const wireSchemas = [
 ] as const;
 
 const repoRoot = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "..");
-const contractsEntry = "packages/contracts/src/index.ts";
+const contractsSource = "packages/contracts/src";
+/** The modules that declare the `Contracts` exports. */
+const contractsModules = [
+  "environment",
+  "environmentHttp",
+  "git",
+  "orchestrationV2",
+  "project",
+  "pullRequest",
+  "server",
+];
 
 const git = (args: ReadonlyArray<string>, what: string) => {
   const result = NodeChildProcess.spawnSync("git", args, { cwd: repoRoot, encoding: "utf8" });
@@ -78,18 +88,26 @@ const git = (args: ReadonlyArray<string>, what: string) => {
   return result.stdout.trim();
 };
 
+const loadContracts = async (root: string): Promise<Contracts> =>
+  Object.assign(
+    {},
+    ...(await Promise.all(
+      contractsModules.map((name) => import(NodePath.join(root, contractsSource, `${name}.ts`))),
+    )),
+  );
+
 /** Extracts upstream contracts once per base; `effect` resolves beside the fork contracts. */
 const loadUpstreamContracts = async () => {
   git(["rev-parse", "--verify", "upstream/main^{commit}"], "the upstream/main ref");
   const base = git(["merge-base", "HEAD", "upstream/main"], "a merge base with upstream/main");
   // Under the contracts package so `effect` resolves to the fork contracts' own copy.
   const dir = NodePath.join(repoRoot, "packages/contracts/node_modules/.cache/upstream", base);
-  if (!NodeFS.existsSync(NodePath.join(dir, contractsEntry))) {
+  if (!NodeFS.existsSync(NodePath.join(dir, contractsSource))) {
     const staging = `${dir}.partial-${process.pid}`;
     NodeFS.mkdirSync(staging, { recursive: true });
     const archive = NodeChildProcess.spawnSync(
       "sh",
-      ["-c", `git archive ${base} packages/contracts/src | tar -x -C "${staging}"`],
+      ["-c", `git archive ${base} ${contractsSource} | tar -x -C "${staging}"`],
       { cwd: repoRoot, encoding: "utf8" },
     );
     if (archive.status !== 0) {
@@ -97,11 +115,8 @@ const loadUpstreamContracts = async () => {
     }
     NodeFS.renameSync(staging, dir);
   }
-  return (await import(NodePath.join(dir, contractsEntry))) as Contracts;
+  return loadContracts(dir);
 };
-
-const loadForkContracts = async () =>
-  (await import(NodePath.join(repoRoot, contractsEntry))) as Contracts;
 
 /**
  * Fork encode, JSON wire, upstream decode: the path an upstream client reads.
@@ -333,7 +348,7 @@ let fork: Contracts;
 let upstream: Contracts;
 
 beforeAll(async () => {
-  [fork, upstream] = await Promise.all([loadForkContracts(), loadUpstreamContracts()]);
+  [fork, upstream] = await Promise.all([loadContracts(repoRoot), loadUpstreamContracts()]);
 });
 
 describe("an upstream client reading a fork server", () => {

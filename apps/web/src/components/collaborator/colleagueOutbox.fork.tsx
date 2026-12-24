@@ -13,24 +13,27 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
-  type ChatAttachment,
-  ChatAttachmentId,
+  EnvironmentAuthorizationError,
+} from "@t3tools/contracts/auth";
+import { type ChatAttachment, ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
+import {
   collaboratorMessageCommandId,
-  CommandId,
   type ColleagueQueuedMessageFork,
   type PersonMentionFork,
-  EnvironmentAuthorizationError,
+} from "@t3tools/contracts/collaborator.fork";
+import {
+  CommandId,
   type EnvironmentId,
   MessageId,
-  type OrchestrationV2ThreadShell,
   type ThreadId,
-  WS_METHODS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { isAttachmentOnlyBootstrapPrompt } from "@t3tools/shared/composerContextReferences";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { msg, useGT, useMessages } from "gt-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { CircleAlertIcon, Clock3Icon, PencilIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 

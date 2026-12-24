@@ -8,16 +8,17 @@ import {
   runAttachmentUploadCycle,
 } from "@t3tools/client-runtime/state/attachments";
 import { awaitAtomResult } from "@t3tools/client-runtime/state/runtime";
+import type { AttachmentCreateUploadUrlInput } from "@t3tools/contracts/assets";
 import {
-  type AttachmentCreateUploadUrlInput,
   type ChatAttachment,
   ChatAttachmentId,
-  type EnvironmentId,
   PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/chatAttachment";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
-import { HttpClient, HttpClientRequest } from "effect/http";
-import type { AtomRegistry } from "effect/reactivity";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import { assetEnvironment } from "~/state/assets";
 import { attachmentEnvironment } from "~/state/attachments";

@@ -1,7 +1,8 @@
 // Fork-only (colleague-collab): a collaborator's grant reads no host files, but the host's server
 // opens the files linked to a thread they read (`CollaboratorArtifacts.fork.ts`). The file panel
 // reads those alone, as it reads a host file: no explorer and no edits.
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { type ReactNode, use } from "react";
 

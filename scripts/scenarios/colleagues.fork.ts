@@ -4,10 +4,10 @@ import {
   AuthAccessTokenType,
   AuthEnvironmentBootstrapTokenType,
   AuthTokenExchangeGrantType,
-  COLLEAGUE_INVITE_LINK_PARAM,
-  EnvironmentHttpApi,
-  EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import { COLLEAGUE_INVITE_LINK_PARAM } from "@t3tools/contracts/collaborator.fork";
+import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import * as NetService from "@t3tools/shared/Net";
@@ -21,7 +21,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
-import { FetchHttpClient } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import { APP_DIR } from "../e2e.config.ts";
 import { ScenarioError } from "./shell.ts";

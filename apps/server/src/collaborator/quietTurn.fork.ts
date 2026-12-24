@@ -1,6 +1,6 @@
 // Fork-only (colleague-collab): the server, not the client, decides that a shared-thread turn
 // stayed quiet, so every client shows the same row and none parses the agent's text.
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { derive } from "@t3tools/provider-core/server/IdAllocator";
 import * as Effect from "effect/Effect";
 
