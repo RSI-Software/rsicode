@@ -1,7 +1,7 @@
 import type { ColleagueQueuedMessageFork } from "@t3tools/contracts";
 
-/** How a queued message reaches its thread now: as the share allows, or not yet. */
-export type OutboxRouteFork = "send" | "approve" | null;
+/** How a queued message reaches its thread now: as the share allows, by leaving it, or not yet. */
+export type OutboxRouteFork = "send" | "approve" | "leave" | null;
 
 /**
  * Delivers queued messages oldest first, one thread at a time, removing each once it lands. A
@@ -13,7 +13,7 @@ export async function flushColleagueOutboxFork(
     readonly route: (message: ColleagueQueuedMessageFork) => OutboxRouteFork;
     readonly deliver: (
       message: ColleagueQueuedMessageFork,
-      route: "send" | "approve",
+      route: NonNullable<OutboxRouteFork>,
     ) => Promise<boolean>;
     readonly remove: (message: ColleagueQueuedMessageFork) => Promise<boolean>;
   },

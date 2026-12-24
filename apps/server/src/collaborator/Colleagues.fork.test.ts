@@ -1771,6 +1771,18 @@ it.effect("an offline colleague's queued messages keep order and files, and go t
       assert.isFalse(yield* restarted.claimMessage({ id: fourth!.id }));
       assert.deepStrictEqual(yield* texts(restarted), ["third"]);
 
+      // A thread keeps one leave, behind its messages; only a sender that knows leaves claims it.
+      const leave = { environmentId: host.environmentId, threadId, leaveFork: true } as const;
+      yield* restarted.queueMessage(leave);
+      yield* restarted.queueMessage(leave);
+      const [, left, ...more] = yield* outbox(restarted);
+      assert.deepStrictEqual([left?.leaveFork, more.length], [true, 0]);
+      assert.isFalse(yield* restarted.claimMessage({ id: left!.id }));
+      assert.isTrue(yield* restarted.claimMessage({ id: left!.id, leaveFork: true }));
+      // A message sent after it stays in the thread.
+      yield* restarted.queueMessage({ environmentId: host.environmentId, threadId, text: "stay" });
+      assert.deepStrictEqual(yield* texts(restarted), ["third", "stay"]);
+
       // Removing the colleague drops what waited for them, files included.
       yield* sam.colleagues.remove("colleague:jo");
       assert.deepStrictEqual(yield* texts(sam.colleagues), []);
