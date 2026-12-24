@@ -1,7 +1,7 @@
 // Fork-only (colleague-collab): a waiting message's files, stored as its thread's own so they
 // outlive the day the pending-upload sweep allows, as a guest's waiting message's are. Sending
 // the message hands them to the thread; dropping it deletes them.
-import { ChatAttachment } from "@t3tools/contracts";
+import { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";

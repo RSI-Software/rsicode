@@ -2,14 +2,14 @@
 // asset URLs below it reach the host, whose server authorizes each by the thread's link. A
 // collaborator's chat images and videos reach it too; its server checks a reply shows each.
 import { useAtomValue } from "@effect/atom-react";
+import type { AssetResource } from "@t3tools/contracts/assets";
 import {
-  type AssetResource,
   AuthFilesystemReadScope,
   type AuthSessionState,
-  type EnvironmentId,
-  isCollaboratorSessionFork,
   type SessionGrantInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isCollaboratorSessionFork } from "@t3tools/contracts/collaborator.fork";
 import * as Atom from "effect/reactivity/Atom";
 import { createContext, use } from "react";
 

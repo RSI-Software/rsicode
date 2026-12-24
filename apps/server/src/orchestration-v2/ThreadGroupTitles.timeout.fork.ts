@@ -1,4 +1,5 @@
-import { TEXT_GENERATION_TIMEOUT_MS_FORK, TextGenerationError } from "@t3tools/contracts";
+import { TEXT_GENERATION_TIMEOUT_MS_FORK } from "@t3tools/contracts/textGeneration.fork";
+import { TextGenerationError } from "@t3tools/contracts/git";
 import * as Effect from "effect/Effect";
 
 /** Covers the whole group request, including OpenCode 1.x's unbounded runner. */

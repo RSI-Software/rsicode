@@ -1,7 +1,8 @@
 // Fork-only pull-request attachment upload: this module owns the upload state
 // machine, the attach bar UI, and the insertion logic, so upstream
 // `PullRequestMarkdownEditor` carries only marked hook lines pointing here.
-import type { EnvironmentId, PullRequestRef } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
 import { PaperclipIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type * as React from "react";

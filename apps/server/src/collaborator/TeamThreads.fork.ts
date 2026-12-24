@@ -1,7 +1,8 @@
 // Fork-only (colleague-collab): a saved colleague reads every thread of a team project, with no
 // share rows. Access is derived from `fork_colleagues` and `fork_team_projects`; `CollaboratorSession`
 // joins it with hand shares into one read check; a write goes through the host's approval.
-import { type ApplicationStoredEvent, type ProjectId, ThreadId } from "@t3tools/contracts";
+import type { ApplicationStoredEvent } from "@t3tools/contracts/applicationEvent";
+import { type ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";

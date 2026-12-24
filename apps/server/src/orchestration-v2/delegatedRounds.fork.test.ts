@@ -1,13 +1,10 @@
 import { assert, it } from "@effect/vitest";
-import {
-  NodeId,
-  type OrchestrationV2ContextTransfer,
-  type OrchestrationV2Subagent,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { NodeId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2ContextTransfer,
+  OrchestrationV2Subagent,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 
 import { decideDelegatedRoundFork, delegatedRoundCoveredFork } from "./delegatedRounds.fork.ts";

@@ -1,4 +1,5 @@
-import { type ColleagueFork, EnvironmentId } from "@t3tools/contracts";
+import type { ColleagueFork } from "@t3tools/contracts/collaborator.fork";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createColleagueAttacherFork } from "./colleagueAttach.fork";

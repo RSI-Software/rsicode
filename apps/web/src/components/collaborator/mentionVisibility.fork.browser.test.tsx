@@ -1,8 +1,10 @@
 import { RegistryContext } from "@effect/atom-react";
 import type { LegendListRef } from "@legendapp/list/react";
-import { AuthOrchestrationReadScope, EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
+import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
-import { AsyncResult, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { createRef } from "react";
 import { expect, it, vi } from "vite-plus/test";
 

@@ -1,7 +1,7 @@
 import "../../composer-markdown-math";
 import { isProviderSkillUserInvocable } from "@t3tools/client-runtime/providerSkills";
 import type { ServerProviderSkill } from "@t3tools/contracts/server";
-import type { EnvironmentId } from "@t3tools/contracts"; // fork-hook: colleague-collab/person-pictures-import
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas"; // fork-hook: colleague-collab/person-pictures-import
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import { voiceMessageDuration } from "@t3tools/shared/speech";

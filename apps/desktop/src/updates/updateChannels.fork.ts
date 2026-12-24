@@ -1,4 +1,4 @@
-import type { DesktopUpdateChannel } from "@t3tools/contracts";
+import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
 import { FORK_NIGHTLY_RELEASE_LABEL, forkCliReleaseChannelOf } from "@t3tools/shared/forkVersion";
 
 /**

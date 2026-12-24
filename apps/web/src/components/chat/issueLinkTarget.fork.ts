@@ -1,9 +1,9 @@
 import {
   IssueTrackerKind,
   type IssueTrackerProjectBinding,
-  type ProjectId,
   type ThreadIssueLink,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/issue";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 
 /** An issue a chat reference names: GitHub's repository, or Linear's `workspace/TEAM`. */
 export interface IssueLinkTarget {
