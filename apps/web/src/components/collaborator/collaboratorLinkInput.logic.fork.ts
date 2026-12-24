@@ -3,9 +3,8 @@
 import {
   COLLABORATOR_THREAD_LINK_PARAM,
   COLLEAGUE_INVITE_LINK_PARAM,
-  PAIRING_CODE_ALPHABET,
-  PAIRING_CODE_LENGTH,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/collaborator.fork";
+import { PAIRING_CODE_ALPHABET, PAIRING_CODE_LENGTH } from "@t3tools/contracts/auth";
 import { getPairingTokenFromUrl } from "@t3tools/shared/remote";
 
 const WHOLE_CODE = new RegExp(`^[${PAIRING_CODE_ALPHABET}]{${PAIRING_CODE_LENGTH}}$`, "i");

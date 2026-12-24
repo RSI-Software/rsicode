@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import { DEFAULT_VOICE_DUCKING_SETTINGS_FORK } from "@t3tools/contracts";
+import { DEFAULT_VOICE_DUCKING_SETTINGS_FORK } from "@t3tools/contracts/voiceDucking.fork";
 import { SpeakerDuckingFork } from "./ducking.fork.ts";
 import type { AudioOutputFork } from "./audioOutputs.fork.ts";
 

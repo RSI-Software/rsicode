@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
-import { ProviderInstanceId, TEXT_GENERATION_TIMEOUT_MS_FORK } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { TEXT_GENERATION_TIMEOUT_MS_FORK } from "@t3tools/contracts/textGeneration.fork";
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

@@ -4,7 +4,7 @@ import {
   collectComposerContextReferences,
   toKindScopedComposerContextId,
 } from "@t3tools/shared/composerContextReferences";
-import { ScopedThreadRef } from "@t3tools/contracts"; // fork-hook: colleague-collab/person-mentions
+import { ScopedThreadRef } from "@t3tools/contracts/environment"; // fork-hook: colleague-collab/person-mentions
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
 

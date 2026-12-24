@@ -1,4 +1,4 @@
-import type { VoiceDuckingBridgeFork } from "@t3tools/contracts";
+import type { VoiceDuckingBridgeFork } from "@t3tools/contracts/voiceDucking.fork";
 import type { IpcRenderer } from "electron";
 import * as Channels from "./channels.fork.ts";
 

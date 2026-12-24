@@ -1,6 +1,6 @@
 import { sessionHasLegacyPermissions } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { isCollaboratorSessionFork as isCollaborator } from "@t3tools/contracts"; // fork-hook: colleague-collab/permission-notice-import
+import { isCollaboratorSessionFork as isCollaborator } from "@t3tools/contracts/collaborator.fork"; // fork-hook: colleague-collab/permission-notice-import
 import type { AnyRouter } from "@tanstack/react-router";
 import { msg } from "gt-react";
 import * as Schema from "effect/Schema";

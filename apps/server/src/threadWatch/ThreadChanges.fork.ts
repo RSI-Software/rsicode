@@ -1,18 +1,19 @@
 // Fork-owned (thread-watch): what changed on a thread since a watcher's cursor, read from the
 // projection's durable runs and runtime requests, so a missed run end survives any outage.
 // Stores nothing; a watch's owner keeps the cursor.
+import type {
+  OrchestrationV2ProviderFailure,
+  OrchestrationV2Run,
+  OrchestrationV2ThreadShell,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import type { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  type OrchestrationV2ProviderFailure,
-  type OrchestrationV2Run,
-  type OrchestrationV2ThreadShell,
-  type OrchestrationV2TurnItem,
-  type OrchestratorMcpFailure,
-  type RunId,
-  type ThreadId,
   type ThreadWatchChangeFork,
   type ThreadWatchCursorFork,
   ThreadWatchKindFork,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadWatch.fork";
 import {
   latestRootProviderFailure,
   usageLimitNoticeResetAt,

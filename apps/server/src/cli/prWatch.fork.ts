@@ -1,6 +1,7 @@
 // `t3 pr-watch-step`: one pass of the PR watch wake rule for callers outside the server, such as
 // `rsi pr watch`. The caller reads the host, keeps `next` between passes, and wakes on `lines`.
-import { PullRequestComment, PullRequestDetail, ThreadPullRequestWatch } from "@t3tools/contracts";
+import { PullRequestComment, PullRequestDetail } from "@t3tools/contracts/pullRequest";
+import { ThreadPullRequestWatch } from "@t3tools/contracts/threadPullRequest";
 import { rollupCheckStatuses } from "@t3tools/source-control-core/server/pullRequestChecks";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

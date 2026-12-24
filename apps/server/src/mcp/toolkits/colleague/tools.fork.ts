@@ -9,8 +9,8 @@ import {
   ColleagueThreadSendResultFork,
   ColleaguesThreadsInputFork,
   ColleaguesThreadsResultFork,
-  OrchestratorMcpFailure,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/colleagueThreads.fork";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
 

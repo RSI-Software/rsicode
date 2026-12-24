@@ -8,8 +8,8 @@ import {
 import {
   PRIMARY_LOCAL_ENVIRONMENT_ID,
   type DesktopEnvironmentBootstrap,
-  type DesktopServerModeFork,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
+import type { DesktopServerModeFork } from "@t3tools/contracts/serverMode.fork";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

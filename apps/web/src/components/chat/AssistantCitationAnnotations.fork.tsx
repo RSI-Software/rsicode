@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { getUserQueuedThreadRuns } from "@t3tools/client-runtime/state/thread-workflows";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { useGT } from "gt-react";
 import { PencilIcon, QuoteIcon, Trash2Icon } from "lucide-react";

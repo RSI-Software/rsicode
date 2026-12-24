@@ -5,14 +5,9 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  EnvironmentId,
-  type OrchestrationV2ThreadProjection,
-  ProjectId,
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -20,6 +15,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as ServerConfig from "../config.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import { threadShellFromProjection } from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -409,6 +405,13 @@ const makeHarness = () => {
           )
           .map(({ thread }) => thread),
       ),
+    listActiveThreadPage: ({ projectId, cursor, limit }) =>
+      Effect.sync(() => {
+        const active = [...projections.values()]
+          .filter(({ thread }) => projectId === null || thread.projectId === projectId)
+          .map(threadShellFromProjection);
+        return { total: active.length, threads: active.slice(cursor, cursor + limit) };
+      }),
     getTimelinePage: () => Effect.succeed({ items: [], totalItems: 0, hasMore: false } as never),
     // As upstream's, a run wait pins the selected or latest run and holds
     // until it ends, including a held queued run the queue never delivers.
@@ -443,6 +446,9 @@ const inThread = (harness: ReturnType<typeof makeHarness>) =>
           Layer.mergeAll(NodeServices.layer, NodeCrypto.layer),
           harness.threadManagement,
           ServerSettings.layerTest(),
+          ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-thread-work-" }).pipe(
+            Layer.provide(NodeServices.layer),
+          ),
           Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
           Layer.mock(GitVcsDriver.GitVcsDriver)({}),
           Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),

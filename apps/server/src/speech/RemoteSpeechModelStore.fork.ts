@@ -1,5 +1,8 @@
 // Fork-only: the remote speech model's settings, kept in the server secret store with its API key.
-import type { SpeechRemoteModelConfigFork, SpeechRemoteModelUpdateFork } from "@t3tools/contracts";
+import type {
+  SpeechRemoteModelConfigFork,
+  SpeechRemoteModelUpdateFork,
+} from "@t3tools/contracts/speechRemoteModel.fork";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

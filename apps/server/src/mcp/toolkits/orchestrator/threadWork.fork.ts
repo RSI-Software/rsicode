@@ -2,14 +2,14 @@
 // report run status only, so a thread whose run ended with subagents, monitors, or delegated
 // children still running reads as done. List, read, and run waits call the upstream service
 // first, keeping its authorization and output, then add the thread's work.
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import {
-  type OrchestrationV2ThreadShell,
   OrchestratorMcpFailure,
   type OrchestratorMcpThreadListInput,
   type OrchestratorMcpThreadReadInput,
   type OrchestratorMcpThreadWaitInput,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestratorMcp";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -136,12 +136,23 @@ const withScope =
   (input: I) =>
     Effect.flatMap(McpInvocationContext.McpInvocationContext, (scope) => run(scope, input));
 
-/** Replaces upstream's three thread-read handlers; access stays a plain read. */
-export const threadWorkHandlersFork = {
-  t3_thread_list: McpToolAccess.reads(withScope(listThreadsFork)),
-  t3_thread_read: McpToolAccess.reads(withScope(readThreadFork)),
-  t3_thread_wait: McpToolAccess.reads(withScope(waitForThreadFork)),
-} satisfies Pick<
+type ThreadReads = Pick<
   McpToolAccess.Handlers<typeof OrchestratorToolkit.tools>,
   "t3_thread_list" | "t3_thread_read" | "t3_thread_wait"
 >;
+
+/** Replaces upstream's three thread reads here; its handling of a linked machine's answer stays. */
+export const threadWorkHandlersFork = (
+  upstream: Pick<ThreadReads, "t3_thread_list" | "t3_thread_read">,
+) =>
+  ({
+    t3_thread_list: McpToolAccess.replaceHistoryReadFork(
+      upstream.t3_thread_list,
+      withScope(listThreadsFork),
+    ),
+    t3_thread_read: McpToolAccess.replaceHistoryReadFork(
+      upstream.t3_thread_read,
+      withScope(readThreadFork),
+    ),
+    t3_thread_wait: McpToolAccess.reads(withScope(waitForThreadFork)),
+  }) satisfies ThreadReads;

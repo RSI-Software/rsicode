@@ -1,5 +1,6 @@
 // Fork-only (colleague-collab): the GitHub login Settings → Sharing & access offers to link.
-import { GitHubLoginFork, type SourceControlDiscoveryResult } from "@t3tools/contracts";
+import { GitHubLoginFork } from "@t3tools/contracts/collaborator.fork";
+import type { SourceControlDiscoveryResult } from "@t3tools/contracts/sourceControl";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

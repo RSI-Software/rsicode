@@ -2,15 +2,16 @@ import {
   EventId,
   MessageId,
   NodeId,
-  OrchestrationV2ThreadStreamItem,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   RunId,
   ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  OrchestrationV2ThreadStreamItem,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 

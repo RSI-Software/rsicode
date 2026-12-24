@@ -1,4 +1,4 @@
-import { projectFileRevision } from "@t3tools/contracts";
+import { projectFileRevision } from "@t3tools/contracts/projectFileRevision.fork";
 
 // Stale-write guard: the disk revision each unsaved draft started from, sent on save
 // so the server refuses to replace a newer disk version. No revision skips the check

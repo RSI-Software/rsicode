@@ -4,12 +4,14 @@ import type {
   OrchestrationV2ProviderThread,
   OrchestrationV2ProviderTurn,
   OrchestrationV2RuntimeRequest,
-  ProviderDriverKind,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type {
   ProviderThreadId,
   RunId,
   ThreadId,
   ProviderSessionId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
 import type {
   ProviderAdapterEvent,
   ProviderAdapterSessionRuntime,

@@ -4,9 +4,8 @@ import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   type AuthEnvironmentScope,
-  RpcScopeAuthorization,
-  WS_METHODS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import { RpcScopeAuthorization, WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Effect from "effect/Effect";
 
 import * as RpcAuthorization from "../auth/RpcAuthorization.ts";

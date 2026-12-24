@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
-import { CLOSE_INHERITED_FDS_THEN_EXEC } from "../electron/ElectronUpdater.ts";
+import { CLOSE_INHERITED_FDS_THEN_EXEC } from "../electron/appImageRelaunch.ts";
 
 // Electron's relauncher cannot reopen an AppImage: our executable's mount goes when we exit, and
 // the relauncher runs with no_new_privs (Chromium's LaunchOptions default), so the AppImage's

@@ -7,19 +7,20 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { Command, Flag } from "effect/cli";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
 
 import { FORK_APP_NAME } from "@t3tools/shared/forkIdentity";
 import { FORK_NIGHTLY_RELEASE_LABEL, FORK_RELEASE_LABEL } from "@t3tools/shared/forkVersion";
 
+import { SystemGit } from "./lib/fork-git-reader.ts";
 import {
   parseNightlyForkTag,
   parseStableForkTag,
   parseUpstreamReleaseTag,
 } from "./lib/fork-policy.ts";
-import { readDesktopBaseVersion } from "./resolve-nightly-release.ts";
-import { listGitTags } from "./resolve-previous-release-tag.ts";
 
 const ForkReleaseChannel = Schema.Literals(["stable", "nightly"]);
 export type ForkReleaseChannel = typeof ForkReleaseChannel.Type;
@@ -37,7 +38,7 @@ export class InvalidForkReleaseInputError extends Schema.TaggedError<InvalidFork
   "InvalidForkReleaseInputError",
   {
     channel: ForkReleaseChannel,
-    reason: Schema.Literals(["tag", "date", "run-number", "sha"]),
+    reason: Schema.Literals(["tag", "date", "run-number", "sha", "version"]),
   },
 ) {
   override get message(): string {
@@ -126,6 +127,27 @@ export const resolvePreviousForkReleaseTag = (
       ]),
     )[0]?.tag;
 };
+
+const decodeDesktopPackageJson = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Struct({ version: Schema.String })),
+);
+
+/** The next patch after the desktop package's version, as upstream's release-version.cjs previews it. */
+const readDesktopBaseVersion = Effect.fn("readDesktopBaseVersion")(function* (
+  root: string | undefined,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const workspaceRoot = root ?? (yield* path.fromFileUrl(new URL("..", import.meta.url)));
+  const { version } = yield* fs
+    .readFileString(path.join(workspaceRoot, "apps/desktop/package.json"))
+    .pipe(Effect.flatMap(decodeDesktopPackageJson));
+  const core = /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(version);
+  if (core === null) {
+    return yield* new InvalidForkReleaseInputError({ channel: "nightly", reason: "version" });
+  }
+  return `${core[1]}.${core[2]}.${Number(core[3]) + 1}`;
+});
 
 export const resolveForkNightlyReleaseMetadata = (
   baseVersion: string,
@@ -228,7 +250,9 @@ export const forkReleaseVersionCommand = Command.make(
   },
   ({ channel, tag, date, runNumber, sha, root, githubOutput }) =>
     Effect.gen(function* () {
-      const tags = yield* listGitTags();
+      const tags = yield* Effect.sync(() =>
+        new SystemGit(process.cwd()).run(["tag", "--list"]).split("\n"),
+      );
       const metadata =
         channel === "stable"
           ? resolveForkStableReleaseMetadata(Option.getOrElse(tag, () => ""))

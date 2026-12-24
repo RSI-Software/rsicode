@@ -9,14 +9,10 @@ import {
   groupProjectIdsByEnvironment,
   type ThreadSearchScope,
 } from "@t3tools/client-runtime/state/thread-search";
-import {
-  type AuthEnvironmentScope,
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type ProjectId,
-} from "@t3tools/contracts";
+import { type AuthEnvironmentScope, AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import type { ColleaguePersonFork } from "./colleaguePeople.logic.fork";

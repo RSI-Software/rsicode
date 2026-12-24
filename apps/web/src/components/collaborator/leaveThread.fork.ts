@@ -15,11 +15,11 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import {
-  type ExecutionEnvironmentCapabilities,
-  type ScopedThreadRef,
-  WS_METHODS,
-} from "@t3tools/contracts";
+import type {
+  ExecutionEnvironmentCapabilities,
+  ScopedThreadRef,
+} from "@t3tools/contracts/environment";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { getMessages, msg } from "gt-react";
 
 import { connectionAtomRuntime } from "~/connection/runtime";

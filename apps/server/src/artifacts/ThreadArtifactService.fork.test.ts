@@ -1,12 +1,11 @@
-import {
-  ProjectId,
-  ProviderInstanceId,
-  ThreadId,
-  type OrchestrationV2ServerCommand as OrchestrationCommand,
-  type OrchestrationProjectShell,
-  type OrchestrationV2ThreadShell,
-  type ThreadArtifactLink,
-} from "@t3tools/contracts";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type {
+  OrchestrationV2ServerCommand as OrchestrationCommand,
+  OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import type { ThreadArtifactLink } from "@t3tools/contracts/threadArtifacts.fork";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as SecureRandom from "effect/crypto/SecureRandom";

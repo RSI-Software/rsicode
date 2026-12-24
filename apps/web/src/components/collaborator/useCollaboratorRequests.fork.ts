@@ -2,7 +2,7 @@
 // environment that serves collaborators, shared by the thread view and every sidebar card.
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import { createEnvironmentRpcSubscriptionAtomFamily } from "@t3tools/client-runtime/state/runtime";
-import { WS_METHODS } from "@t3tools/contracts";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { useEffect, useState } from "react";
 
 import { connectionAtomRuntime } from "~/connection/runtime";

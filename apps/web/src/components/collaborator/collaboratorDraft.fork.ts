@@ -5,8 +5,8 @@ import {
   COLLABORATOR_DRAFT_CHIPS_MAX,
   COLLABORATOR_DRAFT_TEXT_MAX_CHARS,
   type CollaboratorDraftFork,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/collaborator.fork";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   assistantCitationLabel,
   collectAssistantCitations,

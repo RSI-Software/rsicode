@@ -14,8 +14,8 @@ import {
   COLLABORATOR_THREAD_LINK_PARAM,
   COLLEAGUE_INVITE_LINK_PARAM,
   CollaboratorNameFork,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/collaborator.fork";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import { useRouter } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";

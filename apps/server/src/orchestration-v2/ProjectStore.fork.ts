@@ -1,4 +1,5 @@
-import { ForkThreadEnvMode, ThreadEnvMode } from "@t3tools/contracts";
+import { ForkThreadEnvMode } from "@t3tools/contracts/environment.fork";
+import { ThreadEnvMode } from "@t3tools/contracts/environment";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 

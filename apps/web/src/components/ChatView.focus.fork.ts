@@ -1,7 +1,7 @@
 // Fork-owned composer focus routing. Returning to a thread focuses the
 // composer through upstream's own window-focus predicate, and the composer and
 // terminal focus commands leave a maximized right panel first.
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useEffect, useEffectEvent } from "react";
 
 import { focusActiveDrawerTerminal } from "../lib/terminalFocus";

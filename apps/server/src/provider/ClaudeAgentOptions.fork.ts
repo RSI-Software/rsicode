@@ -1,5 +1,6 @@
 import type { AgentInfo as ClaudeAgentInfo } from "@anthropic-ai/claude-agent-sdk";
-import type { ModelSelection, ServerProviderModel } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 import { createModelCapabilities, getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import { buildSelectOptionDescriptor } from "@t3tools/provider-core/server/snapshotProbe";
 

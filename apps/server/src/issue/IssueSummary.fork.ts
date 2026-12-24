@@ -1,4 +1,4 @@
-import type { IssueError, IssueRef, IssueScopeRef, IssueSummary } from "@t3tools/contracts";
+import type { IssueError, IssueRef, IssueScopeRef, IssueSummary } from "@t3tools/contracts/issue";
 import type {
   IssueTrackerApi,
   IssueTrackerError,

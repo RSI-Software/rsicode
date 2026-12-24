@@ -1,13 +1,10 @@
 // Fork-owned MCP tools for thread ↔ artifact links, shaped like the issue tools in
 // `../issues/tools.fork.ts`. `McpHttpServer.ts` registers them through the marked
 // `thread-artifacts/mcp-artifacts-toolkit` hook.
-import {
-  McpCapabilityUnavailableError,
-  OrchestratorMcpFailure,
-  ThreadArtifactLink,
-  ThreadId,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+import { McpCapabilityUnavailableError } from "@t3tools/contracts/previewAutomation";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { ThreadArtifactLink } from "@t3tools/contracts/threadArtifacts.fork";
+import { ThreadId, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";

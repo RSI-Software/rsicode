@@ -1,4 +1,7 @@
-import { DesktopServerModeFork, DesktopServerModeStateFork } from "@t3tools/contracts";
+import {
+  DesktopServerModeFork,
+  DesktopServerModeStateFork,
+} from "@t3tools/contracts/serverMode.fork";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

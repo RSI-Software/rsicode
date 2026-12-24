@@ -1,7 +1,7 @@
 // Fork-only (colleague-collab): one person's mark. Their GitHub picture when they linked a login,
 // else their initials, also when the picture fails to load. GitHub serves it; nothing is stored.
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useState } from "react";
 
 import { cn } from "~/lib/utils";

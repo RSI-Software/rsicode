@@ -1,5 +1,5 @@
 // Fork-only (colleague-collab): a baseline for scenarios with several people's servers.
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 

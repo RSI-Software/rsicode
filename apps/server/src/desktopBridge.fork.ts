@@ -2,14 +2,14 @@
 // Fork: the background service never gets the app's fds, so tabs ran headless and host power and the
 // login shell never arrived. This bridge hands each upstream channel its own pipe fds and relays them
 // to whichever app is connected to that channel's owner-only socket; a relaunch rejoins.
-import { DesktopHostTelemetryMessage } from "@t3tools/contracts";
+import { DesktopHostTelemetryMessage } from "@t3tools/contracts/resourceTelemetry";
 import {
   type DesktopChannelFork,
   desktopSocketPathFork,
   SERVER_MODE_FILE_FORK,
 } from "@t3tools/shared/desktopSocket.fork";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { isDoNotTrackSet } from "@t3tools/shared/otelEnvironment";
+import { resolveTelemetryStatus } from "@t3tools/shared/otelEnvironment";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -131,7 +131,10 @@ const telemetryRules = (startup: NodeJS.ProcessEnv, now: () => number): ChannelR
       const environment = Object.fromEntries(
         Object.entries(parsed.environment).filter(([name, value]) => {
           if (name === "DO_NOT_TRACK") {
-            if (isDoNotTrackSet({ DO_NOT_TRACK: value ?? undefined })) return (optedOut = true);
+            const { lockDetail } = resolveTelemetryStatus({
+              env: { DO_NOT_TRACK: value ?? undefined },
+            });
+            if (lockDetail === "DO_NOT_TRACK") return (optedOut = true);
             return !optedOut && startup[name] === undefined;
           }
           return name === "PATH" || name === "__MISE_DIFF" || startup[name] === undefined;

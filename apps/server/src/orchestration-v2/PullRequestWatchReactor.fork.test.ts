@@ -1,16 +1,10 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
-import {
-  CommandId,
-  EventId,
-  type ModelSelection,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type PullRequestComment,
-  SourceControlProviderKind,
-  ThreadId,
-} from "@t3tools/contracts";
+import { CommandId, EventId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { PullRequestComment } from "@t3tools/contracts/pullRequest";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { fakePullRequestProvider } from "@t3tools/source-control-testing/fakeSourceControlDriver";
 import * as Effect from "effect/Effect";
@@ -20,6 +14,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
+import * as AgentPullRequestEnds from "./AgentPullRequestEnds.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventStore from "./EventStore.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -70,6 +65,7 @@ const layerTest = Layer.mergeAll(
     ),
     Layer.provide(layerDatabase),
   ),
+  AgentPullRequestEnds.layer,
 ).pipe(Layer.provide(NodeCrypto.layer));
 
 it.layer(layerTest)("PullRequestWatchReactor (fork)", (it) => {

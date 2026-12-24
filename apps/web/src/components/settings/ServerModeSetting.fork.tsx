@@ -1,4 +1,4 @@
-import type { DesktopServerModeStateFork } from "@t3tools/contracts";
+import type { DesktopServerModeStateFork } from "@t3tools/contracts/serverMode.fork";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { T, useGT, useMessages } from "gt-react";
 import { useEffect, useState } from "react";

@@ -1,5 +1,6 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { type CollaboratorMessageFork, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { CollaboratorMessageFork } from "@t3tools/contracts/collaborator.fork";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";

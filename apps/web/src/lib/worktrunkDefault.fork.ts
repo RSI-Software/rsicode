@@ -1,10 +1,8 @@
-import type {
-  EnvironmentId,
-  ForkThreadEnvMode,
-  ServerSettings,
-  T3ProjectFile,
-  ThreadEnvMode,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ForkThreadEnvMode } from "@t3tools/contracts/environment.fork";
+import type { ServerSettings } from "@t3tools/contracts/settings";
+import type { T3ProjectFile } from "@t3tools/contracts/t3ProjectFile";
+import type { ThreadEnvMode } from "@t3tools/contracts/environment";
 import type { ResolvedProjectSettings } from "@t3tools/shared/projectSettings";
 
 import * as Upstream from "./t3ProjectFileDefaults";

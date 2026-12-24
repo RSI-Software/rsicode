@@ -1,4 +1,5 @@
-import { Atom, AtomRegistry } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { type CitedThreadSnapshot, loadCitedHistory } from "../chat/citationProcedure";
 import { mentionHistoryReadersFork } from "./mentionNavigation.fork";

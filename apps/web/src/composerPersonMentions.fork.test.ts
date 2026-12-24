@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { personMentionRecordFork } from "@t3tools/shared/personMentions.fork";

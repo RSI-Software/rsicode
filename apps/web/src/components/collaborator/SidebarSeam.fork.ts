@@ -1,7 +1,7 @@
 // Fork-only (colleague-collab): everything Sidebar.tsx takes from colleague collaboration, so the
 // upstream file carries one import and one hook per injection site.
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import { collaboratorRowControlsFork } from "./collaboratorAccess.fork";
 import { openCollaboratorShareDialog } from "./collaboratorShareDialogState.fork";

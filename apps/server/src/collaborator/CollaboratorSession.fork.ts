@@ -5,6 +5,9 @@
 import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
+  EnvironmentAuthorizationError,
+} from "@t3tools/contracts/auth";
+import {
   type CollaboratorMentionFork,
   type CollaboratorMentionErrorFork,
   type CollaboratorReadMentionInputFork,
@@ -21,9 +24,10 @@ import {
   type CollaboratorTypingStateFork,
   type CollaboratorTypistFork,
   CollaboratorUnshareErrorFork,
-  EnvironmentAuthorizationError,
+  collaboratorAgentNameFork,
+} from "@t3tools/contracts/collaborator.fork";
+import {
   ORCHESTRATION_V2_WS_METHODS,
-  type OrchestrationMessageContext,
   type OrchestrationV2ArchivedShellSnapshot,
   type OrchestrationV2Command,
   type OrchestrationV2DomainEvent,
@@ -36,12 +40,11 @@ import {
   type OrchestrationV2ThreadShell,
   type OrchestrationV2ThreadStreamItem,
   OrchestrationV2DispatchCommandError,
-  type ProviderInstanceId,
-  RpcScopeAuthorization,
-  type ThreadId,
-  WS_METHODS,
-  collaboratorAgentNameFork,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { RpcScopeAuthorization, WS_METHODS } from "@t3tools/contracts/rpc";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
@@ -1271,7 +1274,7 @@ export const makeCollaboratorSession = Effect.fn("makeCollaboratorSession")(func
                   ),
                 )
               : access === "frozen"
-                ? Stream.make({ kind: "synchronized" as const })
+                ? Stream.make<[OrchestrationV2ThreadStreamItem]>({ kind: "synchronized" })
                 : Stream.empty,
           ),
         );

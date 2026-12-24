@@ -1,10 +1,7 @@
 // Fork-only: an OpenAI-compatible transcription service offered as one more model on upstream's
 // SpeechService, so every client's environment dictation, live preview included, reaches it.
-import {
-  SPEECH_REMOTE_MODEL_ID_FORK,
-  type EnvironmentSpeechModel,
-  type SpeechTranscriptionOptions,
-} from "@t3tools/contracts";
+import { SPEECH_REMOTE_MODEL_ID_FORK } from "@t3tools/contracts/speechRemoteModel.fork";
+import type { EnvironmentSpeechModel, SpeechTranscriptionOptions } from "@t3tools/contracts/speech";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -12,7 +9,9 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import type * as Scope from "effect/Scope";
 import * as Socket from "effect/socket/Socket";
 

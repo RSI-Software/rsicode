@@ -1,16 +1,16 @@
 import { expect, it } from "@effect/vitest";
-import { ProviderSessionId, ThreadId } from "@t3tools/contracts";
+import { ProviderSessionId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as PlatformError from "effect/PlatformError";
-import type { StandardCommand } from "effect/process/ChildProcess";
+import type * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as CursorAgentSdkProcessRunner from "./CursorAgentSdkProcessRunner.ts";
 
 it.effect("Grok Build starts its SDK worker without foreign harness identity", () =>
   Effect.gen(function* () {
-    let workerEnv: StandardCommand["options"]["env"];
+    let workerEnv: ChildProcess.StandardCommand["options"]["env"];
     const runner = yield* CursorAgentSdkProcessRunner.makeCursorAgentSdkProcessRunner({
       resolveLaunch: Effect.succeed({ command: "sdk-worker", args: [] }),
       protocolLoggerFor: () => undefined,

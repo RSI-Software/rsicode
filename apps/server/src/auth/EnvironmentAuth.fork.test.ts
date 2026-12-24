@@ -2,11 +2,9 @@
 // reach no HTTP beyond the socket and their shared threads.
 import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import {
-  AuthStandardClientScopes,
-  COLLABORATOR_SCOPES,
-  EnvironmentHttpApi,
-} from "@t3tools/contracts";
+import { AuthStandardClientScopes } from "@t3tools/contracts/auth";
+import { COLLABORATOR_SCOPES } from "@t3tools/contracts/collaborator.fork";
+import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
 import { assert, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -18,7 +16,7 @@ import * as HttpPlatform from "effect/http/HttpPlatform";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
-import { OtlpSerialization } from "effect/observability";
+import * as OtlpSerialization from "effect/observability/OtlpSerialization";
 import * as Socket from "effect/socket/Socket";
 import * as TestClock from "effect/testing/TestClock";
 

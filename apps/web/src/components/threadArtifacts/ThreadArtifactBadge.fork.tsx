@@ -1,4 +1,5 @@
-import type { ScopedThreadRef, ThreadArtifactLink } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ThreadArtifactLink } from "@t3tools/contracts/threadArtifacts.fork";
 import { fileBasename } from "@t3tools/shared/path";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { FileCodeIcon, FileIcon, FileTextIcon } from "lucide-react";

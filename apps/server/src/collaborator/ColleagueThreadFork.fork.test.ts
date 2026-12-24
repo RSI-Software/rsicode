@@ -1,18 +1,18 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
+import { ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
 import {
-  ChatAttachmentId,
   CommandId,
   EnvironmentId,
   MessageId,
   ProjectId,
-  ProviderDriverKind,
   ProviderThreadId,
   ProviderTurnId,
   ThreadId,
-  type ColleagueForkThreadInputFork,
-  type OrchestrationV2ProviderSession,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ColleagueForkThreadInputFork } from "@t3tools/contracts/collaborator.fork";
+import type { OrchestrationV2ProviderSession } from "@t3tools/contracts/orchestrationV2";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import * as DateTime from "effect/DateTime";

@@ -544,10 +544,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
   const scopeUnit = scopedLaunch.unit;
   const stopper = createScopeStopper(agentScope, scopeUnit);
   yield* Scope.addFinalizer(runtimeScope, stopper.stop());
-  const forkSpawnEnv = withSessionIdentityWhenKnown(
-    spawnEnvironment === undefined ? spawnEnv : { ...spawnEnv, ...spawnEnvironment },
-    options.sessionIdentity,
-  ); // fork-hook: upstream-fixes/acp-session-identity
+  const forkSpawnEnv = withSessionIdentityWhenKnown(spawnEnv, options.sessionIdentity); // fork-hook: upstream-fixes/acp-session-identity
   const forkChildSpawnPolicy = providerSpawnOptionsFork(forkSpawnEnv); // fork-hook: upstream-fixes/acp-spawn-environment
   const child = yield* spawner
     .spawn(

@@ -1,7 +1,8 @@
 // Fork-only (thread-artifacts): a linked HTML artifact shows in the file panel in the app's theme.
 // Its URL asks the server for the artifact viewer; this file gives the frame the app theme, live
 // theme changes and link opens, and leaves its revision swaps alone.
-import { type ScopedThreadRef, THREAD_ARTIFACT_HTML_THEME_PARAM } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { THREAD_ARTIFACT_HTML_THEME_PARAM } from "@t3tools/contracts/threadArtifacts.fork";
 import {
   type HtmlRenderTheme,
   htmlRenderResult,

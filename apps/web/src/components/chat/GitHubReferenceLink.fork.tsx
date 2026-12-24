@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { GitHubReferenceStyle } from "@t3tools/contracts/settings";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { FolderGit2Icon, GithubIcon } from "lucide-react";

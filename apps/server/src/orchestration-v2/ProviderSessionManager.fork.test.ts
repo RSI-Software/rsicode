@@ -9,18 +9,19 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
   EnvironmentId,
-  type ModelSelection,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2ProviderCapabilities,
-  type OrchestrationV2ProviderThread,
   NodeId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   type ProviderSessionId,
   ProviderTurnId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2DomainEvent,
+  OrchestrationV2ProviderCapabilities,
+  OrchestrationV2ProviderThread,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
   ProviderAdapter,
   ProviderAdapterEvent,
@@ -37,8 +38,8 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
-import { TestClock } from "effect/testing";
-import { HttpServer } from "effect/http";
+import * as TestClock from "effect/testing/TestClock";
+import * as HttpServer from "effect/http/HttpServer";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -54,6 +55,7 @@ import * as CommandOutputHub from "./CommandOutputHub.ts";
 import * as EventSink from "./EventSink.ts";
 import * as EventStore from "./EventStore.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as AgentPullRequestEnds from "./AgentPullRequestEnds.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
@@ -275,6 +277,7 @@ const layerTest = (input: {
     ProviderSessionManager.layerWithOptions({ idleTimeoutMs: input.idleTimeoutMs }).pipe(
       Layer.provide(
         Layer.mergeAll(
+          AgentPullRequestEnds.layer,
           ProviderAdapterRegistry.layerFromAdapters([adapter]).pipe(
             Layer.provideMerge(McpProviderSessions.layer),
           ),

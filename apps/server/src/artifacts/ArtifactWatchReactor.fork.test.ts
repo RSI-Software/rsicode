@@ -1,11 +1,10 @@
-import {
-  EventId,
-  ThreadId,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2ServerCommand,
-  type OrchestrationV2ThreadShellSnapshot,
-  type ThreadArtifactLink,
-} from "@t3tools/contracts";
+import { EventId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2DomainEvent,
+  OrchestrationV2ServerCommand,
+  OrchestrationV2ThreadShellSnapshot,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ThreadArtifactLink } from "@t3tools/contracts/threadArtifacts.fork";
 import { assert, describe, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -19,7 +18,7 @@ import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import { TestClock } from "effect/testing";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import { ServerActivation } from "../serverActivation.ts";

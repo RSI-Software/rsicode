@@ -1,4 +1,6 @@
-import type { PullRequestRef, ThreadId, ThreadPullRequestLink } from "@t3tools/contracts";
+import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";

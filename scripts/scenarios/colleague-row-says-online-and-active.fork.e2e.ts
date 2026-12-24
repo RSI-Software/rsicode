@@ -1,6 +1,6 @@
 // Fork-only (colleague-collab): a colleague's row shows one status for the person: Online while a
 // machine or an app of theirs is live here, else Last active from their last visit, else Offline.
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect } from "e2e";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

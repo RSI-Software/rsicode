@@ -400,6 +400,17 @@ export const afterForwarding = <P, A, E, R, E2, R2>(
     declaration.writes,
   ); // fork-hook: upstream-fixes/mcp-visibility-forwarded
 
+export const replaceHistoryReadFork = <P, A, E, R>(
+  upstream: Declaration<(params: P, context: never) => unknown>,
+  handle: (params: P) => Effect.Effect<A, E, R>,
+) =>
+  declare(
+    checkedHandler(readsHistory(handle)),
+    remoteCheckOf(upstream) as RemoteCheck<P> | undefined,
+    forwardedOf(upstream) as Forwarded<P, A, E, R> | undefined,
+    false,
+  ); // fork-hook: upstream-fixes/mcp-replace-history-read
+
 const fullAccessRequired =
   "Changing projects or environment settings needs a live full-access/default calling thread or a full-access client.";
 const changesEnvironment = "change projects or environment settings";

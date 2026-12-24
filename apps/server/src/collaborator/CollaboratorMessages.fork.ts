@@ -2,24 +2,22 @@
 // Their messages wait here until the host sends, replies to or dismisses each one, or they
 // withdraw it. An ask for Can send waits the same way; the host's send grants it.
 // A dismissed or granted one stays, so its author sees the outcome, until they clear it.
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import {
-  type ChatAttachment,
   CollaboratorAskReplyErrorFork,
   CollaboratorMessageBusyErrorFork,
   CollaboratorMessageDeliveryErrorFork,
   type CollaboratorMessageFork,
   CollaboratorMessageMissingErrorFork,
   collaboratorMessageCommandId,
-  CommandId,
   type CollaboratorResolveMessageInputFork,
   type CollaboratorShareErrorFork,
-  GUEST_PENDING_MESSAGE_LIMIT,
-  MessageId,
-  type OrchestrationMessageContext,
   PersonMentionFork,
-  type EnvironmentAuthorizationError,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/collaborator.fork";
+import { CommandId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { GUEST_PENDING_MESSAGE_LIMIT } from "@t3tools/contracts/guestShare";
+import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
+import type { EnvironmentAuthorizationError } from "@t3tools/contracts/auth";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

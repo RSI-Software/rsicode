@@ -1,4 +1,4 @@
-import type { DesktopAppBranding, DesktopAppStageLabel } from "@t3tools/contracts";
+import type { DesktopAppBranding, DesktopAppStageLabel } from "@t3tools/contracts/ipc";
 import {
   FORK_APP_ID,
   FORK_APP_NAME,

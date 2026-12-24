@@ -13,9 +13,9 @@ import {
   CollaboratorNameFork,
   type CollaboratorShareFork,
   type CollaboratorShareThreadResultFork,
-  type ScopedThreadRef,
-  WS_METHODS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/collaborator.fork";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, useGT, useMessages } from "gt-react";

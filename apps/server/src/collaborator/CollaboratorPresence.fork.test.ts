@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
-import { type CollaboratorPresenceFeedFork, ThreadId } from "@t3tools/contracts";
+import type { CollaboratorPresenceFeedFork } from "@t3tools/contracts/collaborator.fork";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";

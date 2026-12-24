@@ -1,7 +1,8 @@
 // Fork-only: the Fork menu item is built once the thread has run on a
 // configured provider, disabled while the thread is busy (active run or
 // pending request) or while a fork is in flight.
-import { ProviderDriverKind, ProviderInstanceId, RunId } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { RunId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

@@ -3,7 +3,7 @@ import {
   formatComposerContextReference,
   projectComposerContextForProvider,
 } from "./composerContextReferences.ts";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   keepPersonMentionsInThreadFork,
   personMentionRecordFork,

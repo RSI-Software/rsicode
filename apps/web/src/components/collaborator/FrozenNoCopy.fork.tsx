@@ -1,7 +1,8 @@
 // Fork-only (colleague-collab): a frozen share streams nothing, and the host keeps no messages
 // for it, so a device that never opened the thread says it has no copy instead of loading forever.
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import { useGT } from "gt-react";
 import { UnplugIcon } from "lucide-react";
 

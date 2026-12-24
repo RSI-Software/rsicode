@@ -1,5 +1,6 @@
 import { translatableError } from "@t3tools/client-runtime/errors";
-import { CollaboratorMessageBusyErrorFork, ThreadId } from "@t3tools/contracts";
+import { CollaboratorMessageBusyErrorFork } from "@t3tools/contracts/collaborator.fork";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { mSource, msg, type Msg } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 

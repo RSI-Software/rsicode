@@ -2,7 +2,7 @@
 // with a link badge when a guest has it by link; shared with me: a person with an arrow in.
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react";
 import { ArrowDownLeftIcon, LinkIcon, UserRoundIcon, UsersIcon } from "lucide-react";
 import type { ReactNode } from "react";

@@ -1,9 +1,12 @@
 // Fork-only (colleague-collab): a new mention of you notifies as "Input needed" does, and a turn
 // that ends with one notifies once, as the mention.
-import type { CollaboratorMentionFork, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { CollaboratorMentionFork } from "@t3tools/contracts/collaborator.fork";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { msg } from "gt-react";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import type { MessageResolver } from "../../i18n/messages";
 import { environmentPresentations } from "../../state/presentation";

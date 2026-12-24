@@ -103,11 +103,11 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
         <ComposerContextLabel>
           {/* fork-hook: worktrunk-hooks/env-mode-selector-locked-label */}
           <bdi dir="ltr">
-          {
-            forceNewWorktree
-              ? resolveEnvModeLabel("worktree", m)
-              : resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, m) // fork-hook: worktrunk-hooks/locked-worktrunk-label
-          }
+            {
+              forceNewWorktree
+                ? resolveEnvModeLabel("worktree", m)
+                : resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, m) // fork-hook: worktrunk-hooks/locked-worktrunk-label
+            }
           </bdi>
           {/* fork-hook-end */}
         </ComposerContextLabel>

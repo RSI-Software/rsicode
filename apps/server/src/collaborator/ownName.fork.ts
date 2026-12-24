@@ -1,6 +1,6 @@
 // Fork-only (colleague-collab): the name this server's owner goes by with colleagues and in shared
 // threads. Settings → Sharing & access sets it; unset, it is git's user.name.
-import { CollaboratorNameFork, GitHubLoginFork } from "@t3tools/contracts";
+import { CollaboratorNameFork, GitHubLoginFork } from "@t3tools/contracts/collaborator.fork";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";

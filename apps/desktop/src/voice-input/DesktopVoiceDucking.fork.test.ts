@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
-import { DEFAULT_VOICE_DUCKING_SETTINGS_FORK } from "@t3tools/contracts";
+import { DEFAULT_VOICE_DUCKING_SETTINGS_FORK } from "@t3tools/contracts/voiceDucking.fork";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

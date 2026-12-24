@@ -1,4 +1,4 @@
-import type { ProjectSettingsOverrides } from "@t3tools/contracts";
+import type { ProjectSettingsOverrides } from "@t3tools/contracts/settings";
 import { toWireThreadEnvModeFields } from "@t3tools/shared/threadEnvMode.fork";
 
 /**

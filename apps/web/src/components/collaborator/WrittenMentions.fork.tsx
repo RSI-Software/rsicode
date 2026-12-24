@@ -2,7 +2,7 @@
 // shows as their chip, where the thread's machine notifies the people its agents name.
 import { useAtomValue } from "@effect/atom-react";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { formatComposerContextHref } from "@t3tools/shared/composerContextReferences";
 import {
   personMentionRecordFork,
@@ -34,7 +34,8 @@ const writtenMentionsAtomFork = Atom.family((key: string) =>
       props: {
         extensions: {
           changeRequest: {
-            repositoryUrl: "",
+            provider: "github",
+            url: "",
             autolinks: (text: string) => {
               const mentions = find(text).map((mention) => {
                 const { kind, contextId, label } = records.get(mention.subject)!;

@@ -4,8 +4,8 @@ import type {
   CollaboratorMentionFork,
   CollaboratorParticipantFork,
   CollaboratorPresenceStateFork,
-  EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/collaborator.fork";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 export interface ClusterPersonFork {
   readonly key: string;

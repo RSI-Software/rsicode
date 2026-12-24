@@ -1,6 +1,6 @@
 // Fork seam for the show-ignored-files settings row, mounted through one marked
 // JSX hook in `SettingsPanels.tsx`.
-import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts";
+import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 
 import { SettingsRow, SettingResetButton } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";

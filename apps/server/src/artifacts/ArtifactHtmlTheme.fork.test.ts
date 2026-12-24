@@ -1,11 +1,11 @@
 import { expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { THREAD_ARTIFACT_HTML_THEME_PARAM } from "@t3tools/contracts";
+import { THREAD_ARTIFACT_HTML_THEME_PARAM } from "@t3tools/contracts/threadArtifacts.fork";
 import { injectArtifactHtmlViewer } from "@t3tools/shared/artifactHtml.fork";
 import { FILE_PREVIEW_SCROLL_SCRIPT } from "@t3tools/shared/htmlRender";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import { HttpServerResponse } from "effect/http";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Path from "effect/Path";
 
 import { artifactHtmlThemeResponseFork } from "./ArtifactHtmlTheme.fork.ts";

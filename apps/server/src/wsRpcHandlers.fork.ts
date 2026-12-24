@@ -4,16 +4,12 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { RpcGroup } from "effect/rpc";
-import {
-  type AuthEnvironmentScope,
-  type AuthSessionId,
-  ORCHESTRATION_V2_WS_METHODS,
-  RpcScopeAuthorization,
-  WS_METHODS,
-  WsRpcGroup,
-  wsRpcsFork,
-} from "@t3tools/contracts";
+import * as RpcGroup from "effect/rpc/RpcGroup";
+import type { AuthEnvironmentScope } from "@t3tools/contracts/auth";
+import type { AuthSessionId } from "@t3tools/contracts/baseSchemas";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
+import { RpcScopeAuthorization, WS_METHODS, WsRpcGroup } from "@t3tools/contracts/rpc";
+import { wsRpcsFork } from "@t3tools/contracts/rpc.fork";
 
 import {
   collaboratorConfigHandlersFork,

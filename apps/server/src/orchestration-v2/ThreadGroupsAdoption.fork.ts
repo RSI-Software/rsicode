@@ -4,7 +4,7 @@
 // per-thread `group` once, and turns upstream's Thread groups on once for that machine.
 import * as NodeCrypto from "node:crypto";
 
-import { CommandId, ThreadId } from "@t3tools/contracts";
+import { CommandId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";

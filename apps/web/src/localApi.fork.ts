@@ -1,4 +1,4 @@
-import type { LocalApi } from "@t3tools/contracts";
+import type { LocalApi } from "@t3tools/contracts/ipc";
 import { getMessages } from "gt-react";
 
 import { dismissContextMenu, showContextMenuFallback } from "./contextMenuFallback";

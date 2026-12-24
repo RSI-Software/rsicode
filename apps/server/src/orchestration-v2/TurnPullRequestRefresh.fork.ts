@@ -1,4 +1,6 @@
-import type { OrchestrationV2Run, ProjectId, PullRequestRef } from "@t3tools/contracts";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
 import * as Effect from "effect/Effect";
 
 import type * as PullRequestService from "../pullRequest/PullRequestService.ts";

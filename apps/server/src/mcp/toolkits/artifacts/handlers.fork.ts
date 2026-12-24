@@ -1,7 +1,7 @@
 // Fork-owned handlers for the thread ↔ artifact MCP tools, mirroring `../issues/handlers.fork.ts`.
 // Each call acts on the requested thread or the caller's own through `ThreadArtifactService`, and
 // links with source `agent`.
-import type { ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 
 import * as ThreadArtifactService from "../../../artifacts/ThreadArtifactService.fork.ts";

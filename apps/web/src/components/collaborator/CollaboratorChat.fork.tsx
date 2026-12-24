@@ -20,20 +20,18 @@ import {
   type PersonMentionFork,
   type CollaboratorTypingStateFork,
   type CollaboratorTypistFork,
-  type EnvironmentId,
   isCollaboratorSessionFork,
-  type OrchestrationV2ThreadShell,
-  type ProjectId,
-  type ScopedThreadRef,
-  type ThreadId,
-  WS_METHODS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/collaborator.fork";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import {
   ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
   isAttachmentOnlyBootstrapPrompt,
 } from "@t3tools/shared/composerContextReferences";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import type { AsyncResult } from "effect/reactivity";
+import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, useGT, useMessages } from "gt-react";
 import {
   ArrowUpIcon,

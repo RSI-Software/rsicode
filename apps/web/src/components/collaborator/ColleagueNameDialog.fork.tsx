@@ -1,8 +1,8 @@
 // Fork-only (colleague-collab): a colleague invite whose link names nobody asks what to call its
 // host, so they are saved under a name the user gives instead of their machine's label.
 import { useAtomValue } from "@effect/atom-react";
-import { CollaboratorNameFork } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { CollaboratorNameFork } from "@t3tools/contracts/collaborator.fork";
+import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
 import { useEffect, useState } from "react";

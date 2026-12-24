@@ -1,9 +1,10 @@
+import type {
+  AgentNoteFork,
+  AgentNotePart,
+  AgentNoteSender,
+} from "@t3tools/contracts/agentNote.fork";
 import {
-  type AgentNoteFork,
-  type AgentNotePart,
-  type AgentNoteSender,
   isDelegatedAppThread,
-  type MessageId,
   type OrchestrationV2AppThread,
   type OrchestrationV2Command,
   type OrchestrationV2ServerCommand,
@@ -13,10 +14,11 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2StoredEvent,
   type OrchestrationV2ThreadProjection,
-  type OrchestratorMcpThreadSendInput,
-  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   withMessageSenderNote,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { MessageId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestratorMcpThreadSendInput } from "@t3tools/contracts/orchestratorMcp";
+import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts/chatAttachment";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import * as DateTime from "effect/DateTime";

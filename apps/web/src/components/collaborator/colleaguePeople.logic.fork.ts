@@ -4,8 +4,8 @@ import {
   collaboratorAgentNameFork,
   type CollaboratorShareFork,
   type ColleagueFork,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/collaborator.fork";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 /** One machine of mine listing a colleague machine under a subject of its own. */
 export interface ColleagueListingFork {

@@ -5,18 +5,20 @@ import {
   ContextTransferId,
   EnvironmentId,
   NodeId,
-  type OrchestrationV2ContextTransfer,
-  type OrchestrationV2Run,
-  type OrchestrationV2Subagent,
-  ProviderDriverKind,
-  ProviderInstanceId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2ContextTransfer,
+  OrchestrationV2Run,
+  OrchestrationV2Subagent,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import * as ServerConfig from "../config.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -87,6 +89,9 @@ it.effect("reads round result transfers from the child without loading the paren
       NodeServices.layer,
       NodeCrypto.layer,
       ServerSettings.layerTest(),
+      ServerConfig.layerTest(process.cwd(), { prefix: "t3-delegated-rounds-" }).pipe(
+        Layer.provide(NodeServices.layer),
+      ),
       Layer.mock(ThreadManagementService.ThreadManagementService)({
         getThreadRecords: (threadId, fields, filter) => {
           if (threadId === parentId) {
@@ -98,6 +103,7 @@ it.effect("reads round result transfers from the child without loading the paren
           return Effect.succeed({ ...child, contextTransfers: childTransfers });
         },
         delegatedTaskResultPending: () => Effect.succeed(false),
+        recoveredQuestionPending: () => Effect.succeed(false),
       }),
       Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
       Layer.mock(GitVcsDriver.GitVcsDriver)({}),

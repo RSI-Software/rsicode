@@ -1,30 +1,33 @@
 // Fork-only (colleague-collab): the routes a saved colleague's server calls with its grant here.
 // The caller's subject is the colleague; nothing in the body names anyone.
+import { AuthOrchestrationOperateScope, AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
 import {
-  AuthOrchestrationOperateScope,
-  AuthOrchestrationReadScope,
   COLLEAGUE_ADD_MACHINE_ROUTE_FORK,
   COLLEAGUE_FORGET_ROUTE_FORK,
   COLLEAGUE_NAME_ROUTE_FORK,
   COLLEAGUE_PAIR_CLIENT_ROUTE_FORK,
   COLLEAGUE_PROBE_ROUTE_FORK,
   COLLEAGUE_REFUSED_HEADER_FORK,
-  COLLEAGUE_THREAD_ROUTE_FORK,
   ColleagueAddMachineInputFork,
   ColleagueGrantFork,
   ColleagueNotInvitedErrorFork,
   ColleagueProbeInputFork,
-  COLLEAGUE_THREADS_ROUTE_FORK,
   type ColleagueErrorFork,
   ColleagueNameFork,
+} from "@t3tools/contracts/collaborator.fork";
+import {
+  COLLEAGUE_THREAD_ROUTE_FORK,
+  COLLEAGUE_THREADS_ROUTE_FORK,
   ColleagueThreadInputFork,
   ColleagueThreadsInputFork,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/colleagueThreads.fork";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ColleagueThreadReads from "./ColleagueThreadReads.fork.ts";

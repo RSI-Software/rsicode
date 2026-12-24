@@ -1,6 +1,6 @@
 // Fork-only (colleague-collab): the menu beside Send in a shared thread. Send's modifiers already
 // mean queue or steer, so other ways to send are menu items: visible, and they work on touch.
-import type { OrchestrationMessageContext } from "@t3tools/contracts";
+import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
 import { ChevronUpIcon, MessageCircleQuestionIcon } from "lucide-react";
 import { useGT } from "gt-react";
 

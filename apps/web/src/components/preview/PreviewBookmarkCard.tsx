@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { X } from "lucide-react";
 
 import type { BrowserBookmarkEntry, BrowserBookmarkScope } from "~/browserBookmarkStore";

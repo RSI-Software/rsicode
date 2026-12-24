@@ -1,5 +1,6 @@
-import { EnvironmentId } from "@t3tools/contracts";
-import { Atom, AsyncResult } from "effect/reactivity";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { StrictMode } from "react";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -8,6 +9,7 @@ import { fakeTimers, render } from "../../../test/render";
 const state = vi.hoisted(() => {
   const state = {
     writeFile: vi.fn(),
+    draft: null as string | null,
     onChange: null as ((contents: string) => void) | null,
     ChangeSource: (props: { onChange: (contents: string) => void }) => {
       state.onChange = props.onChange;
@@ -37,8 +39,15 @@ vi.mock("./projectFilesQueryState", () => ({
   getProjectFileQueryAtom: vi.fn(),
   optimisticFileAtom: () => ({}),
   getOptimisticProjectFileQueryData: () => null,
-  getUnsavedProjectFileQueryData: () => null,
-  setProjectFileQueryData: vi.fn(),
+  getUnsavedProjectFile: () =>
+    state.draft === null
+      ? null
+      : { saved: false, data: { contents: state.draft }, replaces: [], changedOnDisk: false },
+  isAnyFileChangedOnDisk: () => false,
+  updateUnsavedProjectFile: vi.fn(),
+  setProjectFileQueryData: (_environmentId: string, _cwd: string, _path: string, draft: string) => {
+    state.draft = draft;
+  },
 }));
 vi.mock("./MarkdownRichEditor", () => ({ MarkdownRichEditor: state.ChangeSource }));
 
@@ -74,6 +83,11 @@ it("autosaves while Rich stays mounted after StrictMode effect replay", async ()
   await vi.advanceTimersByTimeAsync(1);
   expect(writeFile).toHaveBeenCalledExactlyOnceWith({
     environmentId,
-    input: { cwd: "/workspace", relativePath: "README.md", contents: "# Edited\n" },
+    input: {
+      cwd: "/workspace",
+      relativePath: "README.md",
+      contents: "# Edited\n",
+      ifRevisions: [],
+    },
   });
 });

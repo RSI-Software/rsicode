@@ -4,7 +4,8 @@
 // sends or dismisses it. Nothing is stored: it derives from the waiting messages the host streams.
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { CollaboratorMessageFork, EnvironmentId } from "@t3tools/contracts";
+import type { CollaboratorMessageFork } from "@t3tools/contracts/collaborator.fork";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { useGT } from "gt-react";
 
 export type CollaboratorRequestShellFork = Pick<

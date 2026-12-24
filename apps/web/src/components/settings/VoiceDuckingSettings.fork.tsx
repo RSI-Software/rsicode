@@ -2,7 +2,7 @@ import {
   VOICE_DUCKING_DEFAULT_OUTPUT_FORK,
   type VoiceDuckingOutputsFork,
   type VoiceDuckingSettingsFork as DuckingSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/voiceDucking.fork";
 import { ChevronDownIcon, RefreshCwIcon } from "lucide-react";
 import { type CSSProperties, useEffect, useState } from "react";
 import {

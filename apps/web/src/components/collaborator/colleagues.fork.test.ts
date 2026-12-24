@@ -1,8 +1,8 @@
 import {
   ColleagueNotInvitedErrorFork,
   ColleagueRemovedErrorFork,
-  EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/collaborator.fork";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { beforeEach, expect, it, vi } from "vite-plus/test";

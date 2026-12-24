@@ -1,5 +1,6 @@
 // Fork-only (colleague-collab): which saved colleagues one window attaches, and when it tries again.
-import type { ColleagueFork, EnvironmentId } from "@t3tools/contracts";
+import type { ColleagueFork } from "@t3tools/contracts/collaborator.fork";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 /**
  * Whether this app holds no working pairing to the colleague: none in the catalog, or one their

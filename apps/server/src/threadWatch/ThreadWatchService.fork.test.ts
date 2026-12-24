@@ -1,13 +1,8 @@
 // Thread watch over a real fork table and milestone hub, locally and through a faked link.
 import { assert, describe, it } from "@effect/vitest";
-import {
-  EnvironmentId,
-  MessageId,
-  OrchestratorMcpFailure,
-  ThreadChangesResultFork,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { EnvironmentId, MessageId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { ThreadChangesResultFork } from "@t3tools/contracts/threadWatch.fork";
 import * as DateTime from "effect/DateTime";
 import * as TestClock from "effect/testing/TestClock";
 import * as Deferred from "effect/Deferred";

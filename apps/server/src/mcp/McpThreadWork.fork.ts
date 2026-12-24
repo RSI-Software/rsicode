@@ -5,17 +5,17 @@
 import {
   isOrchestrationV2WorkActive,
   isProviderNativeSubagentThread,
-  type McpNativeTurnFork,
-  McpThreadWorkFork,
   type OrchestrationV2ExecutionNode,
+  type OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
+import { type McpNativeTurnFork, McpThreadWorkFork } from "@t3tools/contracts/mcpThreadWork.fork";
+import {
   OrchestratorMcpFailure,
-  OrchestratorMcpThreadDetail,
-  OrchestratorMcpThreadReadResult,
+  OrchestratorMcpThreadReadPage,
   type OrchestratorMcpThreadWaitInput,
   OrchestratorMcpThreadWaitResult,
-  type OrchestrationV2ThreadShell,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestratorMcp";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -113,8 +113,11 @@ export const threadWork = (shell: WorkShell, nativeTurn: McpNativeTurn | null): 
 };
 
 export const McpThreadReadResult = Schema.Struct({
-  ...OrchestratorMcpThreadReadResult.fields,
-  thread: Schema.Struct({ ...OrchestratorMcpThreadDetail.fields, work: McpThreadWorkFork }),
+  ...OrchestratorMcpThreadReadPage.fields,
+  thread: Schema.Struct({
+    ...OrchestratorMcpThreadReadPage.fields.thread.fields,
+    work: McpThreadWorkFork,
+  }),
 });
 export type McpThreadReadResult = typeof McpThreadReadResult.Type;
 

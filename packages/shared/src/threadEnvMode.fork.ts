@@ -1,4 +1,5 @@
-import type { ForkThreadEnvMode, ThreadEnvMode } from "@t3tools/contracts";
+import type { ForkThreadEnvMode } from "@t3tools/contracts/environment.fork";
+import type { ThreadEnvMode } from "@t3tools/contracts/environment";
 
 /**
  * Fork: the stored thread env mode — the wire type plus the fork-only

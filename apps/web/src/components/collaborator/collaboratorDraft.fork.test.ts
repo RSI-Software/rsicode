@@ -1,9 +1,5 @@
-import {
-  COLLABORATOR_DRAFT_TEXT_MAX_CHARS,
-  EnvironmentId,
-  MessageId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { COLLABORATOR_DRAFT_TEXT_MAX_CHARS } from "@t3tools/contracts/collaborator.fork";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { mSource, type Msg } from "gt-react";

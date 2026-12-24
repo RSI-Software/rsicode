@@ -1,10 +1,8 @@
 // Fork-only (colleague-collab): which thread has the collaborator share dialog open, and who may open it.
-import {
-  COLLABORATOR_SHARE_SCOPES,
-  type EnvironmentId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { COLLABORATOR_SHARE_SCOPES } from "@t3tools/contracts/collaborator.fork";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { readEnvironmentScope } from "~/state/session";

@@ -1,4 +1,4 @@
-import { ServerNpmReleaseError, ServerNpmReleaseInput } from "@t3tools/contracts";
+import { ServerNpmReleaseError, ServerNpmReleaseInput } from "@t3tools/contracts/server";
 import { FORK_RELEASE_REPOSITORY } from "@t3tools/shared/forkVersion";
 import * as Cache from "effect/Cache";
 import * as Duration from "effect/Duration";

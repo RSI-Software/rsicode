@@ -1,13 +1,11 @@
 import { assert, it } from "@effect/vitest";
-import {
-  type OrchestrationProjectShell,
-  type OrchestrationV2ThreadShell,
-  type OrchestrationV2TurnItem,
-  ProjectId,
-  type PullRequestRefreshEvent,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import type {
+  OrchestrationV2ThreadShell,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestRefreshEvent } from "@t3tools/contracts/pullRequest";
 import { fakePullRequestProvider } from "@t3tools/source-control-testing/fakeSourceControlDriver";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";

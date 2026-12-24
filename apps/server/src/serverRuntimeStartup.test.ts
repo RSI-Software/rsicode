@@ -830,6 +830,8 @@ it.effect("automatic pull backs off a project folder that is gone or not a repos
         git,
         layerStubVcsDriverRegistry,
         FileSystem.layerNoop({ realPath: Effect.succeed }),
+        Layer.fresh(Path.layer), // fork-hook: worktrunk-hooks/auto-pull-startup-path-layer
+        makeWorktrunkHookRunnerLayer(), // fork-hook: worktrunk-hooks/auto-pull-startup-test-layer
       ]),
     );
     const pacing: ServerRuntimeStartup.AutoPullPacing = {

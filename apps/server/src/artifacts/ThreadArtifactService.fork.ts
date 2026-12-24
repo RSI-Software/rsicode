@@ -1,12 +1,11 @@
 // Fork-owned (thread-artifacts): links, unlinks and lists a thread's artifacts. T3 stores links
 // only: a link checks that the file exists, and nothing here writes or deletes files.
-import {
-  CommandId,
-  type OrchestrationV2ThreadShell,
-  type ThreadArtifactLink,
-  type ThreadArtifactLinkSource,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { CommandId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import type {
+  ThreadArtifactLink,
+  ThreadArtifactLinkSource,
+} from "@t3tools/contracts/threadArtifacts.fork";
 import { isNetworkPath } from "@t3tools/shared/path";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";

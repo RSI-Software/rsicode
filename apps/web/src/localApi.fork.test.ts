@@ -1,9 +1,5 @@
-import {
-  DEFAULT_CLIENT_SETTINGS,
-  type ConfirmDialogOptions,
-  type ContextMenuItem,
-  type DesktopBridge,
-} from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import type { ConfirmDialogOptions, ContextMenuItem, DesktopBridge } from "@t3tools/contracts/ipc";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 const showContextMenuFallbackMock = vi.fn<
   <T extends string>(

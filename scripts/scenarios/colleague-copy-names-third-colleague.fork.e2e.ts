@@ -1,9 +1,9 @@
 // Fork-only (colleague-collab): on a collaborator's copy of a shared thread, a screen reader names
 // another saved colleague and their agent without "(guest)", and still calls a one-time guest a guest.
-import { CommandId, MessageId, ThreadId } from "@t3tools/contracts";
+import { CommandId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
-import { FetchHttpClient } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 import { T3_HOME } from "../e2e.config.ts";
 import { makeColleaguesFork, pairWithLinkFork, startServersFork } from "./colleagues.fork.ts";

@@ -1,4 +1,4 @@
-import type { PullRequestComment } from "@t3tools/contracts";
+import type { PullRequestComment } from "@t3tools/contracts/pullRequest";
 import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 

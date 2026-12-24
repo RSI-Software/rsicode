@@ -1,16 +1,15 @@
 // Fork-only client state for the "Fork thread" menu action, which dispatches V2 `thread.fork`
 // through the environment-scoped dispatch RPC. The in-flight set disables the menu item during
 // a fork so a request cannot be double-fired from either menu surface.
+import { CommandId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  CommandId,
   ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2Command,
-  type ProviderDriverKind,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { createEnvironmentRpcCommand } from "@t3tools/client-runtime/state/runtime";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 
 import { newThreadId, randomUUID } from "../lib/utils";

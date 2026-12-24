@@ -1,5 +1,5 @@
 /// <reference lib="es2024.promise" />
-import { DEFAULT_VOICE_DUCKING_SETTINGS_FORK } from "@t3tools/contracts";
+import { DEFAULT_VOICE_DUCKING_SETTINGS_FORK } from "@t3tools/contracts/voiceDucking.fork";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { MemoryStorage } from "../testStorage.fork";

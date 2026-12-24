@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { vcsEnvironment } from "./vcs";
 
 const worktrunkStatusAtom = Atom.family((status: ReturnType<typeof vcsEnvironment.status> | null) =>

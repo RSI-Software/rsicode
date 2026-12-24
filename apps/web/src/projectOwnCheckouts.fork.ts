@@ -1,7 +1,7 @@
 // Fork-only (colleague-collab): a project group can hold a colleague's checkout. Its server refuses
 // my project changes, so Pin, Archive and Team show, gate and write only the checkouts that are mine.
 import { isPickableProjectMember } from "@t3tools/client-runtime/state/project-grouping";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 
 import type { ProjectGroupUpdate } from "./hooks/useProjectGroupUpdate";
 

@@ -1,11 +1,11 @@
 // Fork-only: the fork dispatch's failure surfaces. A refused or defected
 // fork must produce a toast call — silence reads as a dead click.
-import { Cause } from "effect";
-import { AsyncResult } from "effect/reactivity";
+import * as Cause from "effect/Cause";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 
 import { toastManager } from "../components/ui/toast";

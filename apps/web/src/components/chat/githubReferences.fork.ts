@@ -54,7 +54,7 @@ export function findIssueReferences(text: string): ReadonlyArray<ReferenceAutoli
 
 // An empty repository URL leaves root-relative image sources as written.
 export const GITHUB_REFERENCE_EXTENSIONS_FORK: MarkdownExtensions = {
-  changeRequest: { repositoryUrl: "", autolinks: findIssueReferences },
+  changeRequest: { provider: "github", url: "", autolinks: findIssueReferences },
 };
 
 /** A pull request or issue the thread links, which a short reference names before its project. */

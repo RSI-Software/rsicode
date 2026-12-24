@@ -1,14 +1,12 @@
 // Fork-only (colleague-collab): an open question carries who may be waited on, the people its text
 // names with `@Name`, so every client reads one answer from the shell. No one named is the host.
+import type { CollaboratorFork } from "@t3tools/contracts/collaborator.fork";
+import { EventId, type RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  type CollaboratorFork,
-  EventId,
   type OrchestrationV2DomainEvent,
   OrchestrationV2RuntimeRequestJson,
   OrchestrationV2UserInputQuestion,
-  type RuntimeRequestId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";

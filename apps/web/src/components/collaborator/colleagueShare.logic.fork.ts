@@ -1,6 +1,6 @@
 // Fork-only (colleague-collab): who a thread can go to in one click. Saved colleagues need no link;
 // anyone else shared before still does.
-import type { CollaboratorFork, ColleagueFork } from "@t3tools/contracts";
+import type { CollaboratorFork, ColleagueFork } from "@t3tools/contracts/collaborator.fork";
 import {
   type PersonMentionRecordFork,
   referencedPersonMentionsFork,

@@ -10,10 +10,10 @@ import {
   type EnvironmentConnectionPhase,
   isHostCredentialRefusal,
 } from "@t3tools/client-runtime/connection";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react";
 import { ArrowLeftRightIcon, InboxIcon, LayersIcon, TriangleAlertIcon } from "lucide-react";
 

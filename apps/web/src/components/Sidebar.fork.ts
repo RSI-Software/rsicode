@@ -2,7 +2,7 @@
 // its own `*.fork` files; this file only composes them, so retiring a domain deletes its lines here.
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import { ThreadActiveReorderUnsupportedError } from "../hooks/useThreadActions";
 import {

@@ -1,4 +1,7 @@
-import type { VoiceDuckingOutputsFork, VoiceDuckingSettingsFork } from "@t3tools/contracts";
+import type {
+  VoiceDuckingOutputsFork,
+  VoiceDuckingSettingsFork,
+} from "@t3tools/contracts/voiceDucking.fork";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

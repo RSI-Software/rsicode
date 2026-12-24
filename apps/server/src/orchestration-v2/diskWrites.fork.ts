@@ -1,4 +1,5 @@
-import type { OrchestrationV2ProviderTurn, TurnItemId } from "@t3tools/contracts";
+import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts/orchestrationV2";
+import type { TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderAdapterEvent } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

@@ -56,7 +56,7 @@ import {
   delegatedTaskProgress,
   delegatedTaskReportRuns,
 } from "@t3tools/provider-core/server/subagentProjection";
-import type { AgentNoteFork, AgentNoteSender } from "@t3tools/contracts"; // fork-hook: agent-notes/send-type-import
+import type { AgentNoteFork, AgentNoteSender } from "@t3tools/contracts/agentNote.fork"; // fork-hook: agent-notes/send-type-import
 import { joinedNoteResultFork } from "./agentNotes.fork.ts"; // fork-hook: agent-notes/send-import
 import {
   derivePendingBackgroundWork,

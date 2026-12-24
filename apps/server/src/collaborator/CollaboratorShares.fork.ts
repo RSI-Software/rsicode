@@ -4,6 +4,9 @@
 // `approve` access holds messages in `CollaboratorMessages.fork.ts`.
 import {
   AuthOrchestrationReadScope,
+  type EnvironmentAuthorizationError,
+} from "@t3tools/contracts/auth";
+import {
   COLLABORATOR_SCOPES,
   COLLABORATOR_HOST_LINK_PARAM,
   COLLABORATOR_THREAD_LINK_PARAM,
@@ -21,15 +24,14 @@ import {
   type ColleagueInviteLinkInputFork,
   type ColleagueInviteLinkResultFork,
   ColleagueStorageErrorFork,
-  EnvironmentAuthenticatedPrincipal,
-  type EnvironmentAuthorizationError,
-  EventId,
+} from "@t3tools/contracts/collaborator.fork";
+import { EnvironmentAuthenticatedPrincipal } from "@t3tools/contracts/environmentHttp";
+import { EventId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import {
   type OrchestrationV2DispatchCommandError,
   OrchestrationV2ThreadShell,
-  type RpcScopeAuthorization,
-  ThreadId,
-  TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { RpcScopeAuthorization } from "@t3tools/contracts/rpc";
 import { isPrivateNetworkHost } from "@t3tools/shared/hostClassification";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -46,7 +48,7 @@ import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SqlClient from "effect/sql/SqlClient";
-import { HttpClient } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
 
 import { failEnvironmentScopeRequired } from "../auth/http.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";

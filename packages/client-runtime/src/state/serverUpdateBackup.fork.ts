@@ -1,4 +1,4 @@
-import type { ServerSelfUpdateResult } from "@t3tools/contracts";
+import type { ServerSelfUpdateResult } from "@t3tools/contracts/server";
 import type { ServerUpdateState } from "./server.ts";
 
 export function serverUpdateBackupFork(result: ServerSelfUpdateResult | undefined) {

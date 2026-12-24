@@ -3,30 +3,32 @@
 // listed here. Fields the wire schema requires, but a collaborator has no use for, stay neutral.
 import {
   DEFAULT_SERVER_SETTINGS,
-  type ExecutionEnvironmentCapabilities,
-  type ExecutionEnvironmentDescriptor,
-  type KeybindingsConfigError,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ProviderOptionDescriptor,
-  type EnvironmentAuthorizationError,
   resolveProviderInstanceEnabled,
-  type ServerConfig,
-  type ServerConfigStreamEvent,
-  type ServerLifecycleStreamEvent,
-  type ServerProvider,
   type ServerSettings,
   ServerSettingsError,
-  WS_METHODS,
-  type WsSubscribeServerConfigRpc,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import type {
+  ExecutionEnvironmentCapabilities,
+  ExecutionEnvironmentDescriptor,
+} from "@t3tools/contracts/environment";
+import type { KeybindingsConfigError } from "@t3tools/contracts/keybindings";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
+import type { EnvironmentAuthorizationError } from "@t3tools/contracts/auth";
+import type {
+  ServerConfig,
+  ServerConfigStreamEvent,
+  ServerLifecycleStreamEvent,
+  ServerProvider,
+} from "@t3tools/contracts/server";
+import { WS_METHODS, type WsSubscribeServerConfigRpc } from "@t3tools/contracts/rpc";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { readCustomModelEntries } from "@t3tools/shared/model";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
-import type { Rpc } from "effect/rpc";
+import type * as Rpc from "effect/rpc/Rpc";
 
 const CONFIG = WS_METHODS.serverGetConfig;
 const CONFIG_STREAM = WS_METHODS.subscribeServerConfig;
