@@ -19413,6 +19413,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const progress = delegatedRoundProgressFork(
         childControls,
         childControls.thread.lineage.parentThreadId,
+        { limitedRunIds: options.limitedRunIds },
       ); // fork-hook: delegated-rounds/round-progress
       if (
         taskRuns.length === 0 &&
@@ -19875,10 +19876,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         task.childThreadId === childThreadId &&
         !(task.result !== null && resultSent),
     );
-    const {
-      controls: childControls,
-      limitedRunIds,
-    } = yield* readDelegatedChildControls(
+    const { controls: childControls, limitedRunIds } = yield* readDelegatedChildControls(
       childThreadId,
       openTasks.map((task) => task.id),
       {
@@ -19896,7 +19894,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         })),
       },
       parentThreadId,
-      { includeFollowups: true },
+      { includeFollowups: true, limitedRunIds },
     ); // fork-hook: delegated-rounds/finalize-progress
     const cancelAwaitsWork = progress.state === "working" && !progress.onlyAwaitsUserRun;
     for (const task of openTasks) {
@@ -22505,7 +22503,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           return true;
         return yield* childAwaitsFollowUp(child, runs, run, undefined, onPendingContinuation);
       }
-      const progress = delegatedRoundProgressFork(child, child.thread.lineage.parentThreadId); // fork-hook: delegated-rounds/pending-progress
+      const progress = delegatedRoundProgressFork(child, child.thread.lineage.parentThreadId, {
+        limitedRunIds,
+      }); // fork-hook: delegated-rounds/pending-progress
       if (progress.state !== "result_available") return true;
       if (progress.resultRun === undefined) return false;
       return yield* childAwaitsFollowUp(

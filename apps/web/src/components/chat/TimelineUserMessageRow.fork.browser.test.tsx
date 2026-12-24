@@ -1,5 +1,5 @@
 // Fork-only (colleague-collab): a sent person mention keeps its face in the timeline.
-import { EnvironmentId, MessageId } from "@t3tools/contracts";
+import { EnvironmentId, MessageId } from "@t3tools/contracts/baseSchemas";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { personMentionRecordFork } from "@t3tools/shared/personMentions.fork";
 import { expect, it, vi } from "vite-plus/test";

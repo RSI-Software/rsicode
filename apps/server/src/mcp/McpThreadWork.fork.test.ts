@@ -5,21 +5,18 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  EnvironmentId,
-  type OrchestrationV2ThreadProjection,
-  ProjectId,
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as ServerConfig from "../config.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import { threadShellFromProjection } from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -372,22 +369,26 @@ const makeHarness = () => {
   /** While set, every sequence read sees a new event, as on a thread that never holds still. */
   const busy = { on: false, ticks: 0 };
   const projection = (threadId: ThreadId) => projections.get(threadId)!;
+  const readSnapshot: ThreadManagementService.ThreadManagementServiceShape["getShellSnapshot"] = (
+    input,
+  ) =>
+    Effect.sync(() => ({
+      schemaVersion: 2,
+      snapshotSequence: 0,
+      threads: [...projections.values()]
+        .filter(
+          (entry) => input?.threadIds === undefined || input.threadIds.includes(entry.thread.id),
+        )
+        .map(threadShellFromProjection),
+      archivedThreads: [],
+    }));
   const threadManagement = Layer.mock(ThreadManagementService.ThreadManagementService)({
     getThreadShell: (threadId) =>
       Effect.sync(() =>
         projections.has(threadId) ? threadShellFromProjection(projection(threadId)) : null,
       ),
-    getShellSnapshot: (input) =>
-      Effect.sync(() => ({
-        schemaVersion: 2,
-        snapshotSequence: 0,
-        threads: [...projections.values()]
-          .filter(
-            (entry) => input?.threadIds === undefined || input.threadIds.includes(entry.thread.id),
-          )
-          .map(threadShellFromProjection),
-        archivedThreads: [],
-      })),
+    getShellSnapshot: readSnapshot,
+    readShellSnapshot: (input) => Effect.succeed(readSnapshot(input)),
     // A run change moves the sequence, as each one appends an event.
     getThreadEventSequence: (threadId) =>
       Effect.sync(
@@ -409,6 +410,13 @@ const makeHarness = () => {
           )
           .map(({ thread }) => thread),
       ),
+    listActiveThreadPage: ({ projectId, cursor, limit }) =>
+      Effect.sync(() => {
+        const active = [...projections.values()]
+          .filter(({ thread }) => projectId === null || thread.projectId === projectId)
+          .map(threadShellFromProjection);
+        return { total: active.length, threads: active.slice(cursor, cursor + limit) };
+      }),
     getTimelinePage: () => Effect.succeed({ items: [], totalItems: 0, hasMore: false } as never),
     // As upstream's, a run wait pins the selected or latest run and holds
     // until it ends, including a held queued run the queue never delivers.
@@ -441,8 +449,12 @@ const inThread = (harness: ReturnType<typeof makeHarness>) =>
       Layer.provideMerge(
         Layer.mergeAll(
           Layer.mergeAll(NodeServices.layer, NodeCrypto.layer),
+          NodeSqliteClient.layer({ filename: ":memory:" }),
           harness.threadManagement,
           ServerSettings.layerTest(),
+          ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-thread-work-" }).pipe(
+            Layer.provide(NodeServices.layer),
+          ),
           Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
           Layer.mock(GitVcsDriver.GitVcsDriver)({}),
           Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),

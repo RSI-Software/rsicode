@@ -8,23 +8,20 @@ import {
   readColleagueThreadFork,
 } from "@t3tools/client-runtime/state/colleague-thread-read";
 import { ThreadSnapshotLoader } from "@t3tools/client-runtime/state/threads";
+import type { AuthEnvironmentScope } from "@t3tools/contracts/auth";
 import {
-  type AuthEnvironmentScope,
   COLLABORATOR_SCOPES,
-  ChatAttachmentId,
   type CollaboratorAttributionFork,
-  EnvironmentId,
-  MessageId,
-  type OrchestrationV2ThreadDetailSnapshot,
-  ProjectId,
-  type RepositoryIdentity,
-  TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/collaborator.fork";
+import { ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
+import { EnvironmentId, MessageId, ProjectId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadDetailSnapshot } from "@t3tools/contracts/orchestrationV2";
+import type { RepositoryIdentity } from "@t3tools/contracts/environment";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { HttpClient } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
 
 import { makeThreadProjectionFixture } from "../../test-fixtures";
 import { forkDestinationsFork, matchingProjectFork } from "./colleagueFork.logic.fork";

@@ -1,8 +1,6 @@
-import {
-  type OrchestrationV2ThreadLaunchWorkspaceStrategy,
-  type Project,
-  T3_PROJECT_FILE_NAME,
-} from "@t3tools/contracts";
+import type { OrchestrationV2ThreadLaunchWorkspaceStrategy } from "@t3tools/contracts/orchestrationV2";
+import type { Project } from "@t3tools/contracts/project";
+import { T3_PROJECT_FILE_NAME } from "@t3tools/contracts/t3ProjectFile";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
 import * as Effect from "effect/Effect";

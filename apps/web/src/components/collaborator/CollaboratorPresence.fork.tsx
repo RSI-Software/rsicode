@@ -9,17 +9,17 @@ import {
   createEnvironmentRpcSubscriptionAtomFamily,
   runAtomCommand,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  type CollaboratorDraftFork,
-  type CollaboratorParticipantFork,
-  type CollaboratorTypistFork,
-  type EnvironmentId,
-  type OrchestrationV2ThreadShell,
-  type ThreadId,
-  WS_METHODS,
-} from "@t3tools/contracts";
+import type {
+  CollaboratorDraftFork,
+  CollaboratorParticipantFork,
+  CollaboratorTypistFork,
+} from "@t3tools/contracts/collaborator.fork";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Stream from "effect/Stream";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { msg, useGT, useMessages } from "gt-react";
 import { useContext, useEffect, useRef } from "react";
 

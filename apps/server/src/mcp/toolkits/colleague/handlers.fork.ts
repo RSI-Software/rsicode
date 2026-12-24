@@ -1,7 +1,7 @@
 // Fork-owned handlers for the colleague MCP tools (colleague-collab). Each read goes to the
 // colleague's server as the grant it gave this one, which answers only what that grant may read.
 // A send queues here after that read, for the user's app to deliver as the user's would go.
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 
 import * as Colleagues from "../../../collaborator/Colleagues.fork.ts";

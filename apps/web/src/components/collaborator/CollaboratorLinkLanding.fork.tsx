@@ -1,6 +1,6 @@
 // Fork-only (colleague-collab): a collaborator link is https so any chat makes it clickable. In a
 // browser it first offers the T3 Code app, which pairs through the `t3code://pair` app link.
-import type { AuthSessionState } from "@t3tools/contracts";
+import type { AuthSessionState } from "@t3tools/contracts/auth";
 import { appLinkSchemeForVersion } from "@t3tools/shared/forkAppLinks.fork";
 import { buildPairingAppLink } from "@t3tools/shared/remote";
 import { useGT } from "gt-react";

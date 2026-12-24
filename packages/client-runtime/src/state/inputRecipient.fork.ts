@@ -1,11 +1,11 @@
 // Fork-only (colleague-collab): whose answer a thread waits for, as this viewer sees it. A request
 // for someone else is not this viewer's input: their row says who it waits for, and nothing asks them.
+import type { CollaboratorFork } from "@t3tools/contracts/collaborator.fork";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  CollaboratorFork,
-  EnvironmentId,
   OrchestrationV2RuntimeRequest,
   OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 
 import {
   type EnvironmentThreadShell,

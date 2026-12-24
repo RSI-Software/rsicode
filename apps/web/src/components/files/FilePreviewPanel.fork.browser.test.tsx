@@ -1,5 +1,6 @@
-import { EnvironmentId, ThreadId, type ProjectReadFileResult } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectReadFileResult } from "@t3tools/contracts/project";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { forkSupersedes } from "../../../../../scripts/lib/fork-supersedes.ts";
 import { act, fakeTimers, render } from "../../../test/render";
@@ -59,10 +60,18 @@ vi.mock(import("./projectFilesQueryState"), async (original) => ({
     readError: null,
     isNotFile: false,
     isFile: true,
+    changedOnDisk: false,
+    isOverwriting: false,
     refresh: vi.fn(),
   }),
   getOptimisticProjectFileQueryData: () => state.optimistic,
-  getUnsavedProjectFileQueryData: () => null,
+  getUnsavedProjectFile: () =>
+    state.optimistic && {
+      saved: false,
+      data: state.optimistic,
+      replaces: [],
+      changedOnDisk: false,
+    },
   setProjectFileQueryData: (
     _environmentId: EnvironmentId,
     _cwd: string,
@@ -150,6 +159,7 @@ describe("rich Markdown task saves", () => {
         cwd: "/workspace",
         relativePath: "tasks.md",
         contents: "- [x] Keep the rest of this file\n",
+        ifRevisions: [],
       },
     });
   });

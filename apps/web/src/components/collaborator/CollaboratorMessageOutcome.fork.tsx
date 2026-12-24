@@ -4,10 +4,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   type CollaboratorMessageFork,
-  type EnvironmentId,
   isCollaboratorSessionFork,
-  type OrchestrationMessageContext,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/collaborator.fork";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
 import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
 import { part, plural, T, useGT, Var } from "gt-react";
 import { CheckIcon, CircleSlashIcon, ReplyIcon, XIcon } from "lucide-react";

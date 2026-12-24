@@ -1,8 +1,6 @@
-import {
-  AuthOrchestrationOperateScope,
-  type ModelSelection,
-  type ThreadGroupTitleGenerationInput,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ThreadGroupTitleGenerationInput } from "@t3tools/contracts/threadGroupTitle.fork";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 

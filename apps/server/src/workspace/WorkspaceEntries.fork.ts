@@ -1,4 +1,5 @@
-import type { ProjectEntry, ProjectListEntriesResult, VcsError } from "@t3tools/contracts";
+import type { ProjectEntry, ProjectListEntriesResult } from "@t3tools/contracts/project";
+import type { VcsError } from "@t3tools/contracts/vcs";
 import * as Effect from "effect/Effect";
 
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";

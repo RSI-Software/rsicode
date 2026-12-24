@@ -1,4 +1,4 @@
-import { ForkThreadEnvMode } from "@t3tools/contracts";
+import { ForkThreadEnvMode } from "@t3tools/contracts/environment.fork";
 
 import type { MessageResolver } from "../i18n/messages";
 import { resolveEnvModeLabel } from "./BranchToolbar.logic";
