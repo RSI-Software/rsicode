@@ -1,12 +1,8 @@
 import { assert, it } from "@effect/vitest";
-import {
-  IssueTrackerKind,
-  NodeId,
-  ProjectId,
-  ProviderInstanceId,
-  ThreadId,
-  type OrchestrationV2AppThread,
-} from "@t3tools/contracts";
+import { IssueTrackerKind } from "@t3tools/contracts/issue";
+import { NodeId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 
 import { makeSubagentChildThread } from "./subagentProjection.ts";

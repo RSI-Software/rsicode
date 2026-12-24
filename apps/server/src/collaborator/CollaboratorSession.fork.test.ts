@@ -2,32 +2,30 @@
 import * as NodeChildProcess from "node:child_process";
 
 import { assert } from "@effect/vitest";
+import { type ChatAttachment, ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
 import {
-  type ChatAttachment,
-  ChatAttachmentId,
   COLLABORATOR_DRAFT_TEXT_MAX_CHARS,
   type CollaboratorDraftFork,
   type CollaboratorPresenceFeedFork,
   type CollaboratorTypingStateFork,
-  DEFAULT_SERVER_SETTINGS,
-  EnvironmentAuthenticatedPrincipal,
+} from "@t3tools/contracts/collaborator.fork";
+import { DEFAULT_SERVER_SETTINGS, ServerSettingsError } from "@t3tools/contracts/settings";
+import { EnvironmentAuthenticatedPrincipal } from "@t3tools/contracts/environmentHttp";
+import {
   type OrchestrationV2Command,
   type OrchestrationV2CommandOutputFrame,
   type OrchestrationV2ShellStreamItem,
   type OrchestrationV2ThreadLaunchInput,
   type OrchestrationV2ThreadStreamItem,
   ORCHESTRATION_V2_WS_METHODS,
-  ProjectId,
-  RpcScopeAuthorization,
-  RunId,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { RpcScopeAuthorization, WS_METHODS, WsRpcGroup } from "@t3tools/contracts/rpc";
+import {
   ServerConfig as ServerConfigContract,
   ServerConfigStreamEvent,
   ServerLifecycleStreamEvent,
-  ServerSettingsError,
-  ThreadId,
-  WS_METHODS,
-  WsRpcGroup,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/server";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import type * as Cause from "effect/Cause";
 import * as Context from "effect/Context";

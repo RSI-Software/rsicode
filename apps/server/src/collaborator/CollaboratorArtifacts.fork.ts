@@ -4,12 +4,9 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- the payload guard is pure, before any service.
 import * as NodePath from "node:path";
 
-import {
-  type OrchestrationV2ThreadShell,
-  ProjectId,
-  ThreadId,
-  WS_METHODS,
-} from "@t3tools/contracts";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   classifyMarkdownImageSource,

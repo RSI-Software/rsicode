@@ -1,7 +1,8 @@
 // Fork-only (upstream-fixes): the batch delete asks once about orphaned worktrees, and a prompt
 // that fails to open cancels the delete.
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { DEFAULT_CLIENT_SETTINGS, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../test/render";

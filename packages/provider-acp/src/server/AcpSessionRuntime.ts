@@ -32,7 +32,7 @@ import {
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import { appendAcpStderrTail, sanitizeAcpStderrExcerpt } from "./stderr.ts";
-import { providerSpawnOptionsFork } from "./AcpSpawnEnvironment.fork.ts"; // fork-hook: upstream-fixes/acp-spawn-options-import
+import { providerSpawnOptionsFork, withSpawnIdentityFork } from "./AcpSpawnEnvironment.fork.ts"; // fork-hook: upstream-fixes/acp-spawn-options-import
 import {
   type ProviderSessionIdentity,
   withSessionIdentityWhenKnown,
@@ -87,6 +87,7 @@ export interface AcpSpawnInput {
   readonly extendEnv?: boolean;
   readonly shell?: false;
   readonly harnessKind?: string; // fork-hook: upstream-fixes/acp-harness-kind
+  readonly sessionIdentity?: ProviderSessionIdentity; // fork-hook: upstream-fixes/acp-spawn-identity
 }
 
 // A provided env is the complete child environment, as in OpenCodeRuntime. Extending it would
@@ -377,10 +378,10 @@ export const spawnAcpAgent = Effect.fn("AcpSessionRuntime.spawnAcpAgent")(functi
   const processScope = yield* Scope.Scope;
   const spawnEnv = {
     ...stripForeignHarnessIdentityEnv(
-      spawnExtendsEnv(options.spawn) ? stripInheritedTmuxEnv(process.env) : {},
-      options.spawn.harnessKind,
+      spawnExtendsEnv(spawn) ? stripInheritedTmuxEnv(process.env) : {},
+      spawn.harnessKind,
     ),
-    ...options.spawn.env,
+    ...spawn.env,
   }; // fork-hook: upstream-fixes/acp-spawn-scrub
   const forkSpawnPolicy = providerSpawnOptionsFork(spawnEnv); // fork-hook: upstream-fixes/acp-spawn-environment
   const spawnCommand =
@@ -410,8 +411,8 @@ export const spawnAcpAgent = Effect.fn("AcpSessionRuntime.spawnAcpAgent")(functi
   const stopper = createScopeStopper(agentScope, scopeUnit);
   yield* Scope.addFinalizer(processScope, stopper.stop());
   const forkSpawnEnv = withSessionIdentityWhenKnown(
-    spawnEnvironment === undefined ? spawnEnv : { ...spawnEnv, ...spawnEnvironment },
-    options.sessionIdentity,
+    scopedLaunch.env ? { ...spawnEnv, ...scopedLaunch.env } : spawnEnv,
+    shared ? {} : spawn.sessionIdentity,
   ); // fork-hook: upstream-fixes/acp-session-identity
   const forkChildSpawnPolicy = providerSpawnOptionsFork(forkSpawnEnv); // fork-hook: upstream-fixes/acp-spawn-environment
   const child = yield* spawner
@@ -462,6 +463,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
   EffectAcpErrors.AcpError,
   ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
 > {
+  options = withSpawnIdentityFork(options); // fork-hook: upstream-fixes/acp-runtime-spawn-identity
   const runtimeScope = yield* Scope.fork(yield* Scope.Scope);
   const eventQueue = yield* Queue.unbounded<AcpSessionRuntimeEvent>();
   const modeStateRef = yield* Ref.make<AcpSessionModeState | undefined>(undefined);

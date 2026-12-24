@@ -4,7 +4,8 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { FORK_RELEASE_REPOSITORY } from "@t3tools/shared/forkVersion";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Path from "effect/Path";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 

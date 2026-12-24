@@ -1,6 +1,6 @@
 // Fork-only (colleague-collab): a collaborator's message shows their own words beside their
 // name, styled like an upstream guest's, while its text keeps the attributed form the agent read.
-import { CollaboratorAttributionFork } from "@t3tools/contracts";
+import { CollaboratorAttributionFork } from "@t3tools/contracts/collaborator.fork";
 import * as Schema from "effect/Schema";
 
 const isAttribution = Schema.is(CollaboratorAttributionFork);

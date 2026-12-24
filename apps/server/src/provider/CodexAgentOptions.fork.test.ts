@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import { withCodexAgentOptions } from "./CodexAgentOptions.fork.ts";
-import type { ServerProviderModel } from "@t3tools/contracts";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 
 it("keeps unextended Codex snapshots identical and discovery config immutable", () => {
   const models: ReadonlyArray<ServerProviderModel> = [

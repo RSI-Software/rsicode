@@ -1,7 +1,8 @@
 // Fork-only (colleague-collab): a waiting or queued message's files, drawn as a guest's waiting
 // message's are, so the host sees them before sending. `environmentId` is the server storing them.
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { ChatAttachment, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 import { useAssetUrls } from "~/assets/assetUrls";
 import { isImageAttachment } from "../../types";

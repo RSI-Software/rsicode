@@ -3,8 +3,8 @@
 import type {
   CollaboratorAccessFork,
   CollaboratorShareFork,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/collaborator.fork";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT, useMessages } from "gt-react";
 import { useState } from "react";
 

@@ -820,7 +820,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
         },
         m,
       ),
-    setExpandedRunIds,
+    expandRun: (runId) => setRunFolds((folds) => expandRunFold(folds, runId)),
     setExpandedAttemptIds,
   }); // fork-hook: colleague-collab/mention-navigation
   const { expandedRunIds } = activeFindRunId

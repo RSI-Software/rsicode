@@ -6,7 +6,8 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { RemoteEnvironmentAuthTimeoutError } from "@t3tools/client-runtime/rpc";
 import { createThreadGroupTitleCommand } from "@t3tools/client-runtime/state/thread-group-title-fork";
-import { AuthOrchestrationOperateScope, type ThreadGroup } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { type Active, type DragEndEvent, useDndMonitor } from "@dnd-kit/core";
 import { T, useGT, useMessages } from "gt-react";
 import * as Schema from "effect/Schema";

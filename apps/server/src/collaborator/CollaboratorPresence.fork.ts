@@ -5,8 +5,8 @@ import type {
   CollaboratorPresenceFeedFork,
   CollaboratorTypingStateFork,
   CollaboratorTypistFork,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/collaborator.fork";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";

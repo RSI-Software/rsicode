@@ -7,20 +7,22 @@ import {
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
 import {
-  AuthOrchestrationReadScope,
   MessageId,
   type EnvironmentId,
   type RunAttemptId,
   type RunId,
-  type ScopedThreadRef,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useLocation } from "@tanstack/react-router";
 import { T, getMessages, msg } from "gt-react";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import {
   use,
   useEffect,
@@ -77,7 +79,7 @@ export function useMentionFoldsFork(input: {
   request: MentionRequestFork | null;
   entries: ReadonlyArray<TimelineEntry>;
   foldRunIds: () => ReadonlyMap<string, RunId>;
-  setExpandedRunIds: Dispatch<SetStateAction<ReadonlySet<RunId>>>;
+  expandRun: (runId: RunId) => void;
   setExpandedAttemptIds: Dispatch<SetStateAction<ReadonlySet<RunAttemptId>>>;
 }) {
   const { request } = input;
@@ -90,7 +92,7 @@ export function useMentionFoldsFork(input: {
   if (request && entry) {
     setExpandedFor(request.key);
     const runId = input.foldRunIds().get(entry.id);
-    if (runId) input.setExpandedRunIds((previous) => new Set(previous).add(runId));
+    if (runId) input.expandRun(runId);
     const attempt = entry.attempt;
     if (attempt?.status === "superseded")
       input.setExpandedAttemptIds((previous) => new Set(previous).add(attempt.id));
