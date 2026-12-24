@@ -1,5 +1,5 @@
 ---
-# fork-mirror: .macroscope/check-run-agents/effect-service-conventions.md@be521199aace1a0b446f4db4a1181ef994aaa1e2
+# fork-mirror: .macroscope/check-run-agents/effect-service-conventions.md@75f4e27f75b63da02ec08a8d71ad628a17476cc0
 name: Effect Service Conventions
 on: [pr-change, pr-label, check-rerun]
 paths:
@@ -21,7 +21,7 @@ Review changed TypeScript under `apps/`, `packages/`, and `infra/`, tests aside,
 
 - Import Effect modules from their subpaths as namespaces: `import * as Effect from "effect/Effect"`, `import * as Layer from "effect/Layer"`. Flag named imports from the bare `"effect"` package.
 - At a service boundary, import the local service module as a namespace and use its public shape: `WorkspacePaths.WorkspacePaths`, `WorkspacePaths.make`, `WorkspacePaths.layer`. Flag aliases such as `import { layer as workspacePathsLayer }` that erase the namespace.
-- Named imports stay correct for whole packages such as `@t3tools/contracts` and for modules used only for a pure helper, error, schema, config value, or type. Do not request `import type * as Contracts`.
+- Named imports stay correct for `@t3tools/contracts/*` modules and for modules used only for a pure helper, error, schema, config value, or type. Do not request `import type * as Contracts`.
 - When a barrel exposes a whole service module, prefer `export * as TokenStore from "./tokenStore.ts"` over individually renamed `make` and `layer` exports.
 
 ## Placement
