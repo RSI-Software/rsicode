@@ -20,7 +20,6 @@ import { useFilesystemReadAccess } from "~/state/filesystem";
 import { projectEnvironment } from "~/state/projects";
 import type { OptimisticProjectFile } from "@t3tools/client-runtime/state/projects";
 import { useProjectPathSearch } from "~/state/queries";
-import { captureFileSaveBase, settleFileSave } from "./fileSaveBase.fork"; // fork-hook: upstream-fixes/stale-write-base-import
 import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
 import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
 
@@ -105,7 +104,6 @@ export function setProjectFileQueryData(
   shown: string,
 ): void {
   const atom = optimisticFileAtom(environmentId, cwd, relativePath);
-  captureFileSaveBase(atom, () => getProjectFileContents(environmentId, cwd, relativePath)); // fork-hook: upstream-fixes/stale-write-base
   const previous = appAtomRegistry.get(atom);
   if (!unsavedFileMounts.has(atom)) {
     unsavedFileMounts.set(atom, appAtomRegistry.mount(atom));
@@ -201,7 +199,6 @@ export function confirmProjectFileQueryData(
     }
     return false;
   }
-  settleFileSave(atom); // fork-hook: upstream-fixes/stale-write-base-confirmed
 
   const queryAtom = getProjectFileQueryAtom(environmentId, cwd, relativePath);
   appAtomRegistry.set(atom, {
@@ -233,7 +230,6 @@ export function clearProjectFileQueryData(
   const atom = optimisticFileAtom(environmentId, cwd, relativePath);
   appAtomRegistry.set(atom, null);
   releaseUnsavedFile(atom);
-  settleFileSave(atom); // fork-hook: upstream-fixes/stale-write-base-cleared
 }
 
 function failureCause<A>(result: AsyncResult.AsyncResult<A, unknown>): unknown {

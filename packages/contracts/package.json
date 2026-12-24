@@ -12,7 +12,6 @@
     "./colleagueThreads.fork": "./src/colleagueThreads.fork.ts",
     "./environment.fork": "./src/environment.fork.ts",
     "./mcpThreadWork.fork": "./src/mcpThreadWork.fork.ts",
-    "./projectFileRevision.fork": "./src/projectFileRevision.fork.ts",
     "./rpc.fork": "./src/rpc.fork.ts",
     "./serverMode.fork": "./src/serverMode.fork.ts",
     "./speechRemoteModel.fork": "./src/speechRemoteModel.fork.ts",
