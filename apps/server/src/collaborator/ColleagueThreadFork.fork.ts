@@ -2,18 +2,20 @@
 // of it. The new thread holds the copied messages as run-less `v1_import` history, which upstream
 // hands to the first run's fresh provider session as context. A notice names the original. The
 // client uploads each message's images and files here first; the fork claims them for the thread.
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import {
-  type ChatAttachment,
   ColleagueForkThreadErrorFork,
   type ColleagueForkThreadInputFork,
+} from "@t3tools/contracts/collaborator.fork";
+import {
   CommandId,
   EventId,
   MessageId,
-  type OrchestrationMessageContext,
-  type OrchestrationV2DomainEvent,
   type ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
+import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

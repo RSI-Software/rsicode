@@ -1,9 +1,9 @@
+import type { MessageId } from "@t3tools/contracts/baseSchemas";
 import type {
-  MessageId,
   OrchestrationV2AppThread,
   OrchestrationV2RunAttempt,
   OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import type { ProviderAdapterTurnInput } from "@t3tools/provider-core/server/ProviderAdapter";
 
 /** A fork copies conversation and checkout settings, not the source's live controls. */

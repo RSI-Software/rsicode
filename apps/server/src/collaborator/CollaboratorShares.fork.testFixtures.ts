@@ -7,21 +7,22 @@ import { it } from "@effect/vitest";
 import {
   CollaboratorSetTypingInputFork,
   CollaboratorSubmitMessageInputFork,
-  type OrchestrationV2Command,
-  type OrchestrationV2StoredEvent,
-  type OrchestrationV2ThreadShell,
-  ProjectId,
-  ProviderInstanceId,
-  type RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/collaborator.fork";
+import type {
+  OrchestrationV2Command,
+  OrchestrationV2StoredEvent,
+  OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProjectId, type RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -289,6 +290,8 @@ const git = Layer.mock(GitVcsDriver.GitVcsDriver)({
 // Project events wake the team marks; the team test supplies the queue.
 export const projectEvents: { queue?: Queue.Queue<object, Error> } = {};
 const events = Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({
+  eventLogId: "event-log",
+  holdsCursor: () => true,
   latestApplicationSequence: Effect.succeed(0),
   streamApplicationEvents: () =>
     projectEvents.queue ? (Stream.fromQueue(projectEvents.queue) as never) : Stream.never,

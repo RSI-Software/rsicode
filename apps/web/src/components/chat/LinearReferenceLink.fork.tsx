@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { GitHubReferenceStyle } from "@t3tools/contracts/settings";
 import { CircleDashedIcon } from "lucide-react";
 import { useState, type ComponentPropsWithoutRef, type MouseEvent, type ReactNode } from "react";

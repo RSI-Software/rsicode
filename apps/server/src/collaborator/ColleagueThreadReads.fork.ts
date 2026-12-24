@@ -1,16 +1,15 @@
 // Fork-only (colleague-collab): what a saved colleague's agent reads here, called by their server
 // with the colleague's own grant. Every thread passes the one read check in `CollaboratorSharesFork`,
 // so the agent reads exactly what the colleague's app shows. Nothing here writes.
-import {
-  type ColleagueThreadFork,
-  type ColleagueThreadInputFork,
-  type ColleagueThreadResultFork,
-  type ColleagueThreadsInputFork,
-  type ColleagueThreadsResultFork,
-  type MessageId,
-  type OrchestrationV2ThreadShell,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type {
+  ColleagueThreadFork,
+  ColleagueThreadInputFork,
+  ColleagueThreadResultFork,
+  ColleagueThreadsInputFork,
+  ColleagueThreadsResultFork,
+} from "@t3tools/contracts/colleagueThreads.fork";
+import type { MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -207,6 +206,8 @@ const make = Effect.gen(function* () {
         row,
         maxChars: MAX_CHARS_PER_ITEM,
         messagesByThreadId,
+        // These name files on the host's disk, which a colleague's agent cannot open.
+        pastedTextSources: "",
         ...(input.itemId === undefined ? {} : { textOffset: input.textOffset ?? 0 }),
       }),
     );

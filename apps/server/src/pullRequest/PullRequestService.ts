@@ -18,10 +18,10 @@ import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import type { AttachmentCreateUploadUrlResult } from "@t3tools/contracts/assets"; // fork-hook: upstream-fixes/pr-attachment-upload-type-import
 import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 import {
-  type AttachmentCreateUploadUrlResult,
   PullRequestOperationError,
   PullRequestUnavailableError,
   resolvePullRequestAuthorFilter,

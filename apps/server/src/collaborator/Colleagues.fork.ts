@@ -10,18 +10,8 @@ import {
   COLLEAGUE_PAIR_CLIENT_ROUTE_FORK,
   COLLEAGUE_PROBE_ROUTE_FORK,
   COLLEAGUE_REFUSED_HEADER_FORK,
-  COLLEAGUE_THREAD_ROUTE_FORK,
-  COLLEAGUE_THREADS_ROUTE_FORK,
-  type ColleagueThreadOfInputFork,
-  type ColleagueThreadSendInputFork,
   ColleagueNameFork,
   type ColleagueMachineInputFork,
-  ColleagueThreadResultFork,
-  type ColleaguesThreadsInputFork,
-  type ColleaguesThreadsResultFork,
-  ColleagueThreadsResultFork,
-  type AuthClientSession,
-  type AuthEnvironmentScope,
   CollaboratorNameFork,
   type CollaboratorShareErrorFork,
   type CollaboratorSharesFeedFork,
@@ -59,12 +49,25 @@ import {
   type ColleagueClaimMessageInputFork,
   type ColleagueUnqueueMessageInputFork,
   ColleagueUnknownShapeErrorFork,
+} from "@t3tools/contracts/collaborator.fork";
+import {
+  COLLEAGUE_THREAD_ROUTE_FORK,
+  COLLEAGUE_THREADS_ROUTE_FORK,
+  type ColleagueThreadOfInputFork,
+  type ColleagueThreadSendInputFork,
+  ColleagueThreadResultFork,
+  type ColleaguesThreadsInputFork,
+  type ColleaguesThreadsResultFork,
+  ColleagueThreadsResultFork,
+} from "@t3tools/contracts/colleagueThreads.fork";
+import type { AuthClientSession, AuthEnvironmentScope } from "@t3tools/contracts/auth";
+import {
   AuthSessionId,
   EnvironmentId,
   IsoDateTime,
   type ThreadId,
   TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
 import {
   isLocalLoopbackHost,
   isPrivateNetworkHost,

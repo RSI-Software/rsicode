@@ -1,5 +1,6 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { IssueTrackerKind, WS_METHODS, type IssueRef, type IssueSummary } from "@t3tools/contracts";
+import { IssueTrackerKind, type IssueRef, type IssueSummary } from "@t3tools/contracts/issue";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

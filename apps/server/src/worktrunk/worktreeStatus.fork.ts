@@ -1,4 +1,4 @@
-import type { VcsStatusLocalResult } from "@t3tools/contracts";
+import type { VcsStatusLocalResult } from "@t3tools/contracts/git";
 import * as Effect from "effect/Effect";
 
 // The gitdir marker is the only record of a worktrunk thread. Report it through

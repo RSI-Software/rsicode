@@ -1,8 +1,11 @@
 /// <reference lib="es2024.promise" />
 import { render, fakeTimers } from "../../../test/render";
-import { EnvironmentId, ProjectWriteFileError, projectFileRevision } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProjectWriteFileError } from "@t3tools/contracts/project";
+import { projectFileRevision } from "@t3tools/contracts/projectFileRevision.fork";
 import * as Cause from "effect/Cause";
-import { Atom, AsyncResult } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { StrictMode, useEffect } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -100,7 +103,9 @@ async function openEditor() {
     { router: false },
   );
   const edit = (contents: string) => {
-    setProjectFileQueryData(environmentId, props.cwd, props.relativePath, contents);
+    const atom = optimisticFileAtom(environmentId, props.cwd, props.relativePath);
+    const shown = appAtomRegistry.get(atom)?.data.contents ?? "";
+    setProjectFileQueryData(environmentId, props.cwd, props.relativePath, contents, shown);
     change(contents);
   };
   return Object.assign(screen, { edit });

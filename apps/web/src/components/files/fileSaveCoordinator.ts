@@ -63,7 +63,7 @@ export class FileSaveCoordinator<A = unknown, E = unknown> {
     this.clearTimer();
     this.confirmedRevision = this.latestRevision;
     this.options.onPendingChange(false);
-  } // fork-hook: upstream-fixes/file-save-discard
+  }
 
   dispose(): void {
     this.disposed = true;

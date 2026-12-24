@@ -1,7 +1,8 @@
 import * as NodeSqlite from "node:sqlite";
 import { linkedSnapshotHash } from "../peer/linkedSnapshotHash.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { Effect, FileSystem } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import { it } from "@effect/vitest";
 import { expect, vi } from "vite-plus/test";
 import {

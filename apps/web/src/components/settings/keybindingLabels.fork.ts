@@ -1,4 +1,4 @@
-import type { KeybindingCommand } from "@t3tools/contracts";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import { msg } from "gt-react";
 
 export const forkKeybindingLabels: Partial<Record<KeybindingCommand, string>> = {

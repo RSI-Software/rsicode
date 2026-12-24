@@ -1,6 +1,6 @@
 // Fork-only (colleague-collab): an agent acts on its user's colleague rights only when the user
 // drove it (`TeamMarkRightsFork.actsForHost`). A client or link never holds them.
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 
 import * as TeamMarkRights from "../collaborator/TeamMarkRights.fork.ts";

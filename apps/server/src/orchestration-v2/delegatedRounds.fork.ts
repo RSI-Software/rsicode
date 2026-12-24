@@ -4,8 +4,6 @@
 // child; finalize delivers one result per round. An archived or deleted child is not continuable.
 import {
   isOrchestrationV2WorkActive,
-  type MessageId,
-  type NodeId,
   type OrchestrationV2AppThread,
   type OrchestrationV2Command,
   type OrchestrationV2ContextTransfer,
@@ -15,8 +13,8 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2ServerCommand,
   type OrchestrationV2Subagent,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { MessageId, NodeId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 

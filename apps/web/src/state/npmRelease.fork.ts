@@ -1,4 +1,4 @@
-import { ServerNpmReleaseError } from "@t3tools/contracts";
+import { ServerNpmReleaseError } from "@t3tools/contracts/server";
 import { msg } from "gt-react";
 
 /** A stock or older server ignores `forkRelease` and answers upstream's npm release, so skip it. */

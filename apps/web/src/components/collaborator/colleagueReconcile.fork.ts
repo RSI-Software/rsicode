@@ -1,5 +1,5 @@
 // Fork-only (colleague-collab): forgets the machine of a colleague my machines removed.
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import { joinColleagueMachinesFork } from "./colleaguePeople.logic.fork";
 
