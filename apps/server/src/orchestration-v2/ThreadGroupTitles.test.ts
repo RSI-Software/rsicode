@@ -1,7 +1,8 @@
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import { describe, expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
-import { ModelSelection, ProviderInstanceId } from "@t3tools/contracts";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 import type { TextGeneration } from "../textGeneration/TextGeneration.ts";
 import { generateThreadGroupTitle, THREAD_GROUP_TITLE_INSTRUCTIONS } from "./ThreadGroupTitles.ts";

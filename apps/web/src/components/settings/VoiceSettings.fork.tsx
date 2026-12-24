@@ -5,15 +5,14 @@ import {
   removeEnvironmentSpeechModel,
   selectEnvironmentSpeechModel,
 } from "@t3tools/client-runtime/voice-input";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import {
-  AuthSettingsWriteScope,
   SPEECH_REMOTE_MODEL_ID_FORK,
-  type EnvironmentId,
-  type EnvironmentSpeechModel,
-  type EnvironmentSpeechStatus,
   type SpeechRemoteModelSettingsFork,
   type SpeechRemoteModelUpdateFork,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/speechRemoteModel.fork";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentSpeechModel, EnvironmentSpeechStatus } from "@t3tools/contracts/speech";
 import * as Option from "effect/Option";
 import { CloudCogIcon, KeyRoundIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";

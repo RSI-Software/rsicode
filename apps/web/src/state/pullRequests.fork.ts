@@ -3,10 +3,11 @@
 // failing environment, so this sibling mirrors that query with an `errors` array. Nothing
 // upstream imports this file.
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
-import type { Cause } from "effect/Cause";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import type * as Cause from "effect/Cause";
 import { useMessages } from "gt-react";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -15,7 +16,7 @@ import type { EnvironmentQueryTarget } from "./pullRequests";
 
 interface MergedEnvironmentQueryErrorFork {
   readonly environmentId: EnvironmentId;
-  readonly cause: Cause<unknown>;
+  readonly cause: Cause.Cause<unknown>;
 }
 
 interface MergedEnvironmentQueryForkView<A> {

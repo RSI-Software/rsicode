@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { LoaderCircle } from "lucide-react";
 import { lazy, Suspense, type ReactNode } from "react";
 
@@ -161,7 +161,13 @@ function RichMarkdownEditorSurface(props: RichMarkdownPreviewBoundaryProps) {
             nextContents,
             currentContents,
             setOptimistic: (contents) =>
-              setProjectFileQueryData(props.environmentId, props.cwd, props.relativePath, contents),
+              setProjectFileQueryData(
+                props.environmentId,
+                props.cwd,
+                props.relativePath,
+                contents,
+                currentContents,
+              ),
             save: (contents) => changeFileSaveSession(props, contents),
           });
         }}

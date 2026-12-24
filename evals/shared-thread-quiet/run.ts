@@ -8,7 +8,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
-import { OrchestrationV2HistoricalMessage } from "@t3tools/contracts";
+import { OrchestrationV2HistoricalMessage } from "@t3tools/contracts/orchestrationV2";
 import {
   handoffCoverage,
   renderHistory,

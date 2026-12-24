@@ -6,8 +6,10 @@ import {
   CommandId,
   type EnvironmentId,
   MessageId,
-  OrchestratorMcpFailure,
   ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import {
   type ThreadWatchChangeFork,
   ThreadWatchCursorFork as CursorSchema,
   type ThreadWatchFork,
@@ -17,7 +19,7 @@ import {
   type ThreadUnwatchInputFork,
   ThreadChangesInputFork,
   ThreadChangesResultFork,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadWatch.fork";
 import * as Arr from "effect/Array";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";

@@ -1,7 +1,8 @@
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { CliOutput, type HelpDoc } from "effect/cli";
+import * as CliOutput from "effect/cli/CliOutput";
+import type * as HelpDoc from "effect/cli/HelpDoc";
 
 import { serverCliIdentity } from "./cliIdentity.fork.ts";
 

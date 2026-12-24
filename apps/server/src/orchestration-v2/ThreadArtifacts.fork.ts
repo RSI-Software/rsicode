@@ -9,9 +9,9 @@ import type {
   OrchestrationV2AppThread,
   OrchestrationV2DomainEvent,
   OrchestrationV2ServerCommand,
-  ThreadArtifactLink,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ThreadArtifactLink } from "@t3tools/contracts/threadArtifacts.fork";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { isNetworkPath } from "@t3tools/shared/path";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

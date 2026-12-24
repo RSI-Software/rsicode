@@ -4,7 +4,7 @@ import {
   withClaudeAgentOptions,
 } from "./ClaudeAgentOptions.fork.ts";
 import { createModelCapabilities } from "@t3tools/shared/model";
-import type { ServerProviderModel } from "@t3tools/contracts";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 
 it("normalizes SDK agents without changing first-definition precedence", () => {
   assert.deepStrictEqual(

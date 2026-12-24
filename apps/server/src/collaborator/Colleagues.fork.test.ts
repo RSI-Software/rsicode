@@ -4,10 +4,11 @@ import { assert, it } from "@effect/vitest";
 import {
   AuthOrchestrationReadScope,
   type AuthEnvironmentScope,
-  AuthSessionId,
   AuthOrchestrationOperateScope,
-  type ChatAttachment,
-  ChatAttachmentId,
+} from "@t3tools/contracts/auth";
+import { AuthSessionId, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ChatAttachment, ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
+import {
   COLLABORATOR_SCOPES,
   COLLEAGUE_ADD_MACHINE_ROUTE_FORK,
   COLLEAGUE_FORGET_ROUTE_FORK,
@@ -16,18 +17,17 @@ import {
   COLLEAGUE_PAIR_CLIENT_ROUTE_FORK,
   COLLEAGUE_PROBE_ROUTE_FORK,
   COLLEAGUE_REFUSED_HEADER_FORK,
-  COLLEAGUE_THREAD_ROUTE_FORK,
   ColleagueAddMachineInputFork,
   type ColleagueErrorFork,
   ColleagueGrantFork,
-  EnvironmentId,
-  type OrchestrationV2ShellStreamItem,
-  type OrchestrationV2ThreadShell,
-  ProjectId,
-  ProviderInstanceId,
-  type ServerSettings,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/collaborator.fork";
+import { COLLEAGUE_THREAD_ROUTE_FORK } from "@t3tools/contracts/colleagueThreads.fork";
+import type {
+  OrchestrationV2ShellStreamItem,
+  OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -50,7 +50,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import { createPendingAttachmentId, resolveAttachmentPath } from "../attachmentStore.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
@@ -66,7 +67,7 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
-import { ensureForkSchema } from "../persistence/ForkSchema.ts";
+import { runMigrations } from "../persistence/Migrations.ts";
 import * as CollaboratorShares from "./CollaboratorShares.fork.ts";
 import * as Colleagues from "./Colleagues.fork.ts";
 
@@ -392,7 +393,7 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
     subscribeChanges: PubSub.subscribe(settingsChanged).pipe(Effect.map(Stream.fromSubscription)),
   });
   const database = yield* Layer.build(NodeSqliteClient.layer({ filename: ":memory:" }));
-  yield* ensureForkSchema().pipe(Effect.provide(database));
+  yield* runMigrations().pipe(Effect.provide(database));
   const build = Layer.build(
     Colleagues.layer.pipe(
       Layer.provide(
@@ -410,6 +411,8 @@ const makeServer = Effect.fn("makeServer")(function* (name: string, port: number
           Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({}),
           DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer)),
           Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({
+            eventLogId: "event-log",
+            holdsCursor: () => true,
             latestApplicationSequence: Effect.succeed(0),
             streamApplicationEvents: () => Stream.never,
           }),

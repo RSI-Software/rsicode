@@ -3,7 +3,7 @@
 import {
   VOICE_DUCKING_DEFAULT_OUTPUT_FORK,
   type VoiceDuckingSettingsFork,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/voiceDucking.fork";
 import type { AudioOutputFork, AudioOutputsFork } from "./audioOutputs.fork.ts";
 
 type Session = { owner: number; ids: readonly string[]; settings: VoiceDuckingSettingsFork };

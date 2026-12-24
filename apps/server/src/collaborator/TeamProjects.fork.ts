@@ -1,7 +1,8 @@
 // Fork-owned team-project mark (colleague-collab). A `project.update` carries `teamFork`
 // through the upstream command and `project.meta-updated` event; the projection keeps it in
 // `fork_team_projects`, and project reads attach it, so upstream's project table stays as is.
-import type { ApplicationProjectEvent, ProjectId } from "@t3tools/contracts";
+import type { ApplicationProjectEvent } from "@t3tools/contracts/applicationEvent";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

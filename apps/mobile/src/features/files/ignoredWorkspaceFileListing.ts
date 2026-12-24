@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ProjectListEntriesInput } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { ProjectListEntriesInput } from "@t3tools/contracts/project";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 import { mobilePreferencesAtom } from "../../state/preferences";
 

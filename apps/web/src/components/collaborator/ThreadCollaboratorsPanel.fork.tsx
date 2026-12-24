@@ -3,7 +3,7 @@
 // and the thread's linked artifacts, which otherwise ride the host-only branch row.
 import { useAtomValue } from "@effect/atom-react";
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useGT, useMessages } from "gt-react";
 import { UserPlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
