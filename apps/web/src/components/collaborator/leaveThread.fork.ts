@@ -81,6 +81,10 @@ export const canLeaveThreadFork = (thread: LeaveThread) =>
 
 const quiet = { reportFailure: false } as const;
 
+/** One toast per waiting leave, closed once the leave is undone or delivered. */
+export const leaveToastId = (threadRef: ScopedThreadRef) =>
+  `colleague-leave:${scopedThreadKey(threadRef)}`;
+
 /** Joins or leaves on the host, or queues a leave while the host is offline; a failure toasts. */
 export async function setJoinedFork(threadRef: ScopedThreadRef, joined: boolean): Promise<void> {
   const { environmentId, threadId } = threadRef;
@@ -120,15 +124,13 @@ export async function setJoinedFork(threadRef: ScopedThreadRef, joined: boolean)
         );
   if (result._tag !== "Failure") {
     if (online) return;
-    const toastId = toastManager.add({
+    toastManager.add({
+      id: leaveToastId(threadRef),
       type: "success",
       title: messages(msg`You'll leave when ${{ name }} is back`),
       actionProps: {
         children: messages(msg("Undo")),
-        onClick: () => {
-          toastManager.close(toastId);
-          void undoLeaveFork(threadRef);
-        },
+        onClick: () => void undoLeaveFork(threadRef),
       },
     });
     return;
@@ -149,6 +151,7 @@ export async function setJoinedFork(threadRef: ScopedThreadRef, joined: boolean)
 
 /** Takes back a leave that still waits for its host. */
 export async function undoLeaveFork(threadRef: ScopedThreadRef): Promise<void> {
+  toastManager.close(leaveToastId(threadRef));
   const leave = appAtomRegistry.get(queuedLeavesAtom).get(scopedThreadKey(threadRef));
   const result =
     leave === undefined

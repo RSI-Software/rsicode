@@ -61,4 +61,5 @@ An environment **offline** at the time drops them once your app sees it again.
 While your machine is offline, they **read their copy**, or choose **Fork to my machine** to keep working.
 A message to an offline colleague **waits** and sends while **your app is open**.
 **Leave** works while they are offline too: the thread goes from **My inbox** at once, and they hear once they are back and **your app is open**.
+As when they are online, leaving **withdraws your requests** still waiting for their approval.
 To stay, choose **Undo leave** above its message box, or send a message **while they are offline**.

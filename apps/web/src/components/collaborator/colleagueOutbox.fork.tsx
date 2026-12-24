@@ -71,7 +71,7 @@ import {
   queueServersAtom,
   unqueueCommand,
 } from "./colleagueOutboxState.fork";
-import { joinedFork, setJoinedCommand } from "./leaveThread.fork";
+import { joinedFork, leaveToastId, setJoinedCommand } from "./leaveThread.fork";
 
 /** @public A message left for the host of a shared thread to send. */
 export const submitMessageCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
@@ -607,6 +607,7 @@ function OutboxFlush({ server }: { readonly server: EnvironmentId }) {
     const input = { id: message.id, delivered: true } as const;
     if ((await unqueue({ environmentId: server, input }))._tag === "Success") {
       release([message.id]);
+      if (message.leaveFork) toastManager.close(leaveToastId(message));
       return true;
     }
     hold(message.id);

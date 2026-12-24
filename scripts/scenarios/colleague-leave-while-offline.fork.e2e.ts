@@ -127,6 +127,8 @@ test(
             );
           }).pipe(Effect.scoped),
         );
+        // The leave is done, so its toast no longer offers to undo it.
+        await expect(screen.getByText("You'll leave when Alice is back")).toHaveCount(0);
         await app.screenshot("alice-back");
       } finally {
         await network.online();
