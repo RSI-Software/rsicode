@@ -6,7 +6,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { authEnvironment } from "../../state/auth";
-import { environmentPresentations } from "../../state/presentation";
+import { myEnvironmentPresentationsFork as environmentPresentations } from "../../state/colleagues.fork"; // fork-hook: colleague-collab/own-environments
 import { environmentSession } from "../../state/session";
 
 const accessReads = {
