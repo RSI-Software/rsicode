@@ -38,6 +38,8 @@ const FORK_COLUMNS: ReadonlyArray<{
   { table: "fork_colleagues", column: "their_subject", definition: "TEXT" },
   // 1 when the user's agent queued it, so it goes out as theirs; null for the user's own.
   { table: "fork_colleague_outbox", column: "agent", definition: "INTEGER" },
+  // 1 when the row leaves the thread instead of sending its text; null for a message.
+  { table: "fork_colleague_outbox", column: "leave", definition: "INTEGER" },
   // When their last app session here closed; null until one has.
   { table: "fork_colleagues", column: "last_seen_at", definition: "TEXT" },
   // The person a removed machine went with; null when only the grant it held here was revoked.
