@@ -1,6 +1,6 @@
 import { rsiWatchesPullRequestsFork } from "@t3tools/provider-core/server/RuntimeInstructions.fork";
 import * as Context from "effect/Context";
-import { McpSchema } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
 
 const DeclaredVisibility = Context.Service<typeof McpSchema.EnabledWhen.Service>(
   "t3/mcp/DeclaredToolVisibility",

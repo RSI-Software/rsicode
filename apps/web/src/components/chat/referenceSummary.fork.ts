@@ -2,16 +2,14 @@ import { findProjectOnChangeRequestHost } from "@t3tools/client-runtime/change-r
 import { resolveIssueLinkTarget } from "@t3tools/client-runtime/issue-links";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { createEnvironmentRpcQueryAtomFamily } from "@t3tools/client-runtime/state/runtime";
-import {
-  WS_METHODS,
-  type EnvironmentId,
-  type IssueRef,
-  type IssueState,
-  type IssueSummary,
-  type PullRequestPreview,
-  type PullRequestRef,
-  type PullRequestSummary,
-} from "@t3tools/contracts";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { IssueRef, IssueState, IssueSummary } from "@t3tools/contracts/issue";
+import type {
+  PullRequestPreview,
+  PullRequestRef,
+  PullRequestSummary,
+} from "@t3tools/contracts/pullRequest";
 
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { issueEnvironment } from "~/state/issues";

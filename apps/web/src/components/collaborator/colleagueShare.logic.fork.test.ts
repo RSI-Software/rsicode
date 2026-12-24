@@ -1,4 +1,4 @@
-import { EnvironmentId, IsoDateTime } from "@t3tools/contracts";
+import { EnvironmentId, IsoDateTime } from "@t3tools/contracts/baseSchemas";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { personMentionRecordFork } from "@t3tools/shared/personMentions.fork";
 import { describe, expect, it } from "vite-plus/test";

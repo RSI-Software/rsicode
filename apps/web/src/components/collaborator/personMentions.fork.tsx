@@ -1,9 +1,6 @@
-import type {
-  ComposerContextRecord,
-  EnvironmentId,
-  ScopedThreadRef,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { ComposerContextRecord } from "@t3tools/contracts/composerContext";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import {
   isPersonMentionRecordFork,

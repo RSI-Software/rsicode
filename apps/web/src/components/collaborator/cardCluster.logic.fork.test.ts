@@ -1,11 +1,7 @@
 import { recordServerClock } from "@t3tools/client-runtime/clock";
-import {
-  type CollaboratorMentionFork,
-  EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { CollaboratorMentionFork } from "@t3tools/contracts/collaborator.fork";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { expect, it, vi } from "vite-plus/test";
 
 import {

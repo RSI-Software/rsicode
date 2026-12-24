@@ -2,11 +2,11 @@
 // polls, streams, or gets webhooks of it as the `thread.watch` MCP event (SEP-3415). The cursor is
 // the row's seq, so it outlives restarts. Retention drops a client's oldest rows and leaves one
 // marker row (empty `watch_id`) at the highest dropped seq, which a read past it reports as a gap.
+import { AuthSessionId } from "@t3tools/contracts/baseSchemas";
 import {
-  AuthSessionId,
   ThreadWatchEventFork,
   type ThreadWatchEventFork as WatchEvent,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadWatch.fork";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -18,7 +18,8 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import * as Stream from "effect/Stream";
-import { McpSchema, type McpServer } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import type * as McpServer from "effect/ai/McpServer";
 
 import * as SessionStore from "../auth/SessionStore.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";

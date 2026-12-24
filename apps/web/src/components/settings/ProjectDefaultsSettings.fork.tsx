@@ -2,7 +2,7 @@
 // carries only marked hook lines pointing here: the decoded mode hook, the reset action,
 // and the select control.
 import type { ReactNode } from "react";
-import { DEFAULT_SERVER_SETTINGS, type UnifiedSettings } from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS, type UnifiedSettings } from "@t3tools/contracts/settings";
 import type { StoredThreadEnvMode } from "@t3tools/shared/threadEnvMode.fork";
 import {
   fromWireThreadEnvModeFields,

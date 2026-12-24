@@ -2,11 +2,11 @@ import { assert, it } from "@effect/vitest";
 import {
   COLLEAGUE_PROBE_ROUTE_FORK,
   COLLEAGUE_REFUSED_HEADER_FORK,
-  COLLEAGUE_THREADS_ROUTE_FORK,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/collaborator.fork";
+import { COLLEAGUE_THREADS_ROUTE_FORK } from "@t3tools/contracts/colleagueThreads.fork";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { HttpRouter } from "effect/http";
+import * as HttpRouter from "effect/http/HttpRouter";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ColleagueThreadReads from "./ColleagueThreadReads.fork.ts";

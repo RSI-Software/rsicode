@@ -1,4 +1,5 @@
-import { EnvironmentId, type ProjectListEntriesResult } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectListEntriesResult } from "@t3tools/contracts/project";
 import { act, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";

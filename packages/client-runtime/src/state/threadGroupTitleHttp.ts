@@ -1,17 +1,17 @@
-import { THREAD_GROUP_TITLE_CLIENT_TIMEOUT_MS_FORK as DEFAULT_THREAD_GROUP_TITLE_TIMEOUT_MS } from "@t3tools/contracts"; // fork-hook: thread-ordering/title-budget
-import {
-  EnvironmentId,
-  type ThreadGroupTitleGenerationInput,
-  type ThreadGroupTitleGenerationResult,
-} from "@t3tools/contracts";
+import { THREAD_GROUP_TITLE_CLIENT_TIMEOUT_MS_FORK as DEFAULT_THREAD_GROUP_TITLE_TIMEOUT_MS } from "@t3tools/contracts/textGeneration.fork"; // fork-hook: thread-ordering/title-budget
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ThreadGroupTitleGenerationInput,
+  ThreadGroupTitleGenerationResult,
+} from "@t3tools/contracts/threadGroupTitle.fork";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { HttpClient } from "effect/http";
-import type { Atom } from "effect/reactivity";
+import * as HttpClient from "effect/http/HttpClient";
+import type * as Atom from "effect/reactivity/Atom";
 
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
 import type { PreparedConnection } from "../connection/model.ts";

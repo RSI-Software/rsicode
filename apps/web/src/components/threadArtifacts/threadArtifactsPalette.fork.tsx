@@ -1,7 +1,7 @@
 // Fork-owned command-palette entry for thread artifacts; upstream `CommandPalette.tsx` carries
 // only marked hook lines pointing here.
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 import { useRightPanelStore } from "../../rightPanelStore";
 import { ITEM_ICON_CLASS, type CommandPaletteActionItem } from "../CommandPalette.logic";
