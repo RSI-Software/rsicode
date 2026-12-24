@@ -277,6 +277,11 @@ export function useColleagueOutboxFork(
         },
       });
       if (result._tag !== "Success") dropUploads(server, attachments);
+      // The message cancelled any waiting leave.
+      else
+        toastManager.close(
+          leaveToastId({ environmentId: thread.environmentId, threadId: thread.id }),
+        );
       return result;
     },
     /** Resolves true once the message left the queue. */
