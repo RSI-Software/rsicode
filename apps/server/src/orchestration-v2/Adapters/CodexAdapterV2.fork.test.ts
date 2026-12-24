@@ -1,11 +1,8 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, expect, it } from "@effect/vitest";
-import {
-  type EnvironmentId,
-  type ModelSelection,
-  ProviderInstanceId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -130,6 +127,7 @@ describe("codexThreadRuntimeParams thread identity", () => {
       threadId,
       backgroundCompaction: true,
       lateBackgroundCompaction: false,
+      mcpToolRefresh: false,
     };
     const { config } = CodexAdapterV2.codexThreadRuntimeParams({
       ...input,
@@ -149,6 +147,7 @@ describe("codexThreadRuntimeParams thread identity", () => {
         threadId: null,
         backgroundCompaction: false,
         lateBackgroundCompaction: false,
+        mcpToolRefresh: false,
       }).config,
     ).toEqual(CodexAdapterV2.CODEX_THREAD_CONFIG);
   });

@@ -1,6 +1,6 @@
 // Fork-owned team-project controls (colleague-collab): the project settings switch, the
 // sidebar chooser mark and the command-palette toggle. Upstream files carry marked hook lines.
-import { AuthAccessWriteScope } from "@t3tools/contracts";
+import { AuthAccessWriteScope } from "@t3tools/contracts/auth";
 import { useGT } from "gt-react";
 import { UsersIcon } from "lucide-react";
 

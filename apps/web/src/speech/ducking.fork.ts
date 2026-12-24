@@ -1,4 +1,7 @@
-import { DEFAULT_VOICE_DUCKING_SETTINGS_FORK, VoiceDuckingSettingsFork } from "@t3tools/contracts";
+import {
+  DEFAULT_VOICE_DUCKING_SETTINGS_FORK,
+  VoiceDuckingSettingsFork,
+} from "@t3tools/contracts/voiceDucking.fork";
 import * as Schema from "effect/Schema";
 import { randomUUID } from "../lib/utils";
 

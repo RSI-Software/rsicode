@@ -8,7 +8,8 @@ import type {
   EnvironmentThreadShell,
   ThreadStructureTurnItem,
 } from "@t3tools/client-runtime/state/models";
-import type { OrchestrationV2TurnItem, RunId } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT, useMessages } from "gt-react";
 import { EarIcon, MessageCircleQuestionIcon } from "lucide-react";
 import { use, useState } from "react";

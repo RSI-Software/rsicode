@@ -1,4 +1,5 @@
-import type { ContextMenuItem, ProviderDriverKind } from "@t3tools/contracts";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
   threadRuntimeIsActive,
   type EnvironmentThreadShell,
