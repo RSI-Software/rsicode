@@ -38,12 +38,13 @@ export interface ColleagueServerFork {
 
 /**
  * Mirrors `runSecondServer` in `second-server.ts`, on `home`. `--dev-url` is the server itself, so
- * colleague links name it; the web app's origin goes in `T3CODE_DEV_ALLOWED_ORIGINS`.
+ * colleague links name it, unless `linkOrigin` stands in front of it; the web app's origin goes in
+ * `T3CODE_DEV_ALLOWED_ORIGINS`.
  */
 const runServerFork = Effect.fn("scenario.serverFork")(function* (
   devUrl: string,
   home: string,
-  label: string | undefined,
+  { label, linkOrigin }: ServerOwnerFork,
   ready: (host: string) => void,
 ) {
   const path = yield* Path.Path;
@@ -66,7 +67,7 @@ const runServerFork = Effect.fn("scenario.serverFork")(function* (
       "--base-dir",
       home,
       "--dev-url",
-      host,
+      linkOrigin ?? host,
     ],
     env: {
       PATH: `${path.join(home, "bin")}:${hostEnvironment.PATH ?? ""}`,
@@ -114,14 +115,16 @@ const replayListedFork = Effect.fn("scenario.serverFork.replayListed")(function*
   );
 }, Effect.scoped);
 
+interface ServerOwnerFork {
+  readonly name: string;
+  readonly label?: string;
+  readonly linkOrigin?: string;
+}
+
 /** Starts one server per owner name, each on its own T3 home, for the web app at `devUrl`. */
-export async function startServersFork(
-  devUrl: string,
-  owners: ReadonlyArray<{ readonly name: string; readonly label?: string }>,
-) {
-  const started = owners.map(({ name, label }) => ({
-    name,
-    label,
+export async function startServersFork(devUrl: string, owners: ReadonlyArray<ServerOwnerFork>) {
+  const started = owners.map((owner) => ({
+    owner,
     ready: Promise.withResolvers<ColleagueServerFork>(),
   }));
   const fiber = Effect.runFork(
@@ -133,10 +136,10 @@ export async function startServersFork(
       });
       yield* Effect.forEach(
         started,
-        ({ name, label, ready }, index) => {
+        ({ owner, ready }, index) => {
           const home = path.join(homes, String(index));
-          return runServerFork(devUrl, home, label, (origin) =>
-            ready.resolve({ name, home, origin }),
+          return runServerFork(devUrl, home, owner, (origin) =>
+            ready.resolve({ name: owner.name, home, origin }),
           );
         },
         { concurrency: "unbounded", discard: true },
