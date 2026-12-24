@@ -1,6 +1,7 @@
-// Fork-only (colleague-collab): messages for a saved colleague's thread, kept here while their
-// machine is offline, or until the user's app sends one their agent left. A client delivers each one through the normal path once their environment
-// reconnects, then removes it; the queued id makes a repeat delivery a no-op on their side.
+// Fork-only (colleague-collab): messages for a saved colleague's thread, and leaving it, kept here
+// while their machine is offline, or until the user's app sends one their agent left. A client
+// delivers each one through the normal path once their environment reconnects, then removes it; the
+// queued id makes a repeat delivery a no-op on their side.
 import {
   type ColleagueClaimMessageInputFork,
   ColleagueMessageSendingErrorFork,
@@ -41,6 +42,7 @@ interface OutboxRow {
   readonly attachments_json: string | null;
   readonly mentions_json: string | null;
   readonly agent: number | null;
+  readonly leave: number | null;
 }
 
 const fromRow = (row: OutboxRow): ColleagueQueuedMessageFork => ({
@@ -55,6 +57,7 @@ const fromRow = (row: OutboxRow): ColleagueQueuedMessageFork => ({
     onSome: (mentionsFork) => ({ mentionsFork }),
   }),
   ...(row.agent === 1 ? { agentFork: true as const } : {}),
+  ...(row.leave === 1 ? { leaveFork: true as const } : {}),
 });
 
 export const makeColleagueOutbox = Effect.gen(function* () {
@@ -64,7 +67,7 @@ export const makeColleagueOutbox = Effect.gen(function* () {
 
   // Insertion order is send order.
   const read = sql<OutboxRow>`
-    SELECT id, environment_id, thread_id, text, queued_at, attachments_json, mentions_json, agent
+    SELECT id, environment_id, thread_id, text, queued_at, attachments_json, mentions_json, agent, leave
     FROM fork_colleague_outbox ORDER BY rowid
   `.pipe(Effect.map((rows) => rows.map(fromRow)));
   const ref = yield* SubscriptionRef.make(yield* read.pipe(Effect.orDie));
@@ -74,22 +77,32 @@ export const makeColleagueOutbox = Effect.gen(function* () {
     input: ColleagueQueueMessageInputFork,
     agent = false,
   ) {
-    const { threadId } = input;
+    const { environmentId, threadId } = input;
+    const leave = "leaveFork" in input;
+    const { text, attachments, mentionsFork } = leave
+      ? { text: "", attachments: undefined, mentionsFork: undefined }
+      : input;
     const fail = (operation: ColleagueStorageErrorFork["operation"]) => (cause: unknown) =>
       new ColleagueStorageErrorFork({ operation, threadId, cause });
     const id = yield* random.uuidV4().pipe(Effect.mapError(fail("queue-message")));
     const queuedAt = DateTime.formatIso(yield* DateTime.now);
     const kept = yield* stored
-      .store(threadId, input.attachments)
+      .store(threadId, attachments)
       .pipe(Effect.mapError(fail("claim-attachments")));
-    const mentionsJson = yield* encodeMentions(input.mentionsFork ?? []).pipe(
+    const mentionsJson = yield* encodeMentions(mentionsFork ?? []).pipe(
       Effect.mapError(fail("queue-message")),
     );
     const attachmentsJson = attachmentsColumnFork(kept.attachments);
+    // A thread keeps one leave, and a message sent after it stays, as sending joins the thread.
     yield* sql`
-      INSERT INTO fork_colleague_outbox (id, environment_id, thread_id, text, queued_at, attachments_json, mentions_json, agent)
-      VALUES (${id}, ${input.environmentId}, ${threadId}, ${input.text}, ${queuedAt}, ${attachmentsJson}, ${input.mentionsFork === undefined ? null : mentionsJson}, ${agent ? 1 : null})
+      DELETE FROM fork_colleague_outbox
+      WHERE environment_id = ${environmentId} AND thread_id = ${threadId} AND leave = 1
     `.pipe(
+      Effect.andThen(sql`
+        INSERT INTO fork_colleague_outbox (id, environment_id, thread_id, text, queued_at, attachments_json, mentions_json, agent, leave)
+        VALUES (${id}, ${environmentId}, ${threadId}, ${text}, ${queuedAt}, ${attachmentsJson}, ${mentionsFork === undefined ? null : mentionsJson}, ${agent ? 1 : null}, ${leave ? 1 : null})
+      `),
+      sql.withTransaction,
       Effect.onError(() => stored.removePaths(kept.claimedPaths)),
       Effect.mapError(fail("queue-message")),
     );
@@ -137,6 +150,7 @@ export const makeColleagueOutbox = Effect.gen(function* () {
   /** True when the caller may send the message now: it still waits and no other sender has it. */
   const claim = Effect.fn("ColleagueOutboxFork.claim")(function* ({
     id,
+    leaveFork,
   }: ColleagueClaimMessageInputFork) {
     const now = yield* DateTime.now;
     // Long enough for one send; a sender that dies mid-send frees its message once it runs out.
@@ -144,6 +158,7 @@ export const makeColleagueOutbox = Effect.gen(function* () {
     const claimed = yield* sql<{ readonly id: string }>`
       UPDATE fork_colleague_outbox SET claimed_until = ${until}
       WHERE id = ${id} AND (claimed_until IS NULL OR claimed_until <= ${DateTime.formatIso(now)})
+        AND (leave IS NULL OR ${leaveFork ? 1 : 0} = 1)
       RETURNING id
     `.pipe(
       Effect.mapError(

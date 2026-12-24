@@ -1,7 +1,11 @@
 // Fork-only (colleague-collab): Leave in Settle's place on a sidebar row of a thread someone else
 // hosts, which never shows Settle.
 import { useAtomValue } from "@effect/atom-react";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import {
+  scopedThreadKey,
+  scopeProjectRef,
+  scopeThreadRef,
+} from "@t3tools/client-runtime/environment";
 import { useGT } from "gt-react";
 import { LogOutIcon } from "lucide-react";
 import type { MouseEvent, PointerEvent } from "react";
@@ -9,6 +13,7 @@ import type { MouseEvent, PointerEvent } from "react";
 import { colleagueNamesAtomFork } from "~/state/colleagues.fork";
 import { useProject, useServerConfigs } from "~/state/entities";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { queuedLeavesAtom } from "./colleagueOutboxState.fork";
 import { joinedFork, leavableFork, type LeaveThread, setJoinedFork } from "./leaveThread.fork";
 
 function LeaveRowActionFork({
@@ -23,7 +28,10 @@ function LeaveRowActionFork({
   const team =
     useProject(scopeProjectRef(thread.environmentId, thread.projectId))?.teamFork === true;
   const capabilities = useServerConfigs().get(thread.environmentId)?.environment.capabilities;
-  if (!leavableFork(thread, saved, team, capabilities)) return null;
+  const leaving = useAtomValue(queuedLeavesAtom).has(
+    scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
+  );
+  if (leaving || !leavableFork(thread, saved, team, capabilities)) return null;
   const leave = (event: MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
