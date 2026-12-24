@@ -1270,8 +1270,6 @@ function projectFileFailureContext(
         operation: error.operation,
         operationPath: error.operationPath,
       };
-    case "WorkspaceFileChangedErrorFork": // fork-hook: upstream-fixes/stale-write-failure
-      return { failure: "contents_changed" }; // fork-hook: upstream-fixes/stale-write-failure
     case "WorkspaceFilePathEscapeError":
       return {
         failure: "resolved_path_outside_root",
