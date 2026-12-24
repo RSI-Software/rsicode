@@ -5,8 +5,10 @@ import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSour
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import { GraphQLClient, GraphQLResolver } from "effect/graphql";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import * as GraphQLClient from "effect/graphql/GraphQLClient";
+import * as GraphQLResolver from "effect/graphql/GraphQLResolver";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 

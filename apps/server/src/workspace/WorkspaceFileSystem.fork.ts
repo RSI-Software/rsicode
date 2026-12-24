@@ -1,4 +1,5 @@
-import { type ProjectWriteFileInput, projectFileRevision } from "@t3tools/contracts";
+import type { ProjectWriteFileInput } from "@t3tools/contracts/project";
+import { projectFileRevision } from "@t3tools/contracts/projectFileRevision.fork";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -15,7 +16,7 @@ import * as WorkspacePaths from "./WorkspacePaths.ts";
 // disk version its draft started from is refused once the disk moved on, so an
 // open editor never silently replaces an agent's or another editor's change.
 export class WorkspaceFileChangedError extends Schema.TaggedError<WorkspaceFileChangedError>()(
-  "WorkspaceFileChangedError",
+  "WorkspaceFileChangedErrorFork",
   { workspaceRoot: Schema.String, relativePath: Schema.String },
 ) {
   override get message(): string {

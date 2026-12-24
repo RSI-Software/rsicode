@@ -2,7 +2,8 @@ import type { ComponentPropsWithoutRef, MouseEvent, ReactNode } from "react";
 
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { visibleThreadPullRequests } from "@t3tools/client-runtime/thread-pull-requests";
 
 import { readLocalApi } from "~/localApi";

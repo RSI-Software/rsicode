@@ -1,6 +1,6 @@
 // Fork-owned handlers for the thread watch MCP tools (thread-watch). A thread watches as itself;
 // an outside client as its session, and polls the `thread.watch` event for what its watches find.
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 
 import { clientWatcherId } from "../../../threadWatch/ThreadWatchOutbox.fork.ts";

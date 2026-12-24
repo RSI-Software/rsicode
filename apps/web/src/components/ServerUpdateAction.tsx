@@ -310,7 +310,8 @@ function useServerUpdateDetail(state: Exclude<ServerUpdateState, { status: "idle
     state.stage === "resuming" &&
     state.restartStartedAt !== undefined;
   const now = useServerUpdateClockFork(ticking); // fork-hook: upstream-fixes/server-update-progress-clock
-  if (state.status === "failed") return state.message;
+  if (state.status === "failed")
+    return <ServerUpdateErrorText message={serverUpdateFailureText(state, messages)} />; // fork-hook: upstream-fixes/server-update-completed-banner
   if (state.status === "completed") return `Updated to t3@${state.targetVersion}.`;
   const elapsed = serverUpdateRestartElapsedSeconds(state, now);
   return `${serverUpdateRestartLabelFork(state, serverUpdateStageLabel(state.stage, messages))}${elapsed === null ? "" : ` ${elapsed}s elapsed`}`; // fork-hook: upstream-fixes/migration-backup-label

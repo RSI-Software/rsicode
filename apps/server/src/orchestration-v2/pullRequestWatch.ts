@@ -12,6 +12,7 @@ import type {
   ThreadPullRequestLink,
   ThreadPullRequestWatch,
 } from "@t3tools/contracts/threadPullRequest";
+import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest"; // fork-hook: upstream-fixes/pr-watch-wake-prefix-import
 import {
   threadPullRequestKeysEqual,
   threadPullRequestsOf,
@@ -778,6 +779,9 @@ export function extendQueuedApproval(
         link.url,
         approvalLines(batch, ` on ${stamp.headSha.slice(0, 7)}`),
       ),
+      ...forkPullRequestWatchNoticeOverride(
+        watchText(stamp.number, link.url, approvalLines(batch, ` on ${stamp.headSha.slice(0, 7)}`)),
+      ), // fork-hook: pr-watch-step/watch-approval-notice
       notification: { ...message.notification, source: { ...previous, approvalBatch: batch } },
     };
   }
@@ -813,9 +817,7 @@ export function pullRequestWatchMessage(input: {
   if (exhausted) summary.push("stopped watching");
   return {
     text: watchText(input.number, input.url, lines, exhausted),
-    ...forkPullRequestWatchNoticeOverride(
-      watchText(input.number, input.url, lines, exhausted),
-    ), // fork-hook: pr-watch-step/watch-exhausted-notice
+    ...forkPullRequestWatchNoticeOverride(watchText(input.number, input.url, lines, exhausted)), // fork-hook: pr-watch-step/watch-exhausted-notice
     notification: {
       source: { kind: "monitor", ...(approvals && { approvalBatch: approvals }) },
       outcome: failed

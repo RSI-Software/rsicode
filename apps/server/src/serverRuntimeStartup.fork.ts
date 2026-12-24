@@ -1,4 +1,5 @@
-import { CommandId, type ProjectSettingsOverrides } from "@t3tools/contracts";
+import { CommandId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectSettingsOverrides } from "@t3tools/contracts/settings";
 import * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";

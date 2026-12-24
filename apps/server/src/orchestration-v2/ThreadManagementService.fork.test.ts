@@ -1,13 +1,11 @@
 import { expect, it } from "@effect/vitest";
-import {
-  type OrchestrationV2Run,
-  type OrchestrationV2RuntimeRequest,
-  type OrchestrationV2StoredEvent,
-  type OrchestrationV2ThreadProjection,
-  ProjectId,
-  RunId,
-  ThreadId,
-} from "@t3tools/contracts";
+import type {
+  OrchestrationV2Run,
+  OrchestrationV2RuntimeRequest,
+  OrchestrationV2StoredEvent,
+  OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -86,10 +84,10 @@ const layerTest = (options: {
           );
         },
         getThreadRecords: () => options.getThreadRecords,
-        settleThreadIfUnchanged: ({ expectedLatestRunId }) =>
+        closeThreadIfUnchanged: ({ expectedLatestRunId }) =>
           Effect.sync(() => {
             options.settledRuns?.push(expectedLatestRunId);
-            return "settled" as const;
+            return "applied" as const;
           }),
       }),
     ),
@@ -305,7 +303,7 @@ it.effect("settlement waits out a pending request and settles when the run compl
       ),
     );
     const fiber = yield* service
-      .settleAfterRun({ projectId, threadId, runId })
+      .closeAfterRun({ action: "settle", projectId, threadId, runId })
       .pipe(Effect.forkChild);
     yield* Deferred.await(subscribed);
 

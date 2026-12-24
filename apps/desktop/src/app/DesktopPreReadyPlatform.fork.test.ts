@@ -11,6 +11,7 @@ const { getSwitchValueMock, setUsePlainTextEncryptionMock } = vi.hoisted(() => (
 
 vi.mock("electron", () => ({
   app: {
+    on: vi.fn(),
     setDesktopName: vi.fn(),
     getVersion: () => "0.0.37",
     isPackaged: false,

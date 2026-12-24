@@ -45,7 +45,7 @@ import { makeIsManagedWorktreePath } from "../worktreesDirectory.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ProjectEnrichmentService from "./ProjectEnrichmentService.ts";
 import { makeIsWorktreeContainer } from "./worktreeContainer.ts";
-import { teamProjectChangeFork } from "@t3tools/contracts"; // fork-hook: colleague-collab/team-project-import
+import { teamProjectChangeFork } from "@t3tools/contracts/teamProject.fork"; // fork-hook: colleague-collab/team-project-import
 import { teamProjectFieldFork } from "../collaborator/TeamProjects.fork.ts"; // fork-hook: colleague-collab/team-project-import
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
 import {

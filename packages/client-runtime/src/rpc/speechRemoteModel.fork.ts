@@ -1,13 +1,14 @@
+import { EnvironmentHttpCommonError } from "@t3tools/contracts/environmentHttp";
 import {
-  EnvironmentHttpCommonError,
   SPEECH_REMOTE_MODEL_ROUTE_FORK,
   SpeechRemoteModelSettingsFork,
   type SpeechRemoteModelUpdateFork,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/speechRemoteModel.fork";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { HttpClient, HttpClientRequest } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import { RemoteEnvironmentAuthorization } from "../authorization/service.ts";
 import type { PreparedConnection } from "../connection/model.ts";

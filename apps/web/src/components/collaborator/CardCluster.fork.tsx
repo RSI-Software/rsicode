@@ -2,7 +2,8 @@
 // people's faces, then the agent's icon; a ring says who views, a "…" who types, and an @ marks
 // whoever mentioned you, person or agent.
 import { useAtomValue } from "@effect/atom-react";
-import type { CollaboratorMentionFork, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { CollaboratorMentionFork } from "@t3tools/contracts/collaborator.fork";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { T, Var, useGT } from "gt-react";
 import { AtSignIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";

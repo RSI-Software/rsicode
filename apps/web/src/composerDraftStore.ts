@@ -25,7 +25,7 @@ import {
   PastedTextAttachmentSource,
   SnapShotSource,
 } from "@t3tools/contracts/chatAttachment";
-import { ForkThreadEnvMode } from "@t3tools/contracts"; // fork-hook: worktrunk-hooks/draft-thread-env-mode-schema-import
+import { ForkThreadEnvMode } from "@t3tools/contracts/environment.fork"; // fork-hook: worktrunk-hooks/draft-thread-env-mode-schema-import
 import {
   ResponseContextRecord,
   ElementContextDetails,

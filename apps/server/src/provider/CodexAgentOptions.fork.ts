@@ -1,4 +1,5 @@
-import type { ModelSelection, ServerProviderModel } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 import * as NodePath from "@effect/platform-node/NodePath";
 import {
   createModelCapabilities,
@@ -8,7 +9,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
-import type { V2TurnStartParams__AdditionalContextEntry } from "effect-codex-app-server/schema";
+import type { V2AdditionalContextEntry } from "effect-codex-app-server/schema";
 import { type CodexAgentDefinition, discoverCodexAgents } from "./Drivers/CodexAgents.ts";
 import { buildSelectOptionDescriptor } from "@t3tools/provider-core/server/snapshotProbe";
 
@@ -97,11 +98,9 @@ function withCodexAgentModelSelection(
  * thread that switches agent gets the new instructions on its next turn.
  */
 export function codexAgentAdditionalContext(
-  additionalContext:
-    | Readonly<Record<string, V2TurnStartParams__AdditionalContextEntry>>
-    | undefined,
+  additionalContext: Readonly<Record<string, V2AdditionalContextEntry>> | undefined,
   agentInstructions: string | undefined,
-): { readonly additionalContext?: Record<string, V2TurnStartParams__AdditionalContextEntry> } {
+): { readonly additionalContext?: Record<string, V2AdditionalContextEntry> } {
   if (agentInstructions === undefined) return {};
   return {
     additionalContext: {

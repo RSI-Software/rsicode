@@ -2,9 +2,9 @@ import {
   ComposerContextId,
   UnknownContextRecord,
   type ComposerContextRecord,
-  type PersonMentionFork,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/composerContext";
+import type { PersonMentionFork } from "@t3tools/contracts/collaborator.fork";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Schema from "effect/Schema";
 import {
   collectComposerContextReferences,

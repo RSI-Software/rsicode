@@ -3,7 +3,7 @@ import {
   type VcsFreshness,
   type VcsError,
   type VcsListWorkspaceFilesResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/vcs";
 import * as Effect from "effect/Effect";
 
 import { splitNullSeparatedGitStdoutPaths } from "./GitVcsDriverCore.ts";

@@ -1,14 +1,11 @@
-import {
-  type EnvironmentId,
-  ProjectWriteFileError,
-  type ProjectWriteFileInput,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProjectWriteFileError, type ProjectWriteFileInput } from "@t3tools/contracts/project";
 import {
   type AtomCommandResult,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import type { RefObject } from "react";
 

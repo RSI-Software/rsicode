@@ -16,7 +16,7 @@ import * as Schema from "effect/Schema";
 
 import type { UnsequencedProjectEvent } from "../persistence/OrchestrationEventStore.ts";
 import type { ProjectRow } from "./ProjectStore.ts";
-import { teamProjectChangeFork } from "@t3tools/contracts"; // fork-hook: colleague-collab/team-project-import
+import { teamProjectChangeFork } from "@t3tools/contracts/teamProject.fork"; // fork-hook: colleague-collab/team-project-import
 
 export interface ProjectCreateCommand {
   readonly type: "project.create";

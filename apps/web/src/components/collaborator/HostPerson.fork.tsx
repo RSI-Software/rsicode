@@ -1,6 +1,6 @@
 // Fork-only (colleague-collab): a colleague's shared thread names its host, a person, where the
 // card names its machine; the machine moves to the hover card. My own threads keep their machine.
-import type { EnvironmentMachineKind } from "@t3tools/contracts";
+import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 
 import { cn } from "~/lib/utils";

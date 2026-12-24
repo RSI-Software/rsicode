@@ -2,17 +2,14 @@
 // the host's thread over HTTP while the host is reachable, history page by history page, and else
 // this device's copy of it, which the web app keeps current while the host is reachable. Images and
 // files the fork cannot copy are named in their message and in the new thread's notice.
-import type {
-  ChatAttachment,
-  ColleagueThreadMessageFork,
-  EnvironmentId,
-  OrchestrationV2TurnItem,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import type { ColleagueThreadMessageFork } from "@t3tools/contracts/collaborator.fork";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { HttpClient } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
 
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
 import { resolveUserMessagePresentation } from "../userMessage.ts";

@@ -1,4 +1,7 @@
-import { VoiceDuckingOutputsFork, VoiceDuckingStartFork } from "@t3tools/contracts";
+import {
+  VoiceDuckingOutputsFork,
+  VoiceDuckingStartFork,
+} from "@t3tools/contracts/voiceDucking.fork";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
