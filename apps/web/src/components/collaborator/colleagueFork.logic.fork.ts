@@ -2,14 +2,12 @@
 import {
   AuthOrchestrationOperateScope,
   type AuthSessionState,
-  type EnvironmentId,
-  isCollaboratorSessionFork,
-  type ProjectId,
-  repositoryGroupingKeyOf,
-  type RepositoryIdentity,
   type SessionGrantInput,
   sessionGrantsScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { isCollaboratorSessionFork } from "@t3tools/contracts/collaborator.fork";
+import { repositoryGroupingKeyOf, type RepositoryIdentity } from "@t3tools/contracts/environment";
 
 /**
  * Projects a colleague's thread can fork into: on any machine of mine that allows the fork's

@@ -1,4 +1,4 @@
-import type { ColleagueQueuedMessageFork } from "@t3tools/contracts";
+import type { ColleagueQueuedMessageFork } from "@t3tools/contracts/collaborator.fork";
 
 /** How a queued message reaches its thread now: as the share allows, by leaving it, or not yet. */
 export type OutboxRouteFork = "send" | "approve" | "leave" | null;

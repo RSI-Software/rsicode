@@ -1,4 +1,4 @@
-import type { ConfirmDialogOptions } from "@t3tools/contracts";
+import type { ConfirmDialogOptions } from "@t3tools/contracts/ipc";
 
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 

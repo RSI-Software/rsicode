@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import { projectFileRevision } from "@t3tools/contracts";
+import { projectFileRevision } from "@t3tools/contracts/projectFileRevision.fork";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -82,7 +82,7 @@ it.layer(TestLayer, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
           })
           .pipe(Effect.flip);
 
-        expect(error._tag).toBe("WorkspaceFileChangedError");
+        expect(error._tag).toBe("WorkspaceFileChangedErrorFork");
         expect(yield* fileSystem.readFileString(path.join(cwd, "README.md"))).toBe(
           "# Readme\nline from disk\n",
         );
@@ -105,7 +105,7 @@ it.layer(TestLayer, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
           })
           .pipe(Effect.flip);
 
-        expect(error._tag).toBe("WorkspaceFileChangedError");
+        expect(error._tag).toBe("WorkspaceFileChangedErrorFork");
         expect(yield* fileSystem.exists(path.join(cwd, "empty.md"))).toBe(false);
       }),
     );

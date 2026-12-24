@@ -7,12 +7,13 @@ import {
   MessageId,
   ProjectId,
   ThreadId,
-  ProviderInstanceId,
-  ProviderDriverKind,
   RunId,
+} from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import {
   OrchestrationV2ThreadStreamItem,
   type OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -385,7 +386,7 @@ export async function openRuntime(options: RuntimeOptions): Promise<Runtime> {
       JobTurn,
       "signal" | "restartOf" | "completion" | "delegate" | "send" | "step" | "onMessage" | "take"
     >,
-    node: import("@t3tools/contracts").NodeId,
+    node: import("@t3tools/contracts/baseSchemas").NodeId,
     controls: JobAdapter.JobControls,
   ) {
     yield* selection(turn.threadId, turn);

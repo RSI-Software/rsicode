@@ -1,4 +1,5 @@
-import { type ServerNpmReleaseInput, WS_METHODS } from "@t3tools/contracts";
+import type { ServerNpmReleaseInput } from "@t3tools/contracts/server";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 
 import { request } from "../rpc/client.ts";
 

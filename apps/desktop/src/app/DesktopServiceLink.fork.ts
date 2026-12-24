@@ -2,7 +2,7 @@
 // feels local: tabs render natively, and host power and the login shell arrive. Each link retries
 // while the app runs, since the service outlives it (RSI-1958).
 import * as NodeStream from "@effect/platform-node/NodeStream";
-import { DesktopTelemetryControlMessage } from "@t3tools/contracts";
+import { DesktopTelemetryControlMessage } from "@t3tools/contracts/resourceTelemetry";
 import { type DesktopChannelFork, desktopSocketPathFork } from "@t3tools/shared/desktopSocket.fork";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Duration from "effect/Duration";

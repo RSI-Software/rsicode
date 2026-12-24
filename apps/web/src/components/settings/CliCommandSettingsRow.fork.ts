@@ -1,4 +1,4 @@
-import type { DesktopCliCommandState } from "@t3tools/contracts";
+import type { DesktopCliCommandState } from "@t3tools/contracts/ipc";
 import { FORK_APP_NAME } from "@t3tools/shared/forkIdentity";
 import { msg, type useMessages } from "gt-react";
 

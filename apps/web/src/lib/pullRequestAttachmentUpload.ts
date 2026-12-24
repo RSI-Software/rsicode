@@ -1,10 +1,10 @@
 import {
   PULL_REQUEST_ATTACHMENT_MAX_BYTES,
   PULL_REQUEST_ATTACHMENT_MIME_TYPES,
-  type EnvironmentId,
   type PullRequestAttachmentMimeType,
   type PullRequestRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/pullRequest";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { getMessages } from "gt-react";

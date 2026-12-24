@@ -1,6 +1,8 @@
 // Fork-only (colleague-collab): the optional GitHub account colleagues see as this owner's picture.
 // Only the login this server's `gh` is signed in to can be linked, and only by the owner.
-import { AuthSettingsWriteScope, type EnvironmentId, GitHubLoginFork } from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { GitHubLoginFork } from "@t3tools/contracts/collaborator.fork";
 import * as Schema from "effect/Schema";
 import { useGT, useMessages } from "gt-react";
 

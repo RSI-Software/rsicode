@@ -1,15 +1,14 @@
 import { expect, it } from "@effect/vitest";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
-  ProjectId,
   TEXT_GENERATION_TIMEOUT_MS_FORK,
   THREAD_GROUP_TITLE_CLIENT_TIMEOUT_MS_FORK,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/textGeneration.fork";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as TestClock from "effect/testing/TestClock";
-import { HttpClient } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
 
 import { PrimaryConnectionTarget } from "../connection/model.ts";
 import { fetchEnvironmentThreadGroupTitle } from "./threadGroupTitleHttp.ts";

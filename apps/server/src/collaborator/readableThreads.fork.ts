@@ -1,6 +1,6 @@
 // Fork-only (colleague-collab): the threads a colleague's search may see. `ThreadSearch.make` reads
 // it once, so a search built under it matches, limits and ranks those threads alone.
-import type { ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import type * as SqlClient from "effect/sql/SqlClient";
 

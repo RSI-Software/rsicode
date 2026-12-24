@@ -1,12 +1,12 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { it } from "@effect/vitest";
-import type { ProjectId, ThreadId } from "@t3tools/contracts";
+import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PlatformError from "effect/PlatformError";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { describe, expect } from "vite-plus/test";
 
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
@@ -210,7 +210,9 @@ describe("AcpSessionRuntime spawn environment", () => {
     (restore) => Effect.sync(restore),
   );
 
-  const captureSpawnEnv = (options: Partial<AcpSessionRuntime.AcpSessionRuntimeOptions>) =>
+  const captureSpawnEnv = (
+    options: Partial<AcpSessionRuntime.AcpSessionRuntimeOptions> | "shared",
+  ) =>
     Effect.gen(function* () {
       yield* withAmbientEnvironment;
       let captured: NodeJS.ProcessEnv | undefined;
@@ -227,15 +229,19 @@ describe("AcpSessionRuntime spawn environment", () => {
           }),
         );
       });
+      const spawn = { command: process.execPath, args: [], env: leaked };
       yield* AcpSessionRuntime.make({
-        spawn: {
-          command: process.execPath,
-          args: [],
-          env: leaked,
-        },
+        spawn,
         cwd: process.cwd(),
         clientInfo: { name: "t3-test", version: "0.0.0" },
-        ...options,
+        ...(options === "shared"
+          ? {
+              sessionIdentity: { threadId, projectId },
+              connect: AcpSessionRuntime.spawnAcpAgent(spawn, { shared: true }).pipe(
+                Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+              ),
+            }
+          : options),
       }).pipe(
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
         Effect.ignore,
@@ -258,6 +264,12 @@ describe("AcpSessionRuntime spawn environment", () => {
       const env = yield* captureSpawnEnv({ sessionIdentity: { threadId } });
       expect(env?.T3CODE_THREAD_ID).toBe("thread-1");
       expect(env).not.toHaveProperty("T3CODE_PROJECT_ID");
+    }),
+  );
+
+  it.effect("removes inherited ids from a shared agent", () =>
+    Effect.gen(function* () {
+      expect(yield* captureSpawnEnv("shared")).toEqual({ PATH: "/bin" });
     }),
   );
 

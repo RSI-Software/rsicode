@@ -2,7 +2,7 @@
 // Worktrunk-mode launch. It never fails the launch: a failure lands on the setup card and persists
 // as a run-less `system_notice` turn item so it survives a reload. Services are looked up
 // optionally so upstream harnesses need none.
-import { type ThreadId, TurnItemId } from "@t3tools/contracts";
+import { type ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

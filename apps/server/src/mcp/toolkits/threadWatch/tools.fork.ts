@@ -1,13 +1,13 @@
 // Fork-owned MCP tools (thread-watch): a thread or an outside client watches a thread and is told
 // of every run end, input request, usage limit, and quiet. `McpHttpServer.ts` registers them through the marked
 // `thread-watch/mcp-thread-watch-toolkit` hook.
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import {
-  OrchestratorMcpFailure,
   ThreadUnwatchInputFork,
   ThreadWatchesResultFork,
   ThreadWatchInputFork,
   ThreadWatchResultFork,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadWatch.fork";
 import * as Schema from "effect/Schema";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";
