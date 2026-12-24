@@ -34,7 +34,7 @@ import { refreshManagedTunnelUsage } from "../../cloud/managedRelayState";
 import { hasCloudPublicConfig } from "../../cloud/publicConfig";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { environmentPresentations } from "../../state/presentation";
+import { myEnvironmentPresentationsFork as environmentPresentations } from "../../state/colleagues.fork"; // fork-hook: colleague-collab/own-environments
 import { relayEnvironmentDiscovery } from "../../state/relay";
 import { serverEnvironment } from "../../state/server";
 import { environmentSession } from "../../state/session";
