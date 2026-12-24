@@ -9,7 +9,7 @@ describe("browseInputEndPaddingClass", () => {
         willCreateProjectPath: true,
         hasHighlightedBrowseItem: false,
       }),
-    ).toContain("pe-38");
+    ).toContain("pr-38");
   });
 
   it("reserves space for the wider highlighted-item shortcut", () => {
@@ -18,7 +18,7 @@ describe("browseInputEndPaddingClass", () => {
         willCreateProjectPath: false,
         hasHighlightedBrowseItem: true,
       }),
-    ).toContain("pe-30");
+    ).toContain("pr-30");
   });
 
   it("keeps the compact reserve for the normal add action", () => {
@@ -27,6 +27,6 @@ describe("browseInputEndPaddingClass", () => {
         willCreateProjectPath: false,
         hasHighlightedBrowseItem: false,
       }),
-    ).toContain("pe-24");
+    ).toContain("pr-24");
   });
 });
