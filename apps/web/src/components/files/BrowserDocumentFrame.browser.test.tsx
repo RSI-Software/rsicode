@@ -18,6 +18,7 @@ import { render } from "../../../test/render";
 import { HtmlRenderDialog } from "../chat/HtmlRenderDialog";
 import { BrowserDocumentFrame, HtmlRenderDocument } from "./BrowserDocumentFrame";
 import { PreviewPositionKey } from "./previewPosition";
+import { citeChordReadyFork } from "./citeChordReady.fork"; // fork-hook: upstream-fixes/cite-chord-ready-import
 
 const links = vi.hoisted(() => ({
   openLink: vi.fn(async () => undefined),
@@ -29,6 +30,12 @@ vi.mock("~/lib/openPullRequestLink", () => ({
   useOpenChangeRequestLink: () => links.openChangeRequestLink,
 }));
 vi.mock("~/lib/openIssueLink", () => ({ useOpenIssueLink: () => links.openIssueLink }));
+vi.mock(import("@t3tools/shared/htmlRender"), async (original) => {
+  const actual = await original();
+  const { CITE_CHORD_ACK_SCRIPT } = await import("./citeChordReady.fork");
+  const script = `${actual.HTML_RENDER_SELECTION_SCRIPT}${CITE_CHORD_ACK_SCRIPT}`;
+  return { ...actual, HTML_RENDER_SELECTION_SCRIPT: script };
+}); // fork-hook: upstream-fixes/cite-chord-ack
 vi.mock(import("~/state/server"), async (original) => {
   const actual = await original();
   const { Atom } = await import("effect/reactivity");
@@ -112,6 +119,7 @@ describe("HtmlRenderDocument", () => {
 
     await selectRevenue();
     const chord = { modifiers: 10, key: "U", code: "KeyU", windowsVirtualKeyCode: 85 };
+    await citeChordReadyFork(); // fork-hook: upstream-fixes/cite-chord-ready-unfocused
     await cdp().send("Input.dispatchKeyEvent", { ...chord, type: "rawKeyDown" });
     await expect.element(menu).toHaveFocus();
     await userEvent.keyboard("{Enter}");
@@ -120,6 +128,7 @@ describe("HtmlRenderDocument", () => {
 
     await revenue.click();
     await selectRevenue();
+    await citeChordReadyFork(); // fork-hook: upstream-fixes/cite-chord-ready-release
     await cdp().send("Input.dispatchKeyEvent", { ...chord, type: "rawKeyDown" });
     await expect.element(menu).toHaveFocus();
     await cdp().send("Input.dispatchKeyEvent", { ...chord, type: "keyUp" });
@@ -127,6 +136,7 @@ describe("HtmlRenderDocument", () => {
     await expect.element(cite).not.toBeInTheDocument();
 
     await selectRevenue();
+    await citeChordReadyFork(); // fork-hook: upstream-fixes/cite-chord-ready-modifiers
     await userEvent.keyboard("{Control>}{Shift>}{u>}");
     await expect.element(menu).toHaveFocus();
     await userEvent.keyboard("{/Shift}{/Control}");
