@@ -12,7 +12,6 @@ import type {
   ThreadPullRequestLink,
   ThreadPullRequestWatch,
 } from "@t3tools/contracts/threadPullRequest";
-import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest"; // fork-hook: upstream-fixes/pr-watch-wake-prefix-import
 import {
   threadPullRequestKeysEqual,
   threadPullRequestsOf,
