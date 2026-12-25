@@ -19,8 +19,8 @@ name: rsi Release
 # archive wait (each job builds its own, in order), the launch check and Windows verify
 # job (never adopted), and the patchelf and Electron library installs (GitHub's
 # image has them).
-# fork-mirror: .github/workflows/release.yml@75f4e27f75b63da02ec08a8d71ad628a17476cc0
-# fork-mirror: .github/workflows/release-desktop.yml@b601fc05787820e078977df3fa6e1fd23e87f52e
+# fork-mirror: .github/workflows/release.yml@44d713302d5108a96164e1154286793350b5f192
+# fork-mirror: .github/workflows/release-desktop.yml@44d713302d5108a96164e1154286793350b5f192
 
 on:
   workflow_run:
