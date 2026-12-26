@@ -19,8 +19,10 @@ name: rsi Release
 # archive wait (each job builds its own, in order), the launch check and Windows verify
 # job (never adopted), and the patchelf and Electron library installs (GitHub's
 # image has them).
-# fork-mirror: .github/workflows/release.yml@33e961a7f2d9e5ef813fde0f23aeb35a97ada26e
-# fork-mirror: .github/workflows/release-desktop.yml@33e961a7f2d9e5ef813fde0f23aeb35a97ada26e
+# Upstream's longer release notes timeouts and signing preflight don't apply:
+# this copy omits the notes job and publishes unsigned builds.
+# fork-mirror: .github/workflows/release.yml@1cb8aa630f83e6fcf1f8b441683a4ea9b4c5d512
+# fork-mirror: .github/workflows/release-desktop.yml@8f88ab7b7c497713360bb7b6cd888e9d49809b8a
 
 on:
   workflow_run:
