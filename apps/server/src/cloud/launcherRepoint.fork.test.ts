@@ -117,6 +117,7 @@ const makeSelfUpdate = Effect.fn("test.make_launcher_self_update")(function* (
     Effect.provide(NodeCrypto.layer),
   );
   return yield* ServerSelfUpdate.make().pipe(
+    Effect.provide(ServerSelfUpdate.layerRefusedUpdates),
     Effect.provideService(ServerSecretStore.ServerSecretStore, secrets),
     Effect.provideService(ProcessRunner.ProcessRunner, runner),
     Effect.provideService(
