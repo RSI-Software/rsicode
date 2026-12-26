@@ -13,7 +13,6 @@ import {
   subagentResultForRun,
 } from "@t3tools/provider-core/server/subagentProjection";
 import { latestRootProviderFailure } from "@t3tools/shared/orchestrationV2ThreadError";
-import { replaceHiddenModel } from "@t3tools/shared/listedModels";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import * as Clock from "effect/Clock";
@@ -206,21 +205,13 @@ const make = Effect.gen(function* () {
       }
       const projectId = yield* projectIdOf(input.project);
       const defaults = yield* projectDefaults(projectId);
-      const models = { settings: defaults, providers: yield* providers.getProviders };
       const modelSelection: ModelSelection | undefined =
         input.model === undefined
           ? (resolveNewThreadModelSelection({
-              defaultSelection: replaceHiddenModel(
-                models,
-                projectId,
-                defaults.defaultModelSelection,
-              ),
-              fallbackSelection: replaceHiddenModel(
-                models,
-                projectId,
-                defaults.fallbackModelSelection,
-              ),
-              ...models,
+              defaultSelection: defaults.defaultModelSelection,
+              fallbackSelection: defaults.fallbackModelSelection,
+              providers: yield* providers.getProviders,
+              settings: defaults,
               projectId,
               now: DateTime.toEpochMillis(yield* DateTime.now),
             }).selection ?? undefined)
@@ -379,7 +370,7 @@ const make = Effect.gen(function* () {
           commandId: CommandId.make(
             `workflow:interrupt:${thread}:${target.turnId ?? ""}:${yield* Clock.currentTimeMillis}`,
           ),
-          reason: options?.reason ?? "Its workflow run was cancelled",
+          reason: "Its workflow run was cancelled",
           ...(target.turnId === undefined
             ? {}
             : { runId: target.turnId as RunId, followRestart: true }),

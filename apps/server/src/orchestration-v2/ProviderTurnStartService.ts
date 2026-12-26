@@ -3317,10 +3317,8 @@ export const layer: Layer.Layer<
         });
         return;
       }
-      const { rollbackKeptBackgroundWork: _superseded, ...currentProviderThread } =
-        loadedProviderThread;
       const runningProviderThread: OrchestrationV2ProviderThread = {
-        ...currentProviderThread,
+        ...loadedProviderThread,
         contextUsage: handoffUsage,
         id: providerThread.id,
         driver: session.driver,

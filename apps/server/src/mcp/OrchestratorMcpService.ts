@@ -21,7 +21,6 @@ import {
 import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
-  isMovedThreadId,
   sideChatContextThreadId,
   idleCompactionOf,
   isOrchestrationV2WorkActive,
@@ -111,7 +110,6 @@ import {
 import { foldSearchText } from "@t3tools/shared/path";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
-import { replaceHiddenModel } from "@t3tools/shared/listedModels";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveModelFavoriteSlug } from "@t3tools/shared/serverSettings";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
@@ -1817,11 +1815,8 @@ const make = Effect.gen(function* () {
     const settings = yield* serverSettings.getSettings.pipe(
       Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
     );
-    const selection = replaceHiddenModel(
-      { settings, providers: yield* providerRegistry.getProviders },
-      project.id,
-      resolveProjectSettings(settings, project.id, project).settings.defaultModelSelection,
-    );
+    const selection = resolveProjectSettings(settings, project.id, project).settings
+      .defaultModelSelection;
     if (selection === null)
       return yield* failure(
         "invalid_request",
@@ -2040,10 +2035,7 @@ const make = Effect.gen(function* () {
         threadManagement,
         scope,
         threadId,
-        // Handoff sources of every version match this exact text when an import never landed.
-        scope.client?.linked === true && isMovedThreadId(threadId)
-          ? `Thread ${threadId} is no longer available.`
-          : `Thread ${threadId} was not found.`,
+        `Thread ${threadId} is no longer available.`,
       );
     }
     const input = { projectId: shell.projectId, threadId: shell.id };

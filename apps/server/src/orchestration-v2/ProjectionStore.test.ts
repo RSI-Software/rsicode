@@ -11648,7 +11648,6 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               makeTurnItem(threadId, item.id, at, {
                 type: "command_execution",
                 runId: item.runId,
-                nodeId: NodeId.make(`node:${item.id}`),
                 providerThreadId: item.providerThreadId,
                 ordinal: item.ordinal,
                 status: item.status,
@@ -11666,9 +11665,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           currentProviderThreadId: pt1,
           currentRunOrdinal: 3,
         });
-        assert.deepEqual(routes, [
-          { id: matchId, runId: interruptedRun, nodeId: NodeId.make(`node:${matchId}`) },
-        ]);
+        assert.deepEqual(routes, [{ id: matchId, runId: interruptedRun }]);
       }),
   );
 

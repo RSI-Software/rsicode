@@ -28,7 +28,6 @@ import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 import { ENVIRONMENT_RECONNECT_WARNING_GRACE_MS } from "../ChatView.logic";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
-import { refusedUpdateReason } from "@t3tools/client-runtime/state/server"; // fork-hook: upstream-fixes/server-update-completed-banner
 import { ServerUpdateAction, ServerUpdateDetail, serverUpdateVerb } from "../ServerUpdateAction"; // fork-hook: upstream-fixes/server-update-completed-banner
 import { useAutoBalanceUpdateBanner } from "./useAutoBalanceUpdateBanner";
 import { ComposerServerUpdateIcon } from "./ComposerServerUpdateStatus";
@@ -271,7 +270,6 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
             disconnectAction
           ) : serverUpdateState.status === "completed" || // fork-hook: upstream-fixes/server-update-completed-actions
             !versionMismatch ||
-            refusedUpdateReason(serverConfig, versionMismatch.clientVersion) !== null || // fork-hook: upstream-fixes/server-update-completed-actions
             (versionMismatchSelfUpdate === "desktop-managed" &&
               !versionMismatchDesktopAppUpdate) ? undefined : (
             <ServerUpdateAction

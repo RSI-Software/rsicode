@@ -406,11 +406,7 @@ function RemoteSubagentRow(props: {
             <span className="shrink-0 tabular-nums">
               ·{" "}
               {showElapsed ? (
-                <AgentElapsed
-                  environmentId={props.parentRef.environmentId}
-                  agent={timing}
-                  compact
-                />
+                <AgentElapsed agent={timing} compact />
               ) : (
                 threadRelationshipStatusLabel(status, m)
               )}
@@ -1036,7 +1032,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
         modelSelection={agent.modelSelection}
         providers={providers}
         driver={providerDriver}
-        elapsed={<AgentElapsed environmentId={props.environmentId} agent={agent} />}
+        elapsed={<AgentElapsed agent={agent} />}
         status={parked ? "waiting" : agent.status}
         result={agent.result}
         progress={agent.progress}
@@ -1075,7 +1071,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
           <span
             className={`shrink-0 text-2xs font-normal tabular-nums text-muted-foreground ${canStopWorkflow ? "min-w-6 text-end" : ""} ${trailingVisibilityClass}`}
           >
-            <AgentElapsed environmentId={props.environmentId} agent={agent} compact />
+            <AgentElapsed agent={agent} compact />
           </span>
         ) : !isMergeTarget ? (
           <span
@@ -1115,7 +1111,6 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
       return (
         <ThreadLineageWorkflowRow
           key={threadId}
-          environmentId={props.environmentId}
           group={workflowGroup}
           providerInstanceId={agent.providerInstanceId}
           provider={provider}

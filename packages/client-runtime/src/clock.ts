@@ -69,25 +69,14 @@ export const secondTick: ClockStore<number> = makeTickStore(
   1000,
 );
 
-/**
- * The environment's clock, for a duration whose start its host stamped. Live
- * durations show tenths for the first ten seconds, then share the second tick.
- */
-export function durationClock(
-  environmentId: EnvironmentId,
-  startedAtMs: number,
-): ClockStore<number> {
-  const readSecond = () => toServerClock(environmentId, secondTick.getSnapshot());
-  if (!Number.isFinite(startedAtMs)) {
-    return { subscribe: secondTick.subscribe, getSnapshot: readSecond };
-  }
+/** Live durations show tenths for the first ten seconds, then share the second tick. */
+export function durationClock(startedAtMs: number): ClockStore<number> {
+  if (!Number.isFinite(startedAtMs)) return secondTick;
   const switchAt = startedAtMs + 10_000;
   const getSnapshot = () => {
-    const second = readSecond();
+    const second = secondTick.getSnapshot();
     // Between the cutoff and the next whole second, never step back into tenths.
-    return second >= switchAt
-      ? second
-      : Math.min(toServerClock(environmentId, tenthSecondTick.getSnapshot()), switchAt);
+    return second >= switchAt ? second : Math.min(tenthSecondTick.getSnapshot(), switchAt);
   };
   return {
     getSnapshot,

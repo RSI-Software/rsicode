@@ -176,13 +176,7 @@ interface ActiveTurn {
   closingText: OpenBlock | undefined;
   readonly tools: Map<
     string,
-    {
-      readonly name: string;
-      input: Record<string, unknown>;
-      canBackground?: boolean;
-      /** T3 asked OpenCode to move this call for a steer; the agent was waiting on it. */
-      movedForSteer?: boolean;
-    }
+    { readonly name: string; input: Record<string, unknown>; canBackground?: boolean }
   >;
   readonly startedAt: Map<string, DateTime.Utc>;
   readonly ordinals: Map<string, number>;
@@ -604,13 +598,8 @@ const formAnswer = (form: NativeForm, answers: Readonly<Record<string, unknown>>
   const answer: Record<string, string | ReadonlyArray<string>> = {};
   for (const field of form.fields) {
     const raw = answers[field.key];
-    const options =
-      field.type === "string" || field.type === "multiselect" ? (field.options ?? []) : [];
-    // A blank string is a skipped field unless the form offers it as an option.
     const values = (Array.isArray(raw) ? raw : [raw]).filter(
-      (value): value is string =>
-        typeof value === "string" &&
-        (value.trim().length > 0 || options.some((option) => option.value === value)),
+      (value): value is string => typeof value === "string" && value.trim().length > 0,
     );
     // An explicit empty list answers an optional multiselect with "none".
     if (field.type === "multiselect" && (Array.isArray(raw) || values.length > 0)) {
@@ -1128,15 +1117,13 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       Queue.offer(events, event).pipe(Effect.asVoid);
     // Only an accepted steer can be read by the step that backgrounding releases.
     const backgroundForSteers = Effect.fnUntraced(function* (state: ThreadState, turn: ActiveTurn) {
-      const movable = [...turn.tools.values()].filter((tool) => tool.canBackground);
       if (
         state.active !== turn ||
         turn.interrupted ||
         ![...turn.steers.values()].some((steer) => steer.status === "accepted") ||
-        movable.length === 0
+        ![...turn.tools.values()].some((tool) => tool.canBackground)
       )
         return;
-      for (const tool of movable) tool.movedForSteer = true;
       yield* client.session
         .background({ sessionID: Session.ID.make(state.sessionId) })
         .pipe(
@@ -3677,9 +3664,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
               toolId: event.data.id,
               tool,
               command: stringField(tool.input, "command") ?? "Shell command",
-              ...(tool.movedForSteer === true || replaying?.awaited.has(shellId) === true
-                ? { awaited: true }
-                : {}),
+              ...(replaying?.awaited.has(shellId) === true ? { awaited: true } : {}),
               ...(replaying?.needsUserAction.has(shellId) === true
                 ? { needsUserAction: true }
                 : {}),

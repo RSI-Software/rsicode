@@ -21,7 +21,6 @@ import {
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
-import { isUnreachableFolder } from "../workspace/WorkspacePaths.ts";
 import * as ManagedProjectFolders from "./ManagedProjectFolders.ts";
 import * as ProjectService from "./ProjectService.ts";
 
@@ -343,7 +342,7 @@ const make = Effect.gen(function* () {
           const exists = yield* fileSystem.stat(existingPath).pipe(
             Effect.map((stat) => stat.type === "Directory"),
             Effect.catch((error) =>
-              isUnreachableFolder(error)
+              error.reason._tag === "NotFound"
                 ? Effect.succeed(false)
                 : Effect.fail(
                     new ThreadWorkspaceError({

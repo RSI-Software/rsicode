@@ -64,7 +64,6 @@ import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
 import * as ProjectService from "../project/ProjectService.ts";
-import { isUnreachableFolder } from "../workspace/WorkspacePaths.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import {
   EMPTY_MCP_PROVIDER_SESSION_TOOLS,
@@ -72,7 +71,6 @@ import {
   type McpProviderSessionTools,
 } from "@t3tools/provider-core/server/mcpSession";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { isNetworkPath } from "@t3tools/shared/path";
 import * as CommandRelay from "../mcp/CommandRelay.ts";
 import * as McpGateway from "../mcp/McpGateway.ts";
 import { agentTools, resolveAgentTools } from "../mcp/resolveAgentTools.ts";
@@ -660,7 +658,6 @@ export const layerWithOptions = (
             settings.projectSettingsOverrides[thread.projectId]?.mcpServers ?? {},
           ).flatMap(([name, config]) => (config.transport ? [name] : [])),
         ),
-        toolOverrides: thread.toolOverrides,
       });
       const agentAccessSettings = Effect.fn("ProviderSessionManagerV2.agentAccessSettings")(
         function* (threadId: ThreadId) {
@@ -4116,14 +4113,7 @@ export const layerWithOptions = (
               if (cwd !== null) {
                 const workspaceIsDirectory = yield* fileSystem.stat(cwd).pipe(
                   Effect.map((stat) => stat.type === "Directory"),
-                  // The recovery's "Check again" never stats a UNC path, so an outage there must not pause sending.
-                  Effect.catch((error) =>
-                    Effect.succeed(
-                      isNetworkPath(cwd)
-                        ? error.reason._tag !== "NotFound"
-                        : !isUnreachableFolder(error),
-                    ),
-                  ),
+                  Effect.catch((error) => Effect.succeed(error.reason._tag !== "NotFound")),
                 );
                 if (!workspaceIsDirectory) {
                   return yield* new ProviderWorkspaceMissingError({
@@ -4599,7 +4589,17 @@ export const layerWithOptions = (
             let deferNativeTeardown = false;
             if (currentEntry?.supportsMultipleProviderThreads === true) {
               yield* Effect.gen(function* () {
-                const projection = yield* detachFork.readDetachedThread(input.threadId); // fork-hook: upstream-fixes/detach-read
+                const projection = yield* projectionStore
+                  .getThreadRecords(input.threadId, ["providerThreads", "providerTurns"])
+                  .pipe(
+                    // A thread row that never existed has nothing to tear
+                    // down. Any other typed read failure propagates and
+                    // defers the teardown to the retry below.
+                    Effect.catchTags({
+                      ProjectionStoreThreadNotFoundError: () =>
+                        Effect.succeed({ providerThreads: [], providerTurns: [] }),
+                    }),
+                  );
                 const providerThreads = detachFork.ownedProviderThreadsBySession(
                   projection,
                   input.providerSessionId,

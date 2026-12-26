@@ -83,7 +83,6 @@
     "./String": "./src/String.ts",
     "./projectScripts": "./src/projectScripts.ts",
     "./projectSettings": "./src/projectSettings.ts",
-    "./listedModels": "./src/listedModels.ts",
     "./threadEnvMode.fork": {
       "types": "./src/threadEnvMode.fork.ts",
       "import": "./src/threadEnvMode.fork.ts"
@@ -246,7 +245,6 @@
     "./markdownClipboard": "./src/markdownClipboard.ts",
     "./markdownLinks": "./src/markdownLinks.ts",
     "./markdownNativeAutolinks": "./src/markdownNativeAutolinks.ts",
-    "./markdownProseFileLinks": "./src/markdownProseFileLinks.ts",
     "./markdownScriptPunctuationAutolinks": "./src/markdownScriptPunctuationAutolinks.ts",
     "./fileLinks": "./src/fileLinks.ts",
     "./inlineSkills": "./src/inlineSkills.ts",

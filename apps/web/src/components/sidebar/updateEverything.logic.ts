@@ -2,7 +2,7 @@ import {
   managedNightlyDeniedMessage,
   managedUpdatesDenial,
 } from "@t3tools/client-runtime/contract-labels";
-import { refusedUpdateReason, type ServerUpdateState } from "@t3tools/client-runtime/state/server";
+import type { ServerUpdateState } from "@t3tools/client-runtime/state/server";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ServerSelfUpdateCapability } from "@t3tools/contracts/environment";
 import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
@@ -34,7 +34,6 @@ export interface UpdateEverythingMachine {
     readonly environment: ServerConfig["environment"];
     readonly settings: Pick<ServerConfig["settings"], "continueThreadsAfterServerUpdate">;
     readonly managedPolicy?: ServerConfig["managedPolicy"];
-    readonly refusedUpdates?: NonNullable<ServerConfig["refusedUpdates"]>;
   } | null;
   readonly connected: boolean;
   /** Why the connection is down, when it says, in the active language. */
@@ -109,12 +108,9 @@ export function collectServerUpdateTargets(
 ): {
   readonly targets: ServerUpdateTarget[];
   readonly skipped: SkippedMachine[];
-  /** A server refused this release itself, so nothing else tells the user it is behind. */
-  readonly hasRefusal: boolean;
 } {
   const targets: ServerUpdateTarget[] = [];
   const skipped: SkippedMachine[] = [];
-  let hasRefusal = false;
   for (const machine of machines) {
     const config = machine.serverConfig;
     if (machine.hostedByThisApp) continue;
@@ -160,12 +156,6 @@ export function collectServerUpdateTargets(
       skip(resolve(msg`on the ${{ channel: serverChannel }} channel`));
       continue;
     }
-    const refusal = refusedUpdateReason(config, targetVersion);
-    if (refusal !== null) {
-      skip(refusal);
-      hasRefusal = true;
-      continue;
-    }
     const target: ServerUpdateTarget = {
       environmentId: machine.environmentId,
       serverLabel: machine.label,
@@ -176,7 +166,7 @@ export function collectServerUpdateTargets(
     };
     targets.push(target);
   }
-  return { targets, skipped, hasRefusal };
+  return { targets, skipped };
 }
 
 function unavailableReason(
@@ -423,11 +413,6 @@ export function collectChannelSwitchTargets(
           msg`run \`${{ command: `t3 update --channel ${release.channel === "nightly" ? "nightly" : "stable"} --allow-downgrade` }}\` there`,
         ),
       );
-      continue;
-    }
-    const refusal = refusedUpdateReason(config, release.version);
-    if (refusal !== null) {
-      skip(refusal);
       continue;
     }
     targets.push(target(move.selfUpdate, release.version));

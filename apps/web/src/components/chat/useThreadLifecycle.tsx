@@ -694,7 +694,6 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       ? runStopNowItem({
           resolve: messages,
           locale,
-          environmentId,
           threadId: activeThread.id,
           stop: runStop,
           canForceStop: forceStop.canForceStop,

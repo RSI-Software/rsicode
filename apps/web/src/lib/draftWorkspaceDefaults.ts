@@ -89,11 +89,9 @@ export function trackPendingWorkspaceDefault(
   const { getDraftSession, setDraftThreadContext } = useComposerDraftStore.getState();
   const settled = resolution
     .then((resolved) => {
-      const latest = pendingDefaults.get(draftId);
-      // A send already waiting here must wait for the default that replaced this one.
-      if (latest !== pending) return latest?.settled;
       const draft = getDraftSession(draftId);
-      if (!acceptsWorkspaceDefault(draft, pending)) return;
+      if (pendingDefaults.get(draftId) !== pending || !acceptsWorkspaceDefault(draft, pending))
+        return;
       if (
         resolved.envMode === workspace.envMode &&
         resolved.startFromOrigin === workspace.startFromOrigin
@@ -112,7 +110,7 @@ export function trackPendingWorkspaceDefault(
     .finally(() => {
       if (pendingDefaults.get(draftId) === pending) pendingDefaults.delete(draftId);
     });
-  const pending: PendingWorkspaceDefault = {
+  const pending = {
     projectRef,
     workspace,
     openedManual: getDraftSession(draftId)?.environmentSelection === "manual",

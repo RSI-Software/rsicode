@@ -1,12 +1,9 @@
 import { type ClockStore, durationClock, secondTick } from "@t3tools/client-runtime/clock";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { formatLiveDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import type { MessageResolver } from "~/i18n/messages";
 import { visibleClock } from "./visibleClock";
 
-/** Counts up from a start stamped by the environment's host. */
 export function tickLiveDuration(
-  environmentId: EnvironmentId,
   startedAtMs: number,
   resolve: MessageResolver,
   locale: string | undefined,
@@ -14,7 +11,7 @@ export function tickLiveDuration(
   return tickTextContent(
     (nowMs) => formatLiveDuration(nowMs - startedAtMs, resolve, locale),
     true,
-    durationClock(environmentId, startedAtMs),
+    durationClock(startedAtMs),
   );
 }
 

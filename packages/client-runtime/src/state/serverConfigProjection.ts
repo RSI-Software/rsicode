@@ -370,9 +370,6 @@ export function applyServerConfigProjection(
               : { shellRevealInFileManagerKind: payload.shellRevealInFileManagerKind }),
           };
         }
-        if (payload.refusedUpdates !== undefined) {
-          next = { ...next, refusedUpdates: payload.refusedUpdates };
-        }
         if (payload.remoteOpenTargets !== undefined) {
           next = {
             ...next,

@@ -50,17 +50,9 @@ describe("openCodeToolTurnItem", () => {
       name: "deletion",
       toolName: "edit",
       input: { oldString: "old\n", newString: "", newText: "fallback" },
-      metadata: undefined,
-      expected: { oldStr: "old\n", newStr: "", operation: "edit" },
+      expected: { oldStr: "old\n", newStr: "" },
     },
-    {
-      name: "new file",
-      toolName: "write",
-      input: { content: "new\n" },
-      metadata: { exists: false },
-      expected: { newStr: "new\n", operation: "create" },
-    },
-  ])("preserves exact file content for $name", ({ toolName, input, metadata, expected }) => {
+  ])("preserves exact file content for $name", ({ toolName, input, expected }) => {
     const item = openCodeToolTurnItem(
       {
         id: TurnItemId.make("tool-item"),
@@ -82,7 +74,7 @@ describe("openCodeToolTurnItem", () => {
         name: toolName,
         input: { filePath: "src/index.ts", ...input },
         output: undefined,
-        completedMetadata: metadata,
+        completedMetadata: undefined,
       },
     );
     expect(item).toMatchObject({ type: "file_change", fileName: "src/index.ts", ...expected });

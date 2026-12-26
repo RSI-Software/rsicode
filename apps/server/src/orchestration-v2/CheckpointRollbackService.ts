@@ -520,12 +520,8 @@ export const layer: Layer.Layer<
           },
         };
       };
-      const nothingToDiscard = runsToRollback.length === 0;
-      // Work an earlier rewind to this point left running could overwrite the restored files.
-      const endsKeptWork =
-        nothingToDiscard && restoreFiles && providerThread.rollbackKeptBackgroundWork === true;
       const snapshot =
-        (nothingToDiscard && !endsKeptWork) || providerNeverStarted
+        runsToRollback.length === 0 || providerNeverStarted
           ? { providerThread }
           : session === undefined
             ? clearedNonTruncatingThread()
@@ -533,7 +529,6 @@ export const layer: Layer.Layer<
                 providerThread,
                 target: rollbackTarget,
                 providerThreadTurns,
-                restoreFiles,
               });
       if (restoreFiles) {
         yield* checkpoints.restore({ targets: restoreTargets, scopes: [scope, ...repositories] });

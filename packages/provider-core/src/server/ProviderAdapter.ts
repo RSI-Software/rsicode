@@ -796,8 +796,6 @@ export interface ProviderAdapterRollbackThreadInput {
   readonly target: ProviderAdapterRollbackTarget;
   readonly providerThreadTurns: ReadonlyArray<OrchestrationV2ProviderTurn>;
   readonly projectId?: OrchestrationV2AppThread["projectId"]; // fork-hook: upstream-fixes/rollback-thread-project-id
-  /** Whether files are restored next, which background work left running could overwrite. */
-  readonly restoreFiles?: boolean;
 }
 
 export interface ProviderAdapterForkThreadInput {

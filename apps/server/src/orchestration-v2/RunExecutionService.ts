@@ -85,7 +85,7 @@ export interface ProviderEventRoutingState {
   readonly workflowMemberParents: ReadonlyMap<ThreadId, ThreadId>;
   readonly ownedProviderThreadIds: ReadonlySet<ProviderThreadId>;
   readonly ownedProviderTurns: ReadonlyMap<ProviderTurnId, ProviderThreadId>;
-  readonly inheritedBackgroundTurnItems: ReadonlyMap<TurnItemId, InheritedBackgroundTurnItemRoute>;
+  readonly inheritedBackgroundTurnItems: ReadonlyMap<TurnItemId, OrchestrationV2Run["id"]>;
   readonly rootProviderTurnId: ProviderTurnId | null;
 }
 
@@ -99,7 +99,6 @@ export interface ProviderEventRouteIdentity {
 export interface InheritedBackgroundTurnItemRoute {
   readonly id: TurnItemId;
   readonly runId: OrchestrationV2Run["id"];
-  readonly nodeId: NodeId | null;
 }
 
 type ProviderTerminalEvent = Extract<
@@ -167,7 +166,7 @@ export function selectInheritedBackgroundTurnItems(input: {
     settledPriorRunIds.has(turnItem.runId) &&
     backgroundCapableTurnItemTypes.has(turnItem.type) &&
     !isSettledTurnItemStatus(turnItem.status)
-      ? [{ id: turnItem.id, runId: turnItem.runId, nodeId: turnItem.nodeId }]
+      ? [{ id: turnItem.id, runId: turnItem.runId }]
       : [],
   );
 }
@@ -422,7 +421,7 @@ export function makeProviderEventRoutingState(input: {
         ? new Map()
         : new Map([[input.providerTurnId, input.identity.providerThreadId]]),
     inheritedBackgroundTurnItems: new Map(
-      (input.inheritedBackgroundTurnItems ?? []).map((item) => [item.id, item]),
+      (input.inheritedBackgroundTurnItems ?? []).map((item) => [item.id, item.runId]),
     ),
     rootProviderTurnId: input.providerTurnId,
   };
@@ -556,12 +555,7 @@ export function routeProviderEvent(
         ownsRun(event.node.runId) ||
         ownsChildThread(event.node.threadId) ||
         ((event.node.kind === "todo_list" || event.node.kind === "plan") &&
-          adoptsEarlierPlan(event.node.threadId)) ||
-        // Adapters send an item's node before the item, whose settlement ends this route.
-        (event.node.threadId === input.threadId &&
-          state.inheritedBackgroundTurnItems
-            .values()
-            .some((item) => item.nodeId === event.node.id && item.runId === event.node.runId));
+          adoptsEarlierPlan(event.node.threadId));
       if (!belongs || event.node.providerThreadId === null) {
         return [belongs, state];
       }
@@ -630,7 +624,7 @@ export function routeProviderEvent(
       ) {
         return [true, state];
       }
-      const inheritedRunId = state.inheritedBackgroundTurnItems.get(event.turnItem.id)?.runId;
+      const inheritedRunId = state.inheritedBackgroundTurnItems.get(event.turnItem.id);
       const isInheritedBackgroundItem =
         event.turnItem.threadId === input.threadId &&
         event.turnItem.runId !== null &&

@@ -670,11 +670,7 @@ function AgentRowBody(props: {
           >
             {presentation.statusLabel}
           </Text>
-          <AgentElapsed
-            environmentId={tree.environmentId}
-            row={row}
-            tickSeconds={tree.tickSeconds}
-          />
+          <AgentElapsed row={row} tickSeconds={tree.tickSeconds} />
           {presentation.runsOn !== null ? (
             <>
               <MetaSeparator />
@@ -734,18 +730,11 @@ function AgentRowBody(props: {
 }
 
 function AgentElapsed(props: {
-  readonly environmentId: EnvironmentId;
   readonly row: Pick<ThreadSubagentOverviewRow, "status" | "startedAt" | "completedAt">;
   readonly tickSeconds: boolean;
 }) {
   if (isOrchestrationV2WorkActive(props.row.status)) {
-    return (
-      <LiveAgentElapsed
-        environmentId={props.environmentId}
-        row={props.row}
-        tickSeconds={props.tickSeconds}
-      />
-    );
+    return <LiveAgentElapsed row={props.row} tickSeconds={props.tickSeconds} />;
   }
   return <SettledAgentElapsed row={props.row} />;
 }
@@ -775,11 +764,10 @@ function SettledAgentElapsed(props: {
 }
 
 function LiveAgentElapsed(props: {
-  readonly environmentId: EnvironmentId;
   readonly row: Pick<ThreadSubagentOverviewRow, "status" | "startedAt" | "completedAt">;
   readonly tickSeconds: boolean;
 }) {
-  const elapsed = useSubagentElapsed(props.environmentId, props.row, props.tickSeconds);
+  const elapsed = useSubagentElapsed(props.row, props.tickSeconds);
   return elapsed === null ? null : (
     <>
       <MetaSeparator />
@@ -791,13 +779,11 @@ function LiveAgentElapsed(props: {
 }
 
 export function useSubagentElapsed(
-  environmentId: EnvironmentId,
   timing: Pick<ThreadSubagentOverviewRow, "status" | "startedAt" | "completedAt">,
   tickSeconds: boolean,
 ): string | null {
   const running = isOrchestrationV2WorkActive(timing.status);
   const nowMs = useVisibleElapsedClock(
-    environmentId,
     tickSeconds && running && timing.startedAt ? DateTime.toEpochMillis(timing.startedAt) : null,
   );
   const messages = useMessages();

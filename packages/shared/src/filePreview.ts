@@ -76,9 +76,7 @@ export function filePreviewKind(
   const office = officePreviewKind(file);
   if (office) {
     if (richDocuments) return office;
-    return office === "ipynb" || mime.startsWith("text/") || mime === "application/msword"
-      ? "text"
-      : "unsupported";
+    return office === "ipynb" || mime.startsWith("text/") ? "text" : "unsupported";
   }
   const binary = binaryPreviewKind(file);
   if (binary) return binary;
@@ -186,8 +184,6 @@ export function officePreviewKind(file: {
         mime === "text/plain" ||
         ((kind === "docx" || kind === "xlsx" || kind === "pptx") &&
           (mime === "application/x-ole-storage" || mime === "application/cdfv2")) ||
-        // Windows labels .rtf files as Word documents when Word is installed.
-        (kind === "rtf" && mime === "application/msword") ||
         (kind === "ipynb" && mime === "application/json")) &&
       file.name.toLowerCase().endsWith(`.${kind}`)
     )

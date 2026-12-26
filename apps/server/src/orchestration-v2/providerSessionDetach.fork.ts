@@ -311,18 +311,6 @@ export const makeProviderSessionDetachFork = <ToolCallError, RequestError, Unloa
     return yield* Effect.fail(exit.cause);
   });
 
-  const readDetachedThread = (threadId: ThreadId) =>
-    deps.projectionStore
-      .getThreadRecords(threadId, ["providerThreads", "providerTurns"], {
-        runningProviderTurnsOnly: true,
-      })
-      .pipe(
-        Effect.catchTags({
-          ProjectionStoreThreadNotFoundError: () =>
-            Effect.succeed({ providerThreads: [], providerTurns: [] }),
-        }),
-      );
-
   // A thread-record failure in shared detach skips the inline teardown. The retry re-reads
   // under the attachment lock: an earlier replacement keeps its state, a gone runtime or
   // thread row ends it, and a read failure propagates so the shared schedule retries.
@@ -342,7 +330,16 @@ export const makeProviderSessionDetachFork = <ToolCallError, RequestError, Unloa
           ) {
             return;
           }
-          const projection = yield* readDetachedThread(input.threadId);
+          const projection = yield* deps.projectionStore
+            .getThreadRecords(input.threadId, ["providerThreads", "providerTurns"])
+            .pipe(
+              // A thread row that never existed or was purged has
+              // nothing left to tear down.
+              Effect.catchTags({
+                ProjectionStoreThreadNotFoundError: () =>
+                  Effect.succeed({ providerThreads: [], providerTurns: [] }),
+              }),
+            );
           const providerThreads = ownedProviderThreadsBySession(
             projection,
             input.providerSessionId,
@@ -418,7 +415,6 @@ export const makeProviderSessionDetachFork = <ToolCallError, RequestError, Unloa
   );
 
   return {
-    readDetachedThread,
     ownedProviderThreadsBySession,
     interruptDetachedTurns,
 

@@ -409,10 +409,7 @@ function closeThreadTerminal(
 
   const remainingTerminalIds = normalized.terminalIds.filter((id) => id !== terminalId);
   if (remainingTerminalIds.length === 0) {
-    return {
-      ...createDefaultThreadTerminalUiState(),
-      terminalHeight: normalized.terminalHeight,
-    };
+    return createDefaultThreadTerminalUiState();
   }
 
   const closedTerminalIndex = normalized.terminalIds.indexOf(terminalId);
