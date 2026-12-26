@@ -63,7 +63,6 @@ import {
   PULL_REQUEST_WATCH_NO_CHECKS_MS,
   pullRequestWatchEndMessage,
   pullRequestWatchMessage,
-  pullRequestWatchWakePrefix,
 } from "./pullRequestWatch.ts";
 
 /** Full sweeps spend the account's shared host quota on reviews as well as CI. */
@@ -414,12 +413,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
       ...(endedWatch === undefined ? {} : { endedWatch }),
       ...(wake === undefined
         ? {}
-        : {
-            wake: {
-              ...wake,
-              messageId: MessageId.make(`${pullRequestWatchWakePrefix(target.link)}${uuid}`),
-            },
-          }),
+        : { wake: { ...wake, messageId: MessageId.make(`message:pr-watch:${uuid}`) } }),
     });
   });
 
