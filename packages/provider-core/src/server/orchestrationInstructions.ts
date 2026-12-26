@@ -189,7 +189,7 @@ const skipSection = (text: string, open: string, close: string): string | null =
 
 /** Whether `text` is exactly a buildRuntimeInstructions block; a quoted one with more text after is not. */
 function isT3RuntimeBlock(text: string): boolean {
-  if (!text.startsWith(T3_RUNTIME_START)) return false;
+  if (!text.startsWith(T3_RUNTIME_START) && !text.startsWith(forkRuntimeStart)) return false; // fork-hook: distribution/runtime-block
   const infoEnd = text.indexOf("</runtime_info>");
   if (infoEnd === -1 || /[\r\n]/.test(text.slice(0, infoEnd))) return false;
   const rest = skipSection(
@@ -240,13 +240,8 @@ export function t3UserTextRange(text: string): readonly [start: number, end: num
   const instructionsFirstRequest = instructionsFirst?.[1] ?? instructionsFirst?.[2];
   if (instructionsFirstRequest !== undefined) return instructionsFirstRequest;
   // ACP can append changed runtime instructions to a plain follow-up without a separator.
-  const start = text.lastIndexOf(T3_RUNTIME_START);
   const forkStart = text.lastIndexOf(forkRuntimeStart); // fork-hook: distribution/runtime-offset
-  if (forkStart > start) {
-    return isT3RuntimeBlock(text.slice(forkStart))
-      ? text.slice(0, forkStart).replace(/(?:^\s+|\r?\n)$/, "").length
-      : -1;
-  } // fork-hook: distribution/runtime-suffix
+  const start = Math.max(text.lastIndexOf(T3_RUNTIME_START), forkStart); // fork-hook: distribution/runtime-suffix
   if (start === -1 || !isT3RuntimeBlock(text.slice(start))) return [0, text.length];
   return [0, text.slice(0, start).replace(/(?:^\s+|\r?\n)$/, "").length];
 }
