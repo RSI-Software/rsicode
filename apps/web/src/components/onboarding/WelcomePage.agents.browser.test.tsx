@@ -464,7 +464,9 @@ it("opens the next agent once one is ready: a device code for Codex", async () =
   await vi.waitFor(() => expect(state.startProviderAuth).toHaveBeenCalledTimes(2));
   await vi.waitFor(() => expect(pageText()).toContain("K7QF-2MXD"));
   expect(pageText()).toContain("Copy your code");
+  using writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(); // fork-hook: upstream-fixes/device-code-clipboard
   await click("Copy code");
+  expect(writeText).toHaveBeenCalledWith("K7QF-2MXD"); // fork-hook: upstream-fixes/device-code-copy
   expect(pageText()).toContain("Enter it at auth.openai.com");
   expect(pageText()).toContain(
     "First time? Turn on device code sign-in in ChatGPT security settings.",
