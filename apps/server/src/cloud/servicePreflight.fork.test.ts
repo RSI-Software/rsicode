@@ -65,6 +65,7 @@ it.each(["missing", "corrupt", "missing-table"])("fails safe for a %s database",
           status: "blocked",
           version: expect.any(String),
           reason: expect.stringContaining("Could not read this database"),
+          untilRestart: false,
         }
       : {
           status: "ready",
