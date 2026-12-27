@@ -518,12 +518,15 @@ jobs:
         env:
           T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: true
         run: |
+          # The build only accepts upstream's name for this archive. The release still publishes rsicode-*.
+          version="${{ needs.preflight.outputs.version }}"
+          mv "wsl-runtime/rsicode-$version-linux-x64.tar.gz" "wsl-runtime/t3-$version-linux-x64.tar.gz"
           vp run dist:desktop:artifact \
             --platform win \
             --target nsis \
             --arch x64 \
             --build-version "${{ needs.preflight.outputs.version }}" \
-            --wsl-runtime wsl-runtime/rsicode-*-linux-x64.tar.gz \
+            --wsl-runtime wsl-runtime/t3-*-linux-x64.tar.gz \
             --verbose
 
       # The desktop build above writes and brands apps/server/dist/client, which the archive ships.
