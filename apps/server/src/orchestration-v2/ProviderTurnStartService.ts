@@ -2412,7 +2412,7 @@ export const layer: Layer.Layer<
           acceptedAttempts,
           sameNativeThread,
           nativeThreadId: loadedProviderThread.nativeThreadRef?.nativeId,
-          slashCommandMessageIds,
+          commandMessageIds,
         }); // fork-hook: upstream-fixes/conversation-fork-context
         return {
           sameNativeThread,

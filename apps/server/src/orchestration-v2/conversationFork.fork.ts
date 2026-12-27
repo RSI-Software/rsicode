@@ -65,7 +65,7 @@ export function conversationForkNoticeFork(
     readonly acceptedAttempts: ReadonlyArray<
       Pick<OrchestrationV2RunAttempt, "runId" | "nativeThreadId">
     >;
-    readonly slashCommandMessageIds: ReadonlySet<MessageId>;
+    readonly commandMessageIds: ReadonlySet<MessageId>;
   },
 ) {
   if (!isConversationForkFork(projection.thread)) return "";
@@ -82,7 +82,7 @@ export function conversationForkNoticeFork(
       .map((attempt) => attempt.runId),
   );
   const sent = projection.runs.some(
-    (run) => held.has(run.id) && !input.slashCommandMessageIds.has(run.userMessageId),
+    (run) => held.has(run.id) && !input.commandMessageIds.has(run.userMessageId),
   );
   return conversationForkContextFork(projection.thread, !sent);
 }
