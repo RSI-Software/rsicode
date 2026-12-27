@@ -19,7 +19,11 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import type { McpInvocationScope } from "../mcp/McpInvocationContext.ts";
-import { listItemFromShellFork, timelineItemFork } from "../mcp/OrchestratorMcpService.ts";
+import {
+  listItemFromShellFork,
+  prepareTimelineItemFork,
+  timelineItemFork,
+} from "../mcp/OrchestratorMcpService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as CollaboratorShares from "./CollaboratorShares.fork.ts";
@@ -202,14 +206,16 @@ const make = Effect.gen(function* () {
       ),
     );
     const items = timeline.items.map((row) =>
-      timelineItemFork({
-        row,
-        maxChars: MAX_CHARS_PER_ITEM,
-        messagesByThreadId,
-        // These name files on the host's disk, which a colleague's agent cannot open.
-        pastedTextSources: "",
-        ...(input.itemId === undefined ? {} : { textOffset: input.textOffset ?? 0 }),
-      }),
+      timelineItemFork(
+        prepareTimelineItemFork({
+          row,
+          maxChars: MAX_CHARS_PER_ITEM,
+          messagesByThreadId,
+          // These name files on the host's disk, which a colleague's agent cannot open.
+          pastedTextSources: "",
+          ...(input.itemId === undefined ? {} : { textOffset: input.textOffset ?? 0 }),
+        }),
+      ),
     );
     const item = yield* toItem;
     return {
