@@ -3,14 +3,20 @@ import { shouldAutoFocusComposerOnThreadChange } from "./ChatView.focus.fork";
 
 function element(
   tagName: string,
-  options: { editable?: boolean; role?: string; within?: string } = {},
-): Pick<Element, "tagName" | "closest" | "getAttribute"> & { isContentEditable?: boolean } {
-  return {
+  { editable = false, within }: { editable?: boolean; within?: string } = {},
+) {
+  const stub: Pick<
+    HTMLElement,
+    "tagName" | "shadowRoot" | "isContentEditable" | "getAttribute" | "closest"
+  > = {
     tagName,
-    ...(options.editable === undefined ? {} : { isContentEditable: options.editable }),
-    getAttribute: (name: string) => (name === "role" ? (options.role ?? null) : null),
-    closest: () => (options.within !== undefined ? ({} as Element) : null),
+    shadowRoot: null,
+    isContentEditable: editable,
+    getAttribute: () => null,
+    closest: (selector: string) =>
+      within && selector.includes(within) ? (stub as HTMLElement) : null,
   };
+  return stub as HTMLElement;
 }
 
 describe("shouldAutoFocusComposerOnThreadChange", () => {
@@ -25,10 +31,10 @@ describe("shouldAutoFocusComposerOnThreadChange", () => {
     expect(shouldAutoFocusComposerOnThreadChange(element("TEXTAREA"))).toBe(false);
     expect(shouldAutoFocusComposerOnThreadChange(element("DIV", { editable: true }))).toBe(false);
     expect(
-      shouldAutoFocusComposerOnThreadChange(element("BUTTON", { within: "data-terminal-owner" })),
+      shouldAutoFocusComposerOnThreadChange(element("BUTTON", { within: "[data-terminal-owner]" })),
     ).toBe(false);
-    expect(shouldAutoFocusComposerOnThreadChange(element("BUTTON", { within: "dialog" }))).toBe(
-      false,
-    );
+    expect(
+      shouldAutoFocusComposerOnThreadChange(element("BUTTON", { within: '[role="dialog"]' })),
+    ).toBe(false);
   });
 });
