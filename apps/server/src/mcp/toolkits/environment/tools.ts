@@ -24,6 +24,7 @@ import * as Project from "../../../project/ProjectService.ts";
 import * as SecretRequests from "../../../secrets/SecretRequests.ts";
 import * as Settings from "../../../serverSettings.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import { gpuDependenciesFork, gpusFork } from "./gpu.fork.ts"; // fork-hook: upstream-fixes/gpu-schema-import
 
 const PreferenceFields = {
   environmentName: ServerSettings.fields.environmentName,
@@ -48,6 +49,7 @@ const shared = {
     Settings.ServerSettingsService,
     ThreadCommandExecutor.ThreadCommandExecutor,
     HostResources.HostResources,
+    ...gpuDependenciesFork, // fork-hook: upstream-fixes/gpu-dependencies
     McpSignIn.McpSignIn,
   ],
 };
@@ -62,6 +64,7 @@ const Machine = Schema.Struct({
       "Whether work here is stalling, by cause. `none` is fine even when busy; `elevated` slows agents; `severe` stalls or fails them.",
   }),
   cpuCount: Schema.Number,
+  gpus: gpusFork, // fork-hook: upstream-fixes/gpu-schema
   cpuUsedPercent: Schema.NullOr(Schema.Number),
   memoryAvailableGb: Schema.Number,
   memoryTotalGb: Schema.Number,
