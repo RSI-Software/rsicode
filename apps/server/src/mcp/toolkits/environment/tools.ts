@@ -24,6 +24,7 @@ import * as Project from "../../../project/ProjectService.ts";
 import * as SecretRequests from "../../../secrets/SecretRequests.ts";
 import * as Settings from "../../../serverSettings.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import { gpuDependenciesFork, gpusFork } from "./gpu.fork.ts"; // fork-hook: upstream-fixes/gpu-schema-import
 
 const PreferenceFields = {
   environmentName: ServerSettings.fields.environmentName,
@@ -48,6 +49,7 @@ const shared = {
     Settings.ServerSettingsService,
     ThreadCommandExecutor.ThreadCommandExecutor,
     HostResources.HostResources,
+    ...gpuDependenciesFork, // fork-hook: upstream-fixes/gpu-dependencies
     McpSignIn.McpSignIn,
   ],
 };
@@ -65,6 +67,7 @@ const Machine = Schema.Struct({
   /** Only between servers: an older one rejects `unknown`, so a link gets `none` and this. */
   unmeasuredPressure: Schema.optionalKey(Schema.Array(HostPressureKind)),
   cpuCount: Schema.Number,
+  gpus: gpusFork, // fork-hook: upstream-fixes/gpu-schema
   cpuUsedPercent: Schema.NullOr(Schema.Number),
   memoryAvailableGb: Schema.Number,
   memoryTotalGb: Schema.Number,
