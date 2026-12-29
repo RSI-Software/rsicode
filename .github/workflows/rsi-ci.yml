@@ -5,7 +5,7 @@ name: rsi CI
 # (docs/fork/operations/fork-sync.md). Jobs run on GitHub-hosted runners, which are
 # free for a public repository. The pin names the upstream ci.yml commit these steps
 # last matched; fork:scan flags a sync past it (docs/fork/operations/fork-sync.md).
-# fork-mirror: .github/workflows/ci.yml@1be7e267b44342544bbde1aceb999282330f6e98
+# fork-mirror: .github/workflows/ci.yml@aeb0d6df6cba49907edc7dab83446dcfb1b85174
 
 on:
   # Drafts and lower native-stack layers start no runner: every job skips
@@ -105,12 +105,19 @@ jobs:
           sparse-checkout: |
             /pnpm-workspace.yaml
             /.github/scripts/ci-changes.cjs
+            /.github/scripts/fork-archives.cjs
+            /apps/*/deps/
             /.github/actions/ci-changes/
             /*/package.json
             /*/*/package.json
             /apps/mobile-nitro/Modules/*/package.json
             !/.repos/
           sparse-checkout-cone-mode: false
+
+      - name: Require archives to come from the fork's CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/fork-archives.cjs
 
       # A stack's top layer diffs only against the layer below, yet covers
       # every layer; skipping detection leaves each output empty: run every job.
