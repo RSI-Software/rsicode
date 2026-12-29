@@ -24,6 +24,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { readCaller, unavailable } from "../../threadAccess.ts";
 import { EnvironmentToolkit } from "./tools.ts";
+import { readGpusFork } from "./gpu.fork.ts"; // fork-hook: upstream-fixes/gpu-read-import
 
 function cutInstructions(text: string, limit: number) {
   const kept = graphemePrefixByCodePoints(text, limit);
@@ -285,6 +286,7 @@ const machine = Effect.gen(function* () {
   const { client } = yield* McpInvocationContext.McpInvocationContext;
   const linked = client?.linked === true;
   const hostResources = yield* HostResources.HostResources;
+  const gpuFork = yield* readGpusFork(); // fork-hook: upstream-fixes/gpu-read
   const [snapshot, pressure] = yield* Effect.all([hostResources.read, hostResources.readPressure], {
     concurrency: "unbounded",
   });
@@ -292,6 +294,7 @@ const machine = Effect.gen(function* () {
     pressure: withUnknown(pressure, linked ? [] : pressure.unmeasured),
     ...(linked ? { unmeasuredPressure: pressure.unmeasured } : {}),
     cpuCount: snapshot.cpuCount,
+    ...gpuFork, // fork-hook: upstream-fixes/gpu-result
     cpuUsedPercent:
       snapshot.cpuUtilization === null ? null : Math.round(snapshot.cpuUtilization * 100),
     memoryAvailableGb: gigabytes(snapshot.availableMemoryBytes),
