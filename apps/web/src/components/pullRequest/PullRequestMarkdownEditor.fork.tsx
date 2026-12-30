@@ -50,9 +50,11 @@ export function usePullRequestAttachmentFork(input: {
   readonly value: string;
   readonly draft: string;
   readonly setDraft: (next: string) => void;
+  /** The editor's own ref, which it also focuses when leaving the preview. */
+  readonly textareaRef: React.RefObject<HTMLTextAreaElement | null>;
 }) {
   const [upload, setUpload] = useState<UploadForkState | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const { textareaRef } = input;
   const uploadAbortRef = useRef<AbortController | null>(null);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- aborts the in-flight upload request when the seed changes or the editor closes, so it never inserts into words it did not start from.
@@ -121,7 +123,6 @@ export function usePullRequestAttachmentFork(input: {
     uploadFile,
     cancel: () => uploadAbortRef.current?.abort(),
     textareaProps: {
-      ref: textareaRef,
       onPaste: (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
         if (!input.attachment) return;
         const file = Array.from(event.clipboardData.files)[0];

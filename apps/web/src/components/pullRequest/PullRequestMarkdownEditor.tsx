@@ -66,6 +66,7 @@ export function PullRequestMarkdownEditor({
     value,
     draft,
     setDraft,
+    textareaRef: textarea,
   }); // fork-hook: upstream-fixes/pr-editor-attachment
   const saving = savePending || attachmentFork.busy; // fork-hook: upstream-fixes/pr-editor-saving
   if (seed !== value) {
