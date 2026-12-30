@@ -2,6 +2,7 @@ import "vite-plus/test/config";
 import { defineConfig } from "vite-plus";
 import * as NodeURL from "node:url";
 import { cachedTestInclude } from "./scripts/lib/cached-tests.ts";
+import { FORK_TEST_EXCLUDE } from "./scripts/lib/test-exclude.fork.ts"; // fork-hook: distribution/test-exclude-import
 import { testWorkerLimit } from "./packages/shared/src/testing/workerLimit.ts";
 
 const fromRoot = (path: string) => NodeURL.fileURLToPath(new URL(path, import.meta.url));
@@ -30,6 +31,7 @@ export default defineConfig({
     env: { VP_REMOTE_CACHE: "off", VP_REMOTE_CACHE_URL: "", T3_CACHED_TEST_INCLUDE: "" },
     include: (await cachedTestInclude()) ?? ["**/*.{test,spec,story}.?(c|m)[jt]s?(x)"],
     exclude: [
+      ...FORK_TEST_EXCLUDE, // fork-hook: distribution/test-exclude
       "**/.repos/**",
       "**/.t3/**",
       "**/node_modules/**",
