@@ -2262,7 +2262,7 @@ export default function ChatView(props: ChatViewProps) {
   useOpenDrawerComposerFocusFork(
     activeThreadKey,
     terminalUiState.terminalOpen,
-    focusComposerStable,
+    restoreComposerFocus,
   ); // fork-hook: upstream-fixes/composer-refocus-open-drawer
   const canInterruptRunningThread =
     canOperateThread && deriveCanInterruptRunningThread(activeThread !== undefined, activeRuntime);
