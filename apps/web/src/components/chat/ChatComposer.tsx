@@ -2979,7 +2979,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       text: snapshot.value,
       target: composerDraftTarget,
       apply: applyPromptReplacement,
-      onApplied: () => setComposerHighlightedItemId(null),
+      onApplied: clearComposerHighlight,
     }); // fork-hook: colleague-collab/person-mentions
     if (personMentionFork) return; // fork-hook: colleague-collab/person-mentions
     if (item.type === "model") {
