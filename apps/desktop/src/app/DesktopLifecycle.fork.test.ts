@@ -38,7 +38,7 @@ const relaunch = (env: NodeJS.ProcessEnv) =>
         flushMainWindowBounds: Effect.void,
       } as DesktopWindow.DesktopWindow["Service"]),
       Layer.succeed(ElectronTheme.ElectronTheme, {} as ElectronTheme.ElectronTheme["Service"]),
-      DesktopLifecycle.layer,
+      DesktopLifecycle.layer(() => {}),
       DesktopShutdown.layer,
       DesktopState.layer,
     );
