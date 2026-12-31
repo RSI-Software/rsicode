@@ -47,7 +47,15 @@ export function prepareUnfencedProgressFork<A>(
   guard: SubagentOwnerGuardFork | undefined,
 ): A | undefined {
   // The progress batch skips normalization; fenced writes need the transaction below instead.
-  return guard && event && ownershipTargetFork(event, guard) ? undefined : prepare;
+  return event && isFencedWriteFork([event], guard) ? undefined : prepare;
+}
+
+/** Fenced events read their stored owner first, so they can't join a prepared batch unfiltered. */
+export function isFencedWriteFork(
+  events: ReadonlyArray<OrchestrationV2DomainEvent>,
+  guard: SubagentOwnerGuardFork | undefined,
+): boolean {
+  return guard !== undefined && events.some((event) => ownershipTargetFork(event, guard) !== null);
 }
 
 // Run inside EventSink's write transaction: subscriber-local routing can lag

@@ -56,6 +56,7 @@ import * as ProjectStore from "./ProjectStore.ts";
 import { makeStreamingTextLinker } from "./streamingText.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 import {
+  isFencedWriteFork,
   prepareUnfencedProgressFork,
   withSubagentOwnerFenceFork,
   type SubagentOwnerGuardFork,
@@ -916,8 +917,10 @@ const layerBase: Layer.Layer<
       readonly keepStoredContextUsage?: boolean;
       /** The events already went through normalizeEvents. */
       readonly normalized?: boolean;
+      readonly guardSubagentOwnership?: SubagentOwnerGuardFork; // fork-hook: upstream-fixes/subagent-owner-fence-batch
     }) {
       const { events, normalized = false } = input;
+      if (isFencedWriteFork(events, input.guardSubagentOwnership)) return undefined; // fork-hook: upstream-fixes/subagent-owner-fence-batch
       if (
         events.length === 0 ||
         events.some(
