@@ -156,9 +156,9 @@ const layerElectron = Layer.mergeAll(
   DesktopIpc.layer(Electron.ipcMain).pipe(Layer.provide(ElectronWindow.layer)),
 );
 
-  DesktopServerModeFork.layer, // fork-hook: distribution/server-mode-layer
 const layerDesktopFoundation = Layer.mergeAll(
   DesktopVoiceDuckingFork.layer, // fork-hook: voice-input/ducking-layer
+  DesktopServerModeFork.layer, // fork-hook: distribution/server-mode-layer
   MacPermissions.layer,
   DesktopManagedPolicy.layer,
   DesktopState.layer,
