@@ -56,7 +56,7 @@ it.effect("holds Electron quit until pending speaker restoration completes", () 
     } as DesktopEnvironment["Service"]);
     const layer = Layer.mergeAll(
       DesktopVoiceDucking.layer.pipe(Layer.provide(environment)),
-      DesktopLifecycle.layer,
+      DesktopLifecycle.layer(() => {}),
       DesktopShutdown.layer,
       DesktopState.layer,
       environment,
