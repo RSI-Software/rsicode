@@ -240,6 +240,9 @@ const threads = Layer.mock(ThreadManagement.ThreadManagementService)({
 export const rejectedReceipts = new Set<string>();
 export const failReceipts = { on: false };
 const receipts = Layer.mock(CommandReceiptStore.CommandReceiptStoreV2)({
+  prepareCommit: () => {
+    throw new Error("The collaborator session never writes receipts.");
+  },
   getByCommandId: (commandId) =>
     Effect.suspend(() =>
       failReceipts.on
