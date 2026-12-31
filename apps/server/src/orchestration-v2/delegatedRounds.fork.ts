@@ -14,7 +14,7 @@ import {
   type OrchestrationV2ServerCommand,
   type OrchestrationV2Subagent,
 } from "@t3tools/contracts/orchestrationV2";
-import type { MessageId, NodeId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { MessageId, NodeId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
@@ -189,7 +189,10 @@ export const delegatedRoundProgressFork = (
     >;
   },
   parentThreadId: string | null,
-  options: { readonly includeFollowups?: boolean } = {},
+  options: {
+    readonly includeFollowups?: boolean;
+    readonly limitedRunIds: ReadonlySet<RunId>;
+  },
 ) => {
   // Task-specific progress excludes follow-ups; thread-wide cleanup must see their result run.
   if (!options.includeFollowups) {
@@ -198,7 +201,7 @@ export const delegatedRoundProgressFork = (
       runs: projection.runs.filter((run) => run.delegatedTaskId === undefined),
     };
   }
-  const progress = delegatedTaskProgress(projection);
+  const progress = delegatedTaskProgress(projection, { limitedRunIds: options.limitedRunIds });
   const resultRun = progress.resultRun;
   if (progress.state === "working" || resultRun === undefined || parentThreadId === null) {
     return progress;

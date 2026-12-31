@@ -104,6 +104,8 @@ it.effect("reads round result transfers from the child without loading the paren
           assert.equal(threadId, childId);
           return Effect.succeed({ ...child, contextTransfers: childTransfers });
         },
+        delegatedWaitState: (_, { subagents }) =>
+          Effect.succeed({ limitedRunIds: new Set(), subagents }),
         delegatedTaskResultPending: () => Effect.succeed(false),
         recoveredQuestionPending: () => Effect.succeed(false),
       }),

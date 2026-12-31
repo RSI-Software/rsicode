@@ -2,12 +2,17 @@ import { assert, it } from "@effect/vitest";
 import { NodeId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2ContextTransfer,
+  OrchestrationV2Run,
   OrchestrationV2Subagent,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 
-import { decideDelegatedRoundFork, delegatedRoundCoveredFork } from "./delegatedRounds.fork.ts";
+import {
+  decideDelegatedRoundFork,
+  delegatedRoundCoveredFork,
+  delegatedRoundProgressFork,
+} from "./delegatedRounds.fork.ts";
 
 const now = DateTime.makeUnsafe("2026-10-07T00:00:00.000Z");
 const parentThreadId = ThreadId.make("thread:parent");
@@ -64,4 +69,32 @@ it("treats a transfer without a run key as the first round's result only", () =>
     delegatedRoundCoveredFork(running, legacy, { id: RunId.make("run:2"), ordinal: 2 }),
   );
   assert.isTrue(delegatedRoundCoveredFork(task, legacy, { id: RunId.make("run:2"), ordinal: 2 }));
+});
+
+it("delivers a finished round while a usage limit blocks a later queued run", () => {
+  const finished = {
+    id: RunId.make("run:1"),
+    ordinal: 1,
+    status: "completed",
+    startedAt: now,
+    completedAt: now,
+  } as OrchestrationV2Run;
+  const queued = {
+    id: RunId.make("run:2"),
+    ordinal: 2,
+    status: "queued",
+    startedAt: null,
+    completedAt: null,
+  } as OrchestrationV2Run;
+  const progress = (limitedRunIds: ReadonlySet<RunId>) =>
+    delegatedRoundProgressFork(
+      { runs: [finished, queued], messages: [], subagents: [], providerThreads: [] },
+      parentThreadId,
+      { limitedRunIds },
+    );
+  assert.strictEqual(progress(new Set()).state, "working");
+  assert.deepInclude(progress(new Set([queued.id])), {
+    state: "result_available",
+    resultRun: finished,
+  });
 });
