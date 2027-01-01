@@ -182,6 +182,7 @@ const mentionHistory = Atom.family((request: MentionRequest) => {
       history: get(environmentThreadDetails.historyAtom(ref)),
       status: get(environmentThreadDetails.statusAtom(ref)),
       error: get(environmentThreadDetails.errorAtom(ref)),
+      catchingUp: get(environmentThreadDetails.catchingUpAtom(ref)),
       messageId: request.messageId,
     });
     // The shared paging procedure accepts assistant messages; mentions target human messages.
