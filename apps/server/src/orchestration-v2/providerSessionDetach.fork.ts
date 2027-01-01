@@ -311,10 +311,14 @@ export const makeProviderSessionDetachFork = <ToolCallError, RequestError, Unloa
     return yield* Effect.fail(exit.cause);
   });
 
-  const readDetachedThread = (threadId: ThreadId) =>
+  const readDetachedThread = (input: {
+    readonly threadId: ThreadId;
+    readonly providerSessionId: ProviderSessionId;
+  }) =>
     deps.projectionStore
-      .getThreadRecords(threadId, ["providerThreads", "providerTurns"], {
+      .getThreadRecords(input.threadId, ["providerThreads", "providerTurns"], {
         runningProviderTurnsOnly: true,
+        providerThreadSessionId: input.providerSessionId,
       })
       .pipe(
         Effect.catchTags({
@@ -342,7 +346,7 @@ export const makeProviderSessionDetachFork = <ToolCallError, RequestError, Unloa
           ) {
             return;
           }
-          const projection = yield* readDetachedThread(input.threadId);
+          const projection = yield* readDetachedThread(input);
           const providerThreads = ownedProviderThreadsBySession(
             projection,
             input.providerSessionId,

@@ -4692,7 +4692,7 @@ export const layerWithOptions = (
             let deferNativeTeardown = false;
             if (currentEntry?.supportsMultipleProviderThreads === true) {
               yield* Effect.gen(function* () {
-                const projection = yield* detachFork.readDetachedThread(input.threadId); // fork-hook: upstream-fixes/detach-read
+                const projection = yield* detachFork.readDetachedThread(input); // fork-hook: upstream-fixes/detach-read
                 const providerThreads = detachFork.ownedProviderThreadsBySession(
                   projection,
                   input.providerSessionId,
