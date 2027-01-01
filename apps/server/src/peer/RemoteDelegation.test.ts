@@ -2359,6 +2359,7 @@ it.effect.each([
       const sent = yield* a.call("t3_thread_send", {
         environmentId: box.environmentId,
         threadId: unrelated,
+        mode: "steer", // fork-hook: agent-notes/linked-refusal-start
         message: "PINEAPPLE-42",
       });
       expect(sent.structuredContent).toMatchObject({
