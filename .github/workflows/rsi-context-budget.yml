@@ -17,7 +17,7 @@ on:
     paths:
       - apps/server/src/provider/agentContextBudget.json
       - scripts/fork-context-budget.sh
-      - .github/workflows/rsi-agent-context-budget.yml
+      - .github/workflows/rsi-context-budget.yml
 
 permissions:
   contents: read

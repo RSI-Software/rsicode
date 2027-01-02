@@ -528,7 +528,7 @@ export const findForkOwnedTypecheckGaps = (
 export const MIRROR_COPIES = [
   ".github/workflows/rsi-ci.yml",
   ".github/workflows/rsi-release.yml",
-  ".github/workflows/rsi-agent-context-budget.yml",
+  ".github/workflows/rsi-context-budget.yml",
 ] as const;
 
 // Upstream review agents rsibot runs as converted copies. Every source file needs a pinned

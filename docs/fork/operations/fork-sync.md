@@ -96,7 +96,7 @@ gh run view <run-id> --log-failed -R RSI-Software/rsicode   # failed steps only
 ## Workflow copies
 
 Each `rsi-*.yml` copy of an upstream workflow, and each `.rsi/workflows/` conversion of a `.macroscope/check-run-agents/` file, **pins** each upstream file it copies, one line per file: `# fork-mirror: <path>@<full sha>`.
-Convert by rsibot's [conversion guide](https://github.com/RSI-Software/rsi/blob/main/platform/workflows/docs/repo-workflows.md).
+Convert by RSI's [repository workflows guide](https://github.com/RSI-Software/rsi/blob/main/platform/workflows/docs/repo-workflows.md).
 
 `fork:scan --mirror-pins` **fails a candidate** when a pinned file **changed upstream since its pin**, a copy or check agent lacks a pin, or a workflow `context:` file is gone.
 **Adapt the copy**, or record a one-line no-change reason, in the commit that **moves the pin**.
