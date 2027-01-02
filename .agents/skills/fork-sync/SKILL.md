@@ -1,11 +1,11 @@
 ---
 name: fork-sync
-description: Sync RSI-Software/rsicode with upstream: rebase onto a release tag, resolve its seams by hand, and hand the tip to the land run through the sync/resolution marker. One procedure for a human session and the rsi-agent job.
+description: Sync RSI-Software/rsicode with upstream: rebase onto a release tag, resolve its seams by hand, and hand the tip to the land run through the sync/resolution marker. One procedure for a human session and the rsibot job.
 ---
 
 # Fork sync
 
-A human session and an rsi-agent job follow one procedure; only the [hand-off](#hand-off) differs.
+A human session and an rsibot job follow one procedure; only the [hand-off](#hand-off) differs.
 A session rebases; the [land run](../../../docs/fork/operations/fork-sync.md#the-land-run) lands, after `rsi CI` passes on `sync/candidate`.
 **Stopped? A rerun of the same command is always the next move.**
 
@@ -173,7 +173,7 @@ The land run **refuses a red tip** or a partial marker, and the next session res
 git push --force origin refs/fork-sync/resolution:refs/heads/sync/resolution
 ```
 
-**Job:** point `HEAD` at the marker and report `committed`, with the tag's commit as the one prerequisite; rsi-agent pushes `HEAD` to `sync/resolution`.
+**Job:** point `HEAD` at the marker and report `committed`, with the tag's commit as the one prerequisite; rsibot pushes `HEAD` to `sync/resolution`.
 
 ```bash
 git update-ref --no-deref HEAD refs/fork-sync/resolution
@@ -183,7 +183,7 @@ git rev-parse '<tag>^{commit}'   # prerequisites: ["<sha>"]
 ### Trial
 
 A [trial](../../../docs/fork/operations/fork-sync.md#trial-run) job's brief names **`--trial <name>`**: pass it to every `fork:sync`, and touch no `rsi` or `sync/*`.
-Its report and marker sit under **`trial/<name>/`**: `.t3/fork-sync/trial/<name>/<tag>.json`, `refs/fork-sync/trial/<name>/resolution`; point `HEAD` there, and rsi-agent pushes it to `trial/<name>/resolution`.
+Its report and marker sit under **`trial/<name>/`**: `.t3/fork-sync/trial/<name>/<tag>.json`, `refs/fork-sync/trial/<name>/resolution`; point `HEAD` there, and rsibot pushes it to `trial/<name>/resolution`.
 Candidate CI judges; there is no local `fork:ci`.
 Before every trial hand-off, **`vp run typecheck`** and test each package your resolutions or tip work touched: a red candidate costs a whole fix round.
 
@@ -226,10 +226,10 @@ PATH=/tmp/fork-bin:$PATH vp run fork:sync <tag>
 3. **Group** by upstream file; fix a group at once
 4. **Rerun once**, after the whole batch
 
-**Memory:** scratch lives **in RAM** (`sandbox.size` in `.rsi-agent/config.yml`).
+**Memory:** scratch lives **in RAM** (`sandbox.size` in `.rsi/config.yml`).
 The kept worktree is **the only other checkout**; never clone, copy, add one, or run a second install (`fork:fold apply`'s rebase worktree excepted).
 
-**Budget:** the `timeout` in `.rsi-agent/workflows/fork-sync.md`; **a killed job saves nothing**.
+**Budget:** the `timeout` in `.rsi/workflows/fork-sync.md`; **a killed job saves nothing**.
 
 - Clock: **`date -u`** at start and at every stop
 - Green marker handed off: **stop**; else work on

@@ -1,8 +1,8 @@
-# Agent job size for rsi-agent; sizes live in RSI-Software/rsi apps/rsi-agent/server/providers/job-size.ts.
+# Agent job size for rsibot; sizes live in RSI-Software/rsi platform/jobs/job-size.ts.
 # Job scratch lives in RAM; this image keeps the install, and the pnpm store fork-sync's worktree links from, on disk.
 sandbox:
   size: heavy
-# rsi-agent builds a sandbox image from this recipe on green trunk; agent jobs start from it.
+# rsibot builds a sandbox image from this recipe on green trunk; agent jobs start from it.
 # Root lifecycle scripts need files the dependency layer leaves out; `rebuild` still builds allowed dependencies.
 # Only rsi CI gates a build: the land run also runs on trunk, and fails while a sync waits on attention.
 image:

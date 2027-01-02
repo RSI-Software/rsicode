@@ -43,7 +43,7 @@ Only **that green sha** reaches the trunk; on red, **`rsi` stays** and the repor
 
 ### Repeat runs
 
-rsi-agent's [workflow heartbeat](https://github.com/RSI-Software/rsi/blob/main/apps/rsi-agent/docs/control-plane.md#workflow-heartbeats) **dispatches the sync every 15 min**; the workflow has **no `schedule`**.
+rsibot's [workflow heartbeat](https://github.com/RSI-Software/rsi/blob/main/surfaces/rsibot/service/docs/control-plane.md#workflow-heartbeats) **dispatches the sync every 15 min**; the workflow has **no `schedule`**.
 Unchanged inputs reach the driver **once per UTC hour**, or **once per 6 hours** after a block or a local `fork:ci` refusal.
 `rerun: true` never skips:
 
@@ -95,8 +95,8 @@ gh run view <run-id> --log-failed -R RSI-Software/rsicode   # failed steps only
 
 ## Workflow copies
 
-Each `rsi-*.yml` copy of an upstream workflow, and each `.rsi-agent/workflows/` or `.rsi/workflows/` conversion of a `.macroscope/check-run-agents/` file, **pins** each upstream file it copies, one line per file: `# fork-mirror: <path>@<full sha>`.
-Convert by rsi-agent's [conversion guide](https://github.com/RSI-Software/rsi/blob/main/apps/rsi-agent/docs/repo-workflows.md#convert-another-bots-definitions).
+Each `rsi-*.yml` copy of an upstream workflow, and each `.rsi/workflows/` conversion of a `.macroscope/check-run-agents/` file, **pins** each upstream file it copies, one line per file: `# fork-mirror: <path>@<full sha>`.
+Convert by RSI's [repository workflows guide](https://github.com/RSI-Software/rsi/blob/main/platform/workflows/docs/repo-workflows.md).
 
 `fork:scan --mirror-pins` **fails a candidate** when a pinned file **changed upstream since its pin**, a copy or check agent lacks a pin, or a workflow `context:` file is gone.
 **Adapt the copy**, or record a one-line no-change reason, in the commit that **moves the pin**.
