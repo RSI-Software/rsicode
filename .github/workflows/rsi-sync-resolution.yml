@@ -12,7 +12,7 @@ name: rsi sync resolution
 # issue_comment runs the default branch's file, which is rsi. The dispatch
 # sets rerun: a settled sticky changes no sync input, yet earns the relabel.
 
-# The comment author is matched by the rsi-agent bot's user id: the id
+# The comment author is matched by rsibot's user id: the id
 # survives an App rename, the login does not.
 
 on:

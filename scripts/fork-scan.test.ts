@@ -311,8 +311,7 @@ it("defaults the target to upstream/main and the base to the merge base", () => 
 it("fails a workflow copy whose upstream file moved past its pin, that has no pin, that is missing, or whose context is gone", () => {
   const [ci, release, budget] = MIRROR_COPIES;
   const source = ".macroscope/check-run-agents";
-  const copyDir = ".rsi-agent/workflows";
-  const recordDir = ".rsi/workflows";
+  const copyDir = ".rsi/workflows";
   const pinned = (path: string, sha: string) => `name: copy\n# fork-mirror: ${path}@${sha}\n`;
   const current = "c".repeat(40);
   const stale = "5".repeat(40);
@@ -330,7 +329,7 @@ it("fails a workflow copy whose upstream file moved past its pin, that has no pi
       "---\nname: fork only\ncontext: [docs/gone.md, docs/kept.md]\n---\n",
     ],
     [
-      `${recordDir}/record.yaml`,
+      `${copyDir}/record.yaml`,
       `${pinned(`${source}/record.md`, current)}context: [docs/gone.md, docs/kept.md]\ninstructions: |\n  Read the docs.\n`,
     ],
   ]);
@@ -342,8 +341,8 @@ it("fails a workflow copy whose upstream file moved past its pin, that has no pi
       if (args[0] === "ls-tree" && args[1] === "--name-only") return "docs/ui.md\ndocs/kept.md\n";
       if (args[0] === "ls-tree" && args[1] === "HEAD")
         return tree(
-          [`${copyDir}/ui.md`, `${copyDir}/fork-only.md`, `${recordDir}/record.yaml`].filter(
-            (path) => args.slice(3).some((dir) => path.startsWith(dir)),
+          [`${copyDir}/ui.md`, `${copyDir}/fork-only.md`, `${copyDir}/record.yaml`].filter((path) =>
+            args.slice(3).some((dir) => path.startsWith(dir)),
           ),
         );
       if (args[0] === "ls-tree")
@@ -362,9 +361,9 @@ it("fails a workflow copy whose upstream file moved past its pin, that has no pi
       `mirror: ${release}: upstream .github/workflows/release-desktop.yml changed in 2 commit(s) since pin ${stale.slice(0, 12)}; adapt the copy or record no change, then pin ${target}\n  e6ca170 fix(release): publish prereleases after assets\n  0a1b2c3 ci: bump action`,
       `mirror: ${release}: malformed pin; write \`# fork-mirror: <upstream path>@<full sha>\``,
       `mirror: ${budget}: no \`# fork-mirror: <upstream path>@<full sha>\` header pin`,
-      `mirror: ${source}/tests.md: no pinned fork copy; convert it into ${copyDir} or ${recordDir} pinned \`# fork-mirror: ${source}/tests.md@${target}\``,
+      `mirror: ${source}/tests.md: no pinned fork copy; convert it into ${copyDir} pinned \`# fork-mirror: ${source}/tests.md@${target}\``,
       `mirror: ${copyDir}/fork-only.md: context docs/gone.md is not in the tree; point it at the moved file or drop it`,
-      `mirror: ${recordDir}/record.yaml: context docs/gone.md is not in the tree; point it at the moved file or drop it`,
+      `mirror: ${copyDir}/record.yaml: context docs/gone.md is not in the tree; point it at the moved file or drop it`,
     ],
   );
 });

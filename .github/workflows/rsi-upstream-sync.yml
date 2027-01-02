@@ -18,7 +18,7 @@ name: rsi upstream sync
 # app key lives in the rsi-sync environment, which deploys only to rsi: a
 # run started from any other ref never sees it.
 #
-# rsi-agent's workflow heartbeat dispatches this every 15 min; GitHub drops
+# rsibot's workflow heartbeat dispatches this every 15 min; GitHub drops
 # most `schedule` runs, so there is none. A run's outcome follows from the
 # upstream tags, `rsi`, `sync/resolution`, and the clock behind the agent
 # retry and the marker pin, so the same inputs reach the driver once per UTC

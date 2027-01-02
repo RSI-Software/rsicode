@@ -77,7 +77,7 @@ const WORKTREE_DIR = "worktree";
 const BLOCK_LABEL = "ci";
 /**
  * A blocked stop, a red candidate, or a conflicting carry also starts
- * rsi-agent's `.rsi-agent/workflows/fork-sync.md`, which consumes the
+ * rsibot's `.rsi/workflows/fork-sync.md`, which consumes the
  * label as the job starts.
  */
 const AGENT_LABEL = "rsi:fork-sync";
@@ -90,16 +90,16 @@ const AGENT_STEPS: ReadonlySet<string> = new Set(["carry", "hooks", "ci"]);
  * waits for a human or a different failure key.
  */
 const AGENT_STAMP_PATTERN = /^<!-- agent-labelled:(\S+)( retried)? -->$/m;
-// rsi-agent can wait for admission, start and run both jobs on each of three
+// rsibot can wait for admission, start and run both jobs on each of three
 // attempts, with 1 then 2 minutes of backoff. A live sticky spans all three.
 const AGENT_ATTEMPT_MINUTES = 30 + 5 + 45 + (5 + 5 + 5);
 const AGENT_RETRY_AFTER_MS = (3 * AGENT_ATTEMPT_MINUTES + 1 + 2) * 60_000;
-/** rsi-agent's one sticky comment per issue; rsi-sync-resolution.yml reads the same states. */
+/** rsibot's one sticky comment per issue; rsi-sync-resolution.yml reads the same states. */
 const AGENT_STICKY_MARKER = "<!-- rsi:fork-sync -->";
-/** rsi-agent's own stop after repeated failed jobs; it refuses every `rsi:` label while set. */
+/** rsibot's own stop after repeated failed jobs; it refuses every `rsi:` label while set. */
 const AGENT_HALTED_LABEL = "rsi:agent-halted";
 const AGENT_HALTED_LINE =
-  "rsi-agent is halted (`rsi:agent-halted`) and takes no `rsi:fork-sync`; a human must fix the sync or remove the label.";
+  "rsibot is halted (`rsi:agent-halted`) and takes no `rsi:fork-sync`; a human must fix the sync or remove the label.";
 /** A finished marker older than this stops pinning the target; the newest tag wins. */
 const MARKER_PIN_MAX_MS = 24 * 60 * 60 * 1000;
 /** The trailing line naming what an attention issue is about; a run on the same one is a repeat. */
@@ -327,7 +327,7 @@ const emptyDecision = (): DecisionRoute => ({ worktree: "", paths: [], resume: "
 /**
  * The main checkout of `cwd`'s repository, where the sync runs and keeps state, so a rerun from
  * another lane or from the kept worktree adopts it. A checkout whose git dir lives elsewhere (an
- * rsi-agent job's) has no checkout beside that dir, so it is its own main checkout.
+ * rsibot job's) has no checkout beside that dir, so it is its own main checkout.
  */
 const mainCheckout = (runner: CommandRunner, cwd: string): string => {
   const common = gitResult(runner, cwd, [

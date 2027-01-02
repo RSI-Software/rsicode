@@ -75,11 +75,11 @@ describe("GitHub references written as text", () => {
   );
 
   it("resolves a short reference to the thread's linked pull request or issue first", () => {
-    const pullRequest = "https://github.com/RSI-Software/rsi-agent/pull/781";
+    const pullRequest = "https://github.com/RSI-Software/vone/pull/781";
     const linked = [
       {
         host: "github.com",
-        repository: "rsi-software/rsi-agent",
+        repository: "rsi-software/vone",
         number: 781,
         url: pullRequest,
       },
@@ -100,7 +100,7 @@ describe("GitHub references written as text", () => {
       resolveGitHubReferenceHref(findGitHubReferences(text)[0]!.url, thread, linked);
 
     expect(resolve("#781")).toBe(pullRequest);
-    expect(resolve("rsi-agent#781")).toBe(pullRequest);
+    expect(resolve("vone#781")).toBe(pullRequest);
     expect(resolve("rsi#781")).toBe("https://github.com/RSI-Software/rsi/issues/781");
     expect(resolve("#5")).toBeNull();
     expect(resolve("#3")).toBeNull();

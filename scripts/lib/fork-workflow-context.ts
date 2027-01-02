@@ -8,8 +8,8 @@ import { fromYaml } from "@t3tools/shared/schemaYaml";
 
 import { git, gitResult, lines, type CommandRunner } from "./fork-sync-git.ts";
 
-/** rsi-agent's workflow definitions, Markdown then YAML records; each reads its `context:` files. */
-export const WORKFLOW_DIRS = [".rsi-agent/workflows", ".rsi/workflows"] as const;
+/** rsibot's workflow definitions, Markdown then YAML records; each reads its `context:` files. */
+export const WORKFLOW_DIR = ".rsi/workflows";
 
 const FRONTMATTER = /^﻿?---[ \t]*\r?\n(?<yaml>[\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 
@@ -73,7 +73,7 @@ export const followContextRenames = (
 };
 
 /**
- * Point rsi-agent workflow `context:` files upstream renamed between `from` and `to` at their new
+ * Point rsibot workflow `context:` files upstream renamed between `from` and `to` at their new
  * paths, as one commit in `worktree`. Those lines are the fork's own, so no `# fork-mirror` pin
  * sees the move.
  */
@@ -98,16 +98,14 @@ export const commitUpstreamContextRenames = (
   if (renames.size === 0) return false;
   const exists = (path: string): boolean =>
     gitResult(runner, worktree, ["cat-file", "-e", `HEAD:${path}`]).status === 0;
-  const moved = lines(git(runner, worktree, ["ls-files", "--", ...WORKFLOW_DIRS])).filter(
-    (file) => {
-      const path = NodePath.join(worktree, file);
-      const definition = NodeFS.readFileSync(path, "utf8");
-      const next = followContextRenames(definition, renames, exists);
-      if (next === definition) return false;
-      NodeFS.writeFileSync(path, next);
-      return true;
-    },
-  );
+  const moved = lines(git(runner, worktree, ["ls-files", "--", WORKFLOW_DIR])).filter((file) => {
+    const path = NodePath.join(worktree, file);
+    const definition = NodeFS.readFileSync(path, "utf8");
+    const next = followContextRenames(definition, renames, exists);
+    if (next === definition) return false;
+    NodeFS.writeFileSync(path, next);
+    return true;
+  });
   if (moved.length === 0) return false;
   git(runner, worktree, ["add", "--", ...moved]);
   git(runner, worktree, [
@@ -116,7 +114,7 @@ export const commitUpstreamContextRenames = (
     // A path rewrite; the candidate's fork:ci gates it, not hooks needing an install.
     "--no-verify",
     "-m",
-    "chore(fork): follow upstream renames in rsi-agent workflow context",
+    "chore(fork): follow upstream renames in rsibot workflow context",
     "-m",
     "Fork-Domain: fork-meta\nFork-Tier: core",
   ]);

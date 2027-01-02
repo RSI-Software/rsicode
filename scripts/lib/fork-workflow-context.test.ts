@@ -44,7 +44,7 @@ it("commits the context follow-up once, with the fork trailers", () => {
     run(["init", "--quiet"]);
     run(["config", "user.name", "test"]);
     run(["config", "user.email", "test@example.com"]);
-    const workflow = ".rsi-agent/workflows/ui.md";
+    const workflow = ".rsi/workflows/ui.md";
     write("docs/web-ui.md", "rules\n");
     write(workflow, "---\nname: UI\ncontext: [docs/web-ui.md]\n---\n");
     const record = ".rsi/workflows/record.yaml";
@@ -69,7 +69,7 @@ it("commits the context follow-up once, with the fork trailers", () => {
     );
     assert.strictEqual(
       run(["log", "-1", "--format=%s%n%(trailers:only)"]),
-      "chore(fork): follow upstream renames in rsi-agent workflow context\nFork-Domain: fork-meta\nFork-Tier: core",
+      "chore(fork): follow upstream renames in rsibot workflow context\nFork-Domain: fork-meta\nFork-Tier: core",
     );
     assert.strictEqual(commitUpstreamContextRenames(realRunner, root, from, to), false);
   } finally {
