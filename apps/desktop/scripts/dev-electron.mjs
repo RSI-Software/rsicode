@@ -3,8 +3,6 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import { unwrapBracketedIpv6Host } from "@t3tools/shared/Net";
-
 import {
   desktopDir,
   resolveDevProtocolClient,
@@ -87,7 +85,7 @@ NodeChildProcess.execFileSync(
 await waitForResources({
   baseDir: desktopDir,
   files: requiredFiles,
-  tcpHost: unwrapBracketedIpv6Host(devServer.hostname),
+  tcpHost: devServer.hostname,
   tcpPort: port,
 });
 

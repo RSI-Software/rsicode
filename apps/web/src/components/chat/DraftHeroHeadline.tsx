@@ -39,7 +39,7 @@ import {
 } from "~/sidebarProjectGrouping";
 import { useProjects } from "~/state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
-import { ProjectEnvironmentBadge, ProjectOfflineLabel } from "../ProjectEnvironmentBadge";
+import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { isProjectPinShortcut, ProjectPinButton } from "../ProjectPinButton";
 import { useSortedProjectGroups } from "../CommandPaletteLookups";
@@ -457,7 +457,7 @@ function DraftHeroProjectPicker({
             if (group && canPinProjectGroup(group) && isProjectPinShortcut(event, keybindings)) {
               event.preventDefault();
               event.stopPropagation();
-              if (!event.repeat) toggleProjectGroupPin(group);
+              toggleProjectGroupPin(group);
             }
           }}
         />
@@ -506,7 +506,6 @@ function DraftHeroProjectPicker({
                     onToggle={() => toggleProjectGroupPin(entry.group)}
                   />
                 ) : null}
-                {entry?.group.offline ? <ProjectOfflineLabel /> : null}
                 {entry && showProjectEnvironments ? (
                   <ProjectEnvironmentBadge
                     group={entry.group}

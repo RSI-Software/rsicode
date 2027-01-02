@@ -104,10 +104,7 @@ export function ThreadWorkflowGroup(props: {
       />
 
       {rail.length > 0 ? (
-        <ScrollView
-          showsHorizontalScrollIndicator={false}
-          layout={{ flex: undefined, flexDirection: "row", height: 42 }}
-        >
+        <ScrollView layout={{ flex: undefined, flexDirection: "row", height: 42 }}>
           <ScrollViewContent
             layout={{
               flexDirection: "row",

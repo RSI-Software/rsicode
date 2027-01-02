@@ -17,7 +17,7 @@ import { environmentCatalog } from "../../state/environments.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
-import { DisabledButtonOverlay, MenuOverlay } from "../../ui/MenuButton.tsx";
+import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { alert } from "../../ui/uikit.ts";
 import { SettingsPage } from "./controls.tsx";
@@ -43,20 +43,15 @@ export function PullRequestRoutingScreen() {
           const disabled =
             !catalog.isReady || saving || pullRequestRoutingConnectionKey(entry) === null;
           const option = PULL_REQUEST_ROUTING_OPTIONS.find(({ value }) => value === selected);
-          const value = option === undefined ? "" : m(option.label);
           return (
             <View key={environmentId}>
               <GroupedRow
                 title={label}
                 disabled={disabled}
-                detail={value}
+                detail={option === undefined ? "" : m(option.label)}
                 accessory={<Icon name="chevron.down" size={14} color={theme.chevron} />}
               />
-              {disabled ? (
-                <DisabledButtonOverlay
-                  accessibilityTitle={[label, value].filter(Boolean).join(", ")}
-                />
-              ) : (
+              {disabled ? null : (
                 <MenuOverlay
                   accessibilityTitle={m(msg`${{ environment: label }} pull request routing`)}
                   items={PULL_REQUEST_ROUTING_OPTIONS.map((choice) => ({

@@ -11,7 +11,6 @@ interface NativeProps extends SharedViewProps {
   items?: ReadonlyArray<NavigationFilter>;
   accessibilityTitle?: string;
   opensOnLongPress?: boolean;
-  disabled?: boolean;
 }
 
 declare module "nitro-ui-renderer" {
@@ -30,9 +29,6 @@ const NativeMenuButton = registerView("MenuButton", () => new MenuButton(), {
   },
   opensOnLongPress: (view, value) => {
     view.opensOnLongPress = value ?? false;
-  },
-  disabled: (view, value) => {
-    view.disabled = value ?? false;
   },
 });
 
@@ -68,17 +64,6 @@ export function MenuOverlay(props: {
       opensOnLongPress={props.onPress !== undefined}
       layout={OVERLAY_LAYOUT}
       ref={ref}
-    />
-  );
-}
-
-/** In place of a locked row's menu or press: VoiceOver and TalkBack read it as a disabled button. */
-export function DisabledButtonOverlay(props: { readonly accessibilityTitle: string }) {
-  return (
-    <NativeMenuButton
-      disabled
-      accessibilityTitle={props.accessibilityTitle}
-      layout={OVERLAY_LAYOUT}
     />
   );
 }

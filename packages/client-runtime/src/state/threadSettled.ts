@@ -237,27 +237,6 @@ function snoozeTimeOfDayLabel(date: Date): string {
   return timeOfDayFormat.format(date);
 }
 
-const isSameLocalDay = (a: Date, b: Date) =>
-  a.getDate() === b.getDate() &&
-  a.getMonth() === b.getMonth() &&
-  a.getFullYear() === b.getFullYear();
-
-const snoozeDayFormats = new Map<string, Intl.DateTimeFormat>();
-/** Reuses its formatters, like the time above. In UTC, so that they outlive a time zone change. */
-function snoozeDayLabel(
-  date: Date,
-  locale: string | undefined,
-  options: Intl.DateTimeFormatOptions,
-): string {
-  const key = `${locale}:${Object.keys(options).join()}`;
-  let format = snoozeDayFormats.get(key);
-  if (!format) {
-    format = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" });
-    snoozeDayFormats.set(key, format);
-  }
-  return format.format(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-}
-
 // Build the local date and time in one constructor call: advancing a Date that sits
 // in a DST gap (setDate, then setHours) can carry the skipped hour into the next day.
 function snoozeDateAt(base: Date, daysAhead: number, hour: number, minute: number): Date {
@@ -397,15 +376,15 @@ export function resolveSnoozePreset(
       : {
           month: "short",
           day: "numeric",
-          ...(wake.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+          year: wake.getFullYear() === now.getFullYear() ? undefined : "numeric",
         };
   return {
     id: snoozePresetId(setting),
     label,
     whenLabel:
-      labelNamesDay || isSameLocalDay(wake, now)
+      labelNamesDay || wake.toDateString() === now.toDateString()
         ? time
-        : `${snoozeDayLabel(wake, locale, day)} ${time}`,
+        : `${wake.toLocaleDateString(locale, day)} ${time}`,
     snoozedUntil: wake.toISOString(),
   };
 }

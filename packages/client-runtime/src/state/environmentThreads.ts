@@ -36,7 +36,6 @@ import * as Queue from "effect/Queue";
 import * as RcMap from "effect/RcMap";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
-import * as Scheduler from "effect/Scheduler";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -51,7 +50,6 @@ import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import * as ConnectionWakeups from "../connection/wakeups.ts";
 import { safeErrorLogAttributes } from "../errors/safeLog.ts";
 import * as ClientCapabilities from "../platform/capabilities.ts";
-import { makeFirstFiberScheduler } from "../platform/hostYield.ts";
 import * as Persistence from "../platform/persistence.ts";
 import { runCachePersistence } from "./cachePersistence.ts";
 import * as ManagedRelay from "../relay/managedRelay.ts";
@@ -247,8 +245,6 @@ interface ThreadResumeSnapshot {
   readonly acceptsBoundedSnapshots?: boolean;
 }
 
-const VIEWER_LEAVE_DELAY = Duration.seconds(2);
-
 export interface ThreadResumeCache {
   snapshot: ThreadResumeSnapshot | undefined;
   owner: object | undefined;
@@ -407,7 +403,6 @@ export const saveLatestThreadPage = Effect.fn("EnvironmentThreads.saveLatestThre
 export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make")(function* (
   threadId: ThreadIdType,
   resumeCache?: ThreadResumeCache,
-  viewers?: SubscriptionRef.SubscriptionRef<number>,
 ) {
   const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
   const cache = yield* Persistence.EnvironmentCacheStore;
@@ -1813,28 +1808,6 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
     );
   });
 
-  // The server learns who reads the thread from the subscription, which resumes from its cursor.
-  // Leaving waits, so moving between screens of one thread does not resubscribe.
-  let subscribedBackground: boolean | undefined;
-  const viewingResubscriptions =
-    viewers === undefined
-      ? Stream.never
-      : SubscriptionRef.changes(viewers).pipe(
-          Stream.map((count) => count > 0),
-          Stream.changes,
-          Stream.switchMap((viewed) =>
-            Stream.fromEffect(viewed ? Effect.void : Effect.sleep(VIEWER_LEAVE_DELAY)).pipe(
-              Stream.as(viewed),
-            ),
-          ),
-          Stream.filter((viewed) => viewed === subscribedBackground),
-          Stream.tap(() =>
-            Effect.flatMap(SubscriptionRef.get(state), (current) =>
-              Ref.set(resumingLive, current.status === "live"),
-            ),
-          ),
-        );
-
   yield* markSynchronizing();
   let defectRetries = 0;
   const backOffAfterDefect = Effect.suspend(() => {
@@ -1954,8 +1927,6 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
             const acceptTextDeltas = (yield* Ref.get(deltaResyncs)) < MAX_TEXT_DELTA_RESYNCS;
             const acceptDeferredTurns = !(yield* Ref.get(deferTurnsDisabled));
 
-            subscribedBackground =
-              viewers !== undefined && SubscriptionRef.getUnsafe(viewers) === 0;
             const input = {
               threadId,
               ...(canResume ? { afterSequence: sequence } : {}),
@@ -1975,7 +1946,6 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
               acceptDedupedBodies: true as const,
               ...(acceptTextDeltas ? { acceptTextDeltas: true as const } : {}),
               acceptCompactItemBodies: true as const,
-              ...(subscribedBackground ? { background: true as const } : {}),
             };
             attempt = input;
             return input;
@@ -2005,10 +1975,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
           if (!retryOverHttp) yield* setStreamError(threadSyncError(cause));
         }),
         retryExpectedFailureAfter: THREAD_SUBSCRIPTION_RETRY_DELAY,
-        resubscribe: foregroundResubscriptions.pipe(
-          Stream.merge(viewingResubscriptions),
-          Stream.merge(Stream.fromQueue(resubscribes)),
-        ),
+        resubscribe: Stream.merge(foregroundResubscriptions, Stream.fromQueue(resubscribes)),
       },
     ).pipe(
       Stream.runForEachArray((items) =>
@@ -2049,13 +2016,10 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
 export class EnvironmentThreads extends Context.Service<
   EnvironmentThreads,
   {
-    /**
-     * With onlyIfOpen, leave an unopened thread alone and return an empty stream. With background,
-     * keep the thread open without telling the server that somebody reads it.
-     */
+    /** With onlyIfOpen, leave an unopened thread alone and return an empty stream. */
     readonly changes: (
       ref: ScopedThreadRef,
-      options?: { readonly onlyIfOpen?: boolean; readonly background?: boolean },
+      options?: { readonly onlyIfOpen: boolean },
     ) => Stream.Stream<EnvironmentThreadState>;
     /**
      * Loads the open thread's earlier history, or with `workAnchorId` that fold's deferred work
@@ -2090,25 +2054,6 @@ export class EnvironmentThreads extends Context.Service<
     readonly forget: (ref: ScopedThreadRef, deletedAt: number) => Effect.Effect<void>;
   }
 >()("@t3tools/client-runtime/state/environmentThreads") {}
-
-// Covers a slow phone's launch. After this the thread's fibers take their turn like any other.
-const FIRST_THREAD_LIMIT_MS = 10_000;
-let firstThread: { readonly key: string; readonly until: number } | undefined;
-
-/**
- * For the thread a launch opens, on a client whose fibers wait behind renders (`scheduleFiberTask`):
- * the next sync of that thread runs its steps at once until the thread is current or fails.
- */
-export const syncThreadFirst = (ref: ScopedThreadRef): void => {
-  firstThread = { key: threadKey(ref), until: performance.now() + FIRST_THREAD_LIMIT_MS };
-};
-
-const takeFirstScheduler = (key: string) => {
-  if (firstThread?.key !== key) return undefined;
-  const left = firstThread.until - performance.now();
-  firstThread = undefined;
-  return left > 0 ? makeFirstFiberScheduler(left) : undefined;
-};
 
 const make = Effect.gen(function* () {
   const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
@@ -2192,16 +2137,12 @@ const make = Effect.gen(function* () {
           ? EMPTY_ENVIRONMENT_THREAD_STATE
           : cachedThreadState(resume.snapshot.state),
       );
-      const viewers = yield* SubscriptionRef.make(0);
       const started = yield* Deferred.make<void>();
       yield* Effect.addFinalizer(() => Deferred.succeed(started, undefined));
-      const first = takeFirstScheduler(key);
-      const follow = followStreamInEnvironment(
+      yield* followStreamInEnvironment(
         environmentId,
         Stream.unwrap(
-          makeEnvironmentThreadState(threadId, resume, viewers).pipe(
-            Effect.map(SubscriptionRef.changes),
-          ),
+          makeEnvironmentThreadState(threadId, resume).pipe(Effect.map(SubscriptionRef.changes)),
         ),
         {
           onRemoved: Stream.fromEffect(
@@ -2213,31 +2154,14 @@ const make = Effect.gen(function* () {
           ),
         },
       ).pipe(
-        Stream.runForEach((next) => {
-          if (
-            first !== undefined &&
-            ((next.status === "live" && next.unconfirmed !== true) ||
-              next.status === "deleted" ||
-              Option.isSome(next.error))
-          ) {
-            first.end();
-          }
-          return SubscriptionRef.set(state, next).pipe(
+        Stream.runForEach((next) =>
+          SubscriptionRef.set(state, next).pipe(
             Effect.andThen(Deferred.succeed(started, undefined)),
-          );
-        }),
+          ),
+        ),
+        Effect.forkScoped,
       );
-      if (first === undefined) yield* Effect.forkScoped(follow);
-      else {
-        yield* Effect.addFinalizer(() => Effect.sync(first.end));
-        // A fork starts on its parent's scheduler, so this one yields on its own first.
-        yield* Effect.yieldNow.pipe(
-          Effect.andThen(follow),
-          Effect.provideService(Scheduler.Scheduler, first.scheduler),
-          Effect.forkScoped({ startImmediately: true }),
-        );
-      }
-      return { state, viewers, started };
+      return { state, started };
     }),
     // A thread's subscription and its large projection go when its last reader leaves.
     idleTimeToLive: 0,
@@ -2247,15 +2171,7 @@ const make = Effect.gen(function* () {
       const key = threadKey(ref);
       if (!options?.onlyIfOpen)
         return Stream.unwrap(
-          Effect.gen(function* () {
-            const { state, viewers } = yield* RcMap.get(states, key);
-            if (!options?.background)
-              yield* Effect.acquireRelease(
-                SubscriptionRef.update(viewers, (count) => count + 1),
-                () => SubscriptionRef.update(viewers, (count) => count - 1),
-              );
-            return SubscriptionRef.changes(state);
-          }),
+          Effect.map(RcMap.get(states, key), ({ state }) => SubscriptionRef.changes(state)),
         );
       return Stream.unwrap(
         Effect.map(

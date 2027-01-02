@@ -1,5 +1,5 @@
 import type { ApplicationStoredEvent } from "@t3tools/contracts/applicationEvent";
-import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   type OrchestrationProjectShell,
   OrchestrationProjectShell as ProjectShellSchema,
@@ -16,7 +16,6 @@ import {
   isListedThreadLineage,
   isLiveSubagentShell,
   isMovedThreadId,
-  isOlderSettledDelegatedShell,
   isOlderSettledThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
 import { turnItemCanChangeUserWait } from "@t3tools/shared/agentAwareness";
@@ -245,7 +244,7 @@ function buildActiveShellSnapshot(input: {
 
 type ShellTrimRow = Pick<
   OrchestrationV2ThreadShell,
-  "id" | "projectId" | "lineage" | "delegatedFrom" | "settledOverride" | "settledAt"
+  "id" | "projectId" | "lineage" | "settledOverride" | "settledAt"
 > & { readonly hasRemoteTasks?: boolean };
 
 /**
@@ -264,20 +263,7 @@ interface ShellTrimFacts {
   /** Undefined when no thread is settled, so none is older. */
   readonly olderSettledBeforeMs: number | undefined;
   readonly olderSettledCounts: ReadonlyArray<OrchestrationV2OlderSettledCount>;
-  /**
-   * Set when older delegated tasks are left out too. Their parent's own task records still list
-   * them, and `getThreadFamily` reads one back.
-   */
-  readonly olderDelegatedCounts: OrchestrationV2OlderSettledThreads["delegatedCounts"];
 }
-
-const isTrimmedSettledShell = (
-  row: ShellTrimRow,
-  beforeMs: number,
-  facts: Pick<ShellTrimFacts, "olderDelegatedCounts">,
-) =>
-  isOlderSettledThreadShell(row, beforeMs) ||
-  (facts.olderDelegatedCounts !== undefined && isOlderSettledDelegatedShell(row, beforeMs));
 
 const NEWEST_SETTLED_KEPT = 25;
 
@@ -295,10 +281,7 @@ function newestSettledCutMs(rows: ReadonlyArray<ShellTrimRow>): number | undefin
   return settledTimes[NEWEST_SETTLED_KEPT - 1] ?? settledTimes.at(-1);
 }
 
-function shellTrimFacts(
-  rows: ReadonlyArray<ShellTrimRow>,
-  omitOlderDelegatedTasks = false,
-): ShellTrimFacts {
+function shellTrimFacts(rows: ReadonlyArray<ShellTrimRow>): ShellTrimFacts {
   const subagentParentIds = new Set<string>();
   const subagentThreadIds = new Set<string>();
   const remoteTaskParentIds = new Set<string>();
@@ -311,10 +294,6 @@ function shellTrimFacts(
   }
   const olderSettledBeforeMs = newestSettledCutMs(rows);
   const counts = new Map<ProjectId, number>();
-  const delegatedCounts = new Map<
-    string,
-    { environmentId: EnvironmentId; projectId: ProjectId; count: number }
-  >();
   const nestedSubagentAncestorIds = new Set<string>();
   for (const row of rows) {
     if (
@@ -322,19 +301,6 @@ function shellTrimFacts(
       isOlderSettledThreadShell(row, olderSettledBeforeMs)
     ) {
       counts.set(row.projectId, (counts.get(row.projectId) ?? 0) + 1);
-    }
-    if (
-      omitOlderDelegatedTasks &&
-      olderSettledBeforeMs !== undefined &&
-      row.delegatedFrom != null &&
-      isOlderSettledDelegatedShell(row, olderSettledBeforeMs)
-    ) {
-      const { environmentId } = row.delegatedFrom;
-      const key = JSON.stringify([environmentId, row.projectId]);
-      const entry = delegatedCounts.get(key);
-      if (entry === undefined) {
-        delegatedCounts.set(key, { environmentId, projectId: row.projectId, count: 1 });
-      } else entry.count += 1;
     }
     if (row.lineage.relationshipToParent === "subagent" && subagentParentIds.has(row.id)) {
       if (row.lineage.parentThreadId) nestedSubagentAncestorIds.add(row.lineage.parentThreadId);
@@ -347,7 +313,6 @@ function shellTrimFacts(
     nestedSubagentAncestorIds,
     olderSettledBeforeMs,
     olderSettledCounts: Array.from(counts, ([projectId, count]) => ({ projectId, count })),
-    olderDelegatedCounts: omitOlderDelegatedTasks ? [...delegatedCounts.values()] : undefined,
   };
 }
 
@@ -409,7 +374,6 @@ function omitOlderSettledShellsWith(
     ShellTrimFacts,
     | "olderSettledBeforeMs"
     | "olderSettledCounts"
-    | "olderDelegatedCounts"
     | "remoteTaskParentIds"
     | "nestedSubagentAncestorIds"
   >,
@@ -422,7 +386,7 @@ function omitOlderSettledShellsWith(
   const ancestorIds = hiddenChildAncestorIds(input.threads);
   const threads = input.threads.filter(
     (thread) =>
-      !isTrimmedSettledShell(thread, beforeMs, facts) ||
+      !isOlderSettledThreadShell(thread, beforeMs) ||
       thread.pinnedAt != null ||
       // Clients hide the copy a move left in the linked environment only while they hold this row.
       isMovedThreadId(thread.id) ||
@@ -438,9 +402,6 @@ function omitOlderSettledShellsWith(
       before: DateTime.formatIso(DateTime.makeUnsafe(beforeMs)),
       asOfSequence: input.snapshotSequence,
       counts: facts.olderSettledCounts,
-      ...(facts.olderDelegatedCounts === undefined || facts.olderDelegatedCounts.length === 0
-        ? {}
-        : { delegatedCounts: facts.olderDelegatedCounts }),
     },
   };
 }
@@ -476,7 +437,6 @@ export function omitOlderSettledShells(input: {
 interface ShellSubscriberOptions {
   readonly omitIdleSubagents: boolean;
   readonly omitOlderSettled: boolean;
-  readonly omitOlderDelegatedTasks?: boolean;
 }
 
 function trimShellSnapshot(
@@ -503,10 +463,7 @@ function selectSubscriberThreads(
   index: ReadonlyArray<ActiveShellIndexEntry>,
   options: ShellSubscriberOptions,
 ) {
-  const facts = shellTrimFacts(
-    index,
-    options.omitOlderSettled && options.omitOlderDelegatedTasks === true,
-  );
+  const facts = shellTrimFacts(index);
   const keptSubagentIds = subagentChainIds(
     index,
     (entry) => !options.omitIdleSubagents || entry.mayBeLive || entry.hasRemoteTasks,
@@ -524,7 +481,7 @@ function selectSubscriberThreads(
   const stepBeforeMs = newestSettledCutMs(index.map(asListed));
   const isOlderSettled = (entry: ActiveShellIndexEntry) => {
     const cutMs = entry.lineage.workflowStep === true ? stepBeforeMs : beforeMs;
-    return cutMs !== undefined && isTrimmedSettledShell(asListed(entry), cutMs, facts);
+    return cutMs !== undefined && isOlderSettledThreadShell(asListed(entry), cutMs);
   };
   const ids = index.flatMap((entry) =>
     entry.lineage.relationshipToParent === "subagent"
@@ -732,12 +689,9 @@ export function shouldPublishShellApplicationEvent(
 ): boolean {
   if ("aggregateKind" in stored) return true;
   const { event } = stored;
-  if (event.type === "thread.created" || event.type === "thread.metadata-updated") {
-    // A captain can take over a thread, or give one back.
+  if (event.type === "thread.created") {
     if (event.payload.lineage.relationshipToParent === "subagent") {
       subagentThreadIds.add(event.threadId);
-    } else {
-      subagentThreadIds.delete(event.threadId);
     }
     return true;
   }

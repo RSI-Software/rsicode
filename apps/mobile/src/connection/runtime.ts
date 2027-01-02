@@ -59,10 +59,8 @@ const layerProvidedClientConnection = layerClientState.pipe(
   Layer.provideMerge(layerSnapshotLoader),
   Layer.provideMerge(
     Connection.layerWithOptions({
-      // Android stops the timers that a route race needs while the app is closed.
-      routeOrder: Platform.OS === "android" ? "responsive-in-foreground" : "responsive",
+      routeOrder: Platform.OS === "android" ? "saved" : "responsive",
       ...serverConfigOptions,
-      skipConnectedStatusChecks: true,
       // Bearer pairings keep tickets: they connect today through proxies that drop upgrade headers.
       ...(NativeWebSocket.supportsHeaders ? { directWebSocketHeaders: "dpop" as const } : {}),
       // Halves idle pings.

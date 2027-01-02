@@ -1,7 +1,7 @@
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useMessages } from "gt-react";
 import { useState } from "react";
 
-import { ipcErrorMessage } from "~/lib/ipcError";
 import {
   desktopCliCommandStateAtom,
   getDesktopCliCommandBridge,
@@ -39,7 +39,9 @@ export function useDesktopCliCommand() {
             type: "error",
             title: m(forkCliFailureTitle(action) ?? FAILURE_TITLES[action]), // fork-hook: distribution/cli-row-failure-title
             description:
-              error instanceof Error ? ipcErrorMessage(error) : m(msg("Something went wrong.")),
+              error instanceof Error
+                ? (thrownErrorMessage(error, m) ?? error.message)
+                : m(msg("Something went wrong.")),
           }),
         );
       })

@@ -16,7 +16,6 @@ import {
   transcribeEnvironmentPcm,
   unloadEnvironmentSpeechModel,
   VoiceTranscriptionError,
-  voiceConnectionLost,
   voiceDestinationDisconnected,
 } from "@t3tools/client-runtime/voice-input";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
@@ -155,9 +154,7 @@ export const dictationEnabledAtom = Atom.make((get) => {
   if (destination.kind === "cloud") {
     const keysAtom = cloudVoiceKeysAtom(destination.environmentId);
     const keys = get(keysAtom);
-    // Null while disconnected, when the keys cannot be read.
-    if (!AsyncResult.isSuccess(keys) || !keys.value || keys.value[destination.provider])
-      return true;
+    if (!AsyncResult.isSuccess(keys) || keys.value?.[destination.provider]) return true;
     if (!keys.waiting) get.addFinalizer(refreshOnActive(() => get.refresh(keysAtom)));
     return false;
   }
@@ -214,20 +211,22 @@ export function runSpeech<A, E>(
 }
 
 function makeEnvironmentTranscriber(
-  connection: () => PreparedConnection,
+  prepared: PreparedConnection,
   canSend: () => boolean,
   cloud?: CloudVoiceDestination,
 ) {
   const provider = cloud?.provider;
   const model = cloud?.provider === "openrouter" ? cloud.model : undefined;
+  const mode = voiceM4aMode(prepared.descriptor?.capabilities);
+  const useM4a = mode === "decode" || (mode === "passthrough" && provider !== undefined);
   return createEnvironmentTranscriber({
     canSend,
     prepare: async (signal) => {
       if (provider) {
-        await runSpeech(requireCloudSpeechKey(connection(), provider), signal, canSend);
+        await runSpeech(requireCloudSpeechKey(prepared, provider), signal, canSend);
         return "auto";
       }
-      const status = await runSpeech(getEnvironmentSpeechStatus(connection()), signal, canSend);
+      const status = await runSpeech(getEnvironmentSpeechStatus(prepared), signal, canSend);
       if (!status.supported) {
         throw new VoiceTranscriptionError({ code: "unavailable", message: status.reason });
       }
@@ -251,20 +250,16 @@ function makeEnvironmentTranscriber(
           )
         : "auto";
     },
-    // Read per upload: a restarted host may no longer decode M4A.
-    get readM4a() {
-      const mode = voiceM4aMode(connection().descriptor?.capabilities);
-      return mode === "decode" || (mode === "passthrough" && provider !== undefined)
-        ? async (path: string) => new Uint8Array(await getNativeVoice().readRecording(path))
-        : undefined;
-    },
+    readM4a: useM4a
+      ? async (path) => new Uint8Array(await getNativeVoice().readRecording(path))
+      : undefined,
     decode: async (path) => new Uint8Array(await getNativeVoice().decodeRecording(path)),
     upload: async (pcm, signal) =>
       (
         await runSpeech(
           provider
             ? transcribeCloudPcm(
-                connection(),
+                prepared,
                 provider,
                 pcm,
                 DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
@@ -272,7 +267,7 @@ function makeEnvironmentTranscriber(
                 model,
               )
             : transcribeEnvironmentPcm(
-                connection(),
+                prepared,
                 pcm,
                 DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
                 canSend,
@@ -311,12 +306,8 @@ export const voiceRouteAtom = Atom.make((get) => {
     transcriber:
       connection &&
       makeEnvironmentTranscriber(
-        () => {
-          const current = registry.get(connectionAtom);
-          if (!current) throw voiceConnectionLost();
-          return current;
-        },
-        () => registry.get(voiceGrantAtom) === grant,
+        connection,
+        () => registry.get(voiceGrantAtom) === grant && registry.get(connectionAtom) === connection,
         cloud,
       ),
   };

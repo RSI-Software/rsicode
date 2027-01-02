@@ -22,19 +22,6 @@ export function markLaunchSplashHidden() {
   update({ hidden: true, welcomeHeld: false });
 }
 
-/** Runs `task` once the native launch splash is gone. */
-export function whenLaunchSplashHidden(task: () => void): void {
-  if (state.hidden) {
-    task();
-    return;
-  }
-  const stop = subscribe(() => {
-    if (!state.hidden) return;
-    stop();
-    task();
-  });
-}
-
 /** Whether the native launch splash is gone, so animations behind it are visible. */
 export function useLaunchSplashHidden() {
   return useSyncExternalStore(subscribe, () => state.hidden);

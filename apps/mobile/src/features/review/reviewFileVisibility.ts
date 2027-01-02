@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 
 import { updateReviewExpandedFileIds, updateReviewViewedFileIds } from "./reviewState";
 import type { ReviewRenderableFile } from "./reviewModel";
@@ -99,43 +99,14 @@ export function useReviewFileVisibility(input: {
       ? keys.filter((_, index) => sectionFiles[index]!.path === openedPath)
       : keys;
   }, [openedPath, sectionFiles, startsFolded]);
-  // The opened file shows unfolded over stored folds until the reader's first change here,
-  // which stores it with the rest; from then on it folds like any other file.
-  const [openedFileStored, setOpenedFileStored] = useState(false);
-  const withOpenedFile = useCallback(
-    (stored: ReadonlyArray<string> | undefined): ReadonlyArray<string> => {
-      if (stored === undefined) return sectionExpansionKeys;
-      if (openedPath === undefined || openedFileStored) return stored;
-      const openedKeys = getReviewFileExpansionKeys(sectionFiles).filter(
-        (_, index) => sectionFiles[index]!.path === openedPath,
-      );
-      return [...new Set([...stored, ...openedKeys])];
-    },
-    [openedFileStored, openedPath, sectionExpansionKeys, sectionFiles],
-  );
-  const updateExpandedKeys = useCallback(
-    (update: (expandedKeys: ReadonlyArray<string>) => ReadonlyArray<string>) => {
-      if (!threadKey || !sectionId) return;
-      updateReviewExpandedFileIds(threadKey, sectionId, (stored) => {
-        const existing = withOpenedFile(stored);
-        return withStoredOutsideView(
-          expansionKeys,
-          existing,
-          update(getExpandedReviewFileKeys(expansionKeys, existing)),
-        );
-      });
-      if (openedPath !== undefined) setOpenedFileStored(true);
-    },
-    [expansionKeys, openedPath, sectionId, threadKey, withOpenedFile],
-  );
   const expandedFileIds = useMemo(() => {
     const expandedKeys = new Set(
-      getExpandedReviewFileKeys(expansionKeys, withOpenedFile(cachedExpandedFileIds)),
+      getExpandedReviewFileKeys(expansionKeys, cachedExpandedFileIds ?? sectionExpansionKeys),
     );
     return files
       .filter((_, index) => expandedKeys.has(expansionKeys[index]!))
       .map((file) => file.id);
-  }, [cachedExpandedFileIds, expansionKeys, files, withOpenedFile]);
+  }, [cachedExpandedFileIds, expansionKeys, files, sectionExpansionKeys]);
   const viewedFileIds = useMemo(
     () => getValidExplicitReviewFileIds(files, cachedViewedFileIds),
     [cachedViewedFileIds, files],
@@ -152,13 +123,23 @@ export function useReviewFileVisibility(input: {
 
   const toggleExpandedFile = useCallback(
     (fileId: string) => {
+      if (!threadKey || !sectionId) {
+        return;
+      }
+
       const key = expansionKeys[files.findIndex((file) => file.id === fileId)];
       if (key === undefined) {
         return;
       }
-      updateExpandedKeys((expandedKeys) => toggleReviewFileId(expandedKeys, key));
+      updateReviewExpandedFileIds(threadKey, sectionId, (existing = sectionExpansionKeys) =>
+        withStoredOutsideView(
+          expansionKeys,
+          existing,
+          toggleReviewFileId(getExpandedReviewFileKeys(expansionKeys, existing), key),
+        ),
+      );
     },
-    [expansionKeys, files, updateExpandedKeys],
+    [expansionKeys, files, sectionExpansionKeys, sectionId, threadKey],
   );
 
   const toggleViewedFile = useCallback(
@@ -178,10 +159,16 @@ export function useReviewFileVisibility(input: {
 
       const key = expansionKeys[files.findIndex((file) => file.id === fileId)];
       if (shouldCollapse && key !== undefined) {
-        updateExpandedKeys((expandedKeys) => removeReviewFileId(expandedKeys, key));
+        updateReviewExpandedFileIds(threadKey, sectionId, (existing = sectionExpansionKeys) =>
+          withStoredOutsideView(
+            expansionKeys,
+            existing,
+            removeReviewFileId(getExpandedReviewFileKeys(expansionKeys, existing), key),
+          ),
+        );
       }
     },
-    [expansionKeys, files, sectionId, threadKey, updateExpandedKeys, viewedFileIds],
+    [expansionKeys, files, sectionExpansionKeys, sectionId, threadKey, viewedFileIds],
   );
 
   return {

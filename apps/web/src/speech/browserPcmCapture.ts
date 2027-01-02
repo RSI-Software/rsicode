@@ -56,11 +56,6 @@ export function createBrowserPcmCapture(
     | undefined;
   const duckingFork = new VoiceRecorderDuckingFork(); // fork-hook: voice-input/ducking-session
 
-  const saveRecording = (recorded: Float32Array<ArrayBuffer>[]) => {
-    if (!recorded.length) return;
-    recordingUri = URL.createObjectURL(new Blob(recorded, { type: "application/octet-stream" }));
-  };
-
   const cleanupCapture = () => {
     void duckingFork.stop(); // fork-hook: voice-input/ducking-stop
     clearTimeout(muteTimeout);
@@ -182,9 +177,8 @@ export function createBrowserPcmCapture(
             input.onLevel(data);
             return;
           }
-          // Kept while streaming too, so a failed stream still leaves the recording to send.
-          chunks.push(data);
-          feed?.(data);
+          if (feed) feed(data);
+          else chunks.push(data);
         };
         node.onprocessorerror = () => {
           const error = translatableError(msg("Microphone processing failed."));
@@ -234,7 +228,10 @@ export function createBrowserPcmCapture(
       worklet.port.postMessage("stop");
       try {
         await pending;
-        if (!feed) saveRecording(chunks);
+        if (!feed && chunks.length) {
+          const blob = new Blob(chunks, { type: "application/octet-stream" });
+          recordingUri = URL.createObjectURL(blob);
+        }
       } finally {
         clearTimeout(timeout);
         cleanupCapture();
@@ -264,21 +261,13 @@ export function createBrowserPcmCapture(
         let destination: PreparedBrowserTranscription | undefined;
         const pending = prepare(options, canStream, recording.promise)
           .then((prepared) => {
+            options.signal.throwIfAborted();
             destination = prepared;
             if (canStream() && prepared.streaming) {
-              const recorded = chunks;
-              const { finish } = prepared.streaming;
-              streaming = {
-                ...prepared.streaming,
-                // Copying the whole recording would delay every Stop, so only a failure does it.
-                finish: (finishOptions) =>
-                  finish(finishOptions).catch((error: unknown) => {
-                    if (!finishOptions.signal.aborted) saveRecording(recorded);
-                    throw error;
-                  }),
-              };
+              streaming = prepared.streaming;
               feed = prepared.streaming.feed;
-              for (const chunk of recorded) feed(chunk);
+              for (const chunk of chunks) feed(chunk);
+              chunks = [];
             }
             return prepared;
           })

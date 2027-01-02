@@ -709,11 +709,7 @@ function CleanupModelRow() {
   );
 }
 
-function useVoiceModels(
-  prepared: PreparedConnection | null,
-  /** The chosen environment, known even while it is disconnected. */
-  environmentId: EnvironmentId | null,
-) {
+function useVoiceModels(prepared: PreparedConnection | null) {
   const m = useMessages();
   const gt = useGT();
   const canManage = useEnvironmentScope(prepared?.environmentId ?? null, AuthSettingsWriteScope);
@@ -722,20 +718,14 @@ function useVoiceModels(
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [requestedDownload, setRequestedDownload] = useState<string | null>(null);
-  const [testedModel, setTestedModel] = useState<string | null>(null);
-  const [connection, setConnection] = useState(prepared);
-  // An open model test may hold a recording, so its catalog outlives the connection.
-  const keepsCatalog = testedModel !== null && connection?.environmentId === environmentId;
-  if (connection !== prepared && (prepared !== null || !keepsCatalog)) {
-    setConnection(prepared);
+  const [actionConnection, setActionConnection] = useState(prepared);
+  if (actionConnection !== prepared) {
+    setActionConnection(prepared);
     setBusy(false);
     setRequestedDownload(null);
+    setModels([]);
+    setStatus(null);
     setLoadFailed(false);
-    if (!keepsCatalog) {
-      setModels([]);
-      setStatus(null);
-      setTestedModel(null);
-    }
   }
   const epoch = useRef(0);
   const refreshRevision = useRef(0);
@@ -828,10 +818,6 @@ function useVoiceModels(
     }
   };
   return {
-    /** The connection the catalog came from; an open model test keeps it while disconnected. */
-    connection,
-    testedModel,
-    setTestedModel,
     models,
     status,
     loading: prepared !== null && status === null && !loadFailed,
@@ -1159,16 +1145,7 @@ function SpeechModelBrowser(props: {
   const locale = useLocale();
   const {
     prepared,
-    catalog: {
-      status,
-      models,
-      run,
-      controlsDisabled,
-      canCancel,
-      requestedDownload,
-      testedModel,
-      setTestedModel,
-    },
+    catalog: { status, models, run, controlsDisabled, canCancel, requestedDownload },
   } = props;
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SpeechModelSort>("recommended");
@@ -1289,8 +1266,6 @@ function SpeechModelBrowser(props: {
               key={model.id}
               card={card}
               hidden={!sortedModels.includes(model)}
-              open={testedModel === model.id}
-              onOpenChange={(open) => setTestedModel(open ? model.id : null)}
               environmentId={props.testEnvironmentId}
               projectId={props.projectId}
               projectName={props.projectName}
@@ -1338,8 +1313,6 @@ function SpeechModelBrowser(props: {
 function TranscriptionTest(props: {
   readonly card: ModelCardProps;
   readonly hidden: boolean;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId | null;
   readonly projectName: string | null;
@@ -1348,6 +1321,7 @@ function TranscriptionTest(props: {
   const gt = useGT();
   const [transcript, setTranscript] = useState<string | null>(null);
   const draft = transcript ?? "";
+  const [showTranscript, setShowTranscript] = useState(false);
   const draftRef = useRef(draft);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the committed draft to the asynchronous transcription controller
   useEffect(() => {
@@ -1357,8 +1331,7 @@ function TranscriptionTest(props: {
     environmentId: props.environmentId,
     projectId: props.projectId,
     projectName: props.projectName,
-    // Not the environment: the settings scope moves off it while it is disconnected.
-    ownerKey: "transcription-test",
+    ownerKey: JSON.stringify([props.environmentId, props.projectId]),
     cleanup: false,
     readDraft: () => ({
       text: draftRef.current,
@@ -1370,7 +1343,7 @@ function TranscriptionTest(props: {
     <SettingsSearchTarget {...setting("transcription-test")} hidden={props.hidden}>
       <ModelCard
         {...props.card}
-        stacked={props.open}
+        stacked={showTranscript}
         testControls={
           <div className="order-last flex min-w-0 max-w-full basis-full items-center gap-1 @min-[28rem]/model:order-none @min-[28rem]/model:basis-auto">
             {speech.state.phase === "idle" ? null : (
@@ -1393,7 +1366,7 @@ function TranscriptionTest(props: {
                     // Dictation appends to the draft and reads it before the next render.
                     draftRef.current = "";
                     setTranscript(null);
-                    props.onOpenChange(true);
+                    setShowTranscript(true);
                     void speech.start();
                   }}
                 >
@@ -1411,7 +1384,7 @@ function TranscriptionTest(props: {
           </div>
         }
       >
-        {props.open ? (
+        {showTranscript ? (
           <div className="mt-3 flex items-start gap-3 rounded-lg border border-border/60 bg-muted/30 py-1 ps-3 pe-1">
             <div className="min-w-0 flex-1 py-1.5">
               {speech.preview || transcript !== null ? null : (
@@ -1444,7 +1417,7 @@ function TranscriptionTest(props: {
               aria-label={gt`Close model test`}
               onClick={() => {
                 speech.cancel();
-                props.onOpenChange(false);
+                setShowTranscript(false);
               }}
             >
               <XIcon />
@@ -1505,10 +1478,7 @@ export function VoiceSettingsPanel() {
   const prepared = destination.cloudProvider
     ? null
     : (destination.prepared ?? localDefaultPrepared);
-  const catalog = useVoiceModels(
-    prepared,
-    destination.cloudProvider ? null : destination.environmentId,
-  );
+  const catalog = useVoiceModels(prepared);
 
   const microphoneRefreshId = useRef(0);
   const refreshMicrophones = useStableCallback(async () => {
@@ -1612,7 +1582,7 @@ export function VoiceSettingsPanel() {
     <SettingsPageContainer
       searchTargetFallbacks={{
         "speech-language":
-          catalog.loading || model || destination.cloudProvider || destination.device
+          model || destination.cloudProvider || destination.device
             ? undefined
             : "voice-transcription-destination",
         "speech-translate-to-english":
@@ -1620,10 +1590,8 @@ export function VoiceSettingsPanel() {
             ? undefined
             : "voice-transcription-destination",
         "speech-models": prepared ? undefined : "voice-transcription-destination",
-        "speech-hardware":
-          prepared && (catalog.loading || model) ? undefined : "voice-transcription-destination",
-        "speech-streaming":
-          prepared && (catalog.loading || model) ? undefined : "voice-transcription-destination",
+        "speech-hardware": prepared && model ? undefined : "voice-transcription-destination",
+        "speech-streaming": prepared && model ? undefined : "voice-transcription-destination",
         "transcription-test": !prepared
           ? "voice-transcription-destination"
           : !model || model.state === "missing-model"
@@ -2060,17 +2028,15 @@ export function VoiceSettingsPanel() {
             />
             {prepared ? <SpeechEngineRows prepared={prepared} catalog={catalog} /> : null}
           </AdvancedGroup>
-          {catalog.connection && modelStatus ? (
+          {prepared && modelStatus ? (
             <AdvancedGroup title={gt`Models`}>
               <SpeechModelBrowser
-                key={catalog.connection.environmentId}
-                prepared={catalog.connection}
+                key={prepared.environmentId}
+                prepared={prepared}
                 catalog={catalog}
                 {...VoiceSettingsFork.speechModelBrowserPropsFork(catalog)} // fork-hook: voice-input/custom-model-listing
                 testEnvironmentId={
-                  project?.environmentId ??
-                  target?.environmentId ??
-                  catalog.connection.environmentId
+                  project?.environmentId ?? target?.environmentId ?? prepared.environmentId
                 }
                 projectId={project?.id ?? null}
                 projectName={project?.title ?? null}

@@ -132,9 +132,8 @@ function laterUsageLimitReset(
 
 /**
  * When usage-limit recovery may resume `run`: the provider's reset when it is after the run
- * ended. A continuation sent ahead of its source's reset and refused with none of its own keeps
- * waiting for that reset. Any other continuation refused with no later reset retries after a
- * backoff, giving up after the last step; any other limited run without one has nothing to wait for.
+ * ended. A continuation refused with no later reset retries after a backoff, giving up after
+ * the last step; any other limited run without a later reset has nothing to wait for.
  */
 export function usageLimitRecoveryResetAt(
   run: OrchestrationV2Run | null,
@@ -145,20 +144,10 @@ export function usageLimitRecoveryResetAt(
   if (run === null || limit === null) return null;
   if (limit.resetAt !== null) return limit.resetAt;
   let refusals = 0;
-  const chain = usageLimitContinuationChain(run, runs);
-  for (const [index, current] of chain.entries()) {
+  for (const current of usageLimitContinuationChain(run, runs)) {
     if (current.usageLimitContinuationOfRunId === undefined) break;
     const refused = laterUsageLimitReset(current, turnItems);
     if (refused === null || refused.resetAt !== null) break;
-    const source = chain[index + 1];
-    const sourceResetAt = source ? laterUsageLimitReset(source, turnItems)?.resetAt : null;
-    if (
-      sourceResetAt != null &&
-      Date.parse(sourceResetAt) > DateTime.toEpochMillis(current.completedAt ?? current.requestedAt)
-    ) {
-      if (refusals === 0) return sourceResetAt;
-      break;
-    }
     refusals += 1;
   }
   return refusedContinuationRetryAt(run.completedAt ?? run.requestedAt, refusals);
@@ -182,8 +171,8 @@ export function isRefusedContinuationRetry(run: OrchestrationV2Run, resetAt: str
 }
 
 /**
- * `run` and the runs its continuation chain retries, as far as the backoff can count plus the
- * source of the last one, so a long or cyclic chain stays bounded.
+ * `run` and the runs its continuation chain retries, as far as the backoff can count, so a
+ * long or cyclic chain costs at most one more step than the backoff has.
  */
 export function usageLimitContinuationChain(
   run: OrchestrationV2Run,
@@ -192,7 +181,7 @@ export function usageLimitContinuationChain(
   const chain = [run];
   let current: OrchestrationV2Run | undefined = run;
   while (
-    chain.length <= REFUSED_CONTINUATION_BACKOFF_MINUTES.length + 1 &&
+    chain.length <= REFUSED_CONTINUATION_BACKOFF_MINUTES.length &&
     current.usageLimitContinuationOfRunId !== undefined
   ) {
     const sourceRunId: string = current.usageLimitContinuationOfRunId;

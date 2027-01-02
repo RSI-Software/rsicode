@@ -35,7 +35,6 @@ export function assertOpenCode2SimpleOutput(
 
   const [providerTurn] = projection.providerTurns;
   assert.equal(providerTurn?.status, "completed");
-  assert.equal(providerTurn?.model, "opencode/space-bunny-free");
   assert.deepInclude(providerTurn?.turnTokenUsage, {
     usageStatus: "complete",
     inputTokens: 8701 + 489,

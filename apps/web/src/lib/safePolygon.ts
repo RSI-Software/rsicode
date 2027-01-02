@@ -409,9 +409,7 @@ export function trackSafePolygon(options: {
       floatingRect,
       side,
     });
-    // Off the page no further move arrives to end the wait in the trough, so it gets the idle timer.
-    const leftPage = isLeave && event.relatedTarget === null;
-    if (region === "trough" && !leftPage) return;
+    if (region === "trough") return;
     if (!isLeave && isCursorMovingSlowly(event.clientX, event.clientY)) {
       closeIfNoOpenChild();
       return;

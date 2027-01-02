@@ -1,4 +1,3 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -43,20 +42,10 @@ export function createRelayEnvironmentDiscoveryAtoms<R, E>(
       ),
   });
 
-  const check = createRuntimeCommand(runtime, {
-    label: "relay-environment-discovery:check",
-    concurrency: { mode: "singleFlight", key: (environmentId: EnvironmentId) => environmentId },
-    execute: (environmentId: EnvironmentId) =>
-      RelayEnvironmentDiscovery.RelayEnvironmentDiscovery.pipe(
-        Effect.flatMap((discovery) => discovery.check(environmentId)),
-      ),
-  });
-
   return {
     stateAtom,
     stateValueAtom,
     refresh,
     refreshAfterMutation,
-    check,
   };
 }

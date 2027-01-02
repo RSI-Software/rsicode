@@ -1,4 +1,3 @@
-import { sameRowOrder } from "@t3tools/client-runtime/grouped-row-drag";
 import { Platform } from "nitro-ui-core";
 import {
   List,
@@ -21,13 +20,7 @@ const CARD_RADIUS = IOS ? 24 : 28;
 
 type Items = {
   block: { readonly node: ReactNode; readonly gap: number };
-  row: {
-    readonly node: ReactNode;
-    readonly first: boolean;
-    readonly last: boolean;
-    /** The rows' keys when the list took this row, which it keeps until a drag ends. */
-    readonly order: ReadonlyArray<string>;
-  };
+  row: { readonly node: ReactNode; readonly first: boolean; readonly last: boolean };
 };
 
 const renderers: ListRenderers<Items> = {
@@ -61,7 +54,7 @@ const createItems = () =>
   });
 
 /** A row of a card, cut at the card's rounded ends. */
-function CardRow(props: Omit<Items["row"], "order">) {
+function CardRow(props: Items["row"]) {
   const theme = useTheme();
   const { first, last } = props;
   return (
@@ -115,7 +108,6 @@ export function ReorderPage(props: {
   const [items] = useState(createItems);
   const side = IOS ? rem(1.25) : 16;
   const canReorder = props.rows.length > 1;
-  const order = props.rows.map(({ key }) => key);
   const block = ({ key, node, gap }: PageBlock): ListItem<Items> => ({
     type: "block",
     key,
@@ -128,7 +120,7 @@ export function ReorderPage(props: {
       ...props.rows.map(({ key, node }, index): ListItem<Items> => ({
         type: "row",
         key,
-        data: { node, first: index === 0, last: false, order },
+        data: { node, first: index === 0, last: false },
         height: props.rowHeight,
         reorderGroup: "rows",
         reorderable: canReorder,
@@ -136,7 +128,7 @@ export function ReorderPage(props: {
       {
         type: "row",
         key: props.lastRow.key,
-        data: { node: props.lastRow.node, first: props.rows.length === 0, last: true, order },
+        data: { node: props.lastRow.node, first: props.rows.length === 0, last: true },
       },
       ...props.after.map(block),
     ]);
@@ -160,10 +152,8 @@ export function ReorderPage(props: {
         {...(canReorder
           ? {
               // The blocks around the rows can change during a drag, so only the distance counts.
-              onReorder: ({ item, from, to }: ListReorderEvent<Items>) => {
-                if (item.type !== "row" || !sameRowOrder(item.data.order, order)) return;
-                props.onMove(item.key, to - from);
-              },
+              onReorder: ({ item, from, to }: ListReorderEvent<Items>) =>
+                props.onMove(item.key, to - from),
             }
           : {})}
       />

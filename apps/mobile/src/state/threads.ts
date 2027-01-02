@@ -1,11 +1,6 @@
-import {
-  createCaptainRequestAtoms,
-  createRunningCaptainAtom,
-} from "@t3tools/client-runtime/state/captain";
 import { createChildThreadApprovalsAtom } from "@t3tools/client-runtime/state/thread-requests";
 import { useAtomMount } from "@effect/atom-react";
 import {
-  EnvironmentThreads,
   createEnvironmentThreadDetailAtoms,
   createEnvironmentThreadShellAtoms,
   createEnvironmentThreadStateAtoms,
@@ -21,7 +16,6 @@ import {
   createSteadyShellAtoms,
 } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Atom from "effect/reactivity/Atom";
 
 import { environmentCatalog } from "../connection/catalog";
@@ -45,11 +39,6 @@ export const threadFamilies = createThreadFamilyAtoms(
 export const olderSettledThreads = createOlderSettledThreadAtoms(
   connectionAtomRuntime,
   environmentShell.stateAtom,
-  {
-    catalogValueAtom: environmentCatalog.catalogValueAtom,
-    hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
-    hiddenThreadTagsUnreadAtom: serverEnvironment.hiddenThreadTagsUnreadAtom,
-  },
 );
 export const threadEnvironment = createThreadEnvironmentAtoms(
   connectionAtomRuntime,
@@ -78,7 +67,6 @@ export const environmentThreadShells = createEnvironmentThreadShellAtoms({
   threadFamilyAtom: threadFamilies.familyAtom,
   subagentsSourceAtom: environmentThreadDetails.subagentsSourceAtom,
   hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
-  hiddenThreadTagsUnreadAtom: serverEnvironment.hiddenThreadTagsUnreadAtom,
   threadGroupsEnabledAtom: serverEnvironment.threadGroupsEnabledAtom,
 });
 /** Counts the app's returns from the background; `App.tsx` adds them. */
@@ -157,23 +145,11 @@ const steadyNavigationShells = createEnvironmentThreadShellAtoms({
   shellStateAtom: environmentShell.stateValueAtom,
   threadFamilyAtom: threadFamilies.familyAtom,
   hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
-  hiddenThreadTagsUnreadAtom: serverEnvironment.hiddenThreadTagsUnreadAtom,
   threadGroupsEnabledAtom: serverEnvironment.threadGroupsEnabledAtom,
 });
 export const steadyNavigationThreadShellsAtom = steadyNavigationShells.navigationThreadShellsAtom;
 /** Search lists read the live rows, so a match that arrives while searching shows. */
 export const searchThreadShellsAtom = environmentThreadShells.liveNavigationThreadShellsAtom;
-export const { captainRequestThreadsAtom, captainRequestsAtom, shownCaptainRequestAtom } =
-  createCaptainRequestAtoms({
-    captainThreadInputsAtom: environmentThreadShells.captainThreadInputsAtom,
-    threadShellAtom: environmentThreadShells.threadShellAtom,
-    pendingRequestsAtom: environmentThreadDetails.pendingRequestsAtom,
-    quietThreadAtom: environmentThreadDetails.quietThreadAtom,
-    assistantMessageTextAtom: environmentThreadDetails.assistantMessageTextAtom,
-  });
-export const runningCaptainAtom = createRunningCaptainAtom({
-  threadShellAtom: environmentThreadShells.quietThreadShellAtom,
-});
 export const childThreadApprovalsAtom = createChildThreadApprovalsAtom({
   childThreadInputsAtom: environmentThreadShells.childThreadInputsAtom,
   pendingRequestsAtom: environmentThreadDetails.pendingRequestsAtom,
@@ -187,8 +163,11 @@ export const threadActiveAgentCountAtom = createThreadActiveAgentCountAtom({
 // Long enough for the opened screen to subscribe; its subscription keeps the thread after this.
 const OPENING_THREAD_HOLD_MS = 3_000;
 
-/** Keeps a thread loading until the returned function runs; undefined for one not created yet. */
-function holdEnvironmentThread(environmentId: EnvironmentId, threadId: ThreadId) {
+/**
+ * Starts loading a thread being opened before its screen renders and subscribes, which
+ * otherwise waits for navigation to commit.
+ */
+export function startOpeningEnvironmentThread(environmentId: EnvironmentId, threadId: ThreadId) {
   // A thread whose creation is still queued would load as not found and stay deleted;
   // the opened screen loads it once creation is delivered.
   const { detailRef } = selectThreadCreationDetail({
@@ -199,35 +178,9 @@ function holdEnvironmentThread(environmentId: EnvironmentId, threadId: ThreadId)
     ),
     outcomes: appAtomRegistry.get(pendingThreadCreationOutcomesAtom),
   });
-  if (detailRef === null) return undefined;
-  return appAtomRegistry.mount(environmentThreads.stateAtom(environmentId, threadId));
-}
-
-/**
- * Starts loading a thread being opened before its screen renders and subscribes, which
- * otherwise waits for navigation to commit.
- */
-export function startOpeningEnvironmentThread(environmentId: EnvironmentId, threadId: ThreadId) {
-  const release = holdEnvironmentThread(environmentId, threadId);
-  if (release !== undefined) setTimeout(release, OPENING_THREAD_HOLD_MS);
-}
-
-/**
- * `startOpeningEnvironmentThread` for the thread a launch opens, ahead of the other machines' work.
- * Its screen can take longer than the usual hold to mount, so the hold counts from `screenCanOpen`.
- */
-export async function startOpeningLaunchThread(
-  ref: ScopedThreadRef,
-  screenCanOpen: Promise<void>,
-): Promise<void> {
-  // Queued creations are still on disk this early.
-  await threadOutboxManager.load();
-  EnvironmentThreads.syncThreadFirst(ref);
-  const release = holdEnvironmentThread(ref.environmentId, ref.threadId);
-  if (release === undefined) return;
-  await screenCanOpen;
-  await new Promise((resolve) => setTimeout(resolve, OPENING_THREAD_HOLD_MS));
-  release();
+  if (detailRef === null) return;
+  const release = appAtomRegistry.mount(environmentThreads.stateAtom(environmentId, threadId));
+  setTimeout(release, OPENING_THREAD_HOLD_MS);
 }
 
 /** Saves each listed thread's latest page as it stops working, whatever screen shows. */

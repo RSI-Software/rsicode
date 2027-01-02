@@ -66,7 +66,6 @@ const harness = vi.hoisted(() => ({
 }));
 
 vi.mock("react-native", () => ({ Alert: { alert: vi.fn() } }));
-vi.mock("../lib/launchSettled", () => ({ whenLaunchFresh: () => Promise.resolve() }));
 
 vi.mock("expo-file-system", () => ({
   Directory: harness.draftFile.Directory,

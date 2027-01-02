@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg } from "gt-i18n";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navigation";
 import { Text, TextInput, View } from "nitro-ui-renderer";
 
@@ -13,8 +13,7 @@ import { usePullRequestReviewDraft } from "../../state/pullRequestReviewDrafts.t
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
-import { confirmAlert } from "../../ui/uikit.ts";
-import { useInputSaveLock } from "../../ui/useInputSaveLock.ts";
+import { confirmAlert, dismissKeyboard } from "../../ui/uikit.ts";
 import { TextButton } from "../forge/ForgeUI.tsx";
 import {
   PullRequestCompletionSuggestions,
@@ -49,8 +48,8 @@ export function PullRequestInlineCommentScreen() {
     onChangeText: setBody,
   });
   const stale = pr !== null && pr.headSha !== params.headSha;
-  const lock = useInputSaveLock();
-  const busy = lock.saving;
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
   const canSave =
     store.ready &&
     body.trim() !== "" &&
@@ -60,9 +59,10 @@ export function PullRequestInlineCommentScreen() {
     !busy;
 
   const save = async () => {
-    if (!canSave) return;
-    const text = lock.begin(completions.inputProps.ref.current, body);
-    if (text === null) return;
+    if (pending.current || !canSave) return;
+    pending.current = true;
+    dismissKeyboard();
+    setBusy(true);
     store.update((draft) => ({
       ...draft,
       comments: [
@@ -74,13 +74,14 @@ export function PullRequestInlineCommentScreen() {
           position: params.position,
           headSha: params.headSha,
           code: params.code,
-          body: text,
+          body,
         },
       ],
     }));
     // false when the write failed; the store's error says why.
     const written = await store.flush();
-    lock.end();
+    pending.current = false;
+    setBusy(false);
     if (written && navigation.isFocused()) navigation.goBack();
   };
 
@@ -128,11 +129,7 @@ export function PullRequestInlineCommentScreen() {
             {params.code}
           </Text>
         </View>
-        <PullRequestCompletionSuggestions
-          key="completions"
-          completions={completions}
-          disabled={busy}
-        />
+        <PullRequestCompletionSuggestions key="completions" completions={completions} />
         <View
           key="input"
           style={{ background: theme.groupedCard, cornerRadius: 20 }}
@@ -141,9 +138,7 @@ export function PullRequestInlineCommentScreen() {
           <TextInput
             // Remounts with the saved draft once the file is read.
             key={store.ready ? "ready" : "loading"}
-            {...(store.ready
-              ? { ...completions.inputProps, ...lock.inputProps }
-              : { isUserInteractionEnabled: false })}
+            {...(store.ready ? completions.inputProps : { isUserInteractionEnabled: false })}
             multiline
             defaultValue={body}
             placeholder={m(msg("Write feedback on this line…"))}

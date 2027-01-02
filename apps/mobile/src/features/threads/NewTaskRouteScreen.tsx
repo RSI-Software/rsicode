@@ -46,7 +46,6 @@ import { useWorkspaceState } from "../../state/workspace";
 
 import { useIncomingShare } from "../sharing/IncomingShareProvider";
 import { useNewTaskFlow } from "./new-task-flow-provider";
-import { useNewTaskProjectScopes } from "./use-new-task-project-scopes";
 import {
   filterProjectScopes,
   getProjectScopeSelectionTarget,
@@ -177,8 +176,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   const m = useMessages();
   const projects = useProjects();
   const [searchText, setSearchText] = useState("");
-  const { selectedEnvironmentId, setProject } = useNewTaskFlow();
-  const projectScopes = useNewTaskProjectScopes();
+  const { projectScopes, selectedEnvironmentId, setProject } = useNewTaskFlow();
   const { state: catalogState } = useWorkspaceState();
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
@@ -549,9 +547,6 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
             >
               {visibleScopes.map((scope, scopeIndex) => {
                 const hasMultipleProjects = scope.projects.length > 1;
-                const offline = scope.offline
-                  ? gt({ context: "connection status" })`Offline`
-                  : null;
                 const selectionTarget = getProjectScopeSelectionTarget(
                   scope,
                   selectedEnvironmentId,
@@ -575,7 +570,6 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                       }
                       subtitleNumberOfLines={1}
                       subtitleEllipsizeMode="middle"
-                      detail={offline}
                       disabled={reservedDestinationProject !== null}
                       onPress={() => chooseProject(selectionTarget)}
                       leading={
@@ -602,7 +596,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                   >
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={[scope.title, offline].filter(Boolean).join(", ")}
+                      accessibilityLabel={scope.title}
                       disabled={reservedDestinationProject !== null}
                       onPress={() => chooseProject(selectionTarget)}
                       className="flex-row items-center gap-3 bg-grouped-card px-4 py-3.5"
@@ -640,9 +634,6 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                             : selectionTarget.workspaceRoot}
                         </Text>
                       </View>
-                      {offline ? (
-                        <Text className="text-xs text-foreground-muted">{offline}</Text>
-                      ) : null}
                       <SymbolView
                         name="chevron.right"
                         size={14}

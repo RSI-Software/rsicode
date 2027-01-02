@@ -1,8 +1,5 @@
 import { markdownWithWholeDisplayMath } from "@t3tools/shared/markdownDisplayMath";
-import {
-  markdownWithInertLinkLabels,
-  mayShareUnfinishedHtmlTag,
-} from "@t3tools/shared/markdownNativeAutolinks";
+import { mayShareUnfinishedHtmlTag } from "@t3tools/shared/markdownNativeAutolinks";
 import { createMarkdownBlockFold } from "@t3tools/shared/markdownStreamBlocks";
 import {
   type FileLinkChecks,
@@ -15,7 +12,6 @@ import {
   markdownWithTableBreaks,
   markdownWithTextDirection,
 } from "./markdownDocument";
-import { resolveMarkdownLinkPresentation } from "./markdownLinks";
 
 export interface NativeMarkdownOptions {
   readonly fileLink: RegExp | undefined;
@@ -30,12 +26,6 @@ export interface NativeMarkdown {
 
 const NO_FILE_HREFS: ReadonlySet<string> = new Set();
 
-const canOpenLink = (href: string) => resolveMarkdownLinkPresentation(href).href !== null;
-
-/** After file detection, which skips the paths inside a link's label. */
-const finished = (markdown: string, math: boolean) =>
-  markdownWithTextDirection(markdownWithInertLinkLabels(markdown, canOpenLink, math), math);
-
 /**
  * The Markdown the native renderer draws, from one pass over all of `markdown`. A block of a
  * longer document passes that document's file link checks.
@@ -48,7 +38,7 @@ export function wholeNativeMarkdown(
   const markdown = math ? markdownWithWholeDisplayMath(source, true) : source;
   if (!fileLink || !fileEmbedLabel) {
     const rendered = markdownForNativeRendering(markdown, fileLink, documentChecks);
-    return { markdown: finished(rendered, math), fileHrefs: NO_FILE_HREFS };
+    return { markdown: markdownWithTextDirection(rendered, math), fileHrefs: NO_FILE_HREFS };
   }
   const content = markdownWithInlineFileLinks(
     markdownForNativeParsing(markdown),
@@ -57,7 +47,7 @@ export function wholeNativeMarkdown(
   );
   const files = markdownWithFileEmbeds(content, fileEmbedLabel);
   return {
-    markdown: finished(markdownWithTableBreaks(files.markdown), math),
+    markdown: markdownWithTextDirection(markdownWithTableBreaks(files.markdown), math),
     fileHrefs: files.fileHrefs,
   };
 }

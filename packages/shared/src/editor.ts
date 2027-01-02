@@ -8,13 +8,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as HostProcess from "./HostProcess.ts";
-import {
-  isCommandAvailable,
-  missingFromInstallScan,
-  readInstallDirectory,
-  resolveCommandPath,
-  resolveCommandPaths,
-} from "./shell.ts";
+import { isCommandAvailable, resolveCommandPath, resolveCommandPaths } from "./shell.ts";
 
 type Editor = (typeof EDITORS)[number];
 
@@ -216,13 +210,10 @@ export const resolveEditorCommand = Effect.fn("editor.resolveEditorCommand")(fun
     if (jetbrains) {
       if (env.LOCALAPPDATA) {
         toolbox = { dir: path.join(env.LOCALAPPDATA, "JetBrains/Toolbox/scripts"), suffix: ".cmd" };
-        const script = `${command}.cmd`;
-        if (!(yield* missingFromInstallScan(toolbox.dir, script))) {
-          candidates.push(path.join(toolbox.dir, script));
-        }
+        candidates.push(path.join(toolbox.dir, `${command}.cmd`));
       }
       for (const directory of roots.flatMap((root) => [root, path.join(root, "JetBrains")])) {
-        const entries = yield* readInstallDirectory(directory);
+        const entries = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed(() => []));
         for (const entry of entries) {
           if (names.some((name) => entry === name || entry.startsWith(`${name} `))) {
             candidates.push(path.join(directory, entry, "bin", `${command}64.exe`));
@@ -234,7 +225,6 @@ export const resolveEditorCommand = Effect.fn("editor.resolveEditorCommand")(fun
       // Channel before folder: a user-folder Preview must not shadow a system-wide stable Zed.
       for (const name of names) {
         for (const root of roots) {
-          if (yield* missingFromInstallScan(root, name)) continue;
           const install = path.join(root, name);
           // Each candidate costs several stats, so skip channels that are not installed.
           if (!(yield* fs.exists(install).pipe(Effect.orElseSucceed(() => false)))) continue;
@@ -249,7 +239,6 @@ export const resolveEditorCommand = Effect.fn("editor.resolveEditorCommand")(fun
             ? "Microsoft VS Code Insiders"
             : editor.label;
       for (const root of roots) {
-        if (yield* missingFromInstallScan(root, name)) continue;
         candidates.push(
           path.join(root, name, "resources/app/bin", `${command}.cmd`),
           path.join(root, name, "resources/app/bin/code.cmd"),
@@ -287,7 +276,7 @@ export const resolveEditorCommand = Effect.fn("editor.resolveEditorCommand")(fun
     // Toolbox names a launch script `idea1`, `idea2`, ... while `idea` is taken, and keeps that
     // name after the other install is removed. Try these only after every canonical candidate.
     const { dir, suffix } = toolbox;
-    const entries = yield* readInstallDirectory(dir);
+    const entries = yield* fs.readDirectory(dir).pipe(Effect.orElseSucceed(() => []));
     candidates.push(
       ...entries
         .filter(

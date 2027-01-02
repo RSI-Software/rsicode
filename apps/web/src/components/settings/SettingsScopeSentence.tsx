@@ -18,7 +18,6 @@ import { useEnvironments, type EnvironmentPresentation } from "../../state/envir
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { textDirection } from "../../textDirection";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
-import { ProjectOfflineLabel } from "../ProjectEnvironmentBadge";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { isProjectPinShortcut, ProjectPinButton } from "../ProjectPinButton";
 import { useVirtualizedCombobox, VirtualizedComboboxList } from "../VirtualizedComboboxList";
@@ -189,7 +188,7 @@ interface ScopeOption {
   label: string;
   secondary?: string;
   icon?: ReactNode;
-  offline?: boolean | undefined;
+  offline?: boolean;
   pin?: {
     readonly name: string;
     readonly pinned: boolean;
@@ -233,7 +232,11 @@ function ScopeOptionLabel({
           ) : null
         }
       />
-      {option.offline ? <ProjectOfflineLabel /> : null}
+      {option.offline ? (
+        <span className="shrink-0 text-xs text-muted-foreground">
+          <T>Offline</T>
+        </span>
+      ) : null}
       {option.pin ? (
         <ProjectPinButton
           name={option.pin.name}
@@ -394,7 +397,7 @@ function ScopeMenu({
                 if (option?.pin) {
                   event.preventDefault();
                   event.stopPropagation();
-                  if (!event.repeat) option.pin.onToggle();
+                  option.pin.onToggle();
                 }
               }
             }}
@@ -630,7 +633,6 @@ function CheckoutScopeMenu({ value, groups, onChange }: SettingsScopeMenuProps) 
           value: member.physicalProjectKey,
           label: fileDisplayName(member.workspaceRoot),
           secondary: member.workspaceRoot,
-          offline: member.offline,
         }))
       }
     />
@@ -686,7 +688,6 @@ function ProjectScopeMenu({ value, groups, environments, onChange }: SettingsSco
                 defer={filteredGroups.length > 6}
               />
             ),
-            offline: group.offline,
           };
         });
       }}

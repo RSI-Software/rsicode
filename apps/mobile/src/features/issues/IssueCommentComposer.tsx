@@ -88,13 +88,9 @@ export function IssueCommentComposer(props: {
   const voiceInput = useVoiceInputController({
     ownerKey: props.ownerKey,
     label: props.label,
-    readDraftMessage: () => {
-      const current = registry.get(draftAtom);
-      // A posting comment refuses edits, so dictation keeps its recording instead of losing it.
-      return current.posting ? null : current.body;
-    },
+    readDraftMessage: () => registry.get(draftAtom).body,
     selection,
-    disabled: props.blocked !== null || posting,
+    disabled: props.blocked !== null,
     hidden: props.blocked !== null,
     onChangeDraftMessage: changeDraft,
     onChangeSelection: setSelection,
@@ -301,7 +297,6 @@ export function IssueCommentComposer(props: {
               <ComposerDictationError
                 error={voiceInput.state.phase === "error" ? voiceInput.state.error : null}
                 code={voiceInput.state.errorCode}
-                onRetry={voiceInput.retry}
                 onDismiss={voiceInput.cancel}
               />
               {props.audiences ? (

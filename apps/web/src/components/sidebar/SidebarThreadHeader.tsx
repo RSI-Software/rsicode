@@ -32,7 +32,7 @@ export interface SidebarThreadHeaderProps {
   searchInputRef: RefObject<HTMLInputElement | null>;
   searchQuery: string;
   onSearchQueryChange: (value: string) => void;
-  onSearchClick: () => void;
+  onSearchFocus: () => void;
   onSearchKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
   isSearching: boolean;
   searchResultKeys: ReadonlyArray<string>;
@@ -52,7 +52,7 @@ export function SidebarThreadHeader({
   searchInputRef,
   searchQuery,
   onSearchQueryChange,
-  onSearchClick,
+  onSearchFocus,
   onSearchKeyDown,
   isSearching,
   searchResultKeys,
@@ -72,7 +72,7 @@ export function SidebarThreadHeader({
           inputRef={searchInputRef}
           query={searchQuery}
           onQueryChange={onSearchQueryChange}
-          onClick={onSearchClick}
+          onFocus={onSearchFocus}
           onKeyDown={onSearchKeyDown}
           isSearching={isSearching}
           resultKeys={searchResultKeys}
@@ -131,7 +131,7 @@ function SidebarSearchInput({
   inputRef: RefObject<HTMLInputElement | null>;
   query: string;
   onQueryChange: (value: string) => void;
-  onClick: () => void;
+  onFocus: () => void;
   onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
   isSearching: boolean;
   resultKeys: ReadonlyArray<string>;
@@ -152,7 +152,7 @@ function SidebarSearchInput({
       dir={textDirection(props.query) ?? "auto"}
       value={props.query}
       onChange={(event) => props.onQueryChange(event.currentTarget.value)}
-      onClick={props.onClick}
+      onFocus={props.onFocus}
       onKeyDown={props.onKeyDown}
       placeholder={gt({ context: "search field placeholder" })`Search`}
       aria-label={gt`Search threads`}

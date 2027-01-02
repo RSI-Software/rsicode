@@ -157,13 +157,8 @@ export interface DiffRow {
 }
 
 export function fileDiffRows(file: FileDiffMetadata): ReadonlyArray<DiffRow> {
-  return rowsForHunks(file, 0, file.hunks.length - 1);
-}
-
-function rowsForHunks(file: FileDiffMetadata, first: number, last: number) {
   const rows: DiffRow[] = [];
-  for (let hunkIndex = first; hunkIndex <= last; hunkIndex += 1) {
-    const hunk = file.hunks[hunkIndex]!;
+  file.hunks.forEach((hunk, hunkIndex) => {
     let oldAt = hunk.deletionStart;
     let newAt = hunk.additionStart;
     for (const content of hunk.hunkContent) {
@@ -208,34 +203,13 @@ function rowsForHunks(file: FileDiffMetadata, first: number, last: number) {
         newAt += 1;
       }
     }
-  }
+  });
   return rows;
-}
-
-type ExcerptRange = Pick<PullRequestReviewGuideExcerpt, "side" | "start" | "end">;
-
-/** Count all displayed rows, but only build the hunks needed for this excerpt. */
-export function fileDiffExcerpt(file: FileDiffMetadata, excerpt: ExcerptRange) {
-  let first = file.hunks.length;
-  let last = -1;
-  let total = 0;
-  for (let index = 0; index < file.hunks.length; index += 1) {
-    const hunk = file.hunks[index]!;
-    total += hunk.unifiedLineCount;
-    const start = excerpt.side === "new" ? hunk.additionStart : hunk.deletionStart;
-    const count = excerpt.side === "new" ? hunk.additionCount : hunk.deletionCount;
-    if (count > 0 && start <= excerpt.end && start + count > excerpt.start) {
-      first = Math.min(first, index);
-      last = index;
-    }
-  }
-  // Keep intervening hunks even when they only contain lines on the opposite side.
-  return { rows: excerptRows(rowsForHunks(file, first, last), excerpt), total };
 }
 
 export function excerptRows(
   rows: ReadonlyArray<DiffRow>,
-  excerpt: ExcerptRange,
+  excerpt: Pick<PullRequestReviewGuideExcerpt, "side" | "start" | "end">,
 ): ReadonlyArray<DiffRow> {
   const lineOf = (row: DiffRow) => (excerpt.side === "new" ? row.newLine : row.oldLine);
   const inRange = (row: DiffRow) => {

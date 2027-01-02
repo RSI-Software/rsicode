@@ -18,9 +18,6 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import { refreshAfterTurnFork, type TurnFork } from "./TurnPullRequestRefresh.fork.ts"; // fork-hook: upstream-fixes/turn-pull-request-refresh
 
 const REPOSITORY_REFRESH_CONCURRENCY = 4;
-// Time for a message sent right after a turn to start the next one, whose end looks instead.
-// Not longer, or a short next turn can have ended already and no longer shows.
-const PULL_REQUEST_LOOKUP_DELAY = "1 second";
 
 export class RunFinalizationError extends Schema.TaggedError<RunFinalizationError>()(
   "RunFinalizationError",
@@ -215,23 +212,20 @@ export const layerObserver = Layer.effect(
           yield* refreshMissingRepositoryIdentity(thread.projectId).pipe(
             FiberMap.run(identityRefreshes, thread.projectId),
           );
-          const shouldLookUp = ({ branch, activeRunId }: typeof thread) =>
-            shouldRefreshPullRequestStatus({
+          if (
+            !shouldRefreshPullRequestStatus({
               refName: local.refName,
               isDefaultRef: local.isDefaultRef,
-              threadBranch: branch,
-              activeRunId,
+              threadBranch: thread.branch,
+              activeRunId: thread.activeRunId,
               completedRunId: runId,
-            });
-          if (!shouldLookUp(thread)) return;
+            })
+          ) {
+            return;
+          }
           // The forge CLI can take minutes, so the next turn must not wait for it. A newer
           // turn's lookup replaces a running one instead of queueing behind the cwd's lock.
-          yield* Effect.gen(function* () {
-            yield* Effect.sleep(PULL_REQUEST_LOOKUP_DELAY);
-            const current = yield* projections.getThreadShell(threadId);
-            if (!current || !shouldLookUp(current)) return;
-            yield* vcsStatus.refreshPullRequestStatus(cwd, local.refName);
-          }).pipe(
+          yield* vcsStatus.refreshPullRequestStatus(cwd).pipe(
             Effect.catch((error) =>
               Effect.logWarning("failed to refresh pull request status after run completion", {
                 threadId,

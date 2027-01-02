@@ -110,21 +110,19 @@ export function targetsWithoutModel<Target extends ModelTarget>(
     ),
   }));
   const driver = candidates.find(({ provider }) => provider !== undefined)?.provider?.driver;
-  return candidates.flatMap(({ target, provider }) => {
-    const model = findModel(provider, selection.model);
-    return textGeneratorForSelection(target.settings, selection.instanceId) !== undefined ||
-      provider === undefined ||
-      provider.driver !== driver ||
-      !provider.installed ||
-      provider.auth.status === "unauthenticated" ||
-      provider.availability === "unavailable" ||
-      !providerFitsModelSetting(setting, provider) ||
-      !resolveReportedProviderEnabled(target.settings, target.projectId, provider) ||
-      model === undefined ||
-      model.supportsTextGeneration === false
+  return candidates.flatMap(({ target, provider }) =>
+    textGeneratorForSelection(target.settings, selection.instanceId) !== undefined ||
+    provider === undefined ||
+    provider.driver !== driver ||
+    !provider.installed ||
+    provider.auth.status === "unauthenticated" ||
+    provider.availability === "unavailable" ||
+    !providerFitsModelSetting(setting, provider) ||
+    !resolveReportedProviderEnabled(target.settings, target.projectId, provider) ||
+    findModel(provider, selection.model) === undefined
       ? [target]
-      : [];
-  });
+      : [],
+  );
 }
 
 /** Which targets keep their model because they can't run the picked one, or null when none does. */

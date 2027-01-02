@@ -14,7 +14,6 @@ import { toastManager } from "./components/ui/toast";
 export function useNativeFileDrag(
   environmentId: EnvironmentId | null | undefined,
   resolvePath: () => string | Promise<string>,
-  options?: { readonly mayEndInPosition?: boolean },
 ) {
   const m = useMessages();
   const hostEnvironmentId = useAtomValue(hostEnvironmentIdAtom);
@@ -40,17 +39,9 @@ export function useNativeFileDrag(
       view.addEventListener("pointerup", markReleased, { once: true });
       view.addEventListener("pointercancel", markReleased, { once: true });
       void (async () => {
-        const path = await resolvePath();
+        const { path } = splitFilePathPosition(await resolvePath());
         if (released) return;
-        let started = await window.desktopBridge?.startFileDrag({ environmentId, path });
-        if (!started && options?.mayEndInPosition) {
-          // `@file.ts:12` can name a line or a file, so the position goes only when no such file exists.
-          const filePath = splitFilePathPosition(path).path;
-          if (released) return;
-          if (filePath !== path) {
-            started = await window.desktopBridge?.startFileDrag({ environmentId, path: filePath });
-          }
-        }
+        const started = await window.desktopBridge?.startFileDrag({ environmentId, path });
         if (!started) throw new Error(m(msg("The file is unavailable on this computer.")));
       })()
         .catch((error: unknown) => {

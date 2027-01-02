@@ -395,7 +395,6 @@ export function ScheduledTaskScreen() {
 function FormField(props: {
   readonly label: string;
   readonly defaultValue: string;
-  readonly resolveEdit?: (previous: string, proposed: string) => string;
   readonly onChange: (value: string) => void;
   readonly placeholder?: string;
   readonly disabled?: boolean;
@@ -412,10 +411,7 @@ function FormField(props: {
         placeholder={props.placeholder ?? ""}
         multiline={props.multiline === true}
         onTextChanged={(change) => props.onChange(change.text)}
-        onBeforeTextChange={({ text, proposedText }) => {
-          if (props.disabled === true) return text;
-          return props.resolveEdit?.(text, proposedText) ?? proposedText;
-        }}
+        onBeforeTextChange={(edit) => (props.disabled === true ? edit.text : edit.proposedText)}
         layout={props.multiline === true ? { minHeight: 96 } : { minHeight: 32 }}
       />
     </View>
@@ -1106,8 +1102,12 @@ function ScheduledTaskEditor(props: {
             placeholder="/path/to/worktree"
             defaultValue={draft.checkoutPath}
             disabled={disabled}
-            resolveEdit={resolvePastedPath}
-            onChange={(checkoutPath) => updateDraft((current) => ({ ...current, checkoutPath }))}
+            onChange={(checkoutPath) =>
+              updateDraft((current) => ({
+                ...current,
+                checkoutPath: resolvePastedPath(current.checkoutPath, checkoutPath),
+              }))
+            }
           />
         ) : null}
       </GroupedSection>

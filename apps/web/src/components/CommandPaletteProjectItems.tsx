@@ -19,7 +19,6 @@ import {
   newThreadNoProjectIndex,
 } from "./CommandPalette.logic";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
-import { ProjectOfflineLabel } from "./ProjectEnvironmentBadge";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { COMMAND_PALETTE_META_ICON_CLASS, CommandPaletteMetaDot } from "./ThreadCommandSubtitle";
 import { textDirection } from "~/textDirection";
@@ -99,10 +98,6 @@ export function buildProjectSearchItems(
         />
       );
     },
-    renderTrailingContent: (project) =>
-      input.projectGroupByTargetKey.get(`${project.environmentId}:${project.id}`)?.offline ? (
-        <ProjectOfflineLabel />
-      ) : null,
     icon: projectFaviconIcon(input),
     runProject: input.runProject,
     ...(input.pin ? { pin: input.pin } : {}),
@@ -154,7 +149,6 @@ export function buildNewThreadInProjectItems(
         current={input.currentProjectKey === `${project.environmentId}:${project.id}`}
       />
     ),
-    renderTrailingContent: (project) => (project.offline ? <ProjectOfflineLabel /> : null),
     icon: projectFaviconIcon(input),
     runProject: input.runProject,
     ...(input.pin ? { pin: input.pin } : {}),

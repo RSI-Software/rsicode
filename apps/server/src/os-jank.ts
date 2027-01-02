@@ -72,20 +72,15 @@ function applyLoginShellEnvironment(
   fallbackPath?: string,
 ): void {
   const shellPath = shellEnvironment.PATH;
-  // Each `fnm env` call adds a multishell folder, and startup files can make several
-  // calls. The probe reports only the last, so keep that one and drop the rest.
+  // fnm gives every probe shell its own multishell folder; drop the last probe's on a re-read.
   const multishell = shellPath ? shellEnvironment.FNM_MULTISHELL_PATH : undefined;
-  // The probe inherits our PATH, so stale folders are in the shell's PATH too.
+  const staleMultishell = multishell ? env.FNM_MULTISHELL_PATH : undefined;
+  // The probe inherits our PATH, so the stale folder is in the shell's PATH too.
   const withoutStale = (path: string | undefined) =>
-    multishell
+    staleMultishell && staleMultishell !== multishell
       ? path
           ?.split(":")
-          .filter(
-            (entry) =>
-              !entry.includes("/fnm_multishells/") ||
-              entry === multishell ||
-              entry.startsWith(`${multishell}/`),
-          )
+          .filter((entry) => entry !== staleMultishell && !entry.startsWith(`${staleMultishell}/`))
           .join(":")
       : path;
   const mergedPath = mergePathEntries(

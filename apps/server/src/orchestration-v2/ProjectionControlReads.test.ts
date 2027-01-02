@@ -1,4 +1,3 @@
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
   EventId,
@@ -27,7 +26,6 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as Tracer from "effect/Tracer";
 
-import * as ServerConfig from "../config.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -360,7 +358,6 @@ it.effect("controls and replies read only their exact durable targets", () =>
         checkCompatible: () => Effect.void,
         open: () => Effect.die("Unexpected open in ProjectionControlReads"),
         get: () => Effect.succeedSome(controlSession),
-        getOrReopen: () => Effect.succeed(controlSession),
         isLive: () => Effect.succeed(true),
         close: () => Effect.void,
         closeInstance: () => Effect.void,
@@ -492,8 +489,6 @@ it.effect("controls and replies read only their exact durable targets", () =>
               McpAppModelContext.layerEmpty,
             ),
           ),
-          Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-control-reads-" })),
-          Layer.provide(NodeServices.layer),
         ),
       ),
     );

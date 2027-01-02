@@ -246,12 +246,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
               runs.push(input.args);
               return runner.run({
                 ...input,
-                env: {
-                  GIT_CONFIG: includedConfig,
-                  ...input.env,
-                  GIT_CONFIG_GLOBAL: globalConfig,
-                  GIT_CONFIG_NOSYSTEM: "1",
-                },
+                env: { ...input.env, GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: "1" },
               });
             }),
         }),
@@ -410,12 +405,13 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
         const resolved = yield* resolver.resolve(cwd);
         expect(resolved?.canonicalKey).toBe("github.com/t3tools/t3code");
 
-        // An unchanged config would answer from the cache without running the stalled command.
-        yield* git(cwd, ["remote", "set-url", "origin", "git@github.com:T3Tools/renamed.git"]);
         stalled = true;
         const exit = yield* Effect.exit(resolver.resolve(cwd, { refresh: true }));
 
-        expect(Exit.isFailure(exit), "a Git timeout should fail the lookup").toBe(true);
+        expect(
+          Exit.isSuccess(exit) && exit.value === null,
+          "a Git timeout should not succeed as a confirmed null identity",
+        ).toBe(false);
       }).pipe(Effect.provide(ProcessRunner.layer)),
   );
 });

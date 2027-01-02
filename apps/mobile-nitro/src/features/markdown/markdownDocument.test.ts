@@ -19,7 +19,6 @@ import {
   markdownCitationRange,
   markdownWithMultilineFileLinks,
   markdownWithNativeAutolinks,
-  markdownWithoutFileLinks,
   markdownWithReadOnlyTasks,
   markdownWithHtmlImages,
   markdownWithHtmlScriptNumbers,
@@ -427,17 +426,6 @@ describe("inline markdown image extraction and rewriting", () => {
     expect(rewriteInlineMarkdownImageUrls(markdown, new Map([["f", "signed"]]))).toBe(markdown);
   });
 
-  it("signs a linked thumbnail without changing the link or lifting it out of prose", () => {
-    const image =
-      "https://dev.azure.com/org/project/_apis/git/repositories/repo/pullRequests/42/attachments/demo.gif";
-    const text = `See [![demo](${image})](https://example.com/details) here.`;
-    expect(markdownParts(text)).toEqual([{ kind: "markdown", line: 0, text }]);
-    expect(extractInlineMarkdownImageUrls(text, { includeLinked: true })).toEqual([image]);
-    expect(rewriteInlineMarkdownImageUrls(text, new Map([[image, "https://env/signed"]]))).toBe(
-      "See [![demo](<https://env/signed>)](https://example.com/details) here.",
-    );
-  });
-
   it("extracts and rewrites nested images in lists and tables without touching code", () => {
     const markdown = [
       "- ![Shot](/Users/julius/a.png)",
@@ -693,8 +681,6 @@ describe("a streaming reply", () => {
       "Look at <a title=x",
       'href="https://example.com/a">this</a> and https://example.com/b.',
     ].join("\n\n"),
-    "links the app cannot open":
-      "Open [Notes](obsidian://open) and [`src/a.ts`]().\n\nSee [docs](https://example.com/a).",
     "an HTML image": 'See <img src="/tmp/shot.png"> and `src/c.ts`.\n\nDone https://example.com/b.',
     "numeric superscripts, subscripts, and an HTML comment": [
       "Cache holds 10<sup>6</sup> entries and H<sub>2</sub>O.",
@@ -736,8 +722,11 @@ describe("a streaming reply", () => {
     ({ reply, nativeAutolinks }) => {
       for (let end = 0; end <= reply.length; end += 1) {
         const text = reply.slice(0, end);
+        const images = markdownWithHtmlImages(markdownWithHtmlScriptNumbers(text));
         const whole = markdownWithProseFileLinks(
-          markdownWithMultilineFileLinks(markdownWithoutFileLinks(text, nativeAutolinks)),
+          markdownWithMultilineFileLinks(
+            nativeAutolinks ? markdownWithNativeAutolinks(images) : images,
+          ),
         );
         expect(preparedMarkdown(text, nativeAutolinks)).toBe(whole);
         expect([...markdownLinkUrls(whole)]).toEqual([

@@ -42,7 +42,7 @@ export function BrowserChrome(props: {
   const insets = useSafeArea("top", "left", "right");
   const bottomInset = useBottomInset();
   const theme = useTheme();
-  const surface = props.bar.pageColor || theme.sheetSolid;
+  const surface = props.bar.pageColor || theme.sheet;
   return (
     <View
       layout={{ flex: 1, paddingLeft: insets.left, paddingRight: insets.right }}

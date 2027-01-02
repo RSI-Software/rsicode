@@ -16,82 +16,36 @@ import * as Schema from "effect/Schema";
 
 import type { CopilotSettings } from "../settings.ts";
 
-const ScanState = Schema.Struct({ sessionId: Schema.mutableKey(Schema.String) });
-const Identity = {
+const Entry = Schema.Struct({
+  type: Schema.Literal("session.usage_record"),
   id: Schema.NonEmptyString,
   timestamp: Schema.String,
-  agentId: Schema.optional(Schema.Unknown),
-};
-const Tokens = {
-  model: TrimmedNonEmptyString,
-  inputTokens: Schema.optional(Schema.Unknown),
-  outputTokens: Schema.optional(Schema.Unknown),
-  cacheReadTokens: Schema.optional(Schema.Unknown),
-  cacheWriteTokens: Schema.optional(Schema.Unknown),
-  reasoningTokens: Schema.optional(Schema.Unknown),
-};
-const Entry = Schema.Union([
-  Schema.Struct({
-    type: Schema.Literal("session.start"),
-    data: Schema.Struct({ sessionId: Schema.NonEmptyString }),
-  }),
-  Schema.Struct({
-    ...Identity,
-    type: Schema.Literal("session.usage_record"),
-    data: Schema.Struct({
-      usage: Schema.Struct({
-        ...Tokens,
-        accounting: Schema.Struct({ sourceSessionId: Schema.NonEmptyString }),
-      }),
+  data: Schema.Struct({
+    usage: Schema.Struct({
+      accounting: Schema.Struct({ sourceSessionId: Schema.NonEmptyString }),
+      model: TrimmedNonEmptyString,
+      inputTokens: Schema.optional(Schema.Unknown),
+      outputTokens: Schema.optional(Schema.Unknown),
+      cacheReadTokens: Schema.optional(Schema.Unknown),
+      cacheWriteTokens: Schema.optional(Schema.Unknown),
+      reasoningTokens: Schema.optional(Schema.Unknown),
     }),
   }),
-  Schema.Struct({
-    ...Identity,
-    type: Schema.Literal("session.compaction_complete"),
-    data: Schema.Struct({
-      model: Schema.optional(TrimmedNonEmptyString),
-      compactionTokensUsed: Schema.Struct({
-        ...Tokens,
-        model: Schema.optional(TrimmedNonEmptyString),
-        requestCount: Schema.optional(Schema.Unknown),
-      }),
-    }),
-  }),
-]);
+});
 const decodeEntry = Schema.decodeUnknownOption(Entry);
 
 // Copilot uses dotted Claude versions where the API rate table uses dashes.
 const rateModel = (model: string) => model.replace(/^(claude-[a-z]+-\d+)\.(\d+)(?=-|$)/u, "$1-$2");
 
-function parseRecord(value: unknown, state: typeof ScanState.Type): readonly UsageRecord[] {
+function parseRecord(value: unknown): readonly UsageRecord[] {
   const decoded = decodeEntry(value);
   if (Option.isNone(decoded)) return [];
-  const entry = decoded.value;
-  if (entry.type === "session.start") {
-    state.sessionId = entry.data.sessionId;
-    return [];
-  }
-  // Compactions omit their session, and a fork copies them under its own `session.start`. The main
-  // agent's last call names the same session in every copy.
-  if (entry.type === "session.usage_record" && entry.agentId === undefined) {
-    state.sessionId = entry.data.usage.accounting.sourceSessionId;
-  }
-  const { usage, model, sessionId, calls } =
-    entry.type === "session.usage_record"
-      ? {
-          usage: entry.data.usage,
-          model: entry.data.usage.model,
-          sessionId: entry.data.usage.accounting.sourceSessionId,
-          calls: 1,
-        }
-      : {
-          usage: entry.data.compactionTokensUsed,
-          model: entry.data.compactionTokensUsed.model ?? entry.data.model,
-          sessionId: state.sessionId,
-          calls: tokenCount(entry.data.compactionTokensUsed.requestCount),
-        };
-  if (!sessionId || !model) return [];
-  const timestampMs = parseTimestampMs(entry.timestamp);
+  const {
+    timestamp,
+    id,
+    data: { usage },
+  } = decoded.value;
+  const timestampMs = parseTimestampMs(timestamp);
   if (timestampMs === null) return [];
 
   // Copilot includes both cache counters in input and reasoning in output.
@@ -110,6 +64,7 @@ function parseRecord(value: unknown, state: typeof ScanState.Type): readonly Usa
     reasoningTokens: Math.min(outputTokens, tokenCount(usage.reasoningTokens)),
   };
   if (totalTokens(totals) === 0) return [];
+  const model = usage.model;
   const rate = rateModel(model);
   return [
     {
@@ -117,50 +72,43 @@ function parseRecord(value: unknown, state: typeof ScanState.Type): readonly Usa
       timestampMs,
       model,
       ...(rate === model ? {} : { rateModel: rate }),
-      ...(calls > 1 ? { modelCalls: calls } : {}),
-      sessionId,
+      sessionId: usage.accounting.sourceSessionId,
       totals,
       // Copilot's cost is in premium requests. Usage prices the tokens at API rates.
       reportedCostUsd: null,
       speed: "standard",
       // Forks copy events, including subagent calls, with their original IDs.
-      dedupeKey: `githubCopilot:${entry.id}`,
+      dedupeKey: `githubCopilot:${id}`,
     },
   ];
 }
 
-const tokenFields = {
-  model: true,
-  inputTokens: true,
-  outputTokens: true,
-  cacheReadTokens: true,
-  cacheWriteTokens: true,
-  reasoningTokens: true,
-} as const;
-
-const format: TranscriptUsageFormat<typeof ScanState.Type> = {
-  state: { initial: () => ({ sessionId: "" }), schema: ScanState },
+const format: TranscriptUsageFormat<unknown> = {
   selectFields: {
     type: true,
     id: true,
     timestamp: true,
-    agentId: true,
     data: {
-      sessionId: true,
-      usage: { ...tokenFields, accounting: { sourceSessionId: true } },
-      model: true,
-      compactionTokensUsed: { ...tokenFields, requestCount: true },
+      usage: {
+        accounting: { sourceSessionId: true },
+        model: true,
+        inputTokens: true,
+        outputTokens: true,
+        cacheReadTokens: true,
+        cacheWriteTokens: true,
+        reasoningTokens: true,
+      },
     },
   },
-  usageMarkers: ['"session.start"', '"session.usage_record"', '"session.compaction_complete"'],
-  parseLine: (line, state) => {
+  usageMarkers: ['"session.usage_record"'],
+  parseLine: (line) => {
     let parsed: unknown;
     try {
       parsed = JSON.parse(line);
     } catch {
       return [];
     }
-    return parseRecord(parsed, state);
+    return parseRecord(parsed);
   },
   parseProjected: parseRecord,
 };

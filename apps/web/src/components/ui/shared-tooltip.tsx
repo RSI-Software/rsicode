@@ -535,8 +535,7 @@ export function useSharedTooltip(
         clientX: event.clientX,
         clientY: event.clientY,
         target: event.target,
-        // React replaces the null of a pointer that left the page with `window`.
-        relatedTarget: event.nativeEvent.relatedTarget,
+        relatedTarget: event.relatedTarget,
       });
     },
     // Keyboard focus shows it at once, as Base UI does.

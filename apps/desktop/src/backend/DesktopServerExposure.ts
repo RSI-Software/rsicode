@@ -15,7 +15,6 @@ import type {
 import {
   disableOwnedTailscaleServe,
   isTailscaleIpv4Address,
-  makeTailscaleServeTailnetStore,
   readTailscaleStatus,
 } from "@t3tools/tailscale";
 import * as Cache from "effect/Cache";
@@ -24,8 +23,6 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
-import * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
@@ -35,7 +32,6 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as DesktopManagedPolicy from "../app/DesktopManagedPolicy.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopConfig from "../app/DesktopConfig.ts";
-import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopNetworkInterfaces from "./DesktopNetworkInterfaces.ts";
 import { resolveTailscaleAdvertisedEndpoints } from "./tailscaleEndpointProvider.ts";
 
@@ -258,10 +254,7 @@ export class DesktopTailscaleServePersistenceError extends Schema.TaggedError<De
   {
     enabled: Schema.Boolean,
     port: Schema.NullOr(Schema.Number),
-    cause: Schema.Union([
-      Schema.instanceOf(DesktopAppSettings.DesktopSettingsWriteError),
-      Schema.instanceOf(PlatformError.PlatformError),
-    ]),
+    cause: Schema.instanceOf(DesktopAppSettings.DesktopSettingsWriteError),
   },
 ) {
   override get message(): string {
@@ -479,14 +472,8 @@ export const make = Effect.gen(function* () {
   const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const httpClient = yield* HttpClient.HttpClient;
   const desktopSettings = yield* DesktopAppSettings.DesktopAppSettings;
-  const environment = yield* DesktopEnvironment.DesktopEnvironment;
-  const tailnetStore = yield* makeTailscaleServeTailnetStore(environment.stateDir).pipe(
-    Effect.provideService(Path.Path, environment.path),
-  );
   const stateRef = yield* Ref.make(initialRuntimeState());
   const launchedStateRef = yield* Ref.make(initialRuntimeState());
-  // Turning Serve on forgets the tailnet before the launch's route is turned off.
-  const forgottenTailnetRef = yield* Ref.make<string | null>(null);
   // Serialize read-persist-write changes so stale runtime state cannot overwrite another update.
   const changePermit = yield* Semaphore.make(1);
 
@@ -593,22 +580,16 @@ export const make = Effect.gen(function* () {
   const disableRetiredTailscaleServe = Effect.gen(function* () {
     const launched = yield* Ref.get(launchedStateRef);
     const current = yield* Ref.get(stateRef);
-    const settings = yield* desktopSettings.get;
     const servePort = launched.tailscaleServePort;
     if (
       !launched.tailscaleServeEnabled ||
-      (settings.localEnvironmentEnabled &&
-        current.tailscaleServeEnabled &&
-        current.tailscaleServePort === servePort)
+      (current.tailscaleServeEnabled && current.tailscaleServePort === servePort)
     ) {
       return;
     }
     yield* disableOwnedTailscaleServe({
       servePort,
       target: { host: DESKTOP_LOOPBACK_HOST, port: launched.port },
-      tailnet:
-        (yield* tailnetStore.read.pipe(Effect.orElseSucceed(() => null))) ??
-        (yield* Ref.get(forgottenTailnetRef)),
     }).pipe(
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, childProcessSpawner),
       Effect.catch((cause) =>
@@ -623,33 +604,12 @@ export const make = Effect.gen(function* () {
         enabled: input.enabled,
         ...(input.port === undefined ? {} : { port: input.port }),
       });
-      const previous = yield* desktopSettings.getPreferences;
       const result = yield* desktopSettings
         .setTailscaleServe({
           enabled: input.enabled,
           port: Option.fromNullishOr(input.port),
         })
         .pipe(
-          // Last, so a failed save keeps the remembered tailnet.
-          Effect.tap(() =>
-            input.enabled
-              ? tailnetStore.read.pipe(
-                  Effect.orElseSucceed(() => null),
-                  Effect.flatMap((tailnet) =>
-                    Ref.update(forgottenTailnetRef, (earlier) => tailnet ?? earlier),
-                  ),
-                  Effect.andThen(tailnetStore.forget),
-                  Effect.tapError(() =>
-                    desktopSettings
-                      .setTailscaleServe({
-                        enabled: previous.tailscaleServeEnabled,
-                        port: Option.some(previous.tailscaleServePort),
-                      })
-                      .pipe(Effect.ignore({ log: true })),
-                  ),
-                )
-              : Effect.void,
-          ),
           Effect.mapError(
             (cause) =>
               new DesktopTailscaleServePersistenceError({
@@ -693,9 +653,6 @@ export const make = Effect.gen(function* () {
       port: state.port,
       serveEnabled: state.tailscaleServeEnabled,
       servePort: state.tailscaleServePort,
-      serveTailnet: state.tailscaleServeEnabled
-        ? yield* tailnetStore.read.pipe(Effect.orElseSucceed(() => null))
-        : null,
       networkInterfaces: currentNetworkInterfaces,
       readStatus: Cache.get(
         tailscaleStatusCache,

@@ -81,7 +81,6 @@ function ConnectedWorkflowThreadPane({ threadRef }: { readonly threadRef: Scoped
     hostRef: threadRef,
     openToolDiff: openFull,
     runShellCommand: openFull,
-    focusComposer: openFull,
   };
   // So does the side panel: a subagent or folder opened in it would stay out of sight here.
   const showPanel = useEffectEvent(openFull);

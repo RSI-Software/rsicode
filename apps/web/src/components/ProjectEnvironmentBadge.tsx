@@ -1,18 +1,10 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
-import { T, useGT } from "gt-react";
+import { useGT } from "gt-react";
 
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
-
-export function ProjectOfflineLabel() {
-  return (
-    <span className="shrink-0 text-xs text-muted-foreground">
-      <T>Offline</T>
-    </span>
-  );
-}
 
 export function ProjectEnvironmentBadge(props: {
   readonly group: Pick<SidebarProjectSnapshot, "memberProjects">;

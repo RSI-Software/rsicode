@@ -461,9 +461,8 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
             : applyUsageLimitsUpdate({ previous, update, checkedAt: update.checkedAt });
         const { auth } = state.snapshot;
         const label = update.windows.length > 0 ? update.authLabel : undefined;
-        const clearsLabel = complete && !update.keepAuthLabel;
         const relabel =
-          (label !== undefined || (clearsLabel && state.usageAuthLabel !== undefined)) &&
+          (label !== undefined || (complete && state.usageAuthLabel !== undefined)) &&
           label !== auth.label;
         if (usageLimits === state.snapshot.usageLimits && !relabel) {
           return [null, state] as const;
@@ -478,7 +477,7 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
           {
             ...state,
             snapshot,
-            usageAuthLabel: label ?? (clearsLabel ? null : state.usageAuthLabel),
+            usageAuthLabel: label ?? (complete ? null : state.usageAuthLabel),
           },
         ] as const;
       });

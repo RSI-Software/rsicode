@@ -22,7 +22,6 @@ import { makeComponentLogger } from "./DesktopObservability.ts";
 
 const PREFIX = "t3-thread-v1:";
 const MAX_NOTIFICATIONS = 128;
-const REDELIVERY_WINDOW_MS = 10_000;
 const isTarget = Schema.is(DesktopThreadNotificationTarget);
 
 const xmlText = (value: string) =>
@@ -75,7 +74,6 @@ const make = Effect.gen(function* () {
   const pending = new Map<string, PendingNotification>();
   const activated = new Set<string>();
   let queued: DesktopThreadNotificationTarget | null = null;
-  let delivered: { target: DesktopThreadNotificationTarget; atMs: number } | null = null;
   let listening: Electron.WebContents | null = null;
   let detach: (() => void) | null = null;
   let quitting = false;
@@ -84,23 +82,6 @@ const make = Effect.gen(function* () {
     detach?.();
     detach = null;
     listening = null;
-  };
-  // A renderer can die after send() but before it shows the thread and closes the notification, and
-  // recovery loads the home route. Redeliver only once, so a thread that crashes the renderer is not
-  // reopened forever.
-  const rendererGone = () => {
-    if (delivered && performance.now() - delivered.atMs < REDELIVERY_WINDOW_MS) {
-      queued ??= delivered.target;
-    }
-    stopListening();
-  };
-  // A crashed renderer's frame is disposed before "render-process-gone" fires, and send() then
-  // drops the event without throwing.
-  const liveRenderer = () => {
-    if (listening && (listening.isDestroyed() || listening.mainFrame.isDestroyed())) {
-      rendererGone();
-    }
-    return listening;
   };
   const remember = (id: string) => {
     activated.add(id);
@@ -119,14 +100,13 @@ const make = Effect.gen(function* () {
   const send = (event: DesktopThreadNotificationEvent) =>
     listening?.send(THREAD_NOTIFICATION_EVENT_CHANNEL, event);
   const reportFailure = (entry: PendingNotification) => {
-    if (pending.get(entry.input.tag) !== entry || !liveRenderer()) return;
+    if (!listening || pending.get(entry.input.tag) !== entry) return;
     pending.delete(entry.input.tag);
     send({ type: "failed", notification: entry.input });
   };
   const flush = () => {
-    if (!queued || !liveRenderer()) return;
+    if (!queued || !listening) return;
     send({ type: "activated", target: queued });
-    delivered = delivered?.target === queued ? null : { target: queued, atMs: performance.now() };
     queued = null;
   };
   const activate = (target: DesktopThreadNotificationTarget) => {
@@ -135,7 +115,7 @@ const make = Effect.gen(function* () {
     close(target.id);
     queued = target;
     // A listening renderer raises the window that shows the thread, which can be a pop-out.
-    if (liveRenderer()) {
+    if (listening) {
       flush();
       return;
     }
@@ -220,7 +200,6 @@ const make = Effect.gen(function* () {
     }),
     close: Effect.fn("DesktopThreadNotifications.close")((id: string) =>
       Effect.sync(() => {
-        if (delivered?.target.id === id) delivered = null;
         if (!quitting) close(id);
       }),
     ),
@@ -256,11 +235,11 @@ const make = Effect.gen(function* () {
           if (event.isMainFrame && !event.isSameDocument) stopListening();
         };
         contents.on("did-start-navigation", onNavigation);
-        contents.on("render-process-gone", rendererGone);
+        contents.on("render-process-gone", stopListening);
         contents.once("destroyed", stopListening);
         detach = () => {
           contents.removeListener("did-start-navigation", onNavigation);
-          contents.removeListener("render-process-gone", rendererGone);
+          contents.removeListener("render-process-gone", stopListening);
           contents.removeListener("destroyed", stopListening);
         };
       }

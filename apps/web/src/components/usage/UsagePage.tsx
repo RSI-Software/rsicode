@@ -170,16 +170,12 @@ function UsageModelDialogHost({
   readonly onSetPrice: (model: string) => void;
 }) {
   const selectedKey = useAtomValue(selectedUsageModelKeyAtom);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the shared selected-model atom on unmount
+  useEffect(() => () => selectUsageModel(null), []);
   const model =
     selectedKey === null
       ? undefined
       : models.find((candidate) => `${candidate.provider}:${candidate.model}` === selectedKey);
-  const isOpen = model !== undefined;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the shared selected-model atom on unmount or when the model leaves the results, so its return does not reopen the dialog
-  useEffect(() => {
-    if (!isOpen) return;
-    return () => selectUsageModel(null);
-  }, [isOpen]);
   if (model === undefined) return null;
   return (
     <UsageModelDialog
@@ -264,8 +260,9 @@ export function UsagePage() {
   );
 
   const updatePreferences = (patch: Partial<UsagePagePreferences>) => {
-    setPreferences((current) => ({ ...current, ...patch }));
-    saveUsagePagePreferences(patch);
+    const nextPreferences = { ...preferences, ...patch };
+    setPreferences(nextPreferences);
+    saveUsagePagePreferences(nextPreferences);
   };
   const selectWindow = (days: number) => {
     if (!isUsageWindowDays(days)) return;

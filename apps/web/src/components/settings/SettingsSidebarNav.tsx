@@ -489,7 +489,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                       <SidebarMenu key={environmentId}>
                         <SidebarMenuItem>
                           <SidebarMenuButton
-                            className="h-auto min-h-8"
+                            size="lg"
                             aria-label={mcpIssues.length > 1 ? `${message} (${label})` : message}
                             onClick={() => {
                               setCompactSearchOpen(false);

@@ -22,10 +22,6 @@ final class HybridMenuButton: HybridMenuButtonSpec {
     didSet { view.showsMenuAsPrimaryAction = !opensOnLongPress }
   }
 
-  var disabled: Bool = false {
-    didSet { view.isEnabled = !disabled }
-  }
-
   func setOnSelect(listener: (any Callback<(String), Void>)?) throws {
     view.onSelect = listener
   }

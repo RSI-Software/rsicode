@@ -77,13 +77,7 @@ export function providerInstanceView(
   };
 }
 
-export function ProviderTitleIcon({
-  instance,
-  badgeText,
-}: {
-  readonly instance: ProviderInstanceConfig;
-  readonly badgeText: string | undefined;
-}) {
+export function ProviderTitleIcon({ instance }: { readonly instance: ProviderInstanceConfig }) {
   const accentColor = normalizeProviderAccentColor(instance.accentColor);
   const local = readProviderConfigText(instance.config, "source") === "local";
   return (
@@ -100,7 +94,6 @@ export function ProviderTitleIcon({
           : (readProviderConfigText(instance.config, "registryIconUrl") ?? undefined)
       }
       showBadge={Boolean(accentColor)}
-      badgeText={badgeText}
       className="h-5 min-w-5"
       size="compact"
       iconClassName="size-4 text-foreground/80"

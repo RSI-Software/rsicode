@@ -458,10 +458,9 @@ export interface SourceControlDefinition {
   readonly canonicalRepositoryKey?: (key: string, known?: boolean) => string | null;
   /**
    * Null when `url` is not media this host keeps behind a credential. A client cannot load such
-   * media itself, so it asks the server, whose driver for this host fetches it. `knownHost` is the
-   * host of the change request the media is shown in, for a host this definition cannot name.
+   * media itself, so it asks the server, whose driver for this host fetches it.
    */
-  readonly mediaUrl?: (url: URL, knownHost?: string) => SourceControlMediaUrl | null;
+  readonly mediaUrl?: (url: URL) => SourceControlMediaUrl | null;
   /**
    * A URL `mediaUrl` claims for the bytes of `path` at full commit `sha` in the repository at
    * `repositoryUrl`. Null or absent when the host cannot serve one.
@@ -816,7 +815,7 @@ export interface SourceControlDefinitionRegistry {
     kind: Kind,
   ) => string | Kind;
   /** The first host, in registry order, that keeps `url` behind a credential. */
-  readonly mediaUrl: (url: string, knownHost?: string) => SourceControlMedia | null;
+  readonly mediaUrl: (url: string) => SourceControlMedia | null;
 }
 
 function httpUrl(value: string): URL | null {
@@ -1040,11 +1039,11 @@ export function makeSourceControlDefinitionRegistry(
     issueScope,
     issueBindings,
     changeRequestHost,
-    mediaUrl: (value, knownHost) => {
+    mediaUrl: (value) => {
       const url = httpUrl(value);
       if (url === null) return null;
       for (const definition of definitions) {
-        const media = definition.mediaUrl?.(url, knownHost);
+        const media = definition.mediaUrl?.(url);
         if (media != null) return { ...media, definition };
       }
       return null;

@@ -21,7 +21,7 @@ import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { textDirection } from "~/textDirection";
 import { SidebarEnvironmentFilter } from "./SidebarEnvironmentFilter";
 import { ProjectRowActions } from "../ProjectComboboxRow";
-import { ProjectEnvironmentBadge, ProjectOfflineLabel } from "../ProjectEnvironmentBadge";
+import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { isProjectPinShortcut, ProjectPinButton } from "../ProjectPinButton";
 import { ADD_PROJECT_SCOPE_ITEM_VALUE, reduceSidebarProjectScopeMenuState } from "../Sidebar.logic";
@@ -348,7 +348,7 @@ export function SidebarProjectScopeMenu({
             ) {
               event.preventDefault();
               event.stopPropagation();
-              if (!event.repeat) toggleProjectGroupPin(project);
+              toggleProjectGroupPin(project);
               return;
             }
             if (event.ctrlKey || event.altKey || event.metaKey) return;
@@ -442,7 +442,6 @@ export function SidebarProjectScopeMenu({
                 {/* fork-hook: colleague-collab/team-project-mark */}
                 <TeamProjectMarkFork project={project} />
                 {/* fork-hook-end */}
-                {project?.offline ? <ProjectOfflineLabel /> : null}
                 {project && showProjectEnvironments ? (
                   <ProjectEnvironmentBadge
                     group={project}

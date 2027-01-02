@@ -838,21 +838,15 @@ export function sortPullRequestGroups<Entry extends PullRequestListEntry>(
   );
 }
 
-const diffStatRows = new WeakMap<EnvironmentPullRequestEntry, EnvironmentPullRequestEntry>();
-
-/** The same row while its counts match, so list updates do not re-render every measured row. */
-export function withDiffStat(
-  entry: EnvironmentPullRequestEntry,
-  statsByRow: PullRequestDiffStats,
-): EnvironmentPullRequestEntry {
+export function withDiffStat<
+  Entry extends PullRequestListEntry & { readonly environmentId: string },
+>(
+  entry: Entry,
+  statsByRow: ReadonlyMap<string, { readonly additions: number; readonly deletions: number }>,
+): Entry {
   if (entry.additions !== 0 || entry.deletions !== 0) return entry;
   const stat = readPullRequestDiffStat(statsByRow, entry);
-  if (stat === undefined) return entry;
-  const held = diffStatRows.get(entry);
-  if (held?.additions === stat.additions && held.deletions === stat.deletions) return held;
-  const row = { ...entry, ...stat };
-  diffStatRows.set(entry, row);
-  return row;
+  return stat === undefined ? entry : { ...entry, ...stat };
 }
 
 export interface PullRequestListOverride {

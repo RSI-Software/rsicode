@@ -420,7 +420,7 @@ export function LinkedThreadView(props: {
       }),
     [historyHasMore, historyLeadingItemId, historyLoading, linkedThreadKey, showHistoryError],
   );
-  const working = isLinkedThreadWorking(projection, failure);
+  const working = projection !== null && isLinkedThreadWorking(projection);
   const connection = useConnectLinkedEnvironment(target);
   const connectState = connection.state;
   const openThread = useOpenLinkedThread();

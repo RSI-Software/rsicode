@@ -148,7 +148,6 @@ import * as PeerClientPairing from "./peer/PeerClientPairing.ts";
 import * as PeerLinkRequests from "./peer/PeerLinkRequests.ts";
 import * as PeerLinks from "./peer/PeerLinks.ts";
 import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
-import * as CaptainClaims from "./peer/CaptainClaims.ts";
 import * as ThreadHandoff from "./peer/handoff/ThreadHandoff.ts";
 
 import * as DateTime from "effect/DateTime";
@@ -191,7 +190,6 @@ import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
 import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
 import * as McpSignIn from "./mcpApps/McpSignIn.ts";
 import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
-import * as RuntimePolicy from "./orchestration-v2/RuntimePolicy.ts";
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
@@ -287,7 +285,6 @@ import * as StorageCleanup from "./storageCleanup.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import { makePrepareTerminalLaunch } from "./workspace/restoreMissingWorktree.ts";
 import { terminalOutputStream, withOutputWindow } from "./terminal/OutputProtocol.ts";
-import { batchRpcFrames } from "./rpcFrameSocket.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import * as ServerBrowser from "./preview/ServerBrowser.ts";
 import * as DeviceService from "./device/DeviceService.ts";
@@ -448,10 +445,7 @@ const withLateConfigDiscovery = <E, R>(
   environmentLabel: Effect.Effect<string>,
   scratchRoot: Effect.Effect<Option.Option<string>>,
   refusedUpdatesChanges: Stream.Stream<ReadonlyArray<ServerUpdateRefusal>>,
-  options?: {
-    readonly discoveryDeltas?: boolean;
-    readonly newProjectDestination?: (settings: ContractServerSettings) => string;
-  },
+  options?: { readonly discoveryDeltas?: boolean },
 ) => {
   const discoveryDeltas = options?.discoveryDeltas === true;
   // A settings change can rename the environment; its label rides along to the accumulator.
@@ -613,17 +607,10 @@ const withLateConfigDiscovery = <E, R>(
               settings,
               observability: { ...current.observability, ...telemetryStatus },
             };
-            const newProjectDestination =
-              options?.newProjectDestination?.(settings) ?? current.newProjectDestination;
-            if (
-              event.label === current.environment.label &&
-              newProjectDestination === current.newProjectDestination
-            )
-              return [updated, [event.event]];
-            // Clients read the label and the projects folder from snapshots, so a change resends one.
+            if (event.label === current.environment.label) return [updated, [event.event]];
+            // Clients read the environment's label from snapshots, so a rename resends one.
             const next = {
               ...updated,
-              ...(newProjectDestination === undefined ? {} : { newProjectDestination }),
               environment: { ...current.environment, label: event.label },
             };
             return [next, [{ version: 1, type: "snapshot", config: next }]];
@@ -910,7 +897,7 @@ const withCompactServerConfigStream = (options: {
               ? {}
               : { modelCapabilityProfiles: compactedProviders.modelCapabilityProfiles }),
           };
-          return [nextSettings, [{ ...event, type: "compactSnapshot", config: compactConfig }]];
+          return [nextSettings, [{ version: 1, type: "compactSnapshot", config: compactConfig }]];
         }
         case "keybindingsUpdated": {
           if (!options.keybindingsOverridesOnly) return [lastSentSettings, [event]];
@@ -1860,7 +1847,6 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
     readonly requestCompletionMarker?: boolean;
     readonly omitIdleSubagents?: boolean;
     readonly omitOlderSettled?: boolean;
-    readonly omitOlderDelegatedTasks?: boolean;
     readonly compactShell?: boolean;
     readonly compactIds?: boolean;
     readonly acceptShellDeltas?: boolean;
@@ -1905,7 +1891,6 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
         options: {
           omitIdleSubagents: input.omitIdleSubagents === true,
           omitOlderSettled: input.omitOlderSettled === true,
-          omitOlderDelegatedTasks: input.omitOlderDelegatedTasks === true,
         },
       });
       subagentThreadIds = forSubscriber.subagentThreadIds;
@@ -2353,16 +2338,6 @@ export const layerServerConfigWsRpc = (options: {
       const secretResolver = yield* SecretResolver.SecretResolver;
       const projectService = yield* ProjectService.ProjectService;
       const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
-      const path = yield* Path.Path;
-      const home = yield* HostProcess.HomeDirectory;
-      // An unusable setting is shown as typed; creating a project then explains what is wrong.
-      const newProjectDestination = ({ addProjectBaseDirectory }: ContractServerSettings) =>
-        ManagedProjectFolders.resolveNamedProjectsRoot(
-          addProjectBaseDirectory,
-          managedFolders.namedProjectsRoot,
-          path,
-          home,
-        ) ?? addProjectBaseDirectory;
       const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
       const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
       const refusedUpdatesRef = yield* ServerSelfUpdate.RefusedUpdates;
@@ -2536,7 +2511,6 @@ export const layerServerConfigWsRpc = (options: {
             onSome: (root) => ({ scratchWorkspaceRoot: root }),
           }),
           newProjectsRoot: managedFolders.namedProjectsRoot,
-          newProjectDestination: newProjectDestination(currentSettings),
           ...(lastEventLoopStall === undefined ? {} : { lastEventLoopStall }),
           serverTime: DateTime.formatIso(yield* DateTime.now),
         };
@@ -2933,25 +2907,14 @@ export const layerServerConfigWsRpc = (options: {
                 serverConfig.environment.capabilities.serverUpdateStaging === true
                   ? SubscriptionRef.changes(refusedUpdatesRef)
                   : Stream.empty,
-                { discoveryDeltas: input.discoveryDeltas === true, newProjectDestination },
+                { discoveryDeltas: input.discoveryDeltas === true },
               );
-              // A client that missed, or has other settings defaults, gets this server's digest
-              // to send next time. Other first connects skip the hash.
-              const configDigest =
-                input.knownConfigDigest !== undefined ||
-                (input.sparseSettings === true && !sparseSettings)
-                  ? serverConfigSnapshotDigest(initialConfig)
-                  : undefined;
               const knownConfigMatched =
-                configDigest !== undefined && input.knownConfigDigest === configDigest;
+                input.knownConfigDigest !== undefined &&
+                input.knownConfigDigest === serverConfigSnapshotDigest(initialConfig);
               const initialEvent: ServerConfigStreamEvent = knownConfigMatched
                 ? serverConfigSnapshotUnchangedEvent(initialConfig)
-                : {
-                    version: 1 as const,
-                    type: "snapshot" as const,
-                    config: initialConfig,
-                    ...(configDigest === undefined ? {} : { configDigest }),
-                  };
+                : { version: 1 as const, type: "snapshot" as const, config: initialConfig };
               const events = Stream.concat(
                 rpcInitialItems([initialEvent]),
                 input.providerStatusDeltas === true || input.checkStampDeltas === true
@@ -3265,7 +3228,7 @@ export const layerOrchestrationReadWsRpc = OrchestrationReadWsRpcGroup.toLayer(
       [ORCHESTRATION_V2_WS_METHODS.subscribeThread]: (input) =>
         Stream.unwrap(
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
-            Effect.andThen(input.background ? Effect.void : threadViewers.view(input.threadId)),
+            Effect.andThen(threadViewers.view(input.threadId)),
             Effect.andThen(subscribeOrchestrationV2Thread(input, providers.preloadAdapter)),
           ),
         ),
@@ -3504,7 +3467,6 @@ const layerWsRpc = (
         const threadSearch = yield* ThreadSearch.ThreadSearch;
 
         const providerSessionsV2 = yield* ProviderSessionManager.ProviderSessionManagerV2;
-        const runtimePolicy = yield* RuntimePolicy.RuntimePolicyV2;
         const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
         const mcpSignIn = yield* McpSignIn.McpSignIn;
         const agentMcpServers = yield* AgentMcpServers.AgentMcpServers;
@@ -3584,7 +3546,6 @@ const layerWsRpc = (
         const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
         const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
         const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
-        const captainClaims = yield* CaptainClaims.CaptainClaims;
         const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
         const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
         const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
@@ -3936,7 +3897,6 @@ const layerWsRpc = (
                         interactionMode: input.interactionMode,
                         workspaceStrategy,
                         ...(input.group === undefined ? {} : { group: input.group }),
-                        ...(input.captain === true ? { captain: true } : {}),
                         ...(input.initialMessage === undefined
                           ? {}
                           : {
@@ -4327,29 +4287,17 @@ const layerWsRpc = (
                     cause: "No provider session has run in this thread yet.",
                   });
                 }
-                // The thread may have switched accounts since its last turn.
-                const modelSelection = {
-                  ...projection.thread.modelSelection,
-                  instanceId: providerThread.providerInstanceId,
-                };
-                // Idle release and restarts end the process; Codex can upload without a new turn.
-                const runtime =
-                  providerThread.driver === ProviderDriverKind.make("codex")
-                    ? yield* providerSessionsV2.getOrReopen({
-                        threadId: input.threadId,
-                        providerSessionId,
-                        modelSelection,
-                        runtimePolicy: runtimePolicy.resolve({
-                          thread: projection.thread,
-                          modelSelection,
-                        }),
-                        expectedDriver: providerThread.driver,
-                      })
-                    : null;
-                if (runtime?.uploadFeedback === undefined) {
+                const runtime = Option.getOrNull(yield* providerSessionsV2.get(providerSessionId));
+                if (runtime === null) {
                   return yield* new ProviderUploadFeedbackError({
                     threadId: input.threadId,
-                    cause: `Provider '${providerThread.driver}' does not support feedback uploads.`,
+                    cause: "The provider session is no longer running. Send a message first.",
+                  });
+                }
+                if (runtime.uploadFeedback === undefined) {
+                  return yield* new ProviderUploadFeedbackError({
+                    threadId: input.threadId,
+                    cause: `Provider '${runtime.driver}' does not support feedback uploads.`,
                   });
                 }
                 return yield* runtime.uploadFeedback({
@@ -4359,7 +4307,6 @@ const layerWsRpc = (
               },
               (effect, input) =>
                 effect.pipe(
-                  Effect.scoped,
                   Effect.mapError((cause) =>
                     isProviderUploadFeedbackError(cause)
                       ? cause
@@ -4519,10 +4466,6 @@ const layerWsRpc = (
               Effect.andThen(threadHandoff.adopt(threadId)),
               Effect.as({}),
             ),
-          [WS_METHODS.captainsMoveLinkedThread]: (input) =>
-            Effect.annotateCurrentSpan({
-              "orchestration_v2.thread_id": input.captainThreadId,
-            }).pipe(Effect.andThen(captainClaims.move(input))),
           [WS_METHODS.threadHandoffCancel]: (input) =>
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
               Effect.andThen(threadHandoff.cancel(input)),
@@ -5327,11 +5270,9 @@ export const makeWsRoute = <E, R>(
           // wrapped through the request it reads.
           Object.create(request, {
             upgrade: {
-              value: Effect.map(request.upgrade, (socket) => {
-                // Not before: a refused upgrade leaves the connection to requests for other routes.
-                batchRpcFrames(NodeHttpServerRequest.toIncomingMessage(request).socket);
-                return withSocketHeartbeat(splitFrames ? splitLargeSocketFrames(socket) : socket);
-              }),
+              value: Effect.map(request.upgrade, (socket) =>
+                withSocketHeartbeat(splitFrames ? splitLargeSocketFrames(socket) : socket),
+              ),
             },
           }),
         ),
@@ -5376,7 +5317,6 @@ export const layer = Layer.unwrap(
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
-    const captainClaims = yield* CaptainClaims.CaptainClaims;
     const sql = yield* SqlClient.SqlClient;
     const collaboratorsFork = yield* CollaboratorSharesFork; // fork-hook: colleague-collab/ws-rpc-guard-service
     return makeWsRoute((connection) =>
@@ -5430,7 +5370,6 @@ export const layer = Layer.unwrap(
               Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
               Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),
               Layer.provide(Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff)),
-              Layer.provide(Layer.succeed(CaptainClaims.CaptainClaims, captainClaims)),
               Layer.provide(
                 SourceControlDiscovery.layer.pipe(
                   Layer.provide(

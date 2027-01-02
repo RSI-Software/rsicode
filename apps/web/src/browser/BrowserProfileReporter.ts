@@ -2,11 +2,9 @@ import { type AtomCommandResult, runAtomCommand } from "@t3tools/client-runtime/
 import { AuthPreviewOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ClientSettings } from "@t3tools/contracts/settings";
-import * as Equal from "effect/Equal";
 import * as Atom from "effect/reactivity/Atom";
 
 import { environmentCatalog } from "~/connection/catalog";
-import { isElectron } from "~/env";
 import {
   getClientSettings,
   getClientSettingsHydratedSnapshot,
@@ -22,7 +20,6 @@ export interface ProfileReport {
   readonly profiles: ClientSettings["browserProfiles"];
   readonly defaultProfileId: ClientSettings["browserDefaultProfileId"];
   readonly recordingFrameRate: ClientSettings["browserRecordingFrameRate"];
-  readonly defaultViewport: ClientSettings["browserDefaultViewport"] | undefined;
 }
 
 /** Server-browser environments this client may operate, keyed by live RPC session generation. */
@@ -54,8 +51,6 @@ export function startBrowserProfileReporting(): () => void {
       profiles: settings.browserProfiles,
       defaultProfileId: settings.browserDefaultProfileId,
       recordingFrameRate: settings.browserRecordingFrameRate,
-      // Only the desktop app can set it, so a browser client's Fill must not replace its choice.
-      defaultViewport: isElectron ? settings.browserDefaultViewport : undefined,
     };
     const targets = appAtomRegistry.get(reportTargetsAtom);
     void dispatchDueProfileReports(reported, targets, input, (environmentId, reportInput) =>
@@ -146,8 +141,7 @@ function sameReportInput(left: ProfileReport, right: ProfileReport): boolean {
   return (
     sameBrowserProfiles(left.profiles, right.profiles) &&
     left.defaultProfileId === right.defaultProfileId &&
-    left.recordingFrameRate === right.recordingFrameRate &&
-    Equal.equals(left.defaultViewport, right.defaultViewport)
+    left.recordingFrameRate === right.recordingFrameRate
   );
 }
 

@@ -114,21 +114,7 @@ function MenuRow(props: {
       }
     />
   );
-  const accessibilityLabel = [props.title, props.note?.text, props.value]
-    .filter(Boolean)
-    .join(", ");
-  if (props.disabled) {
-    return (
-      <View
-        accessible
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
-        accessibilityState={{ disabled: true }}
-      >
-        {row}
-      </View>
-    );
-  }
+  if (props.disabled) return row;
   return (
     <Menu
       actions={props.actions}
@@ -136,7 +122,7 @@ function MenuRow(props: {
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
+        accessibilityLabel={[props.title, props.note?.text, props.value].filter(Boolean).join(", ")}
         className="active:opacity-60"
       >
         {row}

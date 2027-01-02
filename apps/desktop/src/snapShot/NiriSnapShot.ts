@@ -214,11 +214,10 @@ export async function captureNiriWindow(path: string): Promise<LinuxWindowSnapsh
     });
     await captured;
     const png = await readPortalPng(NodeURL.pathToFileURL(imagePath).href);
-    const windows = await request(path, "Windows")
-      .then(decodeWindows)
-      .catch(() => undefined);
-    const after = windows?.Windows.find((item) => item.id === window.id);
-    // Keep the image, but only attach text if we can confirm the window is unchanged.
+    const after = decodeWindows(await request(path, "Windows")).Windows.find(
+      (item) => item.id === window.id,
+    );
+    // A changed/closed window still yields an image, but never attach text from its replacement.
     const identityUnchanged =
       after &&
       after.pid === window.pid &&

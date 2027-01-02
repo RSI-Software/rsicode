@@ -16,7 +16,6 @@ import {
   type DraftId,
   useComposerDraftStore,
 } from "../../composerDraftStore";
-import { readEnvironmentCaptainsEnabled } from "../../state/entities";
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import { releaseDraftAttachments } from "../../lib/attachmentUploadQueue";
 import type { buildMessageContext } from "../../lib/composerContextRecords";
@@ -163,10 +162,10 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
         appAtomRegistry.get(fanoutSelectionsAtom) === submittedSelections;
       setThreadError(threadId, null);
       // Every thread a group draft starts joins the draft's group.
-      const draft = draftId ? useComposerDraftStore.getState().getDraftSession(draftId) : null;
-      const group = draftSendGroup(draft?.group, environmentId);
-      const startsAsCaptain =
-        draft?.captain === true && readEnvironmentCaptainsEnabled(environmentId);
+      const group = draftSendGroup(
+        draftId ? useComposerDraftStore.getState().getDraftSession(draftId)?.group : undefined,
+        environmentId,
+      );
       const starts = Promise.all(
         targets.map(async (target) => {
           const started = await startFanoutThread({
@@ -209,7 +208,6 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
                       worktreePath: null,
                       createdAt: createdAt,
                       ...(group ? { group } : {}),
-                      ...(startsAsCaptain ? { captain: true } : {}),
                     },
                     prepareWorktree: {
                       projectCwd: project.workspaceRoot,

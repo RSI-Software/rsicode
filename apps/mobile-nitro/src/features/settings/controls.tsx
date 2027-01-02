@@ -9,7 +9,7 @@ import { useMessages } from "../../i18n/messages.ts";
 import { useSlow } from "../../lib/useSlow.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Icon } from "../../ui/Icon.tsx";
-import { DisabledButtonOverlay, MenuChevron, MenuOverlay } from "../../ui/MenuButton.tsx";
+import { MenuChevron, MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { SecureTextField } from "../../ui/SecureTextField.tsx";
@@ -743,13 +743,7 @@ export function ValueRow(props: {
       ) : props.chevron === undefined ? null : (
         <Icon name="chevron.right" size={14} color={theme.chevron} />
       )}
-      {disabled ? (
-        <DisabledButtonOverlay
-          accessibilityTitle={[props.label, props.line, props.value].filter(Boolean).join(", ")}
-        />
-      ) : (
-        props.menu
-      )}
+      {disabled ? null : props.menu}
     </View>
   );
   return props.onPress === undefined || disabled ? (

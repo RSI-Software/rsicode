@@ -13,6 +13,7 @@ import * as Stream from "effect/Stream";
 
 import { withoutParentSpan } from "../serverActivation.ts";
 import { estimateSerializedBytes } from "./LiveStreamBudget.ts";
+import * as DiskWritesFork from "./diskWrites.fork.ts"; // fork-hook: upstream-fixes/commit-window-import
 
 const MAX_EVENTS = 64;
 const MAX_BYTES = 1024 * 1024;
@@ -36,7 +37,6 @@ const isTurnReport = (event: { readonly type: string }): event is TurnReport =>
   event.type === "turn.terminal" || event.type === "provider_turn.updated";
 
 type Snapshot =
-  | Extract<ProviderAdapterEvent, { type: "provider_turn.updated" }>
   | {
       readonly type: "node.updated";
       readonly node: { readonly id: string; readonly threadId: string };
@@ -54,14 +54,11 @@ type Snapshot =
       readonly plan: { readonly id: string; readonly threadId: string };
     };
 const isSnapshot = (event: { readonly type: string }): event is Snapshot =>
-  event.type === "provider_turn.updated" ||
   event.type === "node.updated" ||
   event.type === "message.updated" ||
   event.type === "turn_item.updated" ||
   event.type === "plan.updated";
-const snapshotEntity = (event: Snapshot, priority: StreamPriority | undefined) => {
-  if (event.type === "provider_turn.updated")
-    return { key: `turn:${event.providerTurn.id}`, threadId: event.threadId ?? priority!.threadId };
+const snapshotEntity = (event: Snapshot) => {
   const entity =
     event.type === "node.updated"
       ? event.node
@@ -92,7 +89,6 @@ interface StreamState {
   readonly jobs: Array<Job>;
   unsettled: number;
   servedAt: number;
-  lastBatchAt: number;
   /** A control, failure or EOF of this stream waits for its queued snapshots. */
   finishing: boolean;
 }
@@ -124,18 +120,37 @@ interface Batch {
   readonly dequeued: number;
 }
 
-// Keep each record's first position (which determines item order), but write its latest state.
+/**
+ * Snapshots carry an entity's full state, so an earlier one is dropped when a later one of the
+ * same entity follows it in this stream with no first appearance of another entity in between.
+ * Kept jobs stay in stream order, and entities first appear in the same order as before.
+ */
 function coalesce(jobs: ReadonlyArray<Job>): Array<Unit> {
-  const units = new Map<string, { job: Job; superseded: Job[] }>();
-  for (const job of jobs) {
-    const unit = units.get(job.key);
-    if (!unit) units.set(job.key, { job, superseded: [] });
-    else {
-      unit.superseded.push(unit.job);
-      unit.job = job;
+  const firstSeen = new Map<string, number>();
+  jobs.forEach((job, index) => {
+    if (!firstSeen.has(job.key)) firstSeen.set(job.key, index);
+  });
+  const survivor: Array<number> = Array.from({ length: jobs.length }, (_, index) => index);
+  const nextOfKey = new Map<string, number>();
+  for (let index = jobs.length - 1; index >= 0; index--) {
+    const job = jobs[index]!;
+    const next = nextOfKey.get(job.key);
+    nextOfKey.set(job.key, index);
+    if (next === undefined) continue;
+    let replaced = true;
+    for (let between = index + 1; replaced && between < next; between++) {
+      if (firstSeen.get(jobs[between]!.key)! > index) replaced = false;
     }
+    if (replaced) survivor[index] = survivor[next]!;
   }
-  return Array.from(units.values());
+  const superseded = new Map<number, Array<Job>>();
+  jobs.forEach((job, index) => {
+    const kept = survivor[index]!;
+    if (kept !== index) superseded.set(kept, [...(superseded.get(kept) ?? []), job]);
+  });
+  return jobs.flatMap((job, index) =>
+    survivor[index] === index ? [{ job, superseded: superseded.get(index) ?? [] }] : [],
+  );
 }
 
 const CurrentWorker = Context.Reference<number | undefined>(
@@ -153,9 +168,9 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
   ) => Effect.Effect<void, CommitBatchError> = (work) => work,
   /** Whether a client has the thread open; its streams rank first. */
   isViewed: (threadId: string) => boolean = () => false,
-  gatherMillis = 0,
 ) {
   const wake = yield* Queue.sliding<void>(1);
+  const windowMs = yield* DiskWritesFork.CommitWindowMsFork; // fork-hook: upstream-fixes/commit-window-length
   const backlog = yield* Semaphore.make(MAX_QUEUED);
   const streams = new Set<StreamState>();
   const pending = new Set<Job>();
@@ -254,24 +269,6 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
     );
     return Deferred.await(reply);
   });
-  let draining = false;
-  const viewed = (stream: StreamState) =>
-    (stream.priority !== undefined && isViewed(stream.priority.threadId)) ||
-    stream.jobs.some((job) => isViewed(job.threadId));
-  const deadline = (stream: StreamState) => {
-    if (
-      draining ||
-      !stream.priority ||
-      stream.finishing ||
-      stream.jobs.length >= MAX_EVENTS ||
-      pending.size >= MAX_QUEUED
-    )
-      return 0;
-    for (const jobs of waitingWrites.keys()) if (stream.jobs.some((job) => jobs.has(job))) return 0;
-    const due = stream.jobs[0]!.queuedAt + gatherMillis;
-    // Show first progress immediately after a quiet period. Pace subsequent updates.
-    return viewed(stream) ? Math.min(due, stream.lastBatchAt + 250) : due;
-  };
   const rank = (stream: StreamState, now: number) => {
     // A command must see preceding snapshots of its thread, even for an
     // unfocused agent. Advance those streams before unrelated work.
@@ -279,20 +276,23 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
       if (priority === "command" && stream.jobs.some((job) => jobs.has(job)))
         return [-1, 0, stream.servedAt];
     }
-    const tier = viewed(stream) ? 0 : stream.priority?.delegated ? 2 : 1;
+    const tier =
+      stream.priority === undefined
+        ? 1
+        : isViewed(stream.priority.threadId)
+          ? 0
+          : stream.priority.delegated
+            ? 2
+            : 1;
     const starved = now - stream.jobs[0]!.queuedAt >= STARVATION_MILLIS;
     return [starved ? Math.min(tier, 1) : tier, stream.finishing ? 0 : 1, stream.servedAt];
   };
   // Viewed streams first, then main threads, then subagents; within a tier, streams finishing a
   // control first, then the stream served longest ago.
-  const nextBatch = (now: number): Batch | number => {
-    let next = Infinity;
-    const ready = Array.from(streams, (stream) => {
-      if (!stream.jobs.length) return [];
-      const due = deadline(stream);
-      next = Math.min(next, due);
-      return due <= now ? [{ stream, rank: rank(stream, now) }] : [];
-    })
+  const nextBatch = (now: number): Batch | undefined => {
+    const ready = Array.from(streams, (stream) =>
+      stream.jobs.length === 0 ? [] : [{ stream, rank: rank(stream, now) }],
+    )
       .flat()
       .sort((left, right) => {
         for (let index = 0; index < left.rank.length; index++) {
@@ -301,7 +301,7 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
         }
         return 0;
       });
-    if (ready.length === 0) return next - now;
+    if (ready.length === 0) return undefined;
     const units: Array<Unit> = [];
     let bytes = 0;
     let dequeued = 0;
@@ -321,7 +321,6 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
       dequeued += take;
       units.push(...coalesce(taken));
       stream.servedAt = ++servings;
-      stream.lastBatchAt = now;
       if (units.length >= MAX_EVENTS || bytes >= MAX_BYTES) break;
     }
     return { units, reason, dequeued };
@@ -404,10 +403,16 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
   if (enabled) {
     yield* Effect.forever(
       Effect.gen(function* () {
+        yield* DiskWritesFork.awaitCommitWindowFork(
+          windowMs,
+          wake,
+          pending,
+          waitingWrites,
+          MAX_EVENTS,
+          MAX_BYTES,
+        ); // fork-hook: upstream-fixes/commit-window
         const batch = nextBatch(yield* Clock.currentTimeMillis);
-        if (batch === Infinity) return yield* Queue.take(wake);
-        if (typeof batch === "number")
-          return yield* Queue.take(wake).pipe(Effect.timeoutOption(batch));
+        if (batch === undefined) return yield* Queue.take(wake);
         const taken = yield* commitPrefix(batch.units, batch.reason);
         let released = batch.dequeued;
         if (taken < batch.units.length) {
@@ -442,15 +447,12 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
       return yield* effect;
     const jobs: ReadonlySet<Job> = new Set(
       Array.from(pending).filter(
-        (job) =>
-          threadIds === undefined ||
-          threadIds.includes(job.threadId) ||
-          (job.stream.priority !== undefined && threadIds.includes(job.stream.priority.threadId)),
+        (job) => threadIds === undefined || threadIds.includes(job.threadId),
       ),
     );
     return yield* Effect.uninterruptibleMask((restore) => {
       waitingWrites.set(jobs, priority);
-      if (jobs.size) Queue.offerUnsafe(wake, undefined);
+      Queue.offerUnsafe(wake, undefined); // fork-hook: upstream-fixes/commit-window-barrier
       return restore(
         Effect.gen(function* () {
           for (const job of jobs) yield* job.settled;
@@ -523,7 +525,6 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
       jobs: [],
       unsettled: 0,
       servedAt: 0,
-      lastBatchAt: -Infinity,
       finishing: false,
     };
     streams.add(stream);
@@ -545,26 +546,24 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
           let check = false;
           const snapshot =
             signal._tag === "Event" &&
-            isSnapshot(signal.event) &&
-            (signal.event.type !== "provider_turn.updated" ||
-              (priority !== undefined && signal.event.providerTurn.status === "running")) &&
+            (isSnapshot(signal.event) || DiskWritesFork.isRootTurnUpdate(signal.event, priority)) &&
             (yield* batches(signal.event))
               ? signal.event
-              : undefined;
+              : undefined; // fork-hook: upstream-fixes/commit-window-usage
           if (snapshot !== undefined) {
             const bytes = estimateSerializedBytes(snapshot);
             reply = yield* enqueue(
               process(snapshot).pipe(Effect.as(false)),
               stream,
-              snapshotEntity(snapshot, priority),
+              isSnapshot(snapshot)
+                ? snapshotEntity(snapshot)
+                : DiskWritesFork.rootTurnEntity(snapshot, priority!), // fork-hook: upstream-fixes/commit-window-usage-owner
               bytes,
               false,
             );
           } else {
-            if (stream.unsettled > 0) {
-              stream.finishing = true;
-              Queue.offerUnsafe(wake, undefined);
-            }
+            if (stream.unsettled > 0) stream.finishing = true;
+            if (stream.finishing) Queue.offerUnsafe(wake, undefined); // fork-hook: upstream-fixes/commit-window-finish
             if (signal._tag === "End") reply = Effect.succeed(true);
             else if (signal._tag === "Failure") reply = Effect.failCause(signal.cause);
             else {
@@ -605,14 +604,5 @@ export const make = Effect.fn("ProviderCommitBatch.make")(function* (
       ),
     );
   });
-  const wakeWorker = () => {
-    Queue.offerUnsafe(wake, undefined);
-  };
-  const drain = Effect.suspend(() => {
-    if (closed) return Effect.void;
-    draining = true;
-    return barrier(Effect.void);
-  });
-  if (enabled) yield* Effect.addFinalizer(() => drain);
-  return { barrier, consume, pendingTurnReports, wakeWorker, drain };
+  return { barrier, consume, pendingTurnReports };
 });

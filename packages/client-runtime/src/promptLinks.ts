@@ -3,7 +3,6 @@ import { repositoryGroupingKeyOf, type RepositoryIdentity } from "@t3tools/contr
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { PullRequestLinkedThreadsResult } from "@t3tools/contracts/pullRequest";
 import type { ServerProvider } from "@t3tools/contracts/server";
-import type { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import type {
   ThreadLinkedPullRequest,
   ThreadPullRequestLink,
@@ -42,7 +41,7 @@ function gitHostUrlOf(repositoryUrl: string): string {
 }
 
 /** The repository URL a change request, commit or page URL is in; else the value itself. */
-function repositoryUrlOf(value: string, kind?: SourceControlProviderKind): string {
+function repositoryUrlOf(value: string): string {
   const changeRequest = sourceControlClients.parseChangeRequestUrl(value);
   if (changeRequest !== null) return gitHostUrlOf(changeRequest.link.repositoryUrl);
   const commit = sourceControlClients.parseCommitUrl(value);
@@ -53,7 +52,7 @@ function repositoryUrlOf(value: string, kind?: SourceControlProviderKind): strin
       `${url.origin}/${url.pathname.split("/").filter(Boolean).slice(0, depth).join("/")}`,
     );
   }
-  return sourceControlClients.repositoryUrlFromPage(value, kind) ?? value;
+  return sourceControlClients.repositoryUrlFromPage(value) ?? value;
 }
 
 // Only the host knows how deep its repository paths go, so a path is a repository when the host
@@ -73,62 +72,20 @@ function isRepositoryRoot(kind: string, host: string, path: string, webUrl: stri
   );
 }
 
-type PromptLinkProject = { readonly repositoryIdentity?: RepositoryIdentity | null | undefined };
-
-interface PromptLinkHosts {
-  /** Each vouches for the host it is on. */
-  readonly projects?: ReadonlyArray<PromptLinkProject> | undefined;
-  /** Also read a host nothing vouches for, for a caller that cannot see the projects yet. */
-  readonly anyHost?: boolean | undefined;
-}
-
-/**
- * A host whose hostname does not name it, such as a self-hosted Forgejo, is vouched for by a
- * project on it. An SSH alias names another host than the web URL the server resolved. Another
- * port is another server, but a link without one may come from a key, which has none.
- */
-function vouchedKind(value: string, projects: ReadonlyArray<PromptLinkProject> = []) {
-  const link = parseUrl(value);
-  if (link === null || sourceControlClients.recognizeRemote(value)?.kind !== "unknown") {
-    return undefined;
-  }
-  let otherwise: SourceControlProviderKind | undefined;
-  for (const { repositoryIdentity: identity } of projects) {
-    if (identity?.provider === undefined || identity.provider === "unknown") continue;
-    if (
-      identity.canonicalKey.split("/")[0]?.toLowerCase() !== link.hostname &&
-      parseUrl(identity.webUrl ?? "")?.hostname !== link.hostname
-    ) {
-      continue;
-    }
-    // The provider is the primary remote's, so the port must be too, not a fork origin's.
-    const { origin: _origin, ...primary } = identity;
-    const authority = remoteAuthorityOf(primary);
-    if (authority === link.host) return identity.provider;
-    if (link.port === "" || authority === null) otherwise ??= identity.provider;
-  }
-  return otherwise;
-}
-
-function readRepository(
-  value: string,
-  { projects, anyHost }: PromptLinkHosts,
-): PromptLinkRepository | null {
-  const vouched = vouchedKind(value, projects);
+function readRepository(value: string): PromptLinkRepository | null {
   // An issue's page reduces to its repository on some hosts; a link naming one is a mistake.
-  if (sourceControlClients.parseIssueUrl(value, vouched) !== null) return null;
+  if (sourceControlClients.parseIssueUrl(value) !== null) return null;
   let url: URL;
   try {
-    url = new URL(repositoryUrlOf(value, vouched));
+    url = new URL(repositoryUrlOf(value));
   } catch {
     return null;
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   if (url.hostname.toLowerCase() === "www.github.com") url.hostname = "github.com";
   // A link may only clone from a host T3 Code knows.
-  const recognized = sourceControlClients.recognizeRemote(url.href)?.kind ?? "unknown";
-  const kind = recognized === "unknown" ? (vouched ?? "unknown") : recognized;
-  if (kind === "unknown" && !anyHost) return null;
+  const kind = sourceControlClients.recognizeRemote(url.href)?.kind ?? "unknown";
+  if (kind === "unknown") return null;
   const written = url.pathname.replace(/\/+$/u, "").replace(/^\/+/u, "");
   // Most hosts drop a trailing `.git`; one whose repository keys keep it (Azure) names it literally.
   const keepsGitSuffix = /\.git$/iu.test(
@@ -140,9 +97,7 @@ function readRepository(
   const host = url.hostname.toLowerCase();
   // A link may say http, but the clone it offers always goes over https.
   const webUrl = `https://${url.host}/${path}`;
-  return kind === "unknown" || isRepositoryRoot(kind, host, path, webUrl)
-    ? { host, path, url: webUrl }
-    : null;
+  return isRepositoryRoot(kind, host, path, webUrl) ? { host, path, url: webUrl } : null;
 }
 
 // Bitbucket Data Center clones from another path than its web page. An address above the page is a
@@ -155,16 +110,16 @@ function withCloneUrl(repository: PromptLinkRepository): PromptLinkRepository {
 }
 
 /** Reads a link's repository and pull request URLs with every built-in source control host. */
-const promptLinkSourceControl = (hosts: PromptLinkHosts): PromptLinkSourceControl => ({
+const promptLinkSourceControl: PromptLinkSourceControl = {
   repository: (value) => {
-    const repository = readRepository(value, hosts);
+    const repository = readRepository(value);
     return repository && withCloneUrl(repository);
   },
   pullRequest: (value) => {
     const parsed = sourceControlClients.parseChangeRequestUrl(value);
     if (parsed === null) return null;
     const { definition, link } = parsed;
-    const repository = readRepository(value, hosts);
+    const repository = readRepository(value);
     if (repository === null) return null;
     const url = definition.changeRequestUrl({
       host: link.host,
@@ -174,28 +129,24 @@ const promptLinkSourceControl = (hosts: PromptLinkHosts): PromptLinkSourceContro
     });
     return { repository: withCloneUrl(repository), number: link.number, url: url ?? value };
   },
-});
+};
 
 const sshRemoteOf = (identity: RepositoryIdentity): boolean =>
   isSshRemoteUrl((identity.origin ?? identity.locator).remoteUrl ?? "");
 
-/**
- * The web server the checkout's own remote names. An SSH remote names none, so the web URL the
- * server resolved for the primary remote says it, but not for a fork: its own server may differ.
- */
+/** The web server the checkout's own remote names, which only an HTTP(S) remote does. */
 function remoteAuthorityOf(identity: RepositoryIdentity): string | null {
   const url = parseUrl((identity.origin ?? identity.locator).remoteUrl ?? "");
-  if (url?.protocol === "https:" || url?.protocol === "http:") return url.host.toLowerCase();
-  return identity.origin === undefined
-    ? (parseUrl(identity.webUrl ?? "")?.host.toLowerCase() ?? null)
+  return url !== null && (url.protocol === "https:" || url.protocol === "http:")
+    ? url.host.toLowerCase()
     : null;
 }
 
 /**
- * The checkout's own repository where its key lacks part of the web address: a path (`/git`), a
- * port, or a hostname other than SSH's. Only the web URL the server resolved for the primary remote
- * says those. A fork cloned over SSH from the same server borrows the path in front of its
- * upstream's repository, which is as deep as its own.
+ * The checkout's own repository on a server that serves its pages and HTTPS clones below a path
+ * (`/git/owner/name`). An SSH remote leaves that path out, and so does the repository key; only
+ * the web URL the server resolved for the primary remote says it. A fork cloned over SSH from the
+ * same server borrows the path in front of its upstream's repository, which is as deep as its own.
  */
 function mountedRepositoryOf(identity: RepositoryIdentity) {
   const web = identity.webUrl === undefined ? null : parseUrl(identity.webUrl);
@@ -208,20 +159,16 @@ function mountedRepositoryOf(identity: RepositoryIdentity) {
   const upstream = webPath.slice(mount.length);
   if (
     host === undefined ||
-    (mount.length === 0 && host === web.host.toLowerCase()) ||
+    mount.length === 0 ||
     host !== primaryHost ||
+    host !== web.hostname.toLowerCase() ||
     canonicalRepositoryPath(upstream.join("/")) !==
       canonicalRepositoryPath(primary.slice(-own.length).join("/"))
   ) {
     return null;
   }
   const path = [...mount, ...(identity.origin ? own : upstream)].join("/");
-  return {
-    host: web.hostname.toLowerCase(),
-    authority: web.host.toLowerCase(),
-    path,
-    url: `${web.origin}/${path}`,
-  };
+  return { host, authority: web.host.toLowerCase(), path, url: `${web.origin}/${path}` };
 }
 
 /** The repository a link to work in this checkout names, or null when no link can name it. */
@@ -229,27 +176,21 @@ export function promptLinkRepositoryOf(
   identity: RepositoryIdentity | null | undefined,
 ): PromptLinkRepository | null {
   if (identity == null) return null;
-  const sourceControl = promptLinkSourceControl({ projects: [{ repositoryIdentity: identity }] });
   const mounted = mountedRepositoryOf(identity);
   if (mounted !== null) {
-    const repository = sourceControl.repository(mounted.url);
+    const repository = promptLinkSourceControl.repository(mounted.url);
     if (repository?.path === mounted.path) return repository;
   }
   const key = sourceControlClients.canonicalRepositoryKey(repositoryGroupingKeyOf(identity));
-  // Keys carry no port.
-  const [host = ""] = key.split("/");
-  const authority = remoteAuthorityOf(identity);
-  return sourceControl.repository(
-    `https://${authority?.startsWith(`${host}:`) ? authority : host}${key.slice(host.length)}`,
-  );
+  return promptLinkSourceControl.repository(`https://${key}`);
 }
 
 export function parseNewThreadLink(
   search: string,
   resolve: M = mSource,
-  options: PromptLinkFormatOptions & PromptLinkHosts = {},
+  options?: PromptLinkFormatOptions,
 ): PromptLinkResult<NewThreadLink> {
-  return parseNewThreadLinkWith(search, promptLinkSourceControl(options), resolve, options);
+  return parseNewThreadLinkWith(search, promptLinkSourceControl, resolve, options);
 }
 
 // GitCafe syncs a repository two-way with GitHub under the same path, so a checkout cloned from
@@ -294,24 +235,22 @@ export function findPromptLinkProjects<
   // Only a login on the checkout's machine tells a Forgejo server's path, so without one an SSH
   // checkout stands for its repository below any path. Elsewhere a longer path is another
   // repository, as in a GitLab subgroup.
-  const kind =
-    vouchedKind(repository.url, projects) ??
-    sourceControlClients.recognizeRemote(repository.url)?.kind;
-  if (exact.length > 0 || kind !== "forgejo") return exact;
+  if (
+    exact.length > 0 ||
+    sourceControlClients.recognizeRemote(repository.url)?.kind !== "forgejo"
+  ) {
+    return exact;
+  }
   const linkedPath = `/${canonicalRepositoryPath(repository.path)}`;
   return projects.filter(({ archivedAt, repositoryIdentity: identity }) => {
     if (archivedAt != null || identity == null) return false;
     if (!sshRemoteOf(identity)) return false;
     const [host, ...path] = repositoryKey(repositoryGroupingKeyOf(identity)).split("/");
-    // The web URL and provider are the primary remote's. On another host they say nothing of this
-    // server.
-    const primaryHere =
-      identity.origin === undefined || identity.canonicalKey.split("/")[0] === host;
-    const { provider = "unknown", webUrl } = identity;
-    if (primaryHere && (webUrl !== undefined || !["unknown", "forgejo"].includes(provider))) {
-      return false;
-    }
-    return host === repository.host && linkedPath.endsWith(`/${path.join("/")}`);
+    // The web URL is the primary remote's. On another host it says nothing of this server's path.
+    const pathKnown =
+      identity.webUrl !== undefined &&
+      (identity.origin === undefined || identity.canonicalKey.split("/")[0] === host);
+    return !pathKnown && host === repository.host && linkedPath.endsWith(`/${path.join("/")}`);
   });
 }
 

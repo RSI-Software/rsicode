@@ -12,9 +12,7 @@ import { TimelineRowCtx, type TimelineRow } from "./timelineRowContext";
 export function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "event" }> }) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
-  const { item } = row.projectedItem;
-  // Without a thread behind the view, as on a guest page, its requests are answered elsewhere.
-  const visibility = ctx.threadRef === null ? "inherited" : row.projectedItem.visibility;
+  const { item, visibility } = row.projectedItem;
   const retryRunId =
     visibility === "local" &&
     item.type === "run_interrupt_result" &&

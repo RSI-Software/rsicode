@@ -676,11 +676,7 @@ async function loadThemeObject(
     value.tokenColors = tokenColors;
     // VS Code turns a token file's unscoped rule into this file's editor foreground.
     const defaultForeground = tokenColors.findLast(
-      (rule) =>
-        isRecord(rule) &&
-        !rule.scope &&
-        isRecord(rule.settings) &&
-        typeof rule.settings.foreground === "string",
+      (rule) => isRecord(rule) && !rule.scope && isRecord(rule.settings),
     );
     const foreground =
       isRecord(defaultForeground) && isRecord(defaultForeground.settings)

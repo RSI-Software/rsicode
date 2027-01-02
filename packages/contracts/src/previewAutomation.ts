@@ -417,7 +417,6 @@ export const PreviewAutomationPressInput = Schema.Struct({
     Schema.String.check(Schema.isTrimmed()).check(Schema.isNonEmpty()),
   ]),
   modifiers: Schema.optional(Schema.Array(Schema.Literals(["Alt", "Control", "Meta", "Shift"]))),
-  timeoutMs: OptionalTimeoutMs,
 });
 export type PreviewAutomationPressInput = typeof PreviewAutomationPressInput.Type;
 
@@ -427,7 +426,6 @@ export const PreviewAutomationScrollInput = Schema.Struct({
   deltaY: Schema.optional(Schema.Finite),
   selector: Schema.optional(LegacySelector),
   locator: Schema.optional(Locator),
-  timeoutMs: OptionalTimeoutMs,
 }).check(
   Schema.makeFilter((input) => {
     if (input.selector !== undefined && input.locator !== undefined) {

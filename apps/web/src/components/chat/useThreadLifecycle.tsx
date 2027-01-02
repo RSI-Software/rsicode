@@ -594,21 +594,16 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   };
   const onOpenRelatedThreadStable = useStableCallback(onOpenRelatedThread);
   const childThreadInputs = useChildThreadInputs(activeThreadRef);
-  // A captain's chat shows the requests themselves, above its composer.
-  const childInputNow = activeThreadShell?.captain
-    ? null
-    : childInputNowItem(
-        {
-          childThreadInputs,
-          parentAwaitingUser: Boolean(
-            activePendingApproval ||
-            activePendingUserInput ||
-            activeThreadShell?.hasPendingUserInput,
-          ),
-          onOpenThread: onOpenRelatedThreadStable,
-        },
-        messages,
-      );
+  const childInputNow = childInputNowItem(
+    {
+      childThreadInputs,
+      parentAwaitingUser: Boolean(
+        activePendingApproval || activePendingUserInput || activeThreadShell?.hasPendingUserInput,
+      ),
+      onOpenThread: onOpenRelatedThreadStable,
+    },
+    messages,
+  );
 
   const sendStandaloneCommand = async (text: string, failureMessage: string) => {
     if (!activeThread || !clientSettingsHydrated || sendInFlightRef.current) return;

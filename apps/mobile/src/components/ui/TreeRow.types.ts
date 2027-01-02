@@ -8,11 +8,8 @@ export interface TreeRowStop {
   readonly onPress: () => void;
 }
 
-export interface TreeRowAction {
-  readonly id: string;
+export interface TreeRowDelete {
   readonly label: string;
-  readonly image: string;
-  readonly destructive?: boolean;
   readonly onPress: () => void;
 }
 
@@ -38,8 +35,8 @@ export interface TreeRowProps {
   readonly accessibilityHint?: string;
   readonly accessibilityState?: { readonly expanded?: boolean };
   readonly stop?: TreeRowStop | null;
-  /** The menu a long press opens, on a row that opens. */
-  readonly menuActions?: ReadonlyArray<TreeRowAction>;
+  /** Offered by a long press on a row that opens. */
+  readonly onDelete?: TreeRowDelete | null;
   /** Precomputed ancestor vertical trunk lines for flattened virtualized rows. */
   readonly trunkLines?: ReadonlyArray<{ readonly level: number; readonly active: boolean }>;
 }

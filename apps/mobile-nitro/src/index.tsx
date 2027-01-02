@@ -87,7 +87,7 @@ const appLoad = import("./platform/intlPolyfills.ts")
       { environmentCatalog, environmentShell },
       { appAtomRegistry },
       { restoreRelaySession },
-      { shownEnvironmentOperateScopesAtom, threadListEnvironmentsAtom, workspaceStateAtom },
+      { environmentOperateScopesAtom, threadListEnvironmentsAtom, workspaceStateAtom },
       { environmentProjects, steadyNavigationThreadShellsAtom },
     ]): Promise<AppLoad> => {
       const prewarmStops: Array<() => void> = [];
@@ -117,7 +117,7 @@ const appLoad = import("./platform/intlPolyfills.ts")
       prewarmStops.push(
         appAtomRegistry.mount(threadListEnvironmentsAtom),
         appAtomRegistry.mount(workspaceStateAtom),
-        appAtomRegistry.mount(shownEnvironmentOperateScopesAtom),
+        appAtomRegistry.mount(environmentOperateScopesAtom),
         appAtomRegistry.mount(steadyNavigationThreadShellsAtom),
         appAtomRegistry.mount(environmentProjects.projectsAtom),
       );

@@ -43,8 +43,8 @@ export function useThreadDevicePreviewCount(input: {
 // Hub tickets are single use, so each viewer resolves its own access: a new
 // viewer (a reload, a device switch, a return to the screen) never reuses a
 // ticket an earlier connection already spent.
-const deviceHubAccessAtom = Atom.family(
-  ([environmentId]: readonly [environmentId: EnvironmentId, viewer: string]) =>
+const deviceHubAccessAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.family((_viewer: string) =>
     connectionAtomRuntime
       .atom((get) => {
         const prepared = Option.getOrNull(
@@ -55,11 +55,12 @@ const deviceHubAccessAtom = Atom.family(
           : resolveDeviceHubAccess({ prepared, hubBasePath: "/api/device-hub" });
       })
       .pipe(Atom.withLabel(`mobile-device-hub-access:${environmentId}`)),
+  ),
 );
 
 export function useDeviceHubAccess(environmentId: EnvironmentId, hostId: string, viewer: string) {
   const prepared = usePreparedConnection(environmentId);
-  const query = useEnvironmentQuery(deviceHubAccessAtom([environmentId, viewer]));
+  const query = useEnvironmentQuery(deviceHubAccessAtom(environmentId)(viewer));
   const access =
     query.data && query.error === null && Option.isSome(prepared)
       ? { ...query.data, query: { ...query.data.query, hostId } }

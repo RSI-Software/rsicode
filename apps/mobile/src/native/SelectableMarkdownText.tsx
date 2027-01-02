@@ -74,11 +74,7 @@ export function SelectableMarkdownText(props: SelectableMarkdownTextProps) {
         }
       />
       {citation ? (
-        <AssistantCitationSheet
-          citation={citation}
-          threadRef={props.threadRef ?? null}
-          onClose={() => setCitation(null)}
-        />
+        <AssistantCitationSheet citation={citation} onClose={() => setCitation(null)} />
       ) : null}
     </>
   );

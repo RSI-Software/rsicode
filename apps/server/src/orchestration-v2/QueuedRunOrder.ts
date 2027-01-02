@@ -8,20 +8,16 @@ import * as DateTime from "effect/DateTime";
 
 // Stored queue positions only order runs within one of these lanes; nothing keeps them comparable
 // across lanes, so each lane is ordered by itself.
-const LANES = ["completion", "notification", "message", "pullRequest"] as const;
+const LANES = ["completion", "notification", "message"] as const;
 
 function queueLane(
   message: Pick<OrchestrationV2ConversationMessage, "delegatedCompletion" | "notification">,
 ): (typeof LANES)[number] {
   if (message.delegatedCompletion !== undefined) return "completion";
-  const source = message.notification?.source;
-  if (source === undefined) return "message";
-  return source.kind === "monitor" && source.pullRequest !== undefined
-    ? "pullRequest"
-    : "notification";
+  return message.notification === undefined ? "message" : "notification";
 }
 
-/** A delegated completion or wake notification, never moved by hand. */
+/** A delegated completion or wake notification: delivered in request order, never moved by hand. */
 export function isAutomaticCompletionRun(
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "messages">,
   run: OrchestrationV2Run,
@@ -86,7 +82,7 @@ export function queuedRunsInDeliveryOrder(
   queued.sort(byQueuePosition);
   const laneOf = (run: OrchestrationV2Run) => laneByMessageId.get(run.userMessageId) ?? "message";
   if (queued.every((run) => laneOf(run) === "message")) return queued;
-  const lanes = LANES.filter((lane) => lane !== "pullRequest").map((lane) => ({
+  const lanes = LANES.map((lane) => ({
     runs: queued.filter((run) => laneOf(run) === lane),
     index: 0,
   }));
@@ -107,10 +103,7 @@ export function queuedRunsInDeliveryOrder(
         next = { lane, run };
       }
     }
-    // Pull request news can pile up behind a busy turn, so it waits for all other queued work.
-    if (next === undefined) {
-      return [...ordered, ...queued.filter((run) => laneOf(run) === "pullRequest")];
-    }
+    if (next === undefined) return ordered;
     ordered.push(next.run);
     next.lane.index += 1;
   }

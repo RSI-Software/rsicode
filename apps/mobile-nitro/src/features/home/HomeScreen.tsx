@@ -133,7 +133,7 @@ import {
 import type { Preferences } from "../../state/preferences.logic.ts";
 import { preferencesAtom, readPreferences, savePreferences } from "../../state/preferences.ts";
 import {
-  shownEnvironmentOperateScopesAtom,
+  environmentOperateScopesAtom,
   threadGroupEnvironmentIdsAtom,
   threadShellSyncAtom,
   threadListEnvironmentsAtom,
@@ -689,7 +689,7 @@ function ChatsContent() {
   const workspaceState = useAtomValue(workspaceStateAtom);
   const environments = useAtomValueWhileVisible(workspaceConnections.environmentsAtom, focused);
   const listEnvironments = useAtomValueWhileVisible(threadListEnvironmentsAtom, focused);
-  const operateScopes = useAtomValueWhileVisible(shownEnvironmentOperateScopesAtom, focused);
+  const operateScopes = useAtomValueWhileVisible(environmentOperateScopesAtom, focused);
   const threadGroupEnvironmentIds = useAtomValueWhileVisible(
     threadGroupEnvironmentIdsAtom,
     focused,
@@ -786,11 +786,7 @@ function ChatsContent() {
         m(msg({ context: "filter menu heading" })`Project`),
         [
           { value: "all", label: m(msg("All projects")) },
-          ...projectOptions.map((scope) => ({
-            value: scope.key,
-            label: scope.title,
-            subtitle: scope.offline ? m(msg({ context: "connection status" })`Offline`) : undefined,
-          })),
+          ...projectOptions.map((scope) => ({ value: scope.key, label: scope.title })),
         ],
         projectFilter,
         (value) => saveFilters({ projectKey: value === "all" ? null : value }),
@@ -1734,6 +1730,8 @@ function ChatsContent() {
   };
   // Android keeps Environment and Project in this menu; iOS shows them as chips above the list.
   const headerFilterGroups = Platform.OS === "android" && environmentCount > 0 ? chipGroups : [];
+  const searchHistory = preferences.threadSearchHistory;
+  const showSearchRecents = searchOpen && query === "" && searchHistory.length > 0;
   const openEnvironments = () =>
     openAppLink({ kind: "settings", screen: { name: "Environments" } });
   const openAddEnvironment = () =>
@@ -1930,14 +1928,19 @@ function ChatsContent() {
             : {})}
         />
       )}
-      <ThreadSearchRecents
-        active={searchOpen}
-        hasQuery={searchQuery !== ""}
-        searches={preferences.threadSearchHistory}
-        sidebarPane={inSidebar}
-        onSelect={searchField.setText}
-        onClear={() => void savePreferences({ threadSearchHistory: [] })}
-      />
+      {showSearchRecents ? (
+        <View
+          layout={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+          style={{ background: inSidebar ? theme.drawer : theme.screen }}
+        >
+          <ThreadSearchRecents
+            searches={searchHistory}
+            sidebarPane={inSidebar}
+            onSelect={searchField.setText}
+            onClear={() => void savePreferences({ threadSearchHistory: [] })}
+          />
+        </View>
+      ) : null}
       {selectionMode ? (
         <ThreadListSelectionBar
           plan={bulkPlan}

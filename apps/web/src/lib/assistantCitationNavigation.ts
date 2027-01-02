@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { citationFromViewedThread } from "@t3tools/client-runtime/citation-source";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import * as Function from "effect/Function";
@@ -29,7 +28,6 @@ import {
   revealThreadPopout,
   showThreadPopoutCitation,
 } from "../threadPopoutStore";
-import { readThreadShell, readThreadTurnItems } from "~/state/entities";
 import { environmentThreadShells } from "~/state/threads";
 import { randomUUID } from "./utils";
 
@@ -147,28 +145,21 @@ export function assistantCitationNavigation(
 }
 
 /**
- * Goes to a clicked quote's source, in `viewedThreadRef` when that thread holds it. A thread in
- * its own window takes the quote and comes forward, and the window of the click stays where it is:
- * the route of such a thread is a placeholder in the main window, and its tab on a parent is one too.
+ * Goes to a clicked quote's source. A thread in its own window takes the quote and comes forward,
+ * and the window of the click stays where it is: the route of such a thread is a placeholder in
+ * the main window, and its tab on a parent is one too.
  */
 export function openAssistantCitation(
   navigate: ReturnType<typeof useNavigate>,
-  quote: AssistantCitation,
-  viewedThreadRef: ScopedThreadRef | null,
+  citation: AssistantCitation,
+  parentThreadId: ThreadId | null,
 ) {
-  const citation = citationFromViewedThread(
-    quote,
-    viewedThreadRef,
-    viewedThreadRef ? readThreadTurnItems(viewedThreadRef) : [],
-  );
   const threadRef = scopeThreadRef(citation.environmentId, citation.threadId);
   if (revealThreadPopout(threadRef)) {
     showThreadPopoutCitation(threadRef, { citation, activation: randomUUID() });
     return;
   }
-  void navigate(
-    assistantCitationNavigation(citation, sideChatParentId(readThreadShell(threadRef))),
-  );
+  void navigate(assistantCitationNavigation(citation, parentThreadId));
 }
 
 /**

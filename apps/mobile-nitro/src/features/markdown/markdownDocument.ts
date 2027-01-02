@@ -21,17 +21,11 @@ import {
 } from "@t3tools/shared/markdownLinks";
 import { scriptNumber } from "@t3tools/shared/scriptNumber";
 import {
-  markdownWithInertLinkLabels,
   markdownWithNativeAutolinks as wrapNativeAutolinks,
   mayShareUnfinishedHtmlTag,
 } from "@t3tools/shared/markdownNativeAutolinks";
-import {
-  linkProseFilePaths,
-  markdownWithProseFileLinks,
-} from "@t3tools/shared/markdownProseFileLinks";
+import { markdownWithProseFileLinks } from "@t3tools/shared/markdownProseFileLinks";
 import { createMarkdownBlockFold } from "@t3tools/shared/markdownStreamBlocks";
-
-import { messageLinkTarget } from "../thread/messageLinks.ts";
 
 // apps/mobile's useEnrichedLinkVariants pill geometry.
 const PILL = { radius: 6, paddingHorizontal: 5, paddingVertical: 2 };
@@ -257,11 +251,15 @@ function multilineFileLinks(
 let unchangedProse: string | undefined;
 
 function prepareProseFileLinks(text: string, windowsDrivePaths?: boolean): string {
-  const { markdown, mayHaveSkippedDrivePaths } = linkProseFilePaths(text, windowsDrivePaths);
-  // Link targets always enable drive paths, even on hosts that leave them as prose.
+  const linked = markdownWithProseFileLinks(text, windowsDrivePaths);
+  // Link targets enable drive paths. Both C:\ and file:///C%3A/ need a colon before a slash.
   unchangedProse =
-    text.length <= 64 * 1024 && markdown === text && !mayHaveSkippedDrivePaths ? text : undefined;
-  return markdown;
+    text.length <= 64 * 1024 &&
+    linked === text &&
+    (windowsDrivePaths !== false || !/:[\\/]/.test(text))
+      ? text
+      : undefined;
+  return linked;
 }
 
 /** Destinations and inline code spans the renderer links, as it will see their URLs. */
@@ -846,22 +844,21 @@ interface LineImageToken {
 
 /**
  * Finds all non-code bare markdown & HTML `<img>` tokens on a single paragraph line,
- * skipping inline code spans. Linked images stay inline even at the end of a paragraph.
+ * skipping inline code spans and linked images (`[![alt](img)](href)`).
  */
 function findLineImages(
   line: string,
   definitions: ReadonlyMap<string, string>,
-  includeLinked = false,
 ): ReadonlyArray<LineImageToken> {
   const tokens: LineImageToken[] = [];
   let pos = 0;
   while (pos < line.length) {
     const ch = line[pos]!;
     // Skip inline code spans (`...`).
-    if (ch === "`" && !isEscapedAt(line, pos)) {
+    if (ch === "`") {
       let ticks = 1;
       while (pos + ticks < line.length && line[pos + ticks] === "`") ticks += 1;
-      const close = closingBacktickRun(line, pos + ticks, ticks);
+      const close = line.indexOf("`".repeat(ticks), pos + ticks);
       if (close >= 0) {
         pos = close + ticks;
         continue;
@@ -875,7 +872,6 @@ function findLineImages(
       if (inner !== null && line[inner.end] === "]" && line[inner.end + 1] === "(") {
         const closeHref = line.indexOf(")", inner.end + 2);
         if (closeHref > inner.end + 1) {
-          if (includeLinked) tokens.push(inner);
           pos = closeHref + 1;
           continue;
         }
@@ -1131,10 +1127,7 @@ export function markdownPartsWithTemplates(markdown: string): ReadonlyArray<Mark
  * Extracts inline markdown image destinations that remained inside a markdown text part
  * (e.g. inside bullet lists, blockquotes, tables, or mid-sentence prose), outside code blocks.
  */
-export function extractInlineMarkdownImageUrls(
-  markdown: string,
-  options?: { readonly includeLinked?: boolean },
-): ReadonlyArray<string> {
+export function extractInlineMarkdownImageUrls(markdown: string): ReadonlyArray<string> {
   if (!markdown.includes("![") && !/<img\b/i.test(markdown)) return [];
   const scan = mediaScanSource(markdown);
   const definitions = markdown.includes("]:")
@@ -1144,7 +1137,7 @@ export function extractInlineMarkdownImageUrls(
   const seen = new Set<string>();
   visitMarkdownLines(scan, (line, _start, code) => {
     if (code) return;
-    for (const token of findLineImages(line, definitions, options?.includeLinked)) {
+    for (const token of findLineImages(line, definitions)) {
       if (!seen.has(token.image.url)) {
         seen.add(token.image.url);
         urls.push(token.image.url);
@@ -1211,10 +1204,10 @@ export function rewriteInlineMarkdownImageUrls(
     let pos = 0;
     while (pos < line.length) {
       const ch = line[pos]!;
-      if (ch === "`" && !isEscapedAt(line, pos)) {
+      if (ch === "`") {
         let ticks = 1;
         while (pos + ticks < line.length && line[pos + ticks] === "`") ticks += 1;
-        const close = closingBacktickRun(line, pos + ticks, ticks);
+        const close = line.indexOf("`".repeat(ticks), pos + ticks);
         if (close >= 0) {
           pos = close + ticks;
           continue;
@@ -1564,27 +1557,20 @@ export const markdownWithHtmlImages = cached((markdown: string): string =>
 
 const HTML_IMAGE = /<img\b/i;
 
-const withInertLinkLabels = (markdown: string) =>
-  markdownWithInertLinkLabels(markdown, (href) => messageLinkTarget(href).kind !== "none");
-const wholeWithInertLinkLabels = cached(withInertLinkLabels);
-
 /** For the iOS renderer, whose md4c reads display math only inside a paragraph. */
 export const markdownWithWholeMath = cached((text) => markdownWithWholeDisplayMath(text, true));
 
 export function markdownWithoutFileLinks(text: string, nativeAutolinks: boolean) {
-  const markdown = wholeWithInertLinkLabels(
-    markdownWithHtmlImages(markdownWithHtmlScriptNumbers(text)),
-  );
+  const markdown = markdownWithHtmlImages(markdownWithHtmlScriptNumbers(text));
   return nativeAutolinks ? markdownWithNativeAutolinks(markdown) : markdown;
 }
 
 function streamedPreparedMarkdown(nativeAutolinks: boolean, windowsDrivePaths?: boolean) {
   const fileLink = inlineCodeFileLinkRegexFor(windowsDrivePaths);
-  const prepared = (source: string) => {
-    const scripted = htmlScriptNumbers(source);
-    const block = withInertLinkLabels(scripted.markdown);
+  const prepared = (block: string) => {
+    const scripted = htmlScriptNumbers(block);
     const linked = multilineFileLinks(
-      nativeAutolinks ? wrapNativeAutolinks(block) : block,
+      nativeAutolinks ? wrapNativeAutolinks(scripted.markdown) : scripted.markdown,
       fileLink,
     );
     return {

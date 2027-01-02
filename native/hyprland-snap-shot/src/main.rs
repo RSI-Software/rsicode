@@ -34,11 +34,7 @@ fn run() -> Result<()> {
             let window = ipc::active_window()?;
             capture::capture(window.address()?, Path::new(&args[2]))?;
             ipc::ensure_unlocked()?;
-            // The image is complete; a failed lookup only loses identity/text.
-            let metadata = ipc::windows()
-                .ok()
-                .and_then(|after| captured_metadata(&window, after));
-            emit(serde_json::json!({"window": metadata}))
+            emit(serde_json::json!({"window": captured_metadata(&window, ipc::windows()?)}))
         }
         Some("activate") if args.len() == 4 => {
             ipc::activate(args[2].parse()?, &args[3])?;

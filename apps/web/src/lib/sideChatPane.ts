@@ -32,7 +32,6 @@ export interface SideChatParentPanel {
   readonly hostRef: ScopedThreadRef;
   readonly openToolDiff: (target: ToolCallDiffTarget) => void;
   readonly runShellCommand: (command: string) => void;
-  readonly focusComposer: () => void;
 }
 
 /**

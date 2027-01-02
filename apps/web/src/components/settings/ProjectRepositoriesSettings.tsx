@@ -253,7 +253,7 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
           )}
           canBrowse={access.canReadFiles}
           busy={isSaving || listQuery.isPending}
-          onAdd={addFolder}
+          onAdd={(folder) => void addFolder(folder)}
           onClose={() => setIsAddingFolder(false)}
         />
       ) : null}
@@ -267,13 +267,10 @@ function AddTrackedFolderDialog(props: {
   readonly platform: string;
   readonly canBrowse: boolean;
   readonly busy: boolean;
-  readonly onAdd: (folder: ProjectTrackedFolder) => Promise<void>;
+  readonly onAdd: (folder: ProjectTrackedFolder) => void;
   readonly onClose: () => void;
 }) {
   const inputId = useId();
-  // `props.busy` is also true while the folder list refreshes, which must not lock the path field.
-  const [submitting, setSubmitting] = useState(false);
-  const busy = submitting || props.busy;
   const m = useMessages();
   // Repositories next to the project folder are the common case, so the listing starts there.
   const [query, setQuery] = useState(
@@ -305,7 +302,7 @@ function AddTrackedFolderDialog(props: {
   const parentPath = browsePath.canBrowseUp ? browsePath.parentPath : null;
   const hiddenCount = Math.max(0, visibleEntries.length - BROWSE_SUGGESTION_LIMIT);
   const rowClassName =
-    "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm outline-none hover:bg-muted/50 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
+    "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm outline-none hover:bg-muted/50 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring";
 
   return (
     <Dialog
@@ -319,9 +316,7 @@ function AddTrackedFolderDialog(props: {
           className="flex min-h-0 flex-col"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!folder || busy) return;
-            setSubmitting(true);
-            void props.onAdd(folder).finally(() => setSubmitting(false));
+            if (folder && !props.busy) props.onAdd(folder);
           }}
         >
           <DialogHeader>
@@ -342,7 +337,6 @@ function AddTrackedFolderDialog(props: {
                 spellCheck={false}
                 placeholder="/path/to/repository"
                 value={query}
-                readOnly={submitting}
                 onChange={(event) => setQuery(event.currentTarget.value)}
               />
             </div>
@@ -350,12 +344,7 @@ function AddTrackedFolderDialog(props: {
           <DialogPanel>
             <div className="-mx-2 flex min-h-40 flex-col">
               {parentPath !== null ? (
-                <button
-                  type="button"
-                  disabled={submitting}
-                  className={rowClassName}
-                  onClick={() => setQuery(parentPath)}
-                >
+                <button type="button" className={rowClassName} onClick={() => setQuery(parentPath)}>
                   <FolderIcon className="size-4 shrink-0 text-muted-foreground" />
                   ..
                 </button>
@@ -363,7 +352,6 @@ function AddTrackedFolderDialog(props: {
               {visibleEntries.slice(0, BROWSE_SUGGESTION_LIMIT).map((entry) => (
                 <button
                   key={entry.fullPath}
-                  disabled={submitting}
                   type="button"
                   className={rowClassName}
                   onClick={() =>
@@ -409,7 +397,7 @@ function AddTrackedFolderDialog(props: {
             <Button type="button" variant="outline" onClick={props.onClose}>
               <T>Cancel</T>
             </Button>
-            <Button type="submit" disabled={folder === null || busy}>
+            <Button type="submit" disabled={folder === null || props.busy}>
               <T>Add folder</T>
             </Button>
           </DialogFooter>

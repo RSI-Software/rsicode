@@ -4,10 +4,7 @@ import {
   ConnectionTransientError,
   Wakeups,
 } from "@t3tools/client-runtime/connection";
-import {
-  managedRelayCredentialWakeups,
-  managedRelaySessionAtom,
-} from "@t3tools/client-runtime/relay";
+import { managedRelayAccountChanges, managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
 import * as Clock from "effect/Clock";
 import { translatableDetail } from "@t3tools/client-runtime/errors";
 import { msg } from "gt-react-native";
@@ -64,7 +61,9 @@ const layerWakeups = Wakeups.layer({
           (subscription) => Effect.sync(() => subscription.remove()),
         ).pipe(Effect.asVoid),
       ),
-      managedRelayCredentialWakeups(appAtomRegistry),
+      managedRelayAccountChanges(appAtomRegistry).pipe(
+        Stream.map(() => "credentials-changed" as const),
+      ),
       networkPathChanges,
     ],
     { concurrency: "unbounded" },
@@ -101,7 +100,6 @@ const layerCapabilities = Layer.effectContext(
                 new ConnectionTransientError({
                   reason: "network",
                   detail: error.message,
-                  hop: "relay",
                 }),
             ),
           );

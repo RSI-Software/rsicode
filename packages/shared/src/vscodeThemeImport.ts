@@ -581,7 +581,6 @@ export function pairVsCodeThemes(
       light &&
       dark &&
       group.length === 2 &&
-      light.collection?.id === dark.collection?.id &&
       (!light.css || !dark.css || light.css === dark.css)
     ) {
       try {
@@ -596,7 +595,6 @@ export function pairVsCodeThemes(
                 ? { id: `${generatedId}-vscode` }
                 : {}),
             name: key,
-            collection: light.collection,
             appearance: "light",
             colors: light.colors,
             variants: { dark: dark.colors },
@@ -635,8 +633,7 @@ export function resolveThemeLabelCollisions(
     try {
       const label = truncateThemeName(name);
       const id = themeIdFromName(label);
-      const renamed = renameTheme(theme, label, isReservedThemeId(id) ? `${id}-vscode` : id);
-      return theme.collection ? { ...renamed, collection: theme.collection } : renamed;
+      return renameTheme(theme, label, isReservedThemeId(id) ? `${id}-vscode` : id);
     } catch {
       return null;
     }

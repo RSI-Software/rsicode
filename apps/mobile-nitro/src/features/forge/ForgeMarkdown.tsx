@@ -1,4 +1,3 @@
-import { changeRequestMediaHost } from "@t3tools/client-runtime/source-control-clients";
 import { videoMimeType } from "@t3tools/shared/video";
 import { useAtomValue } from "@effect/atom-react";
 import { mediaReferenceFileName } from "@t3tools/client-runtime/media-reference";
@@ -39,15 +38,7 @@ import { useTheme } from "../../ui/theme.ts";
 import type { ImageGalleryItem } from "../files/FilePreviews.tsx";
 import { VideoFilePreview } from "../files/VideoFilePreview.tsx";
 import { Markdown, type MarkdownImage } from "../markdown/Markdown.tsx";
-import {
-  InlineResolvedMarkdown,
-  type InlineAssetEntry,
-} from "../markdown/InlineResolvedMarkdown.tsx";
-import {
-  markdownReferenceDefinitions,
-  markdownParts,
-  extractInlineMarkdownImageUrls,
-} from "../markdown/markdownDocument.ts";
+import { markdownReferenceDefinitions } from "../markdown/markdownDocument.ts";
 import { useTimelineEmbedWidth } from "../thread/embedWidth.ts";
 import { openThreadPullRequest } from "../thread/git/threadGit.ts";
 import { displaySize } from "../thread/ViewedImages.tsx";
@@ -87,7 +78,7 @@ export function ForgeChangeRequest(props: {
   );
 }
 
-function useForgeMediaLocation(host: string | undefined): ForgeMediaLocation | null {
+function useForgeMediaLocation(): ForgeMediaLocation | null {
   const explicit = useContext(ForgeMediaContext);
   const params = useRoute().params as
     | {
@@ -102,12 +93,11 @@ function useForgeMediaLocation(host: string | undefined): ForgeMediaLocation | n
       ? projectAtomOrNone(environmentId, params.projectId)
       : projectAtomOrNone(undefined as unknown as EnvironmentId, undefined),
   );
-  if (explicit !== null) return host ? { ...explicit, host } : explicit;
+  if (explicit !== null) return explicit;
   if (environmentId === undefined || project?.workspaceRoot === undefined) return null;
   return {
     environmentId,
     cwd: project.workspaceRoot,
-    host,
     ...(params?.repository ? { repository: params.repository } : {}),
   };
 }
@@ -301,8 +291,8 @@ export const ForgeMarkdown = memo(function ForgeMarkdown(props: {
     | undefined;
   const environmentId = params?.environmentId;
   const projectId = params?.projectId;
+  const location = useForgeMediaLocation();
   const changeRequest = useContext(ForgeChangeRequestContext);
-  const location = useForgeMediaLocation(changeRequestMediaHost(changeRequest));
   const resolveUrl = useCallback(
     (url: string) =>
       changeRequest === null ? url : resolveChangeRequestMediaUrl(url, changeRequest),
@@ -329,8 +319,8 @@ export const ForgeMarkdown = memo(function ForgeMarkdown(props: {
 
   const expanded = useMemo(() => expandGithubEmojiAliasesInMarkdown(props.text), [props.text]);
   const segments = useMemo(
-    () => splitPullRequestBody(expanded, markdownReferenceDefinitions, resolveUrl, location?.host),
-    [expanded, resolveUrl, location?.host],
+    () => splitPullRequestBody(expanded, markdownReferenceDefinitions, resolveUrl),
+    [expanded, resolveUrl],
   );
   const gallery = useMemo(() => collectGalleryItems(segments, location), [segments, location]);
 
@@ -350,47 +340,20 @@ export const ForgeMarkdown = memo(function ForgeMarkdown(props: {
     [location, gallery, resolveUrl],
   );
 
-  const renderMarkdown = (segment: Extract<PullRequestBodySegment, { kind: "markdown" }>) => {
-    const markdown = {
-      variant: "forge" as const,
-      text: segment.text,
-      onLinkPress,
-      onTaskListItemPress: props.onTaskListItemPress,
-      renderImage,
-    };
-    if (location && segment.text.includes("![")) {
-      const assets = new Map<string, InlineAssetEntry>();
-      for (const part of markdownParts(segment.text)) {
-        if (part.kind !== "markdown") continue;
-        for (const href of extractInlineMarkdownImageUrls(part.text, { includeLinked: true })) {
-          const source = forgeMediaSource(resolveUrl(href), location);
-          if ("resource" in source)
-            assets.set(href, { href, resource: source.resource, srcFragment: "" });
-        }
-      }
-      if (assets.size > 0) {
+  const renderSegments = (list: ReadonlyArray<PullRequestBodySegment>) =>
+    list.map((segment) => {
+      if (segment.kind === "markdown") {
         return (
-          <InlineResolvedMarkdown
-            key={JSON.stringify([
-              location.environmentId,
-              location.cwd,
-              location.repository,
-              location.host,
-              segment.id,
-            ])}
-            environmentId={location.environmentId}
-            inlineAssets={Array.from(assets.values())}
-            {...markdown}
+          <Markdown
+            key={segment.id}
+            variant="forge"
+            text={segment.text}
+            onLinkPress={onLinkPress}
+            onTaskListItemPress={props.onTaskListItemPress}
+            renderImage={renderImage}
           />
         );
       }
-    }
-    return <Markdown key={segment.id} {...markdown} />;
-  };
-
-  const renderSegments = (list: ReadonlyArray<PullRequestBodySegment>) =>
-    list.map((segment) => {
-      if (segment.kind === "markdown") return renderMarkdown(segment);
       if (segment.kind === "attachment") {
         return (
           <ForgeMediaAttachment
@@ -427,7 +390,15 @@ export const ForgeMarkdown = memo(function ForgeMarkdown(props: {
     });
 
   if (segments.length === 1 && segments[0]?.kind === "markdown") {
-    return renderMarkdown(segments[0]);
+    return (
+      <Markdown
+        variant="forge"
+        text={segments[0].text}
+        onLinkPress={onLinkPress}
+        onTaskListItemPress={props.onTaskListItemPress}
+        renderImage={renderImage}
+      />
+    );
   }
 
   return <View layout={{ gap: 10 }}>{renderSegments(segments)}</View>;

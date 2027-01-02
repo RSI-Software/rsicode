@@ -296,9 +296,8 @@ function SidebarUpdateControl() {
   // The desktop updates this machine, whose policy the primary environment reports.
   const updatesDenial = managedUpdatesDenial(usePrimaryManagedPolicy(), messages);
   const [isActionPending, setIsActionPending] = useState(false);
-  const [isCheckingProviders, setIsCheckingProviders] = useState(false);
-  // Reopening the dialog can start a check while an earlier one still runs.
-  const [runningDialogChecks, setRunningDialogChecks] = useState(0);
+  const [providerCheck, setProviderCheck] = useState<"button" | "dialog" | null>(null);
+  const isCheckingProviders = providerCheck === "button";
   const [isConfirmingEverything, setIsConfirmingEverything] = useState(false);
   const [checkAnimationKey, setCheckAnimationKey] = useState(0);
   const [releaseNotesPopoverHandle] = useState(() => PopoverCreateHandle());
@@ -405,14 +404,14 @@ function SidebarUpdateControl() {
       setReleaseNotesOpen(false);
       setIsConfirmingEverything(true);
       // Machines that still cache an older latest version add their rows while the dialog is open.
-      setRunningDialogChecks((count) => count + 1);
+      setProviderCheck("dialog");
       // With no app update on offer, a newer build found now adds this app's row too.
       const appCheck =
         bridge && action === "none" && canCheckForUpdate(state)
           ? bridge.checkForUpdate()
           : undefined;
       void Promise.allSettled([appCheck, checkProviderUpdates({ quiet: true })]).then(() =>
-        setRunningDialogChecks((count) => count - 1),
+        setProviderCheck(null),
       );
       return;
     }
@@ -461,8 +460,8 @@ function SidebarUpdateControl() {
           }),
         );
       });
-    setIsCheckingProviders(true);
-    const providersChecked = checkProviderUpdates().finally(() => setIsCheckingProviders(false));
+    setProviderCheck("button");
+    const providersChecked = checkProviderUpdates().finally(() => setProviderCheck(null));
     void Promise.allSettled([appCheck, providersChecked]).then(() => setIsActionPending(false));
   };
 
@@ -531,12 +530,7 @@ function SidebarUpdateControl() {
         ) : null
       }
       restarts={everything.restarts}
-      checking={runningDialogChecks > 0}
-      checkFailed={
-        state?.status === "error" ||
-        providerCheckFailed === "versions" ||
-        everything.uncheckedProvidersNote !== null
-      }
+      checking={providerCheck === "dialog"}
       onConfirm={() => void runEverything()}
     />
   );

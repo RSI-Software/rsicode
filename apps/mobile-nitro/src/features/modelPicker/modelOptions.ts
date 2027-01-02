@@ -12,10 +12,7 @@ import { isProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { ServerConfig } from "@t3tools/contracts/server";
 import { resolveReportedProviderEnabled } from "@t3tools/contracts/settings";
-import {
-  compatibleProviderOptionSelections,
-  getProviderOptionDescriptors,
-} from "@t3tools/shared/model";
+import { getProviderOptionDescriptors } from "@t3tools/shared/model";
 
 export type ModelOption = {
   readonly key: string;
@@ -28,7 +25,6 @@ export type ModelOption = {
   readonly driver: string;
   readonly isDefault: boolean;
   readonly isLegacy: boolean;
-  readonly isHidden: boolean;
   readonly notice?: string;
   readonly supportsAudioInput?: boolean;
   readonly capabilities: ModelCapabilities | null;
@@ -177,7 +173,6 @@ function computeModelOptions(
         driver: provider.driver,
         isDefault: model.isDefault === true,
         isLegacy: model.isLegacy === true,
-        isHidden: !model.isCustom && hidden.has(model.slug),
         ...(model.notice ? { notice: model.notice } : {}),
         supportsAudioInput: model.supportsAudioInput === true,
         capabilities: model.capabilities,
@@ -214,21 +209,15 @@ export function optionDescriptors(option: ModelOption | null, selection: ModelSe
     : [];
 }
 
-/** `selection` with option `id` set to `value`. Other options the model cannot run with it move. */
+/** `selection` with option `id` set to `value`, replacing any earlier value. */
 export function withOption(
-  option: ModelOption | null,
   selection: ModelSelection,
   id: string,
   value: ProviderOptionSelection["value"],
 ): ModelSelection {
-  const picked = { id, value };
   return {
     ...selection,
-    options: compatibleProviderOptionSelections(
-      option?.capabilities?.optionDescriptors ?? [],
-      [...(selection.options ?? []).filter((other) => other.id !== id), picked],
-      [picked],
-    ),
+    options: [...(selection.options ?? []).filter((option) => option.id !== id), { id, value }],
   };
 }
 

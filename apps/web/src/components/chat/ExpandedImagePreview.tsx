@@ -1,12 +1,7 @@
-import {
-  AssetSourceControlMediaUrlValidationError,
-  type AssetCreateUrlResult,
-  type AssetResource,
-} from "@t3tools/contracts/assets";
+import type { AssetCreateUrlResult, AssetResource } from "@t3tools/contracts/assets";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { SnapShotSource } from "@t3tools/contracts/chatAttachment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import * as Schema from "effect/Schema";
 
 import type { ComposerFileAttachment } from "../../composerDraftStore";
 import { type ChatFileAttachment, type ChatImageAttachment, isVideoAttachment } from "../../types";
@@ -15,7 +10,6 @@ import { videoMimeType } from "@t3tools/shared/video";
 import { getMessages, msg } from "gt-react";
 
 import { resolveMediaSource } from "@t3tools/client-runtime/media-source";
-import { pullRequestMediaResource } from "@t3tools/client-runtime/pull-request-markdown";
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import {
   squashAtomCommandFailure,
@@ -26,8 +20,6 @@ import type { MediaActionSource } from "../media/MediaActions";
 import { resolveProtocolRelativeMediaUrl } from "../media/mediaContent";
 import { isHeicImageFile } from "../../lib/imageCompression";
 import type { EditedImage, ImageAnnotationTarget } from "./ImageAnnotationOverlay";
-
-const isUnsupportedMediaHost = Schema.is(AssetSourceControlMediaUrlValidationError);
 
 export interface ExpandedImageItem {
   src: string | null;
@@ -51,26 +43,11 @@ export interface ExpandedImagePreview {
   index: number;
 }
 
-/** The item's URL signed again after `item.src` failed to load, or null when that cannot help. */
-export async function renewExpandedImageSrc(
-  item: ExpandedImageItem,
-  refresh: () => Promise<string | null>,
-): Promise<string | null> {
-  if (!item.actionsSource?.asset) return null;
-  const url = await refresh().catch(() => null);
-  const src = url && url + (item.srcFragment ?? "");
-  return src === item.src ? null : src;
-}
-
 export async function resolveMarkdownMediaPreview(input: {
   source: string;
   resolvedFilePath?: string | undefined;
   cwd?: string | undefined;
   threadRef?: ScopedThreadRef | undefined;
-  environmentId?: EnvironmentId | undefined;
-  sourceControlMedia?: boolean | undefined;
-  sourceControlMediaRepository?: string | undefined;
-  sourceControlMediaHost?: string | undefined;
   httpBaseUrl?: string | undefined;
   onOpenFile?: ((relativePath: string) => void) | undefined;
   createAssetUrl: (input: {
@@ -90,41 +67,23 @@ export async function resolveMarkdownMediaPreview(input: {
 
   let src: string;
   let asset: MediaActionSource["asset"];
-  const resource =
-    media.access === "environment"
-      ? media.resource
-      : media.access === "direct" && input.sourceControlMedia && input.cwd
-        ? pullRequestMediaResource(
-            media.uri,
-            input.cwd,
-            input.sourceControlMediaRepository,
-            input.sourceControlMediaHost,
-          )
-        : null;
-  const environmentId = input.threadRef?.environmentId ?? input.environmentId;
-  if (media.access === "direct" && resource === null) {
+  if (media.access === "direct") {
     src = resolveProtocolRelativeMediaUrl(media.uri);
   } else {
-    if (resource === null || environmentId === undefined || !input.httpBaseUrl) {
+    if (media.access === "unavailable" || !input.threadRef || !input.httpBaseUrl) {
       throw new Error(m(msg("Reconnect to this environment and open the media again.")));
     }
-    asset = { environmentId, resource };
+    asset = { environmentId: input.threadRef.environmentId, resource: media.resource };
     const result = await input.createAssetUrl({
       environmentId: asset.environmentId,
       input: { resource: asset.resource },
     });
-    if (result._tag === "Failure") {
-      const error = squashAtomCommandFailure(result);
-      if (media.access !== "direct" || !isUnsupportedMediaHost(error)) throw error;
-      src = resolveProtocolRelativeMediaUrl(media.uri);
-      asset = undefined;
-    } else {
-      const assetUrl = resolveAssetUrl(input.httpBaseUrl, result.value.relativeUrl);
-      if (assetUrl === null) {
-        throw new Error(m(msg("The environment returned an invalid media URL.")));
-      }
-      src = assetUrl + media.srcFragment;
+    if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+    const assetUrl = resolveAssetUrl(input.httpBaseUrl, result.value.relativeUrl);
+    if (assetUrl === null) {
+      throw new Error(m(msg("The environment returned an invalid media URL.")));
     }
+    src = assetUrl + media.srcFragment;
   }
   return {
     images: [

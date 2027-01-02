@@ -1150,12 +1150,7 @@ function StepBody({
     }
     case "pasteCode": {
       const host = step.host ?? gt`the sign-in page`;
-      const redirect = provider.driver === "codex" && step.via.type === "complete";
-      const title = (
-        <StepTitle done={done}>
-          {redirect ? gt`Paste the URL from the sign-in tab` : gt`Paste the code`}
-        </StepTitle>
-      );
+      const title = <StepTitle done={done}>{gt`Paste the code`}</StepTitle>;
       if (!current || flowId === null) return title;
       const via = step.via;
       const submit = (code: string) =>
@@ -1177,13 +1172,7 @@ function StepBody({
       return (
         <>
           {title}
-          <StepText>
-            {redirect ? (
-              <T>If the final localhost page does not load, paste its full URL here.</T>
-            ) : (
-              gt`${{ host }} shows a code when you finish. Paste it here.`
-            )}
-          </StepText>
+          <StepText>{gt`${{ host }} shows a code when you finish. Paste it here.`}</StepText>
           {via.type === "respond" && via.fields.length !== 1 ? (
             <ProviderAuthCredentialsForm
               fields={via.fields}
@@ -1205,9 +1194,7 @@ function StepBody({
             />
           ) : (
             <CodeForm
-              placeholder={
-                redirect ? gt`Paste the URL from the sign-in tab` : gt`Code from ${{ host }}`
-              }
+              placeholder={gt`Code from ${{ host }}`}
               disabled={disabled || auth?.phase === "verifying"}
               onSubmit={submit}
             />

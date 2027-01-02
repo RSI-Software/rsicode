@@ -126,7 +126,6 @@ function isNonWorkflowMessageReplacement(
   const after = next[replacedIndex]!;
   if (
     before.id !== after.id ||
-    before.createdBy !== after.createdBy ||
     (before.delegatedCompletion !== undefined) !== (after.delegatedCompletion !== undefined) ||
     (before.notification !== undefined) !== (after.notification !== undefined)
   ) {
@@ -664,7 +663,7 @@ export function makeRunStopSelector() {
 
 /** @public */
 export function makeQueuedCountSelector() {
-  let previous: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "messages"> | null = null;
+  let previous: Pick<OrchestrationV2ThreadProjection, "runs" | "messages"> | null = null;
   let count = 0;
   return (state: EnvironmentThreadState): number => {
     const projection = Option.getOrNull(state.data);
@@ -673,26 +672,21 @@ export function makeQueuedCountSelector() {
       count = 0;
     } else if (
       previous === null ||
-      projection.thread.captain !== previous.thread.captain ||
       projection.runs !== previous.runs ||
       (projection.messages !== previous.messages &&
         !isNonWorkflowMessageReplacement(previous.messages, projection.messages, null))
     ) {
-      const { thread, runs, messages } = projection;
-      previous = { thread, runs, messages };
+      const { runs, messages } = projection;
+      previous = { runs, messages };
       count = getUserQueuedThreadRuns(previous).length;
     } else if (projection.messages !== previous.messages) {
-      previous = { ...previous, messages: projection.messages };
+      previous = { runs: projection.runs, messages: projection.messages };
     }
     return count;
   };
 }
 
-type SubagentsSource = Pick<OrchestrationV2ThreadProjection, "runs" | "subagents"> & {
-  readonly thread: Pick<OrchestrationV2ThreadProjection["thread"], "id" | "createdAt"> & {
-    readonly linkedThreads?: OrchestrationV2ThreadProjection["thread"]["linkedThreads"];
-  };
-};
+type SubagentsSource = Pick<OrchestrationV2ThreadProjection, "runs" | "subagents">;
 
 /** @public */
 export function makeSubagentsSourceSelector() {
@@ -701,17 +695,8 @@ export function makeSubagentsSourceSelector() {
     const projection = Option.getOrNull(state.data);
     if (projection === null) {
       previous = null;
-    } else if (
-      projection.runs !== previous?.runs ||
-      projection.subagents !== previous?.subagents ||
-      projection.thread.linkedThreads !== previous?.thread.linkedThreads
-    ) {
-      const { createdAt, id, linkedThreads } = projection.thread;
-      previous = {
-        runs: projection.runs,
-        subagents: projection.subagents,
-        thread: { id, createdAt, linkedThreads },
-      };
+    } else if (projection.runs !== previous?.runs || projection.subagents !== previous?.subagents) {
+      previous = { runs: projection.runs, subagents: projection.subagents };
     }
     return previous;
   };

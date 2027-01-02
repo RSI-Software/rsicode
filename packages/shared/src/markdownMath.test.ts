@@ -48,11 +48,10 @@ describe("chat math parsing", () => {
   });
 
   it("reads bracket math past a line Markdown would take for block syntax", () => {
-    const source = "\\[ x_a\n=\ny_b \\]\n\n\\[ x\n-\nb \\]\n\nWe obtain \\[\nx_a\n=\ny_b \\]";
+    const source = "\\[ x_a\n=\ny_b \\]\n\n\\[ x\n-\nb \\]";
     expect(markdownMathRanges(source).map((range) => range.source)).toEqual([
       "\\[ x_a\n=\ny_b \\]",
       "\\[ x\n-\nb \\]",
-      "\\[\nx_a\n=\ny_b \\]",
     ]);
   });
 

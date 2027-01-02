@@ -122,12 +122,11 @@ export function ScheduledTaskBranchPickerRouteScreen() {
         entry.environmentId === editor?.environmentId && entry.id === editor.draft.projectId,
     ) ?? null;
   const [query, setQuery] = useState("");
-  const sanitizedQuery = sanitizeNewRefName(query);
-  const debouncedQuery = useDebouncedValue(sanitizedQuery, 150);
+  const debouncedQuery = useDebouncedValue(query, 150);
   const branches = usePaginatedBranches({
     environmentId: editor?.environmentId ?? null,
     cwd: project?.workspaceRoot ?? null,
-    query: debouncedQuery,
+    query: sanitizeNewRefName(debouncedQuery),
   });
   const visibleBranches = scheduledTaskBaseBranches(branches.refs, query);
 
@@ -139,13 +138,15 @@ export function ScheduledTaskBranchPickerRouteScreen() {
       project={project}
       branches={visibleBranches}
       selectedBranchName={
-        trimAsciiWhitespace(editor.draft.baseRef) || debouncedQuery || branches.data === null
+        trimAsciiWhitespace(editor.draft.baseRef) || debouncedQuery.trim() || branches.data === null
           ? editor.draft.baseRef
           : scheduledTaskWorktreeBaseRef("", branches.refs)
       }
       query={query}
       onQueryChange={setQuery}
-      loading={sanitizedQuery !== debouncedQuery || (branches.isPending && branches.data === null)}
+      loading={
+        query.trim() !== debouncedQuery.trim() || (branches.isPending && branches.data === null)
+      }
       error={project ? branches.error : gt`This project is no longer available.`}
       refreshing={branches.isFetchingNextPage}
       hasMore={branches.data?.nextCursor != null}

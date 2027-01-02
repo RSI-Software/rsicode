@@ -10,7 +10,6 @@ interface PendingWorkspaceDefault {
   readonly workspace: DraftWorkspaceDefault;
   readonly openedManual: boolean;
   readonly settled: Promise<void>;
-  readonly awaitsConnection: (() => boolean) | undefined;
 }
 
 const pendingDefaults = new Map<DraftId, PendingWorkspaceDefault>();
@@ -79,8 +78,7 @@ export function readPendingWorkspaceDefault(
   const checkout = pendingCheckouts.get(draftId);
   if (checkout) return checkout;
   const pending = pendingDefaults.get(draftId);
-  // A send before the connection gets the usual "not connected" answer at once.
-  if (!pending || pending.awaitsConnection?.()) return null;
+  if (!pending) return null;
   const draft = useComposerDraftStore.getState().getDraftSession(draftId);
   return acceptsWorkspaceDefault(draft, pending) ? pending.settled : null;
 }
@@ -91,7 +89,6 @@ export function trackPendingWorkspaceDefault(
   projectRef: ScopedProjectRef,
   workspace: DraftWorkspaceDefault,
   resolution: Promise<DraftWorkspaceDefault>,
-  awaitsConnection?: () => boolean,
 ) {
   const { getDraftSession, setDraftThreadContext } = useComposerDraftStore.getState();
   const settled = resolution
@@ -124,7 +121,6 @@ export function trackPendingWorkspaceDefault(
     workspace,
     openedManual: getDraftSession(draftId)?.environmentSelection === "manual",
     settled,
-    awaitsConnection,
   };
   pendingDefaults.set(draftId, pending);
 }

@@ -176,7 +176,6 @@ const makeHarness = (
               },
               kill: () => {
                 killed = true;
-                exit?.({ exitCode: 1, signal: null });
               },
               onData: (callback) => {
                 data = callback;
@@ -330,16 +329,10 @@ it.effect(
 it.effect("cancels the login PTY and rejects further terminal input", () =>
   Effect.gen(function* () {
     const h = yield* makeHarness(terminalMethod);
-    let released = false;
-    const flow = yield* h.controller.start(
-      "owner",
-      Effect.sync(() => {
-        released = h.killed();
-      }),
-    );
+    const flow = yield* h.controller.start("owner");
     yield* h.phase("waiting");
     yield* h.controller.cancel("owner", flow.flowId!);
-    assert.isTrue(released);
+    assert.isTrue(h.killed());
     assert.deepEqual(h.started, []);
     assert.deepEqual(h.changed, []);
     assert.strictEqual(
@@ -357,19 +350,12 @@ it.effect("cancels the login PTY and rejects further terminal input", () =>
 it.effect("does not report authentication when post-login verification fails", () =>
   Effect.gen(function* () {
     const h = yield* makeHarness(terminalMethod, true);
-    let released = false;
-    yield* h.controller.start(
-      "owner",
-      Effect.sync(() => {
-        released = true;
-      }),
-    );
+    yield* h.controller.start("owner");
     yield* h.phase("waiting");
     h.exit(0);
     yield* h.phase("verifying");
     yield* Deferred.succeed(h.verify, undefined);
     const failed = yield* h.phase("failed");
-    assert.isTrue(released);
     assert.deepEqual(h.changed, []);
     assert.isTrue(h.killed());
     assert.strictEqual(

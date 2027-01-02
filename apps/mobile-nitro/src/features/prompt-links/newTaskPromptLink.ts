@@ -335,9 +335,7 @@ function cloneRepository(
 
 function resolveLink(linkSearch: string, nav: NewTaskPromptLinkNavigation) {
   const threads = appAtomRegistry.get(environmentThreadShells.threadShellsAtom);
-  const parsed = parseNewThreadLink(linkSearch, m, {
-    projects: appAtomRegistry.get(environmentProjects.projectsAtom),
-  });
+  const parsed = parseNewThreadLink(linkSearch, m);
   if (!parsed.ok) {
     alert(m(msg("Could not open link")), parsed.error);
     return;

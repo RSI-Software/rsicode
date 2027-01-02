@@ -114,16 +114,9 @@ function parseField(
         const allowsEmpty = !(typeof property.minLength === "number" && property.minLength > 0);
         return { field: { kind: "text", allowsEmpty }, options: [] };
       }
-      const names = Array.isArray(property.enumNames) ? property.enumNames : undefined;
       const options = Array.isArray(property.oneOf)
         ? choiceOptions(property.oneOf, titledOption)
-        : Array.isArray(property.enum) && names !== undefined
-          ? choiceOptions(
-              // Older MCP servers list the titles beside the values.
-              property.enum.map((value, index) => ({ const: value, title: names[index] })),
-              titledOption,
-            )
-          : enumOptions(property.enum);
+        : enumOptions(property.enum);
       return options === undefined
         ? undefined
         : {

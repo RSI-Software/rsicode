@@ -7,7 +7,6 @@ import { fileBasename } from "@t3tools/shared/path";
 import type { EnvironmentProject, EnvironmentThreadShell } from "./state/models.ts";
 import {
   filterWithoutMovedCopies,
-  isFoundUnderParent,
   type ThreadOpenLedger,
   type ThreadSearchShell,
 } from "./state/threadSearch.ts";
@@ -53,12 +52,7 @@ export function matchComposerProjectItems(input: {
 
 export type ComposerThreadCandidate = ThreadSearchShell &
   Pick<EnvironmentThreadShell, "archivedAt" | "lineage"> &
-  Partial<
-    Pick<
-      EnvironmentThreadShell,
-      "delegatedFrom" | "handoff" | "movedFrom" | "parentMoved" | "settledOverride"
-    >
-  >;
+  Partial<Pick<EnvironmentThreadShell, "delegatedFrom" | "handoff" | "movedFrom">>;
 
 export interface ComposerThreadItem {
   readonly id: string;
@@ -106,7 +100,7 @@ export function matchComposerThreadItems(
         input.linkedEnvironments.has(shell.environmentId)) &&
       !(shell.environmentId === input.environmentId && shell.id === input.excludeThreadId) &&
       shell.archivedAt === null &&
-      !isFoundUnderParent(shell) &&
+      shell.delegatedFrom == null &&
       (isListedThreadLineage(shell.lineage) || isOwnSideChat(shell)),
   );
   const score = (shell: ComposerThreadCandidate, options: { readonly typos: boolean }) =>

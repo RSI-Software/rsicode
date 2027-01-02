@@ -7,7 +7,7 @@ import { type ChoiceTarget, scopedChoice } from "@t3tools/client-runtime/scoped-
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable } from "react-native";
 
 import { SymbolView } from "../../../components/ui/AppSymbol";
 import { ListRowLayout } from "../../../components/ui/ListRowLayout";
@@ -86,16 +86,8 @@ export function ScopedSettingChoice<
       }
     />
   );
-  const accessibilityLabel = gt`${{ label: props.label }}, ${{ value: line }}`;
   return disabled ? (
-    <View
-      accessible
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled: true }}
-    >
-      {row}
-    </View>
+    row
   ) : (
     <Menu
       actions={props.options.map((option) => ({
@@ -107,7 +99,7 @@ export function ScopedSettingChoice<
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
+        accessibilityLabel={gt`${{ label: props.label }}, ${{ value: line }}`}
         className="active:opacity-60"
       >
         {row}

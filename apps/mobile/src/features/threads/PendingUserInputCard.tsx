@@ -46,14 +46,19 @@ import {
 import type { PendingUserInput } from "@t3tools/client-runtime/work-log/thread-feed";
 import { deriveQuestionTextMaxHeight } from "./pendingUserInputLayout";
 
-interface PendingUserInputBodyProps {
+export interface PendingUserInputCardProps {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly workspaceRoot: string | null;
   readonly canOperateThread: boolean;
   readonly pendingUserInput: PendingUserInput;
-  /** The most room the card around the questions may take. */
   readonly maxHeight: DerivedValue<number>;
+  readonly collapsed: boolean;
+  readonly onToggleCollapsed: () => void;
+  readonly onStopThread?: () => void;
+  readonly cardProgress: SharedValue<number>;
+  readonly cardCoverage: SharedValue<number>;
+  readonly onLayout?: (event: LayoutChangeEvent) => void;
   readonly onInputFocusChange?: (focused: boolean) => void;
   readonly drafts: Record<string, PendingUserInputDraftAnswer>;
   readonly answers: Record<string, string | ReadonlyArray<string>> | null;
@@ -69,21 +74,7 @@ interface PendingUserInputBodyProps {
     customAnswer: string,
   ) => void;
   readonly onSubmit: () => Promise<unknown>;
-  /** What to do about a question nobody can answer any more. */
-  readonly staleNote?: string;
-  /** False where a header above the questions already says whose they are. */
-  readonly showHeaders?: boolean;
-  /** Absent where a header above the questions already offers it. */
-  readonly onDismiss?: () => Promise<unknown>;
-}
-
-export interface PendingUserInputCardProps extends PendingUserInputBodyProps {
-  readonly collapsed: boolean;
-  readonly onToggleCollapsed: () => void;
-  readonly onStopThread?: () => void;
-  readonly cardProgress: SharedValue<number>;
-  readonly cardCoverage: SharedValue<number>;
-  readonly onLayout?: (event: LayoutChangeEvent) => void;
+  readonly onDismiss: () => Promise<unknown>;
 }
 
 function proseDirectionStyle(text: string, setDirection: TextDirection | undefined) {
@@ -94,7 +85,7 @@ function proseDirectionStyle(text: string, setDirection: TextDirection | undefin
   } as const;
 }
 
-export function QuestionText(props: {
+function QuestionText(props: {
   readonly markdown: string;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
@@ -179,15 +170,10 @@ function QuestionLayout(props: {
   );
 }
 
-/** The questions with their options and answer boxes, and the buttons that send or dismiss them. */
-export function PendingUserInputBody(
-  props: PendingUserInputBodyProps & {
-    readonly leading?: ReactNode;
-    readonly trailing?: ReactNode;
-  },
-) {
+export function PendingUserInputCard(props: PendingUserInputCardProps) {
   const gt = useGT();
-  const footerHeight = useSharedValue(0);
+  const { colorScheme } = useControlTheme();
+  const count = props.pendingUserInput.questions.length;
   const canRespond = props.pendingUserInput.responseCapability !== "not_resumable";
   const isResponding = props.respondingUserInputId === props.pendingUserInput.requestId;
   const responseDisabled = !canRespond || isResponding;
@@ -198,8 +184,99 @@ export function PendingUserInputBody(
       ...question.options.flatMap((option) => [option.label, option.description ?? ""]),
     ]),
   );
-  return (
-    <>
+
+  const { cardCoverage, cardProgress, maxHeight } = props;
+  const barHeightRef = useRef(0);
+  const cardHeightRef = useRef(0);
+  const cardHeight = useSharedValue(0);
+  const footerHeight = useSharedValue(0);
+  const notifyCoverage = () => {
+    // The card resizes with the keyboard every frame, so easing each sample would leave the
+    // feed inset and floating controls trailing it.
+    cardCoverage.set(Math.max(0, cardHeightRef.current - barHeightRef.current));
+  };
+  const handleBarLayout = (event: LayoutChangeEvent) => {
+    barHeightRef.current = event.nativeEvent.layout.height;
+    notifyCoverage();
+  };
+  const handleCardLayout = (event: LayoutChangeEvent) => {
+    cardHeightRef.current = event.nativeEvent.layout.height;
+    cardHeight.set(event.nativeEvent.layout.height);
+    notifyCoverage();
+  };
+  const cardAnimatedStyle = useAnimatedStyle(() => {
+    const progress = cardProgress.value;
+    const travel = Platform.OS === "android" ? cardCoverage.value : cardHeight.value;
+    return {
+      maxHeight: maxHeight.value,
+      opacity:
+        Platform.OS === "android"
+          ? Math.min(1, (progress * cardHeight.value) / Math.max(1, cardHeight.value - travel))
+          : 1,
+      transform: [{ translateY: (1 - progress) * travel }],
+    };
+  });
+  // Android hit-tests inside the parent; its height is also the space the card takes below the feed.
+  const androidBoundsStyle = useAnimatedStyle(() => ({
+    paddingTop: cardCoverage.value * cardProgress.value,
+  }));
+  const overlayHeightStyle = useAnimatedStyle(() => ({ height: maxHeight.value }));
+
+  const stopButton = (compact: boolean) =>
+    props.onStopThread ? (
+      <ControlPill
+        accessibilityLabel={gt({ context: "verb, stops the thread" })`Stop`}
+        icon="stop.fill"
+        iconNode={
+          compact ? (
+            <SymbolView name="stop.fill" size={13} tintColorClassName="accent-danger-foreground" />
+          ) : undefined
+        }
+        variant="danger"
+        className={compact ? "bg-transparent" : undefined}
+        disabled={!props.canOperateThread}
+        onPress={props.onStopThread}
+      />
+    ) : null;
+  const bar = (
+    <View
+      onLayout={handleBarLayout}
+      pointerEvents={props.collapsed ? "auto" : "none"}
+      accessibilityElementsHidden={!props.collapsed}
+      importantForAccessibility={props.collapsed ? "auto" : "no-hide-descendants"}
+      className="flex-row items-center justify-center gap-2"
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={gt`${plural(
+          { count },
+          {
+            one: part`Expand user input, ${{ count }} question`,
+            other: part`Expand user input, ${{ count }} questions`,
+          },
+        )}`}
+        onPress={props.onToggleCollapsed}
+        className="min-h-[44px] shrink justify-center active:opacity-70"
+      >
+        <Chip
+          glass
+          colorScheme={colorScheme}
+          label={gt`${plural({ count }, { one: part`${{ count }} question`, other: part`${{ count }} questions` })}`}
+          trailingIcon="chevron.up"
+        />
+      </Pressable>
+      {stopButton(true)}
+    </View>
+  );
+  const card = (
+    <Animated.View
+      onLayout={handleCardLayout}
+      pointerEvents={props.collapsed ? "none" : "auto"}
+      accessibilityElementsHidden={props.collapsed}
+      importantForAccessibility={props.collapsed ? "no-hide-descendants" : "auto"}
+      className="overflow-hidden gap-2.5 rounded-[20px] border border-border bg-card-alt p-4"
+      style={cardAnimatedStyle}
+    >
       <ScrollView
         bounces={false}
         className="min-h-0"
@@ -211,8 +288,10 @@ export function PendingUserInputBody(
       >
         {!canRespond ? (
           <Text className="font-sans text-sm leading-5 text-foreground-muted">
-            {props.staleNote ??
-              gt`The provider process for this request is no longer available. Interrupt or restart the run to continue.`}
+            <T>
+              The provider process for this request is no longer available. Interrupt or restart the
+              run to continue.
+            </T>
           </Text>
         ) : null}
         {props.pendingUserInput.questions.map((question, index) => {
@@ -220,9 +299,9 @@ export function PendingUserInputBody(
           return (
             <QuestionLayout
               key={question.id}
-              cardMaxHeight={props.maxHeight}
+              cardMaxHeight={maxHeight}
               footerHeight={footerHeight}
-              hasNext={index < props.pendingUserInput.questions.length - 1}
+              hasNext={index < count - 1}
               text={
                 <QuestionText
                   markdown={question.question}
@@ -234,9 +313,7 @@ export function PendingUserInputBody(
                 />
               }
             >
-              {props.showHeaders !== false &&
-              question.header.trim() &&
-              question.header.trim() !== question.question.trim() ? (
+              {question.header.trim() && question.header.trim() !== question.question.trim() ? (
                 <Text
                   textRole="footnote"
                   className="font-t3-medium text-foreground-secondary"
@@ -329,8 +406,6 @@ export function PendingUserInputBody(
               {question.allowCustomAnswer !== false ? (
                 <QuestionAttachments
                   key={`${props.pendingUserInput.requestId}:${question.id}`}
-                  environmentId={props.environmentId}
-                  threadId={props.threadId}
                   requestId={props.pendingUserInput.requestId}
                   question={question}
                   questions={props.pendingUserInput.questions}
@@ -351,28 +426,28 @@ export function PendingUserInputBody(
         onLayout={(event) => footerHeight.set(event.nativeEvent.layout.height)}
       >
         <View className="flex-row items-center gap-3">
-          {props.leading}
+          <ControlPill
+            accessibilityLabel={gt`Collapse user input`}
+            icon="chevron.down"
+            onPress={props.onToggleCollapsed}
+          />
           <View className="min-w-0 flex-1">
             <Button
-              label={
-                props.pendingUserInput.questions.length === 1
-                  ? gt`Submit answer`
-                  : gt`Submit answers`
-              }
+              label={count === 1 ? gt`Submit answer` : gt`Submit answers`}
               fullWidth
               tone={props.answers ? "primary" : "secondary"}
               disabled={!props.canOperateThread || responseDisabled || props.answers === null}
               onPress={() => void props.onSubmit()}
             />
           </View>
-          {props.trailing}
+          {stopButton(false)}
         </View>
-        {props.pendingUserInput.dismissible && props.onDismiss ? (
+        {props.pendingUserInput.dismissible ? (
           <Button
             label={gt`Dismiss without answering`}
             tone="text"
             disabled={isResponding}
-            onPress={() => void props.onDismiss?.()}
+            onPress={() => void props.onDismiss()}
           />
         ) : null}
         {!props.canOperateThread ? (
@@ -381,117 +456,6 @@ export function PendingUserInputBody(
           </Text>
         ) : null}
       </View>
-    </>
-  );
-}
-
-export function PendingUserInputCard(props: PendingUserInputCardProps) {
-  const gt = useGT();
-  const { colorScheme } = useControlTheme();
-  const count = props.pendingUserInput.questions.length;
-
-  const { cardCoverage, cardProgress, maxHeight } = props;
-  const barHeightRef = useRef(0);
-  const cardHeightRef = useRef(0);
-  const cardHeight = useSharedValue(0);
-  const notifyCoverage = () => {
-    // The card resizes with the keyboard every frame, so easing each sample would leave the
-    // feed inset and floating controls trailing it.
-    cardCoverage.set(Math.max(0, cardHeightRef.current - barHeightRef.current));
-  };
-  const handleBarLayout = (event: LayoutChangeEvent) => {
-    barHeightRef.current = event.nativeEvent.layout.height;
-    notifyCoverage();
-  };
-  const handleCardLayout = (event: LayoutChangeEvent) => {
-    cardHeightRef.current = event.nativeEvent.layout.height;
-    cardHeight.set(event.nativeEvent.layout.height);
-    notifyCoverage();
-  };
-  const cardAnimatedStyle = useAnimatedStyle(() => {
-    const progress = cardProgress.value;
-    const travel = Platform.OS === "android" ? cardCoverage.value : cardHeight.value;
-    return {
-      maxHeight: maxHeight.value,
-      opacity:
-        Platform.OS === "android"
-          ? Math.min(1, (progress * cardHeight.value) / Math.max(1, cardHeight.value - travel))
-          : 1,
-      transform: [{ translateY: (1 - progress) * travel }],
-    };
-  });
-  // Android hit-tests inside the parent; its height is also the space the card takes below the feed.
-  const androidBoundsStyle = useAnimatedStyle(() => ({
-    paddingTop: cardCoverage.value * cardProgress.value,
-  }));
-  const overlayHeightStyle = useAnimatedStyle(() => ({ height: maxHeight.value }));
-
-  const stopButton = (compact: boolean) =>
-    props.onStopThread ? (
-      <ControlPill
-        accessibilityLabel={gt({ context: "verb, stops the thread" })`Stop`}
-        icon="stop.fill"
-        iconNode={
-          compact ? (
-            <SymbolView name="stop.fill" size={13} tintColorClassName="accent-danger-foreground" />
-          ) : undefined
-        }
-        variant="danger"
-        className={compact ? "bg-transparent" : undefined}
-        disabled={!props.canOperateThread}
-        onPress={props.onStopThread}
-      />
-    ) : null;
-  const bar = (
-    <View
-      onLayout={handleBarLayout}
-      pointerEvents={props.collapsed ? "auto" : "none"}
-      accessibilityElementsHidden={!props.collapsed}
-      importantForAccessibility={props.collapsed ? "auto" : "no-hide-descendants"}
-      className="flex-row items-center justify-center gap-2"
-    >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={gt`${plural(
-          { count },
-          {
-            one: part`Expand user input, ${{ count }} question`,
-            other: part`Expand user input, ${{ count }} questions`,
-          },
-        )}`}
-        onPress={props.onToggleCollapsed}
-        className="min-h-[44px] shrink justify-center active:opacity-70"
-      >
-        <Chip
-          glass
-          colorScheme={colorScheme}
-          label={gt`${plural({ count }, { one: part`${{ count }} question`, other: part`${{ count }} questions` })}`}
-          trailingIcon="chevron.up"
-        />
-      </Pressable>
-      {stopButton(true)}
-    </View>
-  );
-  const card = (
-    <Animated.View
-      onLayout={handleCardLayout}
-      pointerEvents={props.collapsed ? "none" : "auto"}
-      accessibilityElementsHidden={props.collapsed}
-      importantForAccessibility={props.collapsed ? "no-hide-descendants" : "auto"}
-      className="overflow-hidden gap-2.5 rounded-[20px] border border-border bg-card-alt p-4"
-      style={cardAnimatedStyle}
-    >
-      <PendingUserInputBody
-        {...props}
-        leading={
-          <ControlPill
-            accessibilityLabel={gt`Collapse user input`}
-            icon="chevron.down"
-            onPress={props.onToggleCollapsed}
-          />
-        }
-        trailing={stopButton(false)}
-      />
     </Animated.View>
   );
   return (

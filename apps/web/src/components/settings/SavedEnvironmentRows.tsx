@@ -11,7 +11,7 @@ import {
   RouteIcon,
 } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
-import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { AuthRelayWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
@@ -24,7 +24,6 @@ import {
   hasSavedBearerRoute,
   connectionErrorText,
   connectionStatusText,
-  connectionStatusTitle,
   environmentMcpUrl,
   localEnvironmentMcpUrl,
   type ConnectionCatalogEntry,
@@ -46,12 +45,7 @@ import {
   useConnectionDiagnosis,
 } from "./ConnectionDiagnosisDetails";
 import { usePreparedConnection } from "~/state/session";
-import { useSetEnvironmentPinned } from "~/hooks/useEnvironmentPin";
-import {
-  EnvironmentRow,
-  EnvironmentTransportLabel,
-  environmentTransportLabel,
-} from "./EnvironmentRow";
+import { EnvironmentRow, environmentTransportLabel } from "./EnvironmentRow";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -70,7 +64,7 @@ import { accessSettingTarget, tunnelOffQuestion } from "@t3tools/client-runtime/
 import { requestConfirmDialog } from "~/confirmDialog";
 import { useAccessSettingsEnvironment } from "./AccessSettingsSection";
 import { useCloudLinkController } from "~/cloud/useCloudLinkController";
-import { useCloudLinkStatePoll, usePrimaryCloudLinkState } from "~/cloud/cloudLinkState";
+import { usePrimaryCloudLinkState } from "~/cloud/cloudLinkState";
 import { t3ConnectMcpUrl } from "@t3tools/client-runtime/t3-connect-state";
 import { useManagedTunnelUsage } from "~/cloud/managedRelayState";
 import { useT3ConnectAccountPage } from "../clerk/T3ConnectAccountPages";
@@ -96,6 +90,7 @@ type SavedBackendListRowProps = {
   environment: EnvironmentPresentation;
   removingEnvironmentId: EnvironmentId | null;
   onSetEnabled: (environmentId: EnvironmentId, enabled: boolean) => void;
+  onSetPinned: (environmentId: EnvironmentId, pinned: boolean) => void;
   onRemove: (environment: EnvironmentPresentation) => void;
   onAddRoute: (environment: EnvironmentPresentation) => void;
   /** The map's details open on a machine's routes; the list keeps them folded. */
@@ -174,6 +169,7 @@ export function SavedBackendListRow({
   environment,
   removingEnvironmentId,
   onSetEnabled,
+  onSetPinned,
   onRemove,
   onAddRoute,
   initialRoutesOpen = false,
@@ -183,7 +179,7 @@ export function SavedBackendListRow({
   const [routesOpen, setRoutesOpen] = useState(initialRoutesOpen);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const [diagnosisOpen, setDiagnosisOpen] = useState(false);
-  const pin = useEnvironmentPinAction(environment);
+  const [renameOpen, setRenameOpen] = useState(false);
   const environmentId = environment.environmentId;
   const unsupported = environment.connection.phase === "unsupported";
   const blocked = unsupported && !hasSavedBearerRoute(environment.entry);
@@ -455,10 +451,14 @@ export function SavedBackendListRow({
                   ? gt`Unpin ${{ label: environment.label }}`
                   : gt`Pin ${{ label: environment.label }}`
               }
-              onClick={pin.toggle}
+              onClick={() => onSetPinned(environmentId, !environment.pinned)}
             />
           }
-          label={pin.label}
+          label={
+            environment.pinned
+              ? gt({ context: "verb, unpin an environment" })`Unpin`
+              : gt({ context: "verb, pin an environment" })`Pin`
+          }
         >
           {environment.pinned ? (
             <>
@@ -486,64 +486,6 @@ export function SavedBackendListRow({
         }
         label={blocked ? gt`Client not supported` : enabled ? gt`Switch off` : gt`Switch on`}
       />
-      <EnvironmentActionsMenu
-        environment={environment}
-        disabled={isRemoving}
-        ariaLabel={gt`More actions for ${{ label: environment.label }}`}
-      >
-        <MenuItem onClick={() => setRoutesOpen((open) => !open)}>
-          <RouteIcon />
-          {routesOpen ? gt`Hide routes` : gt`Routes`}
-        </MenuItem>
-        {mcpUrl ? (
-          <MenuItem onClick={() => copyMcpUrl(mcpUrl, { url: mcpUrl })}>
-            <T>Copy MCP URL</T>
-          </MenuItem>
-        ) : null}
-        {errorTraceId ? (
-          <MenuItem onClick={() => copyTraceId(errorTraceId)}>
-            <T>Copy trace ID</T>
-          </MenuItem>
-        ) : null}
-        <MenuSeparator />
-        <MenuItem variant="destructive" onClick={() => onRemove(environment)}>
-          {isRemoving ? gt`Removing…` : gt`Remove from this device…`}
-        </MenuItem>
-      </EnvironmentActionsMenu>
-    </EnvironmentRow>
-  );
-}
-
-function useEnvironmentPinAction({ environmentId, pinned }: EnvironmentPresentation) {
-  const gt = useGT();
-  const setPinned = useSetEnvironmentPinned();
-  return {
-    toggle: () => setPinned(environmentId, !pinned),
-    label: pinned
-      ? gt({ context: "verb, unpin an environment" })`Unpin`
-      : gt({ context: "verb, pin an environment" })`Pin`,
-  };
-}
-
-export function EnvironmentActionsMenu({
-  environment,
-  disabled = false,
-  ariaLabel,
-  children,
-}: {
-  readonly environment: EnvironmentPresentation;
-  readonly disabled?: boolean;
-  readonly ariaLabel?: string;
-  readonly children?: ReactNode;
-}) {
-  const gt = useGT();
-  const pin = useEnvironmentPinAction(environment);
-  const [renameOpen, setRenameOpen] = useState(false);
-  const { environmentId } = environment;
-  const serverConfig =
-    environment.connection.phase === "connected" ? environment.serverConfig : null;
-  return (
-    <>
       <Menu>
         <MenuTrigger
           render={
@@ -551,17 +493,19 @@ export function EnvironmentActionsMenu({
               type="button"
               variant="ghost-muted"
               size="icon-xs"
-              disabled={disabled}
-              aria-label={ariaLabel ?? gt`More actions for this machine`}
+              disabled={isRemoving}
+              aria-label={gt`More actions for ${{ label: environment.label }}`}
             />
           }
         >
           <EllipsisIcon className="size-3.5" />
         </MenuTrigger>
         <MenuPopup align="end">
-          <MenuItem onClick={pin.toggle}>
+          <MenuItem onClick={() => onSetPinned(environmentId, !environment.pinned)}>
             {environment.pinned ? <PinOffIcon /> : <PinIcon />}
-            {pin.label}
+            {environment.pinned
+              ? gt({ context: "verb, unpin an environment" })`Unpin`
+              : gt({ context: "verb, pin an environment" })`Pin`}
           </MenuItem>
           <EnvironmentIconMenu
             environmentId={environmentId}
@@ -571,7 +515,24 @@ export function EnvironmentActionsMenu({
             <PencilIcon />
             <T>Rename…</T>
           </MenuItem>
-          {children}
+          <MenuItem onClick={() => setRoutesOpen((open) => !open)}>
+            <RouteIcon />
+            {routesOpen ? gt`Hide routes` : gt`Routes`}
+          </MenuItem>
+          {mcpUrl ? (
+            <MenuItem onClick={() => copyMcpUrl(mcpUrl, { url: mcpUrl })}>
+              <T>Copy MCP URL</T>
+            </MenuItem>
+          ) : null}
+          {errorTraceId ? (
+            <MenuItem onClick={() => copyTraceId(errorTraceId)}>
+              <T>Copy trace ID</T>
+            </MenuItem>
+          ) : null}
+          <MenuSeparator />
+          <MenuItem variant="destructive" onClick={() => onRemove(environment)}>
+            {isRemoving ? gt`Removing…` : gt`Remove from this device…`}
+          </MenuItem>
         </MenuPopup>
       </Menu>
       <RenameEnvironmentDialog
@@ -583,39 +544,6 @@ export function EnvironmentActionsMenu({
           serverConfig: isConnected ? environment.serverConfig : null,
         }}
       />
-    </>
-  );
-}
-
-export function LocalEnvironmentRow({
-  environment,
-}: {
-  readonly environment: EnvironmentPresentation;
-}) {
-  const gt = useGT();
-  const m = useMessages();
-  return (
-    <EnvironmentRow
-      kind={resolveEnvironmentMachineKind(environment.serverConfig)}
-      label={environment.label}
-      subtitle={
-        <>
-          <EnvironmentTransportLabel environment={environment} />
-          {" · "}
-          {connectionStatusTitle(environment.connection, m)}
-          {environment.serverConfig
-            ? ` · ${
-                environment.connection.phase === "connected"
-                  ? environment.serverConfig.environment.serverVersion
-                  : gt`Last known host version ${{ version: environment.serverConfig.environment.serverVersion }}`
-              }`
-            : ""}
-        </>
-      }
-    >
-      {environment.entry.target._tag === "PrimaryConnectionTarget" ? (
-        <EnvironmentActionsMenu environment={environment} />
-      ) : null}
     </EnvironmentRow>
   );
 }
@@ -821,18 +749,20 @@ function ConfiguredCloudLinkRow({
       <T>Sign in</T>
     </Button>
   );
+  const refreshLinkState = useEffectEvent(cloudLinkState.refresh);
   // The onboarding dialog keeps this atom mounted from app start, so its revalidate-on-mount never
   // fires for this row. Refresh on open, but leave a read that is still running to answer.
   const refreshOnOpen = useEffectEvent(() => {
     if (!cloudLinkState.isPending) cloudLinkState.refresh();
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes the cloud link state once when this row opens
+  // The server rechecks reachability when the tunnel's 30 s readiness poll changes.
+  // Poll while mounted, so a failed read does not stop later ones.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes the cloud link state on open and every 30 s while mounted
   useEffect(() => {
     refreshOnOpen();
+    const interval = window.setInterval(() => refreshLinkState(), 30_000);
+    return () => window.clearInterval(interval);
   }, []);
-  // The server rechecks reachability when the tunnel's 30 s readiness poll changes.
-  // Poll while mounted and visible, so a failed read does not stop later ones.
-  useCloudLinkStatePoll(cloudLinkState.refresh, 30_000);
   const reachability = managedTunnelActive ? cloudLinkState.data?.reachability : undefined;
   const reachabilityStatus =
     reachability?.status === "reachable" ? (

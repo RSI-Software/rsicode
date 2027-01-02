@@ -1,4 +1,3 @@
-import { composerQuestions } from "@t3tools/client-runtime/state/captain";
 import { useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
@@ -279,14 +278,6 @@ function makePendingCustomAnswerSetter(input: {
   };
 }
 
-/** The model the user chose for the thread's next message, which an answer that starts a turn uses. */
-export function pickedModel(threadRef: ScopedThreadRef) {
-  const draft = useComposerDraftStore.getState().getComposerDraft(threadRef);
-  return draft?.modelSelectionExplicit && draft.activeProvider
-    ? draft.modelSelectionByProvider[draft.activeProvider]
-    : undefined;
-}
-
 export function usePendingThreadRequests(input: {
   readonly environmentId: EnvironmentId;
   readonly activeThreadId: ThreadId | null;
@@ -355,11 +346,10 @@ export function usePendingThreadRequests(input: {
     pendingRequests.approvals.length === 0
       ? NO_PENDING_APPROVALS
       : derivePendingApprovals(pendingRequests.approvals);
-  const openQuestions = serverProjection?.thread.captain
-    ? composerQuestions(pendingRequests.userInputs)
-    : pendingRequests.userInputs;
   const allInputsFork = // fork-hook: colleague-collab/input-recipients
-    openQuestions.length === 0 ? NO_PENDING_USER_INPUTS : derivePendingUserInputs(openQuestions);
+    pendingRequests.userInputs.length === 0
+      ? NO_PENDING_USER_INPUTS
+      : derivePendingUserInputs(pendingRequests.userInputs);
   const { mine: pendingUserInputs, othersQuestion: othersQuestionFork } = useInputRecipientFork(
     environmentId,
     activeThreadId,
@@ -441,7 +431,11 @@ export function usePendingThreadRequests(input: {
       const providerAnswers = { ...answers };
       const threadDraft = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
       const pick =
-        typeof composerDraftTarget === "string" ? undefined : pickedModel(composerDraftTarget);
+        typeof composerDraftTarget !== "string" &&
+        threadDraft?.modelSelectionExplicit &&
+        threadDraft.activeProvider
+          ? threadDraft.modelSelectionByProvider[threadDraft.activeProvider]
+          : undefined;
       const questionDrafts = pendingInput.questions.map((question) => {
         const target = questionAttachmentDraftId(
           environmentId,

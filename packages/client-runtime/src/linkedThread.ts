@@ -219,12 +219,8 @@ export function linkedThreadFailure(
 
 const WORKING_STATUSES = new Set(["preparing", "queued", "starting", "running", "waiting"]);
 
-/** A failed read leaves the transcript visible, but its last activity may be stale. */
-export function isLinkedThreadWorking(
-  projection: OrchestrationV2ThreadProjection | null,
-  failure: LinkedThreadFailure | null,
-): boolean {
-  if (projection === null || failure !== null) return false;
+/** Whether the thread has work under way, for the note that stands where its composer would. */
+export function isLinkedThreadWorking(projection: OrchestrationV2ThreadProjection): boolean {
   return (
     WORKING_STATUSES.has(deriveThreadStructureRuntime(projection)?.status ?? "") ||
     deriveRunlessWorkStartedAt(projection) !== null

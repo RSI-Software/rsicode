@@ -238,13 +238,7 @@ const handlers = {
       Effect.gen(function* () {
         const scope = yield* McpInvocationContext.McpInvocationContext;
         const remote = yield* RemoteDelegation.RemoteDelegation;
-        const { captainClaimId: _, ...recorded } = yield* remote.followUp(
-          scope,
-          environmentId,
-          input,
-          sent,
-        );
-        return recorded;
+        return yield* remote.followUp(scope, environmentId, input, sent);
       }),
   ),
   t3_thread_wait: McpToolAccess.reads((input) =>

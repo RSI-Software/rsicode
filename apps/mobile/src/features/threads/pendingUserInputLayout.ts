@@ -12,8 +12,6 @@ export function derivePendingUserInputMaxHeight(input: {
   readonly keyboardHeight: number;
   readonly navigationHeaderHeight: number;
   readonly composerOverlapHeight: number;
-  /** Room a question leaves free when it outgrows the maximum; null keeps the maximum. */
-  readonly growthReserve: number | null;
 }): number {
   "worklet";
   const availableHeight =
@@ -23,13 +21,10 @@ export function derivePendingUserInputMaxHeight(input: {
     Math.max(0, input.composerOverlapHeight) -
     PENDING_USER_INPUT_VERTICAL_GAP;
 
-  const cappedHeight = Math.max(
-    PENDING_USER_INPUT_MIN_HEIGHT,
-    Math.min(PENDING_USER_INPUT_MAX_HEIGHT, availableHeight),
+  return Math.min(
+    PENDING_USER_INPUT_MAX_HEIGHT,
+    Math.max(PENDING_USER_INPUT_MIN_HEIGHT, availableHeight),
   );
-  return input.growthReserve === null
-    ? cappedHeight
-    : Math.max(cappedHeight, availableHeight - input.growthReserve);
 }
 
 // Card padding, border and the gaps around the question text and the footer.

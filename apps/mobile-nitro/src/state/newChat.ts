@@ -92,8 +92,6 @@ export type NewChatDraft = {
   readonly repositories: ReadonlyArray<string> | null;
   /** A pull request the thread starts from, in its own worktree at the PR's head. */
   readonly pullRequestReference?: string;
-  /** `/captain` armed this draft: its thread starts as a captain. */
-  readonly captain?: boolean;
   /** The group the thread joins; it stays when the draft moves to another project. */
   readonly group?: ThreadGroup;
 };
@@ -110,9 +108,7 @@ const freshDraft = (previous?: NewChatDraft): NewChatDraft => ({
 
 /** Points the draft at another project; its branch and repository picks belonged to the old one. */
 export function selectNewChatProject(environmentId: EnvironmentId, projectId: ProjectId): void {
-  const draft = appAtomRegistry.get(newChatDraftAtom);
-  if (draft?.environmentId === environmentId && draft.projectId === projectId) return;
-  if (draft === null) beginNewChat();
+  if (appAtomRegistry.get(newChatDraftAtom) === null) beginNewChat();
   updateNewChat({ environmentId, projectId, baseBranch: null, repositories: null });
 }
 
@@ -451,8 +447,8 @@ export function defaultNewThreadRuntimeMode(
 }
 
 /** Where a project's new thread runs unless the draft picks: its first may stay in a new folder. */
-export const defaultWorkspaceModeAtom = Atom.family(
-  ({ environmentId, projectId }: ScopedProjectRef) =>
+export const defaultWorkspaceModeAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.family((projectId: ProjectId) =>
     Atom.make((get) => {
       const config = get(serverEnvironment.configValueAtom(environmentId));
       const project = get(environmentProjects.projectAtom({ environmentId, projectId }));
@@ -464,7 +460,6 @@ export const defaultWorkspaceModeAtom = Atom.family(
       );
       const modeWhen = (projectHasThreads: boolean) =>
         resolveNewThreadEnvMode({
-          projectId,
           projectSettings,
           workspaceRoot: project?.workspaceRoot ?? null,
           newProjectsRoot: config?.newProjectsRoot,
@@ -473,10 +468,11 @@ export const defaultWorkspaceModeAtom = Atom.family(
       const first = modeWhen(false);
       const later = modeWhen(true);
       // Grouping every thread by project is only worth it when the answer depends on it.
-      return first !== later && get(projectHasThreadsAtom({ environmentId, projectId }))
+      return first !== later && get(projectHasThreadsAtom(environmentId)(projectId))
         ? later
         : first;
     }).pipe(Atom.withLabel(`nitro:default-workspace-mode:${environmentId}:${projectId}`)),
+  ),
 );
 
 /**
@@ -504,9 +500,6 @@ export async function startNewChat(input: {
     return { failure: mNow(msg("Choose a project first.")) };
   }
   const environmentId = draft.environmentId;
-  // Read live: a `/captain` in this same send armed it after the last render.
-  const current = appAtomRegistry.get(newChatDraftAtom);
-  const captain = (current?.threadId === draft.threadId ? current : draft).captain === true;
   const project = appAtomRegistry.get(
     environmentProjects.projectAtom({ environmentId, projectId: draft.projectId }),
   );
@@ -529,7 +522,7 @@ export async function startNewChat(input: {
   const canWorktree = input.isGitRepo !== false || input.tracksGitRepositories;
   const workspaceMode = canWorktree
     ? (draft.workspaceMode ??
-      appAtomRegistry.get(defaultWorkspaceModeAtom({ environmentId, projectId: project.id })))
+      appAtomRegistry.get(defaultWorkspaceModeAtom(environmentId)(project.id)))
     : "local";
   const branch =
     workspaceMode === "worktree" ? (draft.baseBranch ?? input.currentBranch) : input.currentBranch;
@@ -570,7 +563,6 @@ export async function startNewChat(input: {
     ...(workspaceMode === "worktree" && draft.repositories !== null
       ? { repositories: draft.repositories }
       : {}),
-    ...(captain && config?.settings.captainsEnabled !== false ? { captain: true } : {}),
     createdAt: new Date().toISOString(),
   }).catch((error: unknown) => {
     chips.restore();

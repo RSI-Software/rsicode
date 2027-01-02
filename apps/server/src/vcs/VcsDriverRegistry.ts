@@ -27,11 +27,6 @@ export interface VcsDriverResolveInput {
   readonly requestedKind?: VcsDriverKind | "auto";
 }
 
-export interface VcsDriverDetectInput extends VcsDriverResolveInput {
-  /** Fail, instead of answering none, for a repository Git cannot read or redirects elsewhere. */
-  readonly failUnreadable?: boolean;
-}
-
 export interface VcsDriverHandle {
   readonly kind: VcsDriverKind;
   readonly repository: VcsRepositoryIdentity;
@@ -43,7 +38,7 @@ export class VcsDriverRegistry extends Context.Service<
   {
     readonly get: (kind: VcsDriverKind) => Effect.Effect<VcsDriver.VcsDriver["Service"], VcsError>;
     readonly detect: (
-      input: VcsDriverDetectInput,
+      input: VcsDriverResolveInput,
     ) => Effect.Effect<VcsDriverHandle | null, VcsError>;
     readonly resolve: (input: VcsDriverResolveInput) => Effect.Effect<VcsDriverHandle, VcsError>;
   }
@@ -96,7 +91,16 @@ const make = Effect.gen(function* () {
     driver: VcsDriver.VcsDriver["Service"],
     cwd: string,
   ) {
-    const repository = yield* driver.detectRepository(cwd);
+    // Status, review and source control show a repository Git cannot read as none at all.
+    // Checkpoints need the failure, so CheckpointStore asks the driver directly.
+    const repository = yield* driver.detectRepository(cwd).pipe(
+      Effect.catchTags({
+        VcsProcessExitError: (error) =>
+          error.operation === GitVcsDriver.WORK_TREE_PROBE_OPERATION
+            ? Effect.succeed(null)
+            : Effect.fail(error),
+      }),
+    );
     if (!repository) {
       return null;
     }
@@ -207,26 +211,15 @@ const make = Effect.gen(function* () {
     },
   );
 
-  const isUnreadable = (error: VcsError) =>
-    error._tag === "VcsProcessExitError" &&
-    error.operation === GitVcsDriver.WORK_TREE_PROBE_OPERATION;
-
-  // Status, review and source control show a repository Git cannot read as none at all.
-  const detectReadable = (input: VcsDriverResolveInput) =>
-    detect(input).pipe(Effect.catchIf(isUnreadable, () => Effect.succeed(null)));
-
   // Like an unreadable one, a work tree Git redirects elsewhere reads as none; resolve says why.
-  // Checkpoints need both failures; one retry keeps a passing read error from costing a checkpoint.
   const detectOrNone: VcsDriverRegistry["Service"]["detect"] = (input) =>
-    input.failUnreadable
-      ? detect(input).pipe(Effect.retry({ times: 1, while: isUnreadable }))
-      : detectReadable(input).pipe(
-          Effect.catchTags({ VcsRepositoryDetectionError: () => Effect.succeed(null) }),
-        );
+    detect(input).pipe(
+      Effect.catchTags({ VcsRepositoryDetectionError: () => Effect.succeed(null) }),
+    );
 
   const resolve: VcsDriverRegistry["Service"]["resolve"] = Effect.fn("VcsDriverRegistry.resolve")(
     function* (input) {
-      const detected = yield* detectReadable(input);
+      const detected = yield* detect(input);
       if (detected) {
         return detected;
       }

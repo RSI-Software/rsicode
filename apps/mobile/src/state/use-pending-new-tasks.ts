@@ -1,4 +1,3 @@
-import { groupUpdates } from "@t3tools/client-runtime/state/grouped-updates";
 import { useAtomValue } from "@effect/atom-react";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import * as Atom from "effect/reactivity/Atom";
@@ -14,7 +13,6 @@ import {
 } from "./pending-new-tasks-model";
 import { pendingThreadCreationOutcomesAtom, withLaunchingThreads } from "./pending-thread-creation";
 import { flattenQueuedThreadMessages } from "./thread-outbox-model";
-import { environmentsGranting } from "./launch-fresh";
 import { environmentThreadShells } from "./threads";
 import { newTaskComposerDraftsAtom } from "./use-composer-drafts";
 import {
@@ -23,6 +21,7 @@ import {
   threadOutboxShellStatusesAtom,
   useThreadOutboxMessages,
 } from "./use-thread-outbox";
+import { environmentSession, sessionHasScope } from "./session";
 import { workspaceConnections } from "./workspace";
 
 export type {
@@ -32,31 +31,31 @@ export type {
 } from "./pending-new-tasks-model";
 
 const threadOutboxSendGateAtom = Atom.make((get): ThreadOutboxSendGate => {
-  const shellStatuses = get(threadOutboxShellStatusesAtom);
   const connected = get(workspaceConnections.environmentsAtom).flatMap((environment) =>
     environment.connectionState === "connected" ? [environment.environmentId] : [],
   );
   return {
     connectedEnvironmentIds: new Set(connected),
-    operableEnvironmentIds: environmentsGranting(
-      get,
-      AuthOrchestrationOperateScope,
-      connected,
-      shellStatuses,
+    operableEnvironmentIds: new Set(
+      connected.filter((environmentId) =>
+        sessionHasScope(
+          get(environmentSession.sessionStateAtom(environmentId)),
+          AuthOrchestrationOperateScope,
+        ),
+      ),
     ),
-    shellStatuses,
+    shellStatuses: get(threadOutboxShellStatusesAtom),
     retryingMessageIds: get(retryingQueuedMessageIdsAtom),
     heldMessageIds: get(editingQueuedMessageIdsAtom),
   };
 }).pipe(Atom.withLabel("mobile:pending-new-tasks:send-gate"));
-const shownSendGateAtom = groupUpdates(threadOutboxSendGateAtom);
 
 export function usePendingNewTasks(): ReadonlyArray<PendingNewTask> {
   const resolve = useMessages();
   const queuedMessagesByThreadKey = useThreadOutboxMessages();
   const drafts = useAtomValue(newTaskComposerDraftsAtom);
   const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
-  const sendGate = useAtomValue(shownSendGateAtom);
+  const sendGate = useAtomValue(threadOutboxSendGateAtom);
   // A delivered creation can stay queued after its thread is live and hidden.
   const queuedMessages = visibleThreadRefs(
     flattenQueuedThreadMessages(queuedMessagesByThreadKey),
@@ -80,7 +79,7 @@ export function useLaunchingThreads(
   const queuedMessagesByThreadKey = useThreadOutboxMessages();
   const outcomes = useAtomValue(pendingThreadCreationOutcomesAtom);
   const hiddenThreadKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
-  const sendGate = useAtomValue(shownSendGateAtom);
+  const sendGate = useAtomValue(threadOutboxSendGateAtom);
   return useMemo(() => {
     const launches = [
       ...flattenQueuedThreadMessages(queuedMessagesByThreadKey).filter((message) =>

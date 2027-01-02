@@ -1,4 +1,3 @@
-import { MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS } from "@t3tools/contracts/terminal";
 import {
   GHOSTTY_CELL_WIDE,
   ghosttyColorsEqual,
@@ -365,11 +364,9 @@ export function terminalGridSize(
   metrics: GhosttyCellMetrics,
   padding: number,
 ): { cols: number; rows: number } {
-  const cols = Math.floor((width - padding * 2) / metrics.width);
-  const rows = Math.floor((height - padding * 2) / metrics.height);
   return {
-    cols: Math.min(MAX_TERMINAL_COLS, Math.max(1, cols)),
-    rows: Math.min(MAX_TERMINAL_ROWS, Math.max(1, rows)),
+    cols: Math.max(1, Math.floor((width - padding * 2) / metrics.width)),
+    rows: Math.max(1, Math.floor((height - padding * 2) / metrics.height)),
   };
 }
 

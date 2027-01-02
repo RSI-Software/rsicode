@@ -27,8 +27,6 @@ import {
   rsiWatchesPullRequestsFork,
 } from "@t3tools/provider-core/server/RuntimeInstructions.fork"; // fork-hook: pr-watch-step/stopped-watches-import
 
-import { originalTaskId } from "./captain.ts";
-
 type Work = OrchestrationV2RestartCancelledBackgroundWork;
 type Attempt = Pick<OrchestrationV2RunAttempt, "id" | "runId">;
 
@@ -494,12 +492,12 @@ export function cancelledBeforeStart(
  */
 export function isQuietFollowup(
   task: Pick<OrchestrationV2Subagent, "id" | "completionWake">,
-  child: Pick<OrchestrationV2AppThread, "forkedFrom" | "takenOver">,
+  child: Pick<OrchestrationV2AppThread, "forkedFrom">,
 ): boolean {
   return (
     task.completionWake === undefined &&
-    (child.takenOver != null || child.forkedFrom?.type === "node") &&
-    task.id !== originalTaskId(child)
+    child.forkedFrom?.type === "node" &&
+    task.id !== child.forkedFrom.nodeId
   );
 }
 

@@ -213,12 +213,10 @@ function initialExpandedSet(
   return expanded;
 }
 
-export function ThreadFilesBrowser(props: {
+function ThreadFilesBrowser(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly initialDirectory: string;
-  /** An absolute folder to list instead of the thread's workspace. */
-  readonly linkedDirectory?: string;
   readonly selectedPath?: string | null;
   readonly onOpenFile: (path: string) => void;
 }) {
@@ -230,8 +228,7 @@ export function ThreadFilesBrowser(props: {
     environmentId: props.environmentId,
     threadId: props.threadId,
   }));
-  const { cwd: workspaceRoot, projectName } = useThreadWorkspace(threadRef);
-  const cwd = props.linkedDirectory ?? workspaceRoot;
+  const { cwd, projectName } = useThreadWorkspace(threadRef);
   const m = useMessages();
   const access = useFilesystemReadAccess(props.environmentId);
   const [query, setQuery] = useState("");
@@ -569,16 +566,14 @@ export function ThreadFilesBrowser(props: {
     ]);
   });
 
-  const titleDirectory = props.linkedDirectory ?? props.initialDirectory;
   const title =
-    titleDirectory !== "" && inspectorPane === null
-      ? fileBasename(titleDirectory)
+    props.initialDirectory !== "" && inspectorPane === null
+      ? fileBasename(props.initialDirectory)
       : m(msg({ context: "screen title, workspace files" })`Files`);
   const subtitle =
-    props.linkedDirectory ??
-    (props.initialDirectory !== "" && inspectorPane === null
+    props.initialDirectory !== "" && inspectorPane === null
       ? `${projectName} · ${props.initialDirectory}`
-      : projectName);
+      : projectName;
 
   return (
     <FileTreeHandlersContext.Provider value={rowHandlers}>

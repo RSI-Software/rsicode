@@ -5,7 +5,7 @@ import {
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts/orchestratorMcp";
-import { HostPressureKind, HostPressureLevel } from "@t3tools/contracts/resourceTelemetry";
+import { HostPressureLevel } from "@t3tools/contracts/resourceTelemetry";
 import {
   BackgroundActivityProfile,
   BackgroundActivityProfileSelection,
@@ -53,19 +53,16 @@ const shared = {
     McpSignIn.McpSignIn,
   ],
 };
-const MachinePressureLevel = Schema.Literals([...HostPressureLevel.literals, "unknown"]);
 const Machine = Schema.Struct({
   pressure: Schema.Struct({
-    memory: MachinePressureLevel,
-    cpu: MachinePressureLevel,
-    io: MachinePressureLevel,
-    disk: MachinePressureLevel,
+    memory: HostPressureLevel,
+    cpu: HostPressureLevel,
+    io: HostPressureLevel,
+    disk: HostPressureLevel,
   }).annotate({
     description:
-      "Whether work here is stalling, by cause. `none` is fine even when busy; `elevated` slows agents; `severe` stalls or fails them; `unknown` is not measured there, so go by the numbers.",
+      "Whether work here is stalling, by cause. `none` is fine even when busy; `elevated` slows agents; `severe` stalls or fails them.",
   }),
-  /** Only between servers: an older one rejects `unknown`, so a link gets `none` and this. */
-  unmeasuredPressure: Schema.optionalKey(Schema.Array(HostPressureKind)),
   cpuCount: Schema.Number,
   gpus: gpusFork, // fork-hook: upstream-fixes/gpu-schema
   cpuUsedPercent: Schema.NullOr(Schema.Number),

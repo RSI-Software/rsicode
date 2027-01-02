@@ -283,15 +283,13 @@ export const make = Effect.gen(function* () {
       scheme,
       ...(environment.isPackaged ? { iconPath } : {}),
     });
-    // Keep the live entry intact while the portal may be reading it.
+    // Avoid truncating the pre-ready entry while the portal may be reading it.
     const existing = yield* fileSystem
       .readFileString(desktopEntryPath)
       .pipe(Effect.orElseSucceed(() => null));
     if (existing === content) return;
     yield* fileSystem.makeDirectory(environment.linuxApplicationsDir, { recursive: true });
-    const staging = `${desktopEntryPath}.${process.pid}.tmp`;
-    yield* fileSystem.writeFileString(staging, content);
-    yield* fileSystem.rename(staging, desktopEntryPath);
+    yield* fileSystem.writeFileString(desktopEntryPath, content);
   }).pipe(
     Effect.mapError(
       (cause) =>

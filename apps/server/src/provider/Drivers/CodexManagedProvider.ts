@@ -285,7 +285,7 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
             : {}),
         }),
       ),
-      Effect.catch((error) =>
+      Effect.catch(() =>
         runtime.auth.read.pipe(
           Effect.orElseSucceed(() => Option.none()),
           Effect.map((current) => ({
@@ -310,12 +310,7 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
             ...(Option.isSome(current) && current.value.scopes.includes("chatgpt.tokens.use.direct")
               ? { usageLimits }
               : {}),
-            message:
-              Option.isNone(current) &&
-              error._tag === "ProviderSetupError" &&
-              error.operation === "refresh"
-                ? error.detail
-                : "Could not check Codex right now. Retry, or reconnect in provider settings.",
+            message: "Could not check Codex right now. Retry, or reconnect in provider settings.",
           })),
         ),
       ),

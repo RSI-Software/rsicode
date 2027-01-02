@@ -7,7 +7,7 @@ import { environmentThreadShells, olderSettledThreads } from "./threads";
 
 const projectHasThreadsAtom = createProjectHasThreadsAtom({
   threadRefsByProject: environmentThreadShells.environmentThreadRefsByProjectAtom,
-  olderSettled: olderSettledThreads.withAllDelegatedAtom,
+  olderSettled: olderSettledThreads.olderSettledAtom,
 });
 
 const NO_PROJECT_HAS_THREADS = Atom.make(false).pipe(
@@ -20,6 +20,6 @@ export function useProjectHasThreads(
   return useAtomValue(
     project === null
       ? NO_PROJECT_HAS_THREADS
-      : projectHasThreadsAtom({ environmentId: project.environmentId, projectId: project.id }),
+      : projectHasThreadsAtom(project.environmentId)(project.id),
   );
 }

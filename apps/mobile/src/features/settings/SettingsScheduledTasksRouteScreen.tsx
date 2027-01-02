@@ -1298,7 +1298,7 @@ function TaskForm({
                   setDraft((current) => {
                     const weekdays =
                       id === "every_day"
-                        ? [0, 1, 2, 3, 4, 5, 6]
+                        ? DAYS.map((day) => day.index)
                         : id === "weekdays"
                           ? [1, 2, 3, 4, 5]
                           : (() => {
@@ -1306,7 +1306,7 @@ function TaskForm({
                               if (!day) return current.schedule.weekdays;
                               return current.schedule.weekdays.includes(day.index)
                                 ? current.schedule.weekdays.filter((index) => index !== day.index)
-                                : [...current.schedule.weekdays, day.index].sort((a, b) => a - b);
+                                : [...current.schedule.weekdays, day.index];
                             })();
                     return { ...current, schedule: { ...current.schedule, weekdays } };
                   });

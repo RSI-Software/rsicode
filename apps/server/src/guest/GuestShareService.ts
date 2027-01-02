@@ -55,7 +55,6 @@ import { CloudManagedEndpointRuntime } from "../cloud/ManagedEndpointRuntime.ts"
 import * as CommandOutputHub from "../orchestration-v2/CommandOutputHub.ts";
 import { GUEST_FAILURE } from "../orchestration-v2/GuestShareDecider.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
-import * as ThreadViewers from "../orchestration-v2/ThreadViewers.ts";
 import {
   buildBoundedThreadProjection,
   THREAD_HISTORY_PAGE_POLICY,
@@ -262,7 +261,6 @@ const guestTurnItemRow = <Row extends { readonly item: OrchestrationV2TurnItem }
 const make = Effect.gen(function* () {
   const observe = yield* HistoryReads.HistoryReads;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
-  const viewers = yield* ThreadViewers.ThreadViewers;
   const commandOutputs = yield* CommandOutputHub.CommandOutputHub;
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
@@ -753,7 +751,7 @@ const make = Effect.gen(function* () {
           Effect.sync(() => {
             record.openStreams -= 1;
           }),
-      ).pipe(Effect.andThen(viewers.view(thread.id)), Effect.as(events)),
+      ).pipe(Effect.as(events)),
     );
   });
 
@@ -861,16 +859,14 @@ const make = Effect.gen(function* () {
       .find((candidate) => candidate.id === attachmentId);
     const found =
       fromShare ??
-      (yield* orchestrator
-        .getThreadRecords(thread.id, ["messages"], { messageAttachmentId: attachmentId })
-        .pipe(
-          Effect.map(({ messages }) =>
-            messages
-              .flatMap((message) => message.attachments ?? [])
-              .find((candidate) => candidate.id === attachmentId),
-          ),
-          Effect.mapError(() => unavailable),
-        )) ??
+      (yield* orchestrator.getThreadRecords(thread.id, ["messages"]).pipe(
+        Effect.map(({ messages }) =>
+          messages
+            .flatMap((message) => message.attachments ?? [])
+            .find((candidate) => candidate.id === attachmentId),
+        ),
+        Effect.mapError(() => unavailable),
+      )) ??
       // A fork shows its source's earlier messages, which stay in the source thread.
       (thread.forkedFrom === null
         ? undefined
@@ -935,4 +931,4 @@ const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(GuestShareService, make).pipe(Layer.provide(ThreadViewers.layer));
+export const layer = Layer.effect(GuestShareService, make);

@@ -70,8 +70,8 @@ export const deviceMicrophoneOrder = (saved?: ReadonlyArray<MicrophoneEntry>) =>
   microphoneOrder(saved, Platform.OS === "android" ? "android" : "ios");
 
 /**
- * "checking" until the first availability probe settles; re-probed on foreground. The probe asks
- * the system's speech service, so it waits until the launch splash is gone.
+ * "checking" until the first availability probe settles; re-probed on foreground. The Android
+ * probe binds Google's speech service, so it waits until the launch splash is gone.
  */
 export const localVoiceTranscriberAtom = makePermissionStatusAtom<
   VoiceTranscriber | null | "checking"
@@ -79,7 +79,7 @@ export const localVoiceTranscriberAtom = makePermissionStatusAtom<
   label: "mobile:voice-input:transcriber",
   initial: "checking",
   read: async () => {
-    await whenLaunchSettled();
+    if (Platform.OS === "android") await whenLaunchSettled();
     return getLocalVoiceTranscriber().catch(() => null);
   },
 }).pipe(Atom.keepAlive);
@@ -100,9 +100,7 @@ const dictationEnabledAtom = Atom.make((get) => {
   if (destination.kind === "cloud") {
     const keysAtom = cloudVoiceKeysAtom(destination.environmentId);
     const keys = get(keysAtom);
-    // Null while disconnected, when the keys cannot be read.
-    if (!AsyncResult.isSuccess(keys) || !keys.value || keys.value[destination.provider])
-      return true;
+    if (!AsyncResult.isSuccess(keys) || keys.value?.[destination.provider]) return true;
     if (!keys.waiting) get.addFinalizer(subscribeAppActive(() => get.refresh(keysAtom)));
     return false;
   }
@@ -175,10 +173,7 @@ export const voiceInputAtom = Atom.make((get) => {
     recorder,
     recordingDurationMillis: () => recorder.getStatus()?.durationMillis,
     canStart: (rawAudio) =>
-      rawAudio
-        ? registry.get(rawAudioChoiceAtom) === true
-        : registry.get(voiceInputAvailableAtom) ||
-          registry.get(disconnectedVoiceDestinationAtom) !== null,
+      rawAudio ? registry.get(rawAudioChoiceAtom) === true : registry.get(voiceInputAvailableAtom),
     getTranscriber: () => {
       const route = registry.get(voiceRouteAtom);
       if (route) return route.transcriber;
@@ -227,9 +222,7 @@ export const voiceInputAtom = Atom.make((get) => {
     publishAudioLevels: (levels) => audioLevels.set(levels),
     keepAwake: () => keepScreenAwake(`voice-input:${++keepAwakeSequence}`),
   });
-  // A reconnect changes the route; only a new choice ends the recording.
-  get.subscribe(voiceRouteAtom, () => session.controller.connectionChanged());
-  get.subscribe(voiceGrantAtom, () => {
+  get.subscribe(voiceRouteAtom, () => {
     if (!session.getSnapshot().rawAudio) session.controller.cancel();
   });
   get.subscribe(rawAudioChoiceAtom, (enabled) => {
@@ -238,9 +231,9 @@ export const voiceInputAtom = Atom.make((get) => {
       session.controller.cancel();
     }
   });
-  get.subscribe(dictationEnabledAtom, (enabled) => {
+  get.subscribe(voiceInputAvailableAtom, (available) => {
     if (
-      !enabled &&
+      !available &&
       !session.getSnapshot().rawAudio &&
       session.controller.currentState.phase === "preparing"
     ) {

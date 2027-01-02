@@ -158,24 +158,13 @@ describe("projectThreadAwarenessV2", () => {
     expect(finishedChild(false, 0)).toBeNull();
   });
 
-  it.each([
-    // MCP-launched threads store `delegatedFrom: null` at runtime.
-    ["stored with a null delegatedFrom", null as never],
-    [
-      "a captain on another machine took over",
-      {
-        environmentId: "env-2" as EnvironmentId,
-        threadId: "captain" as ThreadId,
-        title: "Captain",
-        claimId: "claim",
-      },
-    ],
-  ])("still reports outcomes for threads %s", (_, delegatedFrom) => {
+  it("still reports outcomes for threads stored with a null delegatedFrom", () => {
     expect(
       projectThreadAwarenessV2({
         environmentId: "env-1" as EnvironmentId,
         project,
-        thread: { ...v2Thread({ status: "completed" }), delegatedFrom },
+        // MCP-launched threads store `delegatedFrom: null` at runtime.
+        thread: { ...v2Thread({ status: "completed" }), delegatedFrom: null as never },
       })?.phase,
     ).toBe("completed");
   });
